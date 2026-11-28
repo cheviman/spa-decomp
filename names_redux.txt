@@ -1,0 +1,177 @@
+# Sonic Pocket Adventure - names proposed from Sonic Pocket Redux's notes, checked against the listing
+#
+# Addresses and names only: no game data lives in this file. Redux (github.com/pastamania/sonicpocketredux, a
+# recompiler of the same cartridge) was read in its notes (docs/notes/*.md, docs/recomp-plan.md) and its
+# config/recomp/functions.txt, never its code (docs/plan.md, the eighteenth round). Its functions.txt is Valley
+# Bell's names, 2765 of 2765 the same as symbols.txt's: the new names are the notes'.
+#
+# Format:  ADDRESS  KIND  VALLEY_BELL  REDUX  TYPE  # what the code shows (where)
+#   KIND: func, code, data, var, bios, field (an offset in a record: RECORD+OFFSET in ADDRESS);
+#   VALLEY_BELL: symbols.txt's name at that address, - when it has none;
+#   REDUX: the note's name, - when it gives none (the note's words are in the comment);
+#   TYPE: for RAM, the width the code reads and writes it with (u8, u16, s16, u32, ptr32, a record's size),
+#         from tools/ram_refs.py: the accesses to the address, and to the offset from XIZ (or XIX) in the
+#         functions that hold the record there; - for code.
+# Every row in the first three sections was checked in build/asm/Main.lst. The unchecked ones are last, marked
+# UNCHECKED, and the conflicts (Redux and Valley Bell, or either and the code) are in docs/plan.md's eighteenth
+# round.
+
+# ======== the object (task) records, 0x4C bytes ========
+# sub_237706 links 401A, then 30 records from 4066 (RemObjSlots = 1Eh) through +6 into the free list.
+
+004014  var    word_4014        -                          u16      # free list's first record (low word); AddObjToGblList takes, RemoveObject gives back
+00401A  var    unk_401A         -                          0x4C     # the first record: the main loop starts at it (loc_23773F, MainLoop)
+006708  var    PlayerObject     -                          0x4C     # the player's static record: sub_39E2CC registers loc_399740 there (39E33B)
+006754  var    unk_6754         -                          0x4C     # a static record: sub_39E2CC registers loc_39D085 there (39E32D)
++00     field  -                -                          ptr32    # the state: the main loop calls (XIZ+0); a state changes it by LD (XIZ),XWA
++04     field  -                -                          u16      # previous record (low word), AddToGlobalList
++06     field  -                -                          u16      # next record (low word); FFFF ends the free list
++08     field  -                -                          u16      # the record that created it (XIZ at AddToGlobalList)
++0A     field  -                -                          u8       # depth: the creator's +0A plus 1 (Redux: "generation or identity")
++0B     field  -                -                          u8       # flags: bit 0 static (AddToGlobalLst2 sets it, RemoveObject keeps the record); see the player's
++1E     field  -                -                          ptr32    # the animation script's next entry; LDW FFFF in its low word means none (CPW (XIZ+1Eh),0FFFFh)
+
+# ======== functions and code ========
+
+237706  func   sub_237706       initialize_task_scheduler  -        # XWA to 401A's +0, the free list, RemObjSlots
+23773F  code   loc_23773F       run_task_scheduler         -        # from 401A: CALL (XIZ+0), IZ = (XIZ+6), forever
+237752  func   AddObjToGblList  allocate_task              -        # a record from 4014, linked after XIZ; carry clear and XIY = 494E when none is left
+2377A5  func   AddToGlobalLst2  register_static_task       -        # AddToGlobalList on the caller's XIY, then SET 0,(XIY+0Bh)
+23AE72  code   Gbl_InitRout2    frontend_manager_task_init -        # Gbl_InitRoutine's task (LD XWA,Gbl_InitRout2 at 200124)
+39E1AB  func   sub_39E1AB       gameplay_session_task_init -        # given to AddObjToGblList by the game modes (23B06B, 23B432, 23B4B9, 3D6A56, 3D6C7E); its states reach sub_39E2CC
+399740  code   loc_399740       player_task_init           -        # the player's first state (39E33B)
+291494  func   DoSineLookup     velocity_from_angle_and_speed -     # A an angle, IX a factor: WA = cos * IX, BC = sin * IX (SineVals); Valley Bell's is the routine, Redux's one use
+3999F7  func   Plr_Stop         player_enter_idle          -        # RES 1,(XIZ+0Bh), state loc_399A2B
+399A2B  code   loc_399A2B       player_state_idle          -        # Plr_Stop's state
+399EE5  func   Plr_Walking      player_enter_walk          -        # state loc_399EF2
+399EF2  code   loc_399EF2       player_state_walk          -        # Plr_Walking's state
+399AF3  code   Plr_LookDown     player_enter_crouch        -        # Plr_HBox_Crouch (SET 2,(XIZ+0Bh)), state loc_399B19
+399B19  code   loc_399B19       player_state_crouch        -        # Plr_LookDown's state
+399697  func   Plr_CheckJump    player_try_jump            -        # JoypadPress AND 30h (A or B)
+39AA86  code   Plr_Jumping      player_enter_jump          -        # PlaySound 85h, IX 900h or 490h when IsPlayerInWater, angle + 40h, DoSineLookup, PAniScr_398B20
+39AAEB  code   loc_39AAEB       player_state_jump_held     -        # a state Plr_LeaveGround sets
+39AB8B  func   Plr_Jump_Up      limit_jump_velocity_on_release -    # JoypadHold; 400h or 2E0h
+399B98  code   Plr_Spindash     player_enter_spindash_charge -      # LDW (XIZ+3Ch),0, state loc_399BB7
+399BB7  code   loc_399BB7       player_state_spindash_charge -      # Plr_Spindash's state
+399B5E  func   Plr_SpdshCharge  update_spindash_charge     -        # the charge at +3C: less a share, ADDW 200h, at most 800h
+399F3B  func   Plr_Rolling      player_enter_roll          -        # state loc_399F48
+399F48  code   loc_399F48       player_state_roll          -        # Plr_Rolling's state
+39AAC6  code   Plr_LeaveGround  player_enter_airborne      -        # states loc_39AAEB or Plr_Floating
+39ABCA  func   Plr_RotateTo0    relax_airborne_surface_angle -      # +10 toward 0 by 4 (DEC 4, ADD (XIZ+10h))
+39AA54  code   Plr_Hurt         player_enter_hurt          -        # LD (XIZ+48h),60 then Plr_LeaveGround
+39A9BF  code   Death_Normal     player_enter_death         -        # state loc_39A9EA, then loc_39AA11
+39A9EA  code   loc_39A9EA       player_state_death_motion  -        # Death_Normal's state
+39AA11  code   loc_39AA11       player_state_death_delay   -        # the state after loc_39A9EA
+39A98A  code   loc_39A98A       player_enter_spring_launch -        # state Plr_Floating
+39B4C8  func   sub_39B4C8       load_collision_radii       -        # (XIY+36h), (XIY+37h) zero-extended to word_668A, word_668C
+39BAD4  func   Plr_IsOnGround   resolve_airborne_collision -        # the radii, Obj_AddSpeedXY (both axes), the floor or ceiling by +1C's sign, a wall by +1A's; the floor or ceiling probe's result in carry (SRL 1,A)
+2000A0  code   VBlankInt        vblank_handler             -        # IntVectors' sixth entry, copied from 20024E to BIOSIntVectors (6FB8): 6FCC
+3A59C4  func   sub_3A59C4       vblank_restart_timer0_if_enabled -  # byte_68E8 not 0: TRUN AND 8Eh, OR 1
+23C583  func   Comm_DisableRTS  bios_com_off_rts           -        # SYSTEM_CALL with RW3 16h, unless 20001F is FF
+23C572  func   Comm_EnableRTS   bios_com_on_rts            -        # SYSTEM_CALL with RW3 15h, unless 20001F is FF
+3F18FB  func   ProcessSndQueue  service_z80_command_queue  -        # called by VBlankInt
+23E86A  func   ApplyWindow      upload_window_registers    -        # called by VBlankInt
+23BFE2  func   CopySprToVDP     upload_sprite_state_to_vram -       # called by VBlankInt
+23E17D  func   ApplyPalettes    upload_palettes_if_dirty   -        # called by VBlankInt
+2911B9  func   RefreshScroll    -                          -        # called by VBlankInt: both planes' scroll (Plane1_PosX, then Plane2_PosX), not plane 2's alone as Redux says
+23C365  func   ReadJoypad       poll_controller_state      -        # BIOS_Joypad to JoypadHold's record, byte_6F83 to JoypadP2's (SetJoypadMask)
+23C388  func   SetJoypadMask    update_button_state        -        # A the buttons, XIX the record
+2001FF  func   CheckGameReset   check_soft_reset_chord     -        # JoypadHold AND 70h = 70h
+23BD6F  func   CheckPauseBtn    update_pause_menu          -        # called by the main loop; CurPauseMode
+39D0D5  func   CalcPlayerScrX   initialize_camera_horizontal_follow - # PlayerPosX less Plane2_PosX to word_67A4
+39C9D9  func   sub_39C9D9       update_player_camera_follow -       # reads PlrScreenPosX1 (39C9FE), moves word_67A4, word_507A and word_507C bound Plane2_PosX
+39C960  func   sub_39C960       apply_vertical_camera_follow -      # word_67A6 and PlrScreenPosY1, word_5080 and word_507E bound Plane2_PosY
+
+# ======== RAM ========
+
+# the player's record at 6708 (its fields from XIZ in the 38 Plr_ labels, and their absolute uses)
+006713  var    byte_6713        -                          u8       # +0B flags: bit 0 static, 1 airborne (RES 1 in Plr_Stop), 2 the 7 by 10 bounds (SET 2 in Plr_HBox_Crouch, Plr_HBox_Spdash), 4 pushing (Plr_CheckPush)
+006718  var    byte_6718        surface_angle              u8       # +10: DoSineLookup's angle (Plr_Jumping), Plr_RotateTo0
+006719  var    PlayerPosXfct8   x_position                 u8       # +11: X's fraction byte; Obj_AddSpeedY's ADD (XIZ+11h),A. Redux's 3-byte 16.8 is +11 and +12 together
+00671A  var    PlayerPosX       -                          s16      # +12: X's whole pixels (ADC (XIZ+12h),BC; lampPostPosX)
+00671C  var    PlayerSprFlags   movement_flags             u8       # +14: bit 7 faces left (read by the camera, sub_39CBC2); sub_39E2CC sets it to 10h
+00671D  var    PlayerPosYfct8   y_position                 u8       # +15: Y's fraction byte (Obj_AddSpeedXY). Redux's 16.8 is +15 and +16
+00671E  var    PlayerPosY       -                          s16      # +16: Y's whole pixels (lampPostPosY)
+006720  var    word_6720        ground_speed               s16      # +18
+006722  var    word_6722        x_velocity                 s16      # +1A: 8.8, added to +11/+12 by Obj_AddSpeedY (291613)
+006724  var    word_6724        y_velocity                 s16      # +1C: 8.8, added to +15/+16 by Obj_AddSpeedXY and Obj_AddSpeedX (291621)
+006726  var    -                -                          ptr32    # +1E: the animation script's entry (the record's +1E); no absolute access
+00673E  var    byte_673E        collision_radius_x         u8       # +36: to word_668A by sub_39B4C8
+00673F  var    byte_673F        collision_radius_y         u8       # +37: to word_668C by sub_39B4C8
+006744  var    word_6744        -                          u16/u8   # +3C: the spindash's charge, a word (Plr_SpdshCharge); a byte tick count to 1Eh while looking up or down (sub_399A85)
+006750  var    byte_6750        -                          u8       # +48: LD (XIZ+48h),60 in Plr_Hurt (Redux: set to 3C on a hit)
+
+# collision scratch
+006688  var    word_6688        -                          s16      # a sensor's offset from a radius (Redux); words in sub_39B508's labels
+00668A  var    word_668A        -                          u16      # the horizontal radius, written by sub_39B4C8 only, read by 29 labels
+00668C  var    word_668C        -                          u16      # the vertical radius, written by sub_39B4C8 only, read by 30 labels
+00668E  var    byte_668E        -                          u8       # Plr_IsOnGround sets it to 1 after the wall probe for a negative +1A; Redux: the X distance moved
+00668F  var    byte_668F        -                          u8       # Redux: the Y distance moved
+006690  var    PushHitboxes     -                          110      # 10 entries of 11 bytes to 66FD, PushHbCount next (Redux: bounds, a record, direction bits)
+0066FE  var    PushHbCount      -                          u8       # their count
+
+# the pads: two records of 6 bytes (SetJoypadMask through XIX, InitJoypad)
+004D40  var    JoypadHold       controller_state_current   u8       # +0, the buttons now
+004D41  var    JoypadPress      controller_state_pressed   u8       # +1, (old XOR now) AND now
+004D42  var    JoypadPressRep   controller_state_pressed_or_repeat u8 # +2, +1 or, at a repeat, +3 OR +1
+004D43  var    -                -                          u8       # +3, the buttons held through the repeat's wait (AND each tick, FFh after a repeat)
+004D44  var    -                controller_repeat_counter  u8       # +4, INC each tick, 0 at a repeat
+004D45  var    -                controller_repeat_delay    u8       # +5, InitJoypad sets 6
+004D46  var    JoypadP2         -                          6        # the second record, from byte_6F83
+006F82  bios   BIOS_Joypad      Controller_Status          u8       # read by ReadJoypad
+
+# the sprite list (ClearSprObjects, AddSpriteObject)
+0049F8  var    NextSprObj       -                          u16      # the next free entry (low word), +0Ch at each add
+0049FA  var    SprObjRAM        -                          12       # the list's head entry (+0 and +2 FFFF); the 30 entries follow at 4A06 (Redux: "the list head")
+004A06  var    -                -                          360      # 30 entries of 12 bytes, to 4B6D
+004CEF  var    RemSpriteObjs    -                          u8       # entries left: 30 at ClearSprObjects, DEC at each add (Redux: "the entry count")
+004B6E  var    SpriteRAM        -                          256      # the shadow sprite table, 64 of 4 bytes, to 4C6D
++00     field  -                -                          u16      # sprite entry: the next entry (low word), FFFF none
++02     field  -                -                          u16      # sprite entry: DE, the key the list is kept in order by (CP DE,(XIY+2))
++04     field  -                -                          s16      # sprite entry: X (IX)
++06     field  -                -                          s16      # sprite entry: Y (IY, LD (XIY+4),XIX with QIX = IY)
++08     field  -                -                          u16      # sprite entry: HL, the layout's low word
++0A     field  -                -                          u16      # sprite entry: WA with W AND 0Fh
+
+# the camera (plane 2) and the player on the screen
+00506C  var    Plane2_PosX      plane2_camera_x            s16      # RefreshScroll's plane 2 X, CalcPlayerScrX; ScrollPlane2 reads its low byte, the scroll register (X mod 256)
+00506E  var    Plane2_PosY      plane2_camera_y            s16      # ScrollPlane2 reads its low byte too
+00507A  var    word_507A        plane2_camera_x_start      s16      # read by sub_39C9D9 (loc_39CA2C) only
+00507C  var    word_507C        plane2_camera_x_end        s16      # read by sub_39C9D9 (loc_39CA49) only
+00507E  var    word_507E        plane2_camera_y_end        s16      # read by sub_39C960 (loc_39C99D) only
+005080  var    word_5080        plane2_camera_y_start      s16      # read by sub_39C960 (loc_39C98B) only
+0067A4  var    word_67A4        player_screen_x_current    s16      # written by CalcPlayerScrX
+0067A6  var    word_67A6        player_screen_y_current    s16
+0067B8  var    PlrScreenPosX1   player_screen_x_target     s16      # SetPlrScrPosX writes it
+0067BA  var    PlrScreenPosY1   player_screen_y_target     s16      # SetPlrScrPosY writes it
+0067DC  var    word_67DC        -                          s16      # Chaotic Space's camera pan (Redux); LoadLevelCS among its 8 users
+0067DE  var    word_67DE        -                          s16      # the camera range's start (Redux); sub_39B2EA's bound
+0067E0  var    word_67E0        -                          s16      # the camera range's end (Redux); sub_39B2EA, sub_3D2B7A
+
+# the frame
+004006  var    dword_4006       -                          ptr32    # a callback VBlankInt runs once: it reads it, clears it, calls it when not 0
+00400A  var    FrameInc         -                          u8       # VBlankInt's INC; its work runs only while it is 0 and CurPauseMode is FFh
+00400C  var    FreezeCounter    -                          u8       # VBlankInt's INC; the watchdog is fed while it is under 10
+0068E8  var    byte_68E8        -                          u8       # sub_3A59C4 restarts timer 0 while it is not 0
+0049EB  var    CurPauseMode     -                          u8       # FFh while the game runs (VBlankInt, CheckPauseBtn)
+00508E  var    curLevelHdrOfs   -                          ptr32    # the level's header (GetLvlHeader)
+0067D2  var    CurLevel         -                          u8       # the level number (GetCurrentLevel)
+
+# the save's mirror (options screen)
+006A65  var    DifficultyOpt    -                          u8
+006AE6  var    LifeCntOption    -                          u8
+006AE7  var    AutoPwrOffOpt    -                          u8
+006AE8  var    TimeOverOption   -                          u8
+006B4A  var    DonePuzzleMask   -                          u8
+
+# ======== UNCHECKED: the note's meaning not seen in the code ========
+
+39D085  code   loc_39D085       -                          -        # UNCHECKED: "level manager task" (the state is registered at 6754: checked; what it manages: not)
+39B508  func   sub_39B508       resolve_ground_surface_collision - # UNCHECKED: four quadrants of the angle, two sensors (2 callers; word_6688's writer)
+39B83E  func   sub_39B83E       check_ground_attachment    -        # UNCHECKED: probes 8 beyond the radius, carry when no ground (3 callers)
+39AAF7  code   Plr_Floating     -                          -        # UNCHECKED: the airborne body; Redux names a player_state_airborne with no address
+3C9370  func   sub_3C9370       -                          -        # UNCHECKED: "conditional tile map copies" (VBlankInt)
+23E9A1  func   sub_23E9A1       -                          -        # UNCHECKED: "a counted batch through two routines" (VBlankInt)
+006751  var    byte_6751        -                          u8       # UNCHECKED: Chaotic Space's stage, 1 the descent to 5 (14 labels write or read it, as a byte)
+006F83  bios   byte_6F83        -                          u8       # UNCHECKED: the second pad record's source; Redux does not know it either
+0040B2  var    -                -                          -        # UNCHECKED: the HUD's record in one run (4196 in another); records are not at fixed places

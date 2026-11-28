@@ -57,6 +57,9 @@ As of 2026-11-28:
       them, and the sound groups, all built back by `--check`
 - [x] The listing's texts, font and tables in editable forms: the texts as PrintText prints them, the font block as
       PNG, the pointer tables by the names of what they point at, the single hit boxes, built back by `--check`
+- [x] Sonic Pocket Redux's names checked against the listing (`names_redux.txt`): its notes' names for the
+      routines, the RAM and the records' fields, with the widths the code reads and writes them with
+      (`tools/ram_refs.py`), and where it and Valley Bell's disassembly disagree (`docs/plan.md`)
 - [ ] The RAM's names with their types, from the code that reads them
 - [ ] The translated program, then the decompiled C, the same as the reference in every frame
 
@@ -70,7 +73,9 @@ As of 2026-11-28:
   Pocket Color (submodule)
 - `runtime/`: the reader of your cartridge and BIOS (`rom_set.c`), for the tools that run the original code
 - `tests/controls/`: the scenarios, controls scripts for `ngpref` (format in console-decomp's `ngp/script.h`)
+- `tools/ram_refs.py`: the instructions that read and write a RAM address or a record's field, with their widths
 - `symbols.txt`, `assets.txt`: the program's names and the binary files' places (addresses only, no game data)
+- `names_redux.txt`: names proposed from Sonic Pocket Redux's notes, each checked against the listing
 - `assets/`: the binary files cut from your dump by `tools/extract_assets.py` (ignored by git)
 - `rom/`: your dumps (ignored by git)
 - `external/`: other people's work read for reference (ignored by git)

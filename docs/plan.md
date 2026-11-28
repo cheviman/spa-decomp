@@ -882,6 +882,69 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
   the remote refused the requests (HTTP 400). In this session's count: 151939 tokens consumed, 30142 effective, 3
   of 6 pieces right by the second try.
 
+## What the eighteenth round found (Sonic Pocket Redux's names against the listing, 28-11-2026)
+
+- **What Redux has to give** (its notes, `docs/notes/*.md` and `docs/recomp-plan.md`, and its
+  `config/recomp/functions.txt`; never its code): `functions.txt` is Valley Bell's names, written from the same
+  listing by its `recomp_seeds.py`, 2765 of 2765 the same as `symbols.txt`'s (it leaves out only `ReadSndQueue`,
+  `CopyZ80Data` and `SetZ80DestAddr`, the driver's). The new names are the notes': a working name in snake_case for a
+  routine or a RAM address, a size, a meaning. Every address the notes give is a label of Valley Bell's at the same
+  address: no conflict of address.
+- **`tools/ram_refs.py`** (new): the instructions that read, write or take the address of given RAM addresses (by
+  name or number), or of an offset from a register (`--field 1E --reg XIZ --in FUNC...`), each with its direction
+  and width. The width of a memory operand is the instruction's own, from its first byte (80-8F and C0-C5 a byte,
+  90-9F and D0-D5 a word, A0-AF and E0-E5 a long; B0-BF and F0-F5 by the operation: AS's w, or the register);
+  SET, RES, CHG, TSET and STCF write whatever their operand's place. Checked against 17 accesses and 4 symbols read by hand
+  (`.cranker/r18/check_ram_refs.py`: 0 failures, and it fails on a wrong width rule and on a wrong direction).
+- **`names_redux.txt`** (new, beside `symbols.txt`): 134 rows, each an address, Valley Bell's name, Redux's and the
+  type, with what the code shows. 125 are checked in the listing: 48 routines and labels (the state each sets, the
+  values and variables it uses), 64 RAM addresses (their widths from `ram_refs.py`, their writers and readers) and 13
+  fields of two records (the object record's 0x4C bytes and the sprite list's entry of 12), the player's fields also
+  from `XIZ` in the 38 `Plr_` labels. 74 rows carry a name of Redux's; 63 have only an IDA name or none in
+  `symbols.txt` (`sub_`, `loc_`, `byte_`, `word_`, `unk_`), the ones a name helps most. 9 are marked UNCHECKED: the
+  level manager at `loc_39D085` (its registration at 6754 is checked, what it manages is not), the two ground probes
+  `sub_39B508` and `sub_39B83E`, `Plr_Floating` as Redux's `player_state_airborne` (no address in the note),
+  VBlankInt's `sub_3C9370` and `sub_23E9A1`, Chaotic Space's `byte_6751`, the BIOS's `byte_6F83` and the HUD's
+  record. `.cranker/r18/check_names.py` checks every row's Valley Bell name against `symbols.txt` and its type against
+  the widths `ram_refs.py` finds (0 failures; it fails on a wrong name and on a wrong width). `symbols.txt` is
+  unchanged: the names are proposed, not applied.
+- **The object (task) record** (`sub_237706`, `AddObjToGblList`, `AddToGlobalList`, `AddToGlobalLst2`,
+  `RemoveObject`), as Redux says: 0x4C bytes, the state at +0 (a long the main loop calls), the previous and next
+  records' low words at +4 and +6, the creator at +8, flags at +0B (bit 0 static); 401A the first, 30 more from 4066
+  in the free list at `word_4014`. Not in Redux: +0A is the depth (the creator's plus 1), not an identity; a full list
+  gives carry clear and XIY = `unk_494E`; +0C is cleared and +27 and +28 set to FF on every add; +1E is the
+  animation script's pointer (a long; FFFF in its low word means none).
+- **The conflicts**, and what the code says:
+  - `Obj_AddSpeedY` (291613) and `Obj_AddSpeedX` (291621) have each other's names in Valley Bell's listing: 291613
+    adds +1A to +11 and +12, which are X by Valley Bell's own `PlayerPosXfct8`/`PlayerPosX` (and `lampPostPosX` goes
+    to +12 in `sub_39E2CC`), and 291621 adds +1C to +15 and +16 (Y). `Obj_AddSpeedXY` (291606) does Y and falls
+    into 291613 (X). Redux's x_velocity (+1A) and x_position (+11) agree with the code.
+  - The position: Redux's x_position and y_position are one 3-byte 16.8 value each; the code never reads 3 bytes or
+    a long there: a byte ADD at +11 (+15), then a word ADC at +12 (+16), as Valley Bell names them (a u8 fraction and
+    an s16).
+  - The sprite list: Redux has +2 the flags (FF00 seen) and +10 the priority; the code keeps the list in the order of
+    +2 (`CP DE,(XIY+2)` in `AddSpriteObject`), and +0A gets WA with W AND 0Fh. Its "entry count" at 4CEF is the
+    entries left (30 at `ClearSprObjects`, less one at each add), as Valley Bell's `RemSpriteObjs` says. The head at
+    49FA is an entry of its own, and the 30 entries are 4A06-4B6D (`NextSprObj` from 4A06), as Redux says.
+  - The player's +3C: the spindash's charge, a word (Redux), and also a byte, the tick count to 1Eh while looking up
+    or down (`sub_399A85`): one place, two states' uses.
+  - VBlankInt: the callback at 4006 runs once (read, cleared, then called); Redux has it called while it is not 0.
+    Its steps 4 to 10 run only while `FrameInc` is 0 and `CurPauseMode` is FFh, and it counts `FrameCounter` (400E)
+    too. `RefreshScroll` (2911B9) writes both planes' scroll registers, not plane 2's alone.
+  - `Plr_IsOnGround` (Redux's resolve_airborne_collision) moves on both axes (`Obj_AddSpeedXY`), not on Y alone; both
+    names fit it, Valley Bell's the result (carry), Redux's the work. `DoSineLookup` (68 callers) is Redux's
+    velocity_from_angle_and_speed, a name for one of its uses: Valley Bell's is the routine's.
+  - Confirmed past what Redux could say: the reduced jump (490h) is `IsPlayerInWater`'s; the player's flags at +0B
+    have bit 4 for pushing (`Plr_CheckPush`); Redux's crouch is Valley Bell's `Plr_LookDown`.
+- **What is left of the names**: how `names_redux.txt` goes into `symbols.txt` (an override of names and types that
+  `listing_map.py` reads, the proposed names in Valley Bell's style), and the RAM's 278 `var` entries' types for the
+  rest, from the translator's accesses (step 7); the 9 unchecked rows by `ngpref` (a RAM watch while the game plays
+  them).
+- **The local worker**: the notes' extraction (15 tasks) and the draft of `ram_refs.py` were sent; the remote refused
+  the requests (HTTP 400) and the local server was full with other sessions' work, and both were stopped at Sebas's
+  request ("hacelo sin cranker"): none of their output was used. The notes were read, and the tools and the file
+  written, by Claude.
+
 ## The steps, each with its check
 
 1. **Repositories**: `spa-decomp` (tools/core = arcade-decomp, tools/console = console-decomp on `ngp`) and
@@ -933,6 +996,9 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
    frame of every scenario; then the noise report, 0 reads of the ROM; the RAM's names with their types
    (`symbols.txt`'s `var` entries, from the widths the translated code reads and writes them with), and the forms of
    the listing's data step 6 left (from the code that reads it). To read first, for the names and the RAM's types: Sonic Pocket Redux's `docs/notes/` (sprites, level map, collision, camera, player, the task scheduler),
-   facts to check against the listing and `ngpref` before a name is given, never its code (no license).
+   facts to check against the listing and `ngpref` before a name is given, never its code (no license). Begun
+   28-11-2026 (the eighteenth round): Redux's names and types checked against the listing (`names_redux.txt`, 125 of
+   134 rows checked, the conflicts in that round; `tools/ram_refs.py` for the accesses and their widths); not yet in
+   `symbols.txt`.
 8. **The port** (SDL 3, the minimum of ports-dispositivos, 64-bit only). Check: that minimum, and the resource bar
    measured (RAM, time per frame with SDL's software renderer forced).
