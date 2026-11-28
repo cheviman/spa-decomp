@@ -781,6 +781,107 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
   worker's count (the tables' 72000, right at the first round, are counted lost to my check's error), 1 of 3
   pieces right by the second try.
 
+## What the seventeenth round found (the sound driver, the songs and effects, the texts, the font and the tables, 28-11-2026)
+
+- **The Z80 decoder and the driver's listing** (`tools/sound_driver.py`): arcade-decomp's `tools/core/z80/disassembler.py`
+  (ported from MAME's `z80dasm.cpp`) is the same as MAME's at every offset of the driver (as the Z80's 4 KB, 0
+  differences in 4096 offsets) and of an image of every opcode after every prefix (16384), against `oracle_z80`
+  (`tools/core/system32/reference/oracle_z80.cpp`, built by `CMakeLists.txt` now). Without options it walks the code
+  from the reset, the interrupt (IM 1) and the NMI, and from `--entry`/`--table`, and writes the listing to
+  `build/sound/SoundDriver.lst` (966 instructions, 1585 of 2549 bytes with the command handlers given; the rest is
+  the stack and work RAM's zeros, the tables and code only reached through `JP (HL)`).
+- **How the game loads a sound group** (`LoadSoundGroup`): a group is 3 words (Z80 RAM offsets: the first is
+  where the instrument data goes, the second where the songs go; the 3 are copied to the driver's pointers), a count and that many instrument IDs
+  (4 bytes each of `SndDrv_InsData`, 224, copied in order), then entries up to a pointer 0: a sequence's address
+  and a list of bytes as long as the sequence's own. A sequence (`Seq_BGM_00xx`, `Seq_SE_00xx`) is a word, its ID,
+  and a byte, its header's size; the file after it (`bgmXX.bin`, `seXX.bin`) is a size word (the length, the
+  channel count - 1 in its top 2 bits), a word a channel (the chip's channel in its top 2 bits, the stream's offset
+  from the end of the word), the sequence's own list (which the loader replaces with the group's: its first byte
+  80h in every song's list, 00-1Fh in the effects'), then the streams. All 35 groups read to their end with no byte
+  left, every entry a `Seq_*` label; in all 126 files the size word is the length and the header size 2 + 2 * the
+  channels.
+- **The streams** (the driver's own reading): MSB-first bit streams (`054D`, a shift byte and a count of bits
+  left at 000B, the pointer at 000E). Each channel's tick (`02FC`) counts its note down and its wait, and when the
+  wait runs out reads events (`0317`): a kind bit, a wait (`052A`: 1 the last one, 00 and 4 bits, 01 and 8 bits),
+  then for kind 0 a note (`08BE`: 1 the last or 0 and 7 bits; 1 the last volume or 0 and 4 bits; a length coded as
+  the wait), for kind 1 a command (`08A8`: 3 bits, then the operand's width from the table at `0381`, a width and a
+  handler each): 0 instrument (5 bits, `0454`: the entry of the group's list, the instrument's 4 bytes), 1 pitch (7,
+  `04BA`: added to the note's frequency), 2 level (4, `034A`) and 3 volume (4, `033C`: added to the note's volume),
+  4 loop (5, `03E8`: a count, 0 forever, and the place, at the next byte), 5 end (0, `03FB`: a call's return, a
+  counted loop's end, or the channel's end when no loop is open or the open one is forever), 6 tempo (8, `0504`:
+  00C5, 120 at a song's start) and 7 call (11 bits, the low 8 first, `03C3`: the stream at the next byte plus the
+  value). Read so, the 126 files are covered by their streams with no gap, no overlap and no padding bit set: 547
+  streams (237 channels, 310 subroutines), 9163 notes, 4098 commands (`.cranker/r17/probe_seq.py`).
+- **The texts** (`PrintText`, `off_23EFC7`'s controls): 00 ends a text, 01 starts a line on the screen, 02 and 03
+  turn A1-DF into katakana and hiragana (`byte_5046`, the offset added to the code), 04 and 05 set one and two bytes
+  a letter, 06 takes a byte into `byte_5048`, 07 a byte of the tiles' flags and palette; a letter is its code's entry of
+  `FontTileTable`, DE and DF after a letter its voiced forms. The texts of the listing use only 01-04 (the two-byte
+  mode never), and A1-DF in JIS X 0201's order. `Text_Pause`, `Text_Retire`, `Text_TryAgain` are lists of the pause
+  menu's letters, not texts; `Txt_Continue1` is tile data; `Credits_TxtPtrs` pointers.
+- **The font block** (23F5CA-2417CA, 544 tiles): `Font_Tiles` (400 tiles) is read by `CopyFontTile`, 16 bytes a
+  letter code (codes below 220h), the pause menu's letters (`SmallFnt_*`) by the copies of `CopyPauseChars` and the
+  pause loader to the K2GE's tiles; `SmallFnt_0to9` and `Txt_Continue1` are reached by no label of the listing, in
+  the same layout.
+- **The forms** (`tools/forms/text.py`, `data.py`, `seq.py`, through `tools/extract_assets.py` 0.4.0):
+  - the texts (`texts/LABEL.txt`, UTF-8), a run of text labels a file, a section a label: `line "S"` (S and 01),
+    `text "S"` (S and 00), `part "S"` (a text that goes on in the next label), `fill`; in S the ASCII letters as
+    they are, A1-DF as half-width katakana (U+FF61-FF9F), `{kata}`, `{hira}`, `{byte}`, any other byte `{XX}`;
+    the kind from the names (IDA's `a*`/`asc_*`, Valley Bell's `str*` and the menus' texts): 42 runs, 377 labels;
+  - the pointer tables (`data/LABEL.txt`), each entry by the name of what it points at: `ptr NAME` (or `NAME+0xK`,
+    `0`, `long` for a value that is no address), `rel NAME` (words from the table's own address), `low NAME` (words
+    of the cartridge, `Player_SprList`), `tri NAME` (3-byte pointers, the puzzle's parts), a long run of one byte as
+    `fill` (`off_3F2298`: `INT_LV_SET`'s 48 bytes, the interrupt level registers and their BIOS RAM bytes, then
+    23864 bytes of FF to the save area);
+    IDA's `off_*` and every data label whose bytes are all addresses of symbols or 0 (`ObjectPtrList`,
+    `SoundGroupList`, `BossObjPtrList`, the sound test's names...): 147 labels;
+  - the sound groups (`offsets`, `instruments`, a `sequence` line an entry with its list, `end`), the sequences'
+    headers (`seq ID SIZE`) and `SndDrv_InsData` (`ins`, 4 bytes an instrument): 35, 126 and 1 labels; with the
+    pointer tables, 218 runs, 309 labels;
+  - the songs and effects (`sequences/PATH.txt`, the 126 files of assets.txt): `channel C NAME` a channel, `list`
+    and its bytes, then each stream (`stream S0`...) an event a line: `note W N V L`, `instrument`, `pitch`,
+    `level`, `volume`, `loop`, `tempo` (`NAME W X`), `end W`, `call W TARGET`; a wait or length `=` (the last
+    one), 0-15 (4 bits), 16-255 or `NL` (8 bits); the streams' places, the channel words, the size word and the
+    calls' values are worked out from the layout, so an edited stream may grow and its calls follow;
+  - the single hit boxes (the 23 `stru_*` IDA typed `HitBoxDat2`: a box and `8080h`, `CheckCollision`'s lists) in
+    the scripts' `hitbox` kind; the font block as one PNG (`tiles/listing/Font_Tiles.png`, the code of a letter its
+    tile's index, 16 a row). A run of the listing's data never holds a binary file's bytes (it ends where one
+    starts: the sequences' headers are followed by their file).
+- **`--check`**: 0 failures: 312 tile sets, 542 maps, 1871 sprites, 76 word files, 13 object layouts, 1 WAV, 126
+  songs and effects, `PalCollection`, 147 script and table runs (955 labels), 42 text runs (377), 218 data runs
+  (309), the font block (19 labels), 0 runs with no form; 1 raw, the driver (Z80 code: its form is
+  `tools/sound_driver.py`'s listing). Its check (`.cranker/r17/check_extract_assets.py`) reads the level select's
+  lines, the first sound group, the sound group list, a letter of the font, a single hit box and the shortest effect
+  with its own reading, and makes `--check` fail on one value changed in a text, a pointer, a group's offsets, an
+  instrument ID, a sequence's byte, a sequence header, an instrument's byte, a fill's count, a hit box, a pixel of
+  the font, a note, a call's target and a wait made long, and on a text, a data file and a song deleted. The forms'
+  own checks (`.cranker/r17/check_text.py`, `check_data.py`, `check_seq.py`) test the specs' examples, the inputs
+  to refuse, and every real instance (the songs against the check's own reading of the driver's format).
+- **What is left with no form**: of the listing's data (137601 bytes), the forms hold 83756 (30825 before this round);
+  53845 are left (`.cranker/r17/count_left.py`): 32768 the save area and the system's block (3F8000-3FFFFF, not the
+  game's data), and 21077 of the game's in 706 labels, the asm source their only form, each needing its reader read:
+  IDA's unnamed `byte_*` (8383) and `word_*` (5867) and `dword_*` (665), the other structures IDA typed (`stru_*`,
+  1918: the bosses' definitions `BossObjPtrList` points at, 7 of 22 bytes, which are not `InitializeObj`'s `Object`;
+  55 `TribytePtr`, the `struc_20`/`struc_28` of the special stage and the menus), the math tables (`SineVals`,
+  `SqrVals`, `PalBlendLUT`, `SomeLUT_2914B6`), the palette lists `SetPaletteList` reads (a slot and an ID a word, up
+  to FFFF: `*PalLst*`, `PalList_*`), the font lists `LoadFontTiles` reads (`Font_ChrIDs`, `Font_NumIDs`), the demo
+  inputs, the region error messages (`DispLangErrMsg`'s: a word, a byte, then a text), the room and sprite offset
+  tables that mix pointers and words (`RoomJumpTbl`, `TailsTailsSpr`, `Plr_ShadowPtrs`, `SpringPtrTbl`). Most of them
+  are read by code step 7 translates; their forms are best given then, from the code's own reads.
+- **The RAM's names with their types** (`symbols.txt`'s 278 `var` entries) are not done: the widths come from the
+  instructions that read and write them, which step 7's translator lists; it goes to step 7, with Sonic Pocket
+  Redux's notes as facts to check.
+- **The local worker** drafted the three forms from a spec with exact examples and a check of mine each, and
+  reviewed the diff of `extract_assets.py` (no defect) and `sound_driver.py` (one: a `--table` past the driver's end
+  raised, now refused). The data form failed its three rounds on one defect (a pointer mode that fails halfway kept
+  its lines) and was right at the first try of a narrow task that named it. The texts' first draft indexed the data
+  by the sections' addresses; sent again with that said, its last round had one slip (`>` for `>=`), fixed by hand.
+  The sequences' form failed twice in all its rounds (the long waits' L, a stream's end needed before reading it,
+  the calls' value one byte off, docstrings outside the quotes); with the reader given (the check's own reading) and
+  the encoder's algorithm in six steps, its draft still dropped the event lines and the calls' 11 bits from the
+  layout, fixed by hand (12 lines). The local server was full with other sessions' requests for over an hour, and
+  the remote refused the requests (HTTP 400). In this session's count: 151939 tokens consumed, 30142 effective, 3
+  of 6 pieces right by the second try.
+
 ## The steps, each with its check
 
 1. **Repositories**: `spa-decomp` (tools/core = arcade-decomp, tools/console = console-decomp on `ngp`) and
@@ -821,12 +922,17 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
    WAV; `--check` 0 failures); the sixteenth round the scripts and tables of the listing and the paths
    (`tools/forms/script.py`: 151 runs of 932 labels, the animation, hit box, special stage and boss 6 scripts,
    the objects' definitions, `CollisionData`, `LevelTable`, the level headers; `ObjParams.bin` as words;
-   `--check` 0 failures); left: the sound's sequences and driver (127 files still raw), the listing's other data
-   (106776 bytes, 32768 of them the save area and the system's block: the pointer tables, IDA's unnamed words
-   and bytes, the font, the sound's groups, the texts, the single hit boxes), the RAM's types.
+   `--check` 0 failures); the seventeenth round the sound (`tools/sound_driver.py`: the driver's listing, its Z80
+   decoder the same as MAME's at every offset; the 126 songs and effects as the driver's events, the sound groups,
+   the sequences' headers, the instruments) and the listing's texts, font block, pointer tables and single hit
+   boxes (`tools/forms/text.py`, `data.py`, `seq.py`; `--check` 0 failures, the driver the only raw file). Done
+   28-11-2026: what is left with no form is listed in the seventeenth round, 21077 bytes of the game's data whose
+   readers step 7 translates (IDA's unnamed bytes and words, the bosses' definitions, the math tables, the palette
+   and font lists), and the save area and the system's block; the RAM's types go to step 7.
 7. **The 1:1 translator and the decompiler** (on arcade-decomp's core). Check: the same hashes as `ngpref` in every
-   frame of every scenario; then the noise report, 0 reads of the ROM. To read first, for the names and the RAM's
-   types: Sonic Pocket Redux's `docs/notes/` (sprites, level map, collision, camera, player, the task scheduler),
+   frame of every scenario; then the noise report, 0 reads of the ROM; the RAM's names with their types
+   (`symbols.txt`'s `var` entries, from the widths the translated code reads and writes them with), and the forms of
+   the listing's data step 6 left (from the code that reads it). To read first, for the names and the RAM's types: Sonic Pocket Redux's `docs/notes/` (sprites, level map, collision, camera, player, the task scheduler),
    facts to check against the listing and `ngpref` before a name is given, never its code (no license).
 8. **The port** (SDL 3, the minimum of ports-dispositivos, 64-bit only). Check: that minimum, and the resource bar
    measured (RAM, time per frame with SDL's software renderer forced).

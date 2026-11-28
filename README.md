@@ -52,14 +52,20 @@ As of 2026-11-28:
 - [x] The scripts and tables in editable forms: the animation, special stage and boss 6 scripts, the hit boxes,
       the objects' definitions, the collision lines, the level table and headers as a command a line, and the
       objects' paths as words, all built back by `--check`
-- [ ] The rest of the named data in editable forms: the songs and effects, the listing's other tables
+- [x] The sound in editable forms: the Z80 driver's listing (`tools/sound_driver.py`, its decoder the same as
+      MAME's at every offset), the songs and effects as a channel and an event a line, read as the driver reads
+      them, and the sound groups, all built back by `--check`
+- [x] The listing's texts, font and tables in editable forms: the texts as PrintText prints them, the font block as
+      PNG, the pointer tables by the names of what they point at, the single hit boxes, built back by `--check`
+- [ ] The RAM's names with their types, from the code that reads them
 - [ ] The translated program, then the decompiled C, the same as the reference in every frame
 
 ## Layout
 
 - `tools/core/`: [arcade-decomp](https://github.com/cheviman/arcade-decomp), the decompiler's core (submodule)
 - `tools/forms/`: the text and WAV forms of the cartridge's data (sprites, words, object layouts, the voice, the
-  scripts and tables)
+  scripts and tables, the texts, the pointer tables and sound groups, the songs and effects)
+- `tools/sound_driver.py`: the Z80 sound driver's listing, and its decoder's check against MAME's (`oracle_z80`)
 - `tools/console/`: [console-decomp](https://github.com/cheviman/console-decomp), the TLCS-900/H and the Neo Geo
   Pocket Color (submodule)
 - `runtime/`: the reader of your cartridge and BIOS (`rom_set.c`), for the tools that run the original code
@@ -86,8 +92,14 @@ Neo South Island and writes frame 1700 as `build/frame_1700.bmp`. `ngpref --help
     py tools/extract_assets.py --check
 
 cut the cartridge's binary files into `assets/` (tile sets as PNG; maps, sprites, palettes, block layouts,
-object layouts and paths as text; the SEGA voice as WAV; the rest as they are), and the scripts and tables the
-listing holds as text, and build them back, byte for byte.
+object layouts, paths, songs and effects as text; the SEGA voice as WAV; the sound driver as it is), and the
+scripts, tables, texts and font the listing holds as text and PNG, and build them back, byte for byte.
+
+    py tools/sound_driver.py --compare-mame
+    py tools/sound_driver.py --entry 0454 --entry 04BA --entry 034A --entry 033C --entry 03E8 --entry 03FB --entry 0504 --entry 03C3 --table 05BA:4
+
+check the Z80 decoder against MAME's (`oracle_z80`, built with the reference tools) and write the driver's listing
+to `build/sound/SoundDriver.lst`, the sequence commands' handlers among its entries.
 
 ## Thanks
 

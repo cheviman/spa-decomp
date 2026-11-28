@@ -3,7 +3,7 @@ Name:        extract_assets.py
 Description: the cartridge's binary files (the ones Valley Bell's disassembly includes whole) and the data the
              listing holds that has a form of its own, cut from the player's own cartridge dump, as they are and
              in forms one can edit, and the check that the edited forms build the cartridge's bytes back exactly
-Version:     0.3.0
+Version:     0.4.0
 Created:     28-11-2026
 Modified:    28-11-2026
 Author:      Sebastian Toyos
@@ -28,21 +28,30 @@ has, from the code that reads it (tools/forms/ has the text and WAV forms):
     and the hidden Sonic screen's tile map, as lines of 16-bit words (words/PATH.txt);
   - the levels' object layouts (Objects.bin, read by LoadObjects) as a list a screen (objects/PATH.txt);
   - the SEGA voice (sound/SegaSound.bin, 8-bit unsigned PCM played by WAVE_OUT on timer 2 at 8000 Hz) as a WAV
-    (sound/PATH.wav).
+    (sound/PATH.wav);
+  - the songs and effects (sound/bgm*.bin, se*.bin: the Z80 driver's bit streams, tools/forms/seq.py) as a channel
+    and an event a line (sequences/PATH.txt); the driver itself (sound/SoundDriver.bin, Z80 code: its listing is
+    tools/sound_driver.py's) stays raw.
 The listing's own data with a form, each label's from its address to the next label's in symbols.txt:
 PalCollection (the palette lines every palette ID indexes, 3 colours of 0BGR a line) as words, 3 a line
 (palettes/PalCollection.txt); and the scripts and tables (tools/forms/script.py: the animation scripts, the hit
 box lists, the special stage's and boss 6's scripts, the objects' definitions ObjectPtrList points at,
-CollisionData, LevelTable and the level headers), a text a run of consecutive labels of those kinds, a command a
-line (scripts/LABEL.txt, LABEL the run's first).
+CollisionData, LevelTable and the level headers; the single hit boxes IDA typed HitBoxDat2), a text a run of
+consecutive labels of those kinds, a command a line (scripts/LABEL.txt, LABEL the run's first); the texts PrintText
+prints (tools/forms/text.py: a line of the screen a line, the letters in PrintText's codes, JIS X 0201's half-width
+katakana for A1-DF), as UTF-8 text (texts/LABEL.txt); the pointer tables (each entry by the name of what it points
+at), the sound groups LoadSoundGroup reads, the sequences' headers and the driver's instrument data
+(tools/forms/data.py, data/LABEL.txt); and the font block's tile data as a PNG (tiles/listing/LABEL.png). A run
+never holds a binary file's bytes, and the save area and the system's block (3F8000-3FFFFF) have no form.
 With --check, nothing is written: each file is built back from its form and compared with the dump's bytes
 at its address (a tile set from its PNG and its count in tiles.txt, the rest from their text, WAV or raw
-copy, a script run from its text). A file missing, a picture of the wrong size or an index above 3, a text
+copy, a run of the listing's data from its text or PNG). A file missing, a picture of the wrong size or an index above 3, a text
 that does not parse, and any byte that differs are each a failure, printed as PATH: what, at most 20 of them,
 then the count of each form and of the failures. It exits 1 if there is any failure, else 0.
   py tools/extract_assets.py [--rom FILE] [--assets assets.txt] [--symbols symbols.txt] [--out assets] [--check]
 """
 import argparse
+import bisect
 import os
 import re
 import struct
@@ -61,6 +70,9 @@ from forms.words import words_to_text, words_from_text
 from forms.objects import objects_to_text, objects_from_text
 from forms.wav import pcm_to_wav, wav_to_pcm
 from forms.script import script_to_text, script_from_text
+from forms.text import text_to_text, text_from_text
+from forms.data import data_to_text, data_from_text
+from forms.seq import seq_to_text, seq_from_text
 
 TILE_PALETTE = [(255, 255, 255), (170, 170, 170), (85, 85, 85), (0, 0, 0)]
 ROM_SIZE = 2097152
@@ -75,13 +87,17 @@ LEVEL_WORDS = re.compile(r"^level/.*_(BlkPlane[12]|BlkTileMap|Coll|PalsPlane[12]
 # block layout is a level's row.
 WORDS_WIDTH = {"BlkTileMap": 16, "Coll": 16, "PalsPlane1": 1, "PalsPlane2": 1, "ObjParams": 2}
 OTHER_WORDS = {"art/HiddenSonic_TileMap.bin": 20}
+# The songs and effects the Z80 driver plays (tools/forms/seq.py, the driver's bit streams: tools/sound_driver.py).
+SEQUENCES = re.compile(r"^sound/(bgm|se)[0-9A-F]{2}\.bin$")
 # The listing's data with a form: label, the form's file, words a line.
 LISTING_DATA = [("PalCollection", "palettes/PalCollection.txt", 3)]
 # The listing's data the game reads as scripts and tables (tools/forms/script.py): each data label's kind, from
 # its name; the objects' definitions are the labels ObjectPtrList points at (InitializeObj reads them through it).
 SCRIPT_KINDS = [
 	("script", re.compile(r"^(AniScr|PAniScr|asLoc)_")),
-	("hitbox", re.compile(r"^((HbBdy|HbAtk|HbGen)_|Spikes_[AB]B[0-9]+$)")),
+	("hitbox", re.compile(r"^((HbBdy|HbAtk|HbGen)_|Spikes_[AB]B[0-9]+$|stru_(3A5786|3A578C|3A5792|3A5798|3A579E|"
+		r"3CFDA8|3D260A|3D2618|3D261E|3D30A2|3D30A8|3D30AE|3DAF22|3DAF28|3DAF2E|3DAF34|3DAF3A|3DAF40|3DAF46|3DAF4C|"
+		r"3DAF52|3DAF58|3E0BEF)$)")),
 	("spcstg", re.compile(r"^(SpcStg_|ss[A-Z])")),
 	("boss6", re.compile(r"^B6Scr_")),
 	("boss6spin", re.compile(r"^(Boss6sScript$|b6sloc_)")),
@@ -90,6 +106,27 @@ SCRIPT_KINDS = [
 	("lvlhdr", re.compile(r"^LvlHdr_")),
 ]
 OBJECT_LIST = "ObjectPtrList"
+# The rest of the listing's data with a form, each label's kind from its name (tools/forms/text.py and data.py):
+# the texts PrintText prints (IDA's string names, Valley Bell's str* and the menus' texts), the sound groups
+# LoadSoundGroup reads, the sequences' headers in front of each song and effect, the driver's instrument data, and
+# the pointer tables: IDA's off_* (offset tables), the player's sprite list (low words), the puzzle's parts (3-byte
+# pointers), and every other data label whose bytes are all u32 that are 0 or
+# a symbol's address, at least one not 0. The tile data in the font block (the K2GE's 16 bytes a tile): the font
+# CopyFontTile copies a letter at a time (16 bytes a letter code), the pause menu's letters, the small digits and
+# the continue screen's tiles after them.
+LISTING_KINDS = [
+	("text", re.compile(r"^(a[A-Z0-9][A-Za-z0-9_]*|asc_[0-9A-F]+|str[A-Z][A-Za-z0-9]*|DebugMenuTxt|LevelSelectTxt|"
+		r"SndTst_(Text|BGMTxt|SETxt|BankTxt)|GetMoreEmText|Credits_StaffTxt|DuelRingsZones)$")),
+	("tiles", re.compile(r"^(Font_Tiles|SmallFnt_[A-Za-z0-9]+|Txt_Continue1)$")),
+	("sndgrp", re.compile(r"^SndGrp_[0-9A-F]{2}$")),
+	("seq", re.compile(r"^Seq_(BGM|SE)_[0-9A-F]{4}$")),
+	("insdata", re.compile(r"^SndDrv_InsData$")),
+	("pointers", re.compile(r"^(off_|Player_SprList$|PuzParts_Ofs[12]$)")),
+]
+# Which form each kind's runs go to; a run holds consecutive labels of one family.
+FAMILY = {"text": "text", "tiles": "tiles", "sndgrp": "data", "seq": "data", "insdata": "data", "pointers": "data"}
+# The save area and the system's block (the cartridge's last 32 KB): the console's, not the game's data.
+SAVE_AREA = 0x3F8000
 
 
 def find_rom(rom_dir):
@@ -155,14 +192,27 @@ def read_data_labels(path):
 	return names
 
 
-def script_runs(rom, symbols, data_labels):
-	"""The runs of consecutive labels the game reads as scripts and tables: a list of (sections, end), sections
-	the run's (address, name, kind) in order, end the address of the next label after it. A label at the address
-	of the section before it (another name of it) is left out."""
+def read_all_symbols(path):
+	"""Every address of symbols.txt but the values (const) mapped to its first name: the names a pointer of the
+	listing's data is written by."""
+	names = {}
+	with open(path, encoding="latin-1") as f:
+		for line in f:
+			parts = line.split()
+			if len(parts) >= 3 and not line.startswith("#") and parts[1] != "const":
+				names.setdefault(int(parts[0], 16), parts[2])
+	return names
+
+
+def listing_runs(rom, symbols, data_labels, names, bincludes):
+	"""The runs of consecutive labels of the listing's data that have a form: a list of (family, sections, end),
+	family "script" (tools/forms/script.py), "text", "data" or "tiles", sections the run's (address, name, kind)
+	in order, end the address of the next label after it or of a binary file that starts before it (a run never
+	holds a binclude's bytes). A label at the address of the section before it (another name of it) is left out."""
 	kinds = {}
 	for address, name in symbols:
-		if name in data_labels:
-			kind = next((k for k, pattern in SCRIPT_KINDS if pattern.match(name)), None)
+		if name in data_labels and address < SAVE_AREA:
+			kind = next((k for k, pattern in SCRIPT_KINDS + LISTING_KINDS if pattern.match(name)), None)
 			if kind:
 				kinds[name] = kind
 	span = listing_data_range(symbols, OBJECT_LIST)
@@ -173,19 +223,91 @@ def script_runs(rom, symbols, data_labels):
 		for (pointer,) in struct.iter_unpack("<I", rom[span[0] - CARTRIDGE_BASE:span[1] - CARTRIDGE_BASE]):
 			if pointer in first_name:
 				kinds[first_name[pointer]] = "object"
+	starts = sorted(bincludes)
+	addresses = [address for address, _ in symbols]
+	following = {}
+	for address, name in symbols:
+		k = bisect.bisect_right(addresses, address)
+		end = addresses[k] if k < len(addresses) else CARTRIDGE_BASE + ROM_SIZE
+		j = bisect.bisect_right(starts, address)
+		following[name] = min(end, starts[j]) if j < len(starts) else end
+	for address, name in symbols:
+		data = rom[address - CARTRIDGE_BASE:following[name] - CARTRIDGE_BASE]
+		if name in data_labels and name not in kinds and address < SAVE_AREA and data and len(data) % 4 == 0:
+			values = [v for (v,) in struct.iter_unpack("<I", data)]
+			if any(values) and all(v == 0 or v in names for v in values):
+				kinds[name] = "pointers"
 	runs = []
 	current = []
 	for address, name in symbols:
 		if current and address == current[-1][0]:
 			continue
-		if name in kinds:
-			current.append((address, name, kinds[name]))
-		elif current:
-			runs.append((current, address))
+		kind = kinds.get(name)
+		family = FAMILY.get(kind, "script")
+		if current and (not kind or family != current_family or following[current[-1][1]] < address):
+			runs.append((current_family, current, min(address, following[current[-1][1]])))
 			current = []
+		if kind:
+			current_family = family
+			current.append((address, name, kind))
 	if current:
-		runs.append((current, CARTRIDGE_BASE + ROM_SIZE))
+		runs.append((current_family, current, following[current[-1][1]]))
 	return runs
+
+
+RUN_FOLDERS = {"script": "scripts", "text": "texts", "data": "data"}
+RUN_HEADERS = {
+	"script": "the listing's data as the game reads it (tools/forms/script.py), a section a label: KIND NAME, then "
+		"its commands",
+	"text": "the texts as PrintText prints them (tools/forms/text.py), a section a label: text NAME, then its lines",
+	"data": "the listing's tables, sound groups and headers (tools/forms/data.py), a section a label: KIND NAME, then "
+		"its entries",
+}
+
+
+def run_path(out_dir, family, sections):
+	"""Where the form of a run of the listing's data is written: a text named by its first label, or for tile
+	data a PNG."""
+	if family == "tiles":
+		return os.path.join(out_dir, "tiles", "listing", sections[0][1] + ".png")
+	return os.path.join(out_dir, RUN_FOLDERS[family], sections[0][1] + ".txt")
+
+
+def run_to_text(family, data, base, sections, names, sprites):
+	"""The text lines of a run of the listing's data (not tiles), or None if its bytes do not fit the form."""
+	if family == "script":
+		return script_to_text(data, base, sections, names, sprites)
+	if family == "text":
+		return text_to_text(data, base, sections)
+	return data_to_text(data, base, sections, names)
+
+
+def run_fits(family, data, base, sections, names, sprites):
+	"""Whether the bytes of a run fit its family's form (if not, the asm source stays their only form)."""
+	if family == "tiles":
+		return len(data) % 16 == 0 and 0 < len(data) // 16 <= 0xFFFF
+	return run_to_text(family, data, base, sections, names, sprites) is not None
+
+
+def run_back(family, path, base, addresses, sprite_addresses, length):
+	"""The bytes the form of a run builds back, or a str saying why it cannot."""
+	if not os.path.exists(path):
+		return f"missing {path}"
+	if family == "tiles":
+		try:
+			rows, _ = read_png_indexed(path)
+		except Exception as e:
+			return str(e)
+		built = build_tile_data(rows, length // 16)
+		return "picture of the wrong size or an index above 3" if built is None else built[2:]
+	if family == "text":
+		with open(path, encoding="utf-8") as f:
+			built = text_from_text([line.rstrip("\r\n") for line in f])
+	elif family == "data":
+		built = data_from_text(read_lines(path), base, addresses)
+	else:
+		built = script_from_text(read_lines(path), base, addresses, sprite_addresses)
+	return f"the {family} text does not parse" if built is None else built
 
 
 def level_widths(rom, symbols):
@@ -218,6 +340,8 @@ def form_of(path):
 		return "objects"
 	if path == "sound/SegaSound.bin":
 		return "wav"
+	if SEQUENCES.match(path):
+		return "sequence"
 	return "raw"
 
 
@@ -236,7 +360,7 @@ def _form_path(out_dir, form, path):
 		return os.path.join(out_dir, "sound", path + ".wav")
 	if form == "raw":
 		return os.path.join(out_dir, "raw", path)
-	return os.path.join(out_dir, form + "s" if form == "sprite" else form, path + ".txt")
+	return os.path.join(out_dir, form + "s" if form in ("sprite", "sequence") else form, path + ".txt")
 
 
 def tile_to_pixels(data, offset):
@@ -379,6 +503,8 @@ def form_fits(form, path, data):
 		return words_to_text(data, 1) is not None
 	if form == "objects":
 		return objects_to_text(data) is not None
+	if form == "sequence":
+		return seq_to_text(data) is not None
 	return form == "wav"
 
 
@@ -413,6 +539,8 @@ def write_form(form, path, data, out_dir, widths, address, sprite_tiles):
 		lines = words_to_text(data, width, True)
 	elif form == "objects":
 		lines = objects_to_text(data)
+	elif form == "sequence":
+		lines = seq_to_text(data)
 	elif form == "wav":
 		os.makedirs(os.path.dirname(target), exist_ok=True)
 		with open(target, "wb") as f:
@@ -451,7 +579,7 @@ def build_back(form, path, out_dir, tile_counts):
 		return "not an 8-bit mono PCM WAV" if built is None else built
 	lines = read_lines(target)
 	built = {"map": build_map_data, "sprite": sprite_from_text, "words": words_from_text,
-		"objects": objects_from_text}[form](lines)
+		"objects": objects_from_text, "sequence": seq_from_text}[form](lines)
 	return f"the {form} text does not parse" if built is None else built
 
 
@@ -501,11 +629,16 @@ def main():
 			print(f"{label} is not in {symbols_path}", file=sys.stderr)
 			sys.exit(1)
 		listing.append((label, span[0], span[1] - span[0], target, width))
-	runs = script_runs(rom, symbols, read_data_labels(symbols_path))
 	label_names = {}
 	for address, name in symbols:
 		label_names.setdefault(address, name)
-	label_addresses = {name: address for address, name in symbols}
+	# The names the data's pointers are written by: every symbol's, the cartridge's labels as the scripts name them.
+	names = read_all_symbols(symbols_path)
+	names.update(label_names)
+	label_addresses = {name: address for address, name in names.items()}
+	label_addresses.update({name: address for address, name in symbols})
+	runs = listing_runs(rom, symbols, read_data_labels(symbols_path), names,
+		[address for address, length, path, label in entries])
 	sprite_names = {address: path for address, length, path, label in entries if path.endswith(".spr")}
 	sprite_addresses = {path: address for address, path in sprite_names.items()}
 
@@ -538,25 +671,27 @@ def main():
 			built = words_from_text(read_lines(path)) if os.path.exists(path) else f"missing {path}"
 			compare(failures, label, "the words text does not parse" if built is None else built,
 				rom[address - CARTRIDGE_BASE:address - CARTRIDGE_BASE + length])
-		for sections, end in runs:
+		for family, sections, end in runs:
 			base = sections[0][0]
 			expected = rom[base - CARTRIDGE_BASE:end - CARTRIDGE_BASE]
 			# As for the binary files, whether a run fits its form is decided from the dump's bytes.
-			if script_to_text(expected, base, sections, label_names, sprite_names) is None:
+			if not run_fits(family, expected, base, sections, label_names, sprite_names):
 				counts["listing raw"] = counts.get("listing raw", 0) + 1
 				continue
-			counts["scripts"] = counts.get("scripts", 0) + 1
-			counts["script labels"] = counts.get("script labels", 0) + len(sections)
-			path = os.path.join(out_dir, "scripts", sections[0][1] + ".txt")
-			built = (script_from_text(read_lines(path), base, label_addresses, sprite_addresses)
-				if os.path.exists(path) else f"missing {path}")
-			compare(failures, sections[0][1], "the script text does not parse" if built is None else built, expected)
+			key = "listing tiles" if family == "tiles" else family  # apart from the binary files' tile sets
+			counts[key] = counts.get(key, 0) + 1
+			counts[key + " labels"] = counts.get(key + " labels", 0) + len(sections)
+			built = run_back(family, run_path(out_dir, family, sections), base, label_addresses, sprite_addresses,
+				len(expected))
+			compare(failures, sections[0][1], built, expected)
 
 		for failure in failures[:20]:
 			print(failure)
 		names = [("tiles", "tile sets"), ("map", "maps"), ("sprite", "sprites"), ("words", "word files"),
-			("objects", "object layouts"), ("wav", "WAV"), ("listing", "listing data"),
-			("scripts", "script and table runs"), ("script labels", "labels in them"),
+			("objects", "object layouts"), ("wav", "WAV"), ("sequence", "songs and effects"), ("listing", "listing data"),
+			("script", "script and table runs"), ("script labels", "labels in them"), ("text", "text runs"),
+			("text labels", "labels in them"), ("data", "data runs"), ("data labels", "labels in them"),
+			("listing tiles", "listing tile sets"), ("listing tiles labels", "labels in them"),
 			("listing raw", "runs with no form"), ("raw", "raw")]
 		print("checked: " + ", ".join(f"{counts.get(k, 0)} {name}" for k, name in names) + f"; {len(failures)} failures")
 		sys.exit(1 if failures else 0)
@@ -589,19 +724,27 @@ def main():
 		write_lines(os.path.join(out_dir, target), [f"# {label}: {length // 6} palette lines of 3 colours (0BGR), "
 			"the line's palette ID after the #"] + lines)
 
-	scripts_written = 0
-	script_labels = 0
-	for sections, end in runs:
+	written_runs = {}
+	for family, sections, end in runs:
 		base = sections[0][0]
-		lines = script_to_text(rom[base - CARTRIDGE_BASE:end - CARTRIDGE_BASE], base, sections, label_names,
-			sprite_names)
-		if lines is None:
-			continue
-		scripts_written += 1
-		script_labels += len(sections)
-		header = [f"# {base:06X}-{end:06X}: the listing's data as the game reads it (tools/forms/script.py), a "
-			"section a label: KIND NAME, then its commands"]
-		write_lines(os.path.join(out_dir, "scripts", sections[0][1] + ".txt"), header + lines)
+		data = rom[base - CARTRIDGE_BASE:end - CARTRIDGE_BASE]
+		path = run_path(out_dir, family, sections)
+		if family == "tiles":
+			result = build_tile_png(struct.pack("<H", len(data) // 16) + data) if len(data) % 16 == 0 else None
+			if not result:
+				continue
+			os.makedirs(os.path.dirname(path), exist_ok=True)
+			write_png_indexed(path, result[0], TILE_PALETTE, 4)
+		else:
+			lines = run_to_text(family, data, base, sections, label_names, sprite_names)
+			if lines is None:
+				continue
+			header = [f"# {base:06X}-{end:06X}: {RUN_HEADERS[family]}"]
+			os.makedirs(os.path.dirname(path), exist_ok=True)
+			with open(path, "w", encoding="utf-8" if family == "text" else "latin-1", newline="\n") as f:
+				f.write("\n".join(header + lines) + "\n")
+		runs_done, labels_done = written_runs.get(family, (0, 0))
+		written_runs[family] = (runs_done + 1, labels_done + len(sections))
 
 	tiles_txt_path = os.path.join(out_dir, "tiles.txt")
 	os.makedirs(out_dir, exist_ok=True)
@@ -615,8 +758,12 @@ def main():
 	print(f"word files as text: {written.get('words', 0)}")
 	print(f"object layouts as text: {written.get('objects', 0)}")
 	print(f"sounds as WAV: {written.get('wav', 0)}")
+	print(f"songs and effects as text: {written.get('sequence', 0)}")
 	print(f"listing data as text: {len(listing)} ({', '.join(label for label, *_ in listing)})")
-	print(f"script and table runs as text: {scripts_written} of {len(runs)} ({script_labels} labels)")
+	for family, what in (("script", "script and table runs as text"), ("text", "text runs as text"),
+			("data", "pointer table and sound data runs as text"), ("tiles", "listing tile data as PNG")):
+		runs_done, labels_done = written_runs.get(family, (0, 0))
+		print(f"{what}: {runs_done} of {sum(1 for f, _, _ in runs if f == family)} ({labels_done} labels)")
 	kinds = {}
 	for path in raw_only:
 		kind = os.path.splitext(path)[1] or "(none)"
