@@ -12,7 +12,7 @@
 #   TYPE: for RAM, the width the code reads and writes it with (u8, u16, s16, u32, ptr32, a record's size),
 #         from tools/ram_refs.py: the accesses to the address, and to the offset from XIZ (or XIX) in the
 #         functions that hold the record there; - for code.
-# Every row in the first three sections was checked in build/asm/Main.lst. The unchecked ones are last, marked
+# Every row in the first three sections was checked in build/asm/Main.lst, the fourth's in the nineteenth round. The unchecked ones are last, marked
 # UNCHECKED, and the conflicts (Redux and Valley Bell, or either and the code) are in docs/plan.md's eighteenth
 # round.
 
@@ -164,14 +164,23 @@
 006AE8  var    TimeOverOption   -                          u8
 006B4A  var    DonePuzzleMask   -                          u8
 
+# ======== checked in the nineteenth round (the listing, and ngpref --watch) ========
+
+39D085  code   loc_39D085       -                          -        # not Redux's "level manager task": 6754's first state sets loc_39D08C, which goes to loc_39CE89 on bit 6 of byte_6713 (PlayInvincMusic: the invincibility) and to loc_39CFA2 on bit 5 (sound 8C, the shield: SET 5 at 39D020 "set Shield active")
+39B508  func   sub_39B508       resolve_ground_surface_collision - # called by Plr_Walking's and Plr_Rolling's states only (399F1B, 399F61), after Plr_CalcXYSpeed: the grounded states' collision; four quadrants of the angle, two sensors
+39B83E  func   sub_39B83E       check_ground_attachment    -        # carry when there is no ground: both its state callers then go to Plr_LeaveGround (sub_3999E2 by SwitchPlrMove, Plr_CheckNoGrnd)
+3C9370  func   sub_3C9370       -                          -        # as Redux says: bit 0 of word_68F5 asks for two tile map copies (LDIRW from 68F6 and dword_68FE, counts word_68FC and word_6904), bit 2 for sub_3C93DB's
+006751  var    byte_6751        -                          u8       # not Chaotic Space's stage: the player's record's +49 (6708+49h). ngpref --watch 6751 (boss_lu, last_utopia): 0 by Plr_DefaultAni (399E58), 5 by Plr_Hurt (39AA5D), 1 by the animation scripts' as5_Copy1 (23E722); chaotic_space only clears it (39ECEC) and reads it (39ED07, CP 5; 39B41F through XIZ+49h)
+291613  func   Obj_AddSpeedY    -                          -        # Valley Bell's name is the other's: it adds +1A to +11 and +12, X by his own PlayerPosXfct8 and PlayerPosX (the eighteenth round's conflict)
+291621  code   Obj_AddSpeedX    -                          -        # likewise: it adds +1C to +15 and +16, Y
+00507A  var    word_507A        plane2_camera_x_start      s16      # Plane2_PosX's least: CP (word_507A),DE; JR LE (loc_39CA2C)
+00507C  var    word_507C        plane2_camera_x_end        s16      # its most: CP (word_507C),DE; JR GE (loc_39CA49)
+00507E  var    word_507E        plane2_camera_y_end        s16      # Plane2_PosY's most: JR GE (loc_39C99D)
+005080  var    word_5080        plane2_camera_y_start      s16      # its least: JR LE (loc_39C98B)
+
 # ======== UNCHECKED: the note's meaning not seen in the code ========
 
-39D085  code   loc_39D085       -                          -        # UNCHECKED: "level manager task" (the state is registered at 6754: checked; what it manages: not)
-39B508  func   sub_39B508       resolve_ground_surface_collision - # UNCHECKED: four quadrants of the angle, two sensors (2 callers; word_6688's writer)
-39B83E  func   sub_39B83E       check_ground_attachment    -        # UNCHECKED: probes 8 beyond the radius, carry when no ground (3 callers)
-39AAF7  code   Plr_Floating     -                          -        # UNCHECKED: the airborne body; Redux names a player_state_airborne with no address
-3C9370  func   sub_3C9370       -                          -        # UNCHECKED: "conditional tile map copies" (VBlankInt)
-23E9A1  func   sub_23E9A1       -                          -        # UNCHECKED: "a counted batch through two routines" (VBlankInt)
-006751  var    byte_6751        -                          u8       # UNCHECKED: Chaotic Space's stage, 1 the descent to 5 (14 labels write or read it, as a byte)
-006F83  bios   byte_6F83        -                          u8       # UNCHECKED: the second pad record's source; Redux does not know it either
-0040B2  var    -                -                          -        # UNCHECKED: the HUD's record in one run (4196 in another); records are not at fixed places
+39AAF7  code   Plr_Floating     -                          -        # UNCHECKED: the airborne body; Redux names a player_state_airborne with no address (Valley Bell's name kept: nothing to apply)
+23E9A1  func   sub_23E9A1       -                          -        # UNCHECKED: "a counted batch through two routines" (VBlankInt): up to 2 pointers queued at unk_502E, byte_5036 their count, each through sub_23E8F3; what they draw not seen
+006F83  bios   byte_6F83        -                          u8       # UNCHECKED: the second pad record's source; Redux does not know it either. ngpref --watch 6F83 (rooms_duel): the BIOS writes 40h at FF1C6A before the hand-over and nothing writes it after; ReadJoypad reads 40h (23C37B) every frame
+0040B2  var    -                -                          -        # UNCHECKED: the HUD's record in one run (4196 in another); records are not at fixed places (no name: a record's place is the allocator's)

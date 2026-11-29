@@ -945,6 +945,114 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
   request ("hacelo sin cranker"): none of their output was used. The notes were read, and the tools and the file
   written, by Claude.
 
+## What the nineteenth round found (the names in symbols.txt, and the translator's first step, 28-11-2026)
+
+- **`names.txt`** (new, beside `symbols.txt`): the names and types `symbols.txt` takes over the listing's, which
+  `tools/listing_map.py` (0.2.0, `--names`, `names.txt` by default; `--names -` writes the listing's alone) reads:
+  each row renames the symbol at its address, in Valley Bell's style (CamelCase, his abbreviations, at most 15
+  characters), or adds one where the listing has none, and gives it its type (u8 s8 u16 s16 u32, a STRUCT after a
+  pointer, a record, TYPE[N]); its `struct` and `field` lines (arcade-decomp's `load_names` format) go to the end of
+  `symbols.txt`: `Object` (0x4C bytes: State, Prev, Next, Creator, Depth, Flags, AniScript), `Joypad` (6) and
+  `SprEntry` (12). A renamed symbol's comment starts with "Valley Bell's NAME", the listing's name, which
+  `tools/ram_refs.py` (and any tool that reads the listing beside `symbols.txt`) maps back. 88 rows: 38 renamed
+  (`InitObjList`, `RunObjList`, the player's states `Plr_IdleState`... `Death_WaitState`, `Plr_GroundColl`,
+  `Plr_ProbeGround`, `CamFollowPlrX`/`Y`, `CamLimitMinX`... , `PlayerAngle`, `PlayerSpeedX`/`Y`, `PowerUpObject`,
+  `VBlankCallback`...), 4 added (`JoypadRepHold`, `JoypadRepCntr`, `JoypadRepDelay`, `SprObjList`, and
+  `PlayerLookTimer`, the byte at `PlayerSpdshChrg`'s place), the rest typed only. Every row is a row of
+  `names_redux.txt` checked in the eighteenth round or in this one; the 4 still unchecked give no name.
+  `symbols.txt` against the round before: 118 lines in, 85 out (the header's 5 and 2), each change one of
+  `names.txt`'s rows (`.cranker/r19/check_override.py`: 0 failures; it fails on a wrong name, on a type left out
+  and on a row whose `names_redux.txt` row is not checked). `extract_assets.py --check` 0 failures (`read_all_symbols`
+  skips the records' lines).
+- **Valley Bell's `Obj_AddSpeedY` and `Obj_AddSpeedX` swapped back** (the eighteenth round's conflict): 291613 is
+  `Obj_AddSpeedX`, 291621 `Obj_AddSpeedY`, by what they add to (his own `PlayerPosX` and `PlayerPosY`).
+- **`ngpref --watch FIRST LAST FILE [--watch-reads]`** (console-decomp): every write (and read) of the TMP95C061
+  to those bytes, with the frame and the instruction's PC. With it and the listing, five of the nine unchecked rows:
+  - `loc_39D085`, 6754's first state, is no "level manager" (Redux): it waits for bit 6 of `PlayerFlags`
+    (invincibility: `PlayInvincMusic` at `loc_39CE89`) or bit 5 (the shield: sound 8C at `loc_39CFA2`, set at
+    39D020) and draws them: `PowerUp_Init`, its record `PowerUpObject`.
+  - `byte_6751` is no "Chaotic Space's stage" (Redux): it is the player's record's +49 (`PlayerAction`). The watch in
+    `boss_lu` and `last_utopia`: 0 by `Plr_DefaultAni` (399E58), 5 by `Plr_Hurt` (39AA5D), 1 by the animation
+    scripts' `as5_Copy1` (23E722); `chaotic_space` only clears it (39ECEC) and compares it with 5 (39ED07).
+  - `sub_39B83E` (`Plr_ProbeGround`): carry when there is no ground, and both its state callers then go to
+    `Plr_LeaveGround`; `sub_39B508` (`Plr_GroundColl`): the collision of the two grounded states only (walk, roll);
+    `sub_3C9370` (`CopyReqTileMaps`): bit 0 of `word_68F5` asks for two tile map copies, bit 2 for a third.
+  - The camera's bounds (`word_507A`-`word_5080`): which is the least and which the most, from the compares.
+  - Left unchecked: `Plr_Floating` (Valley Bell's name kept: nothing to apply), `sub_23E9A1` (a queue of two
+    pointers at `unk_502E`, what they draw not seen), `byte_6F83` (the watch in `rooms_duel`: the BIOS writes 40h
+    before the hand-over and nothing after; `ReadJoypad` reads it every frame: not a pad, but what it is, not seen)
+    and `0040B2` (a record's place is the allocator's: no name).
+- **What the core gives for other CPUs**: arcade-decomp's `main` has the V60's translator (`recompile.py`, through
+  `v60/lift.py` and the IR) and the Z80's decompiler (`z80/`); the 68000's translator (`m68000/translate.py`,
+  `lift.py`, `emit_c.py`, Spinball's and TMNT's) is on its `simpsons` branch, which Spinball's `tools/core` holds:
+  the instruction's C from its IR, the calls and returns through the runtime, the board's frame at the main loop's
+  idle point. As decided (26-11-2026), nothing of the NGP goes to arcade-decomp: the TLCS-900/H's translator is
+  console-decomp's (`tlcs900/`), and only the decompiler later comes from the core.
+- **The translator, its first step: an instruction at a time, MAME's core's semantics exactly** (console-decomp):
+  - `tlcs900/port_ops.py` writes `ngp/runtime/src/tlcs900.c` (and `include/ngp/tlcs900_ops.h`) from MAME's
+    `900tbl.hxx`: every function before its decode (the flags' arithmetic, the register accessors, `condition_true`
+    and the 365 operation handlers) in C, statement for statement, on `tlcs900_t` (`ngp/tlcs900.h`: MAME's members
+    without the `m_`), the bus the host's byte read and write (a word or long a byte at a time, the lowest address
+    first, as MAME's 8-bit space), the TLCS-900/H's cycle counts as constants. `--check`: the files are the ones it
+    writes. It compiles with no warning at MSVC's /W3.
+  - `tlcs900/stage.py`: MAME's decode (`prepare_operands`, the prefix handlers `op_80` to `op_F0`, `oC8`, `oD8`,
+    `op_E8`, with `tlcs900h_device`'s tables parsed from `900htbl.hxx`) staged: run at translate time on the
+    instruction's bytes, it works out what they give (the tables' entries, the immediates, the displacements, the
+    registers' codes, `m_op`, `m_pc` at each point, the cycles) and writes the C of what only the run knows (a
+    register's value through MAME's accessor, whose bank is the run's; `(-xrr)` and `(xrr+)`'s change of the
+    register), then the operation's call with `pc` and `op` as MAME's are when it runs and MAME's cycles; `op_LDX`,
+    the one operation that reads its own bytes, is written whole; every instruction's C starts by clearing
+    `prefetch_clear`, as its first RDOP does; `m_pc` is `c->pc.d` plus what the decode read (below: its high byte).
+  - `tlcs900/translate.py`: each instruction a case of a switch on its address, 2500 a file, and
+    `ngp_translated_step(c)`, the one at `c->pc.d`. spa-decomp's `tools/recompile.py` gives it the listing's 49979
+    instructions (`cartridge_map.tsv`'s code rows) from the user's cartridge into `build/generated/`: all 49979
+    translated, each the listing's length. CMake builds them (at /Od: MSVC's optimizer takes minutes a file of
+    2500 cases) into `ngpref_translated` when `build/generated/translated.c` is there.
+  - **The check**: `ngpref_translated --check-translated FILE` (console-decomp's `ngp/reference/translated.hxx`):
+    at every instruction of the cartridge MAME starts, its state is copied into a `tlcs900_t` and the bytes its
+    instruction reads and writes are kept; when it has run (at `tlcs900_handle_ad`, before the A/D, the timers and
+    the micro DMA, whose effects are the board's), the translation runs on the copy with MAME's bytes for its reads,
+    and every register of every bank, SR, F', the DMA registers, the cycles, `check_irqs`, `irq_inhibit`,
+    `prefetch_clear`, `halted`, the register bank, and every byte read and written with its address, in order, are
+    compared. A write of the TMP95C061's own registers (000000-00007F) sets `check_irqs` in the device (MAME's
+    `inte_w` and the others; the runtime's `tmp95c061.c` the same): the host's, taken from MAME there.
+  - **This round's criterion, met**: the boot to the SEGA screen (`neo_south_island`, frames 1-600: 2468745
+    instructions, 1342 addresses) and the whole of `neo_south_island` (3000 frames: the boot, the title, the menu,
+    Neo South Island act 1 played: 45549121 instructions, 5692 addresses), every instruction the same as MAME's, 0
+    differences, 0 with no translation. It fails on one case's cycles changed (141 differences, `PUSH XBC` at 2000A4)
+    and on `add8`'s carry wrong in `tlcs900.c` (486, `ADD A,(5086h)` at 2911DB). On the first run two differences
+    were the check's, not the translation's: `check_irqs` set by an interrupt register's write (3F226F), and by the
+    A/D's end, which MAME runs before `tlcs900_handle_timers` (every 600 frames at 2000A4): the compare moved to
+    `tlcs900_handle_ad`. The first run of the 54 scenarios found three more, the bosses': a write of the board's
+    I/O (`LD (0A2h),WA`, `LD (0BAh),P1`, the Z80's side) sets `check_irqs` through the input line it raises (the
+    host's too: the rule is now 000000-0000FF); `LD WA,(XIX+)` at 23E46F with XIX's high byte set reads through the
+    space's 24 bits (the check keeps MAME's addresses masked, as the translation's bus does); and 56 addresses of
+    boss 4's and 5's code at 3E2A87-3E2B23 had "no translation", because the game reaches them through
+    `TribytePtr loc_3E2A87`, a 3-byte pointer it reads as a long: the PC keeps the fourth byte. MAME fetches through
+    24 bits but keeps the 32 (a CALL pushes them, a JR adds to them), so the translation does the same: every
+    instruction adds its length to `c->pc.d` and works out its relative targets on it, never a constant, and the
+    switch takes `c->pc.d`'s 24 bits. boss_4-2 then: 156001452 instructions, 9135 addresses, 0 differences.
+  - **The 54 scenarios, run again after those fixes**: 8324836020 instructions of the cartridge beside MAME's
+    (from 10246198 in `setup` to 568165524 in `objects_6-2`; up to 11160 addresses in one, `true_ending`), 0
+    differences, 0 with no translation, in every one.
+- **What is left of step 7** (the translator): the functions (the static analysis of the program from its entries,
+  the vectors and `ngpref --jumps`' computed jumps, as `m68000/analysis.py` does for the 68000), their flow as C
+  (gotos inside a function, calls, the returns and the jumps through a register through the runtime), and the board
+  around them: the runtime's board (`ngp/machine.h`), the TMP95C061's devices, the K2GE and the sound side running
+  the translated program by frames, the interrupts taken where MAME takes them (after the instruction, with the
+  cycles the translation counts: the same as MAME's, which is what makes the timers and the frames the same), the
+  Z80's program (the driver, translated with the core's `z80/`) or MAME's Z80 at first; then the step's criterion:
+  the same hashes as `ngpref` in every frame of every scenario. Then the decompiler (arcade-decomp's core with a
+  TLCS-900/H lift into its IR), the RAM's types for the 278 `var` entries from the widths the translated code reads
+  and writes them with, the noise report.
+- **The local worker** (this session: its numbers in the summary): the map of `listing_map.py` (used), the draft of
+  the override's check (cut at 4096 tokens the first time; the second missed two rules of the spec, the comment of
+  the new line and an address with two names, and a nested counter; fixed here after the worker's server filled
+  up: 0 failures, and it fails on the three negative cases), the map of `recompile.py`, the staged decode's draft
+  (stopped unstarted: the local server was full with other sessions' requests and the remote refused them, HTTP 400)
+  and a review of `stage.py` against MAME's C++ (no difference found, cut at 4000 tokens). The decode, the port,
+  the translator and the check were written by Claude.
+
 ## The steps, each with its check
 
 1. **Repositories**: `spa-decomp` (tools/core = arcade-decomp, tools/console = console-decomp on `ngp`) and
@@ -998,7 +1106,13 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
    the listing's data step 6 left (from the code that reads it). To read first, for the names and the RAM's types: Sonic Pocket Redux's `docs/notes/` (sprites, level map, collision, camera, player, the task scheduler),
    facts to check against the listing and `ngpref` before a name is given, never its code (no license). Begun
    28-11-2026 (the eighteenth round): Redux's names and types checked against the listing (`names_redux.txt`, 125 of
-   134 rows checked, the conflicts in that round; `tools/ram_refs.py` for the accesses and their widths); not yet in
-   `symbols.txt`.
+   134 rows checked, the conflicts in that round; `tools/ram_refs.py` for the accesses and their widths); the
+   nineteenth round put them in `symbols.txt` (`names.txt`, 88 rows: names in Valley Bell's style, types, the
+   records' fields; 5 of the 9 unchecked rows checked, 4 of Redux's meanings wrong) and took the translator's first
+   step: every instruction translated (console-decomp's `tlcs900/translate.py`, `stage.py`, `ngp/runtime/src/tlcs900.c`;
+   `tools/recompile.py`) and run beside MAME's core an instruction at a time (`ngpref_translated
+   --check-translated`): the same registers, flags, cycles and bus accesses in every instruction of the 54
+   scenarios. Left (the nineteenth round's list): the functions and their flow as C on the runtime's board by
+   frames, to the step's check; then the decompiler, the RAM's types, the noise report.
 8. **The port** (SDL 3, the minimum of ports-dispositivos, 64-bit only). Check: that minimum, and the resource bar
    measured (RAM, time per frame with SDL's software renderer forced).

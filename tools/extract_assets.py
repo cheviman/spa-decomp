@@ -199,7 +199,7 @@ def read_all_symbols(path):
 	with open(path, encoding="latin-1") as f:
 		for line in f:
 			parts = line.split()
-			if len(parts) >= 3 and not line.startswith("#") and parts[1] != "const":
+			if len(parts) >= 3 and not line.startswith("#") and parts[1] != "const" and parts[0] not in ("struct", "field"):
 				names.setdefault(int(parts[0], 16), parts[2])
 	return names
 

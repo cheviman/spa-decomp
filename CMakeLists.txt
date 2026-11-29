@@ -2,7 +2,7 @@
 # Description: build of Sonic the Hedgehog Pocket Adventure's development tools
 # Version:     0.1.0
 # Created:     26-11-2026
-# Modified:    26-11-2026
+# Modified:    28-11-2026
 # Author:      Sebastian Toyos
 cmake_minimum_required(VERSION 3.20)
 project(spa C CXX)
@@ -44,6 +44,18 @@ if(SPA_REFERENCE_TOOLS)
 		message(FATAL_ERROR "The reference tools need Python 3 (MAME's Z80 core is written by a Python script)")
 	endif()
 	set(NGP_GAME_DATA spa_rom_set)
+	# The program translated an instruction at a time (tools/recompile.py writes it from your cartridge into
+	# build/generated): ngpref_translated runs it beside MAME's core (--check-translated)
+	if(EXISTS ${CMAKE_SOURCE_DIR}/build/generated/translated.c)
+		file(GLOB SPA_TRANSLATED_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/build/generated/translated*.c)
+		add_library(spa_translated STATIC ${SPA_TRANSLATED_SOURCES})
+		target_link_libraries(spa_translated PUBLIC ngp_runtime)
+		if(MSVC)
+			# (switches of 2500 cases: MSVC's optimizer takes minutes a file over them)
+			target_compile_options(spa_translated PRIVATE /Od)
+		endif()
+		set(NGP_TRANSLATED spa_translated)
+	endif()
 	include(${NGP_CONSOLE}/reference/reference.cmake)
 	# MAME's Z80 disassembler over an image, one line an offset: the check of tools/core/z80/disassembler.py on
 	# the sound driver (tools/sound_driver.py --compare-mame)

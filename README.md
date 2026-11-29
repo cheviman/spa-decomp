@@ -11,7 +11,7 @@ Work in progress: just started (`docs/plan.md`).
 
 ## Status
 
-As of 2026-11-28:
+As of 2026-11-28 (the nineteenth round):
 
 - [x] Cartridge verification: the World release, CRC32 356f0849 (MAME's `sonic`) or 8bd22145 (the same with its
       save area erased)
@@ -60,8 +60,16 @@ As of 2026-11-28:
 - [x] Sonic Pocket Redux's names checked against the listing (`names_redux.txt`): its notes' names for the
       routines, the RAM and the records' fields, with the widths the code reads and writes them with
       (`tools/ram_refs.py`), and where it and Valley Bell's disassembly disagree (`docs/plan.md`)
-- [ ] The RAM's names with their types, from the code that reads them
-- [ ] The translated program, then the decompiled C, the same as the reference in every frame
+- [x] The names in `symbols.txt` (`names.txt`, which `tools/listing_map.py` applies over the listing's): the
+      checked names of `names_redux.txt` in Valley Bell's style, with their types and the records' fields
+      (the objects, the pads, the sprite list), and the four of Redux's names the code and `ngpref --watch` show
+      wrong
+- [ ] The RAM's names with their types for the rest, from the code that reads them
+- [x] The program translated to C an instruction at a time (`tools/recompile.py`, console-decomp's
+      `tlcs900/translate.py`): every instruction the scenarios run gives the same registers, flags, cycles and
+      bus accesses as MAME's core (`ngpref_translated --check-translated`)
+- [ ] The translated program's functions on the runtime's board, the same as the reference in every frame; then
+      the decompiled C
 
 ## Layout
 
@@ -74,7 +82,9 @@ As of 2026-11-28:
 - `runtime/`: the reader of your cartridge and BIOS (`rom_set.c`), for the tools that run the original code
 - `tests/controls/`: the scenarios, controls scripts for `ngpref` (format in console-decomp's `ngp/script.h`)
 - `tools/ram_refs.py`: the instructions that read and write a RAM address or a record's field, with their widths
+- `tools/recompile.py`: the program translated to C an instruction at a time, into `build/generated/`
 - `symbols.txt`, `assets.txt`: the program's names and the binary files' places (addresses only, no game data)
+- `names.txt`: the names and types `symbols.txt` takes over the listing's (`tools/listing_map.py` applies them)
 - `names_redux.txt`: names proposed from Sonic Pocket Redux's notes, each checked against the listing
 - `assets/`: the binary files cut from your dump by `tools/extract_assets.py` (ignored by git)
 - `rom/`: your dumps (ignored by git)
@@ -105,6 +115,15 @@ scripts, tables, texts and font the listing holds as text and PNG, and build the
 
 check the Z80 decoder against MAME's (`oracle_z80`, built with the reference tools) and write the driver's listing
 to `build/sound/SoundDriver.lst`, the sequence commands' handlers among its entries.
+
+    py tools/recompile.py
+    cmake -S . -B build/msvc
+    cmake --build build/msvc --config Release --target ngpref_translated
+    build/bin/ngpref_translated --nvram build/setup.nv --script tests/controls/neo_south_island.txt --check-translated build/translated.txt
+
+translate the program from your cartridge into `build/generated/` (which stays on your computer) and run it beside
+MAME's core, an instruction at a time: the run ends saying how many instructions were the same, and the file lists
+any that were not.
 
 ## Thanks
 

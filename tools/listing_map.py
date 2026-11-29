@@ -4,7 +4,7 @@ Description: a map of the cartridge's bytes in AS's listing (build/asm/Main.lst)
              bytes in 200000-3FFFFF, its kind, label and crc32; the binary files the disassembly includes whole
              (binclude); the program symbols (functions, code and data labels, the registers, the RAMs and the
              video memory by the disassembly's IDA segments, constants) with their comments
-Version:     0.1.0
+Version:     0.2.0
 Created:     28-11-2026
 Modified:    28-11-2026
 Author:      Sebastian Toyos
@@ -67,12 +67,83 @@ SEGMENT_KINDS = {"CPUREG": "io", "WORK_RAM": "var", "BIOS_RAM": "bios", "Z80_RAM
 
 
 class Symbol:
-	"""A label or a definition: its address, its kind, its name, and its comment."""
-	def __init__(self, address, kind, name, comment):
+	"""A label or a definition: its address, its kind, its name, its comment, and its type (names.txt's)."""
+	def __init__(self, address, kind, name, comment, type=""):
 		self.address = address
 		self.kind = kind
 		self.name = name
 		self.comment = comment
+		self.type = type
+
+
+NAME_KINDS = ("func", "code", "data", "io", "var", "bios", "z80", "k2ge", "video", "const")
+VALUE_TYPES = ("u8", "s8", "u16", "s16", "u32", "s32")
+
+
+def read_names(path):
+	"""names.txt: its address rows as (address, kind, name or None, type, line) and its struct and field lines as
+	they are (their comments kept), checked: a known kind, a name of at most 15 characters, a type of the value
+	types, a structure it declares, or either with [N]."""
+	rows, records, structs = [], [], set()
+	for number, line in enumerate(open(path, encoding="utf-8"), 1):
+		text = line.split("#", 1)[0].split()
+		if not text:
+			continue
+		where = f"{path}:{number}"
+		if text[0] in ("struct", "field"):
+			if text[0] == "struct":
+				if len(text) != 3 or not text[1].isidentifier():
+					raise SystemExit(f"{where}: expected 'struct NAME SIZE'")
+				int(text[2], 16)
+				structs.add(text[1])
+			elif len(text) not in (5, 6) or text[1] not in structs or text[4] not in VALUE_TYPES:
+				raise SystemExit(f"{where}: expected 'field STRUCT OFFSET NAME TYPE [STRUCT]' after its struct")
+			records.append(line.rstrip("\n"))
+			continue
+		if len(text) not in (4, 5) or not re.fullmatch(r"[0-9A-F]{6}", text[0]) or text[1] not in NAME_KINDS:
+			raise SystemExit(f"{where}: expected 'ADDRESS KIND NAME TYPE [STRUCT]'")
+		name = None if text[2] == "-" else text[2]
+		if name is not None and (not name.isidentifier() or len(name) > 15):
+			raise SystemExit(f"{where}: '{name}' is no name of at most 15 characters")
+		kind_type = " ".join(text[3:])
+		base = re.sub(r"\[\d+\]$", "", text[3])
+		if text[3] == "-":
+			kind_type = ""
+		elif base not in VALUE_TYPES and base not in structs or len(text) == 5 and text[4] not in structs:
+			raise SystemExit(f"{where}: '{kind_type}' is no type (a value type, a struct declared above, TYPE[N])")
+		rows.append((int(text[0], 16), text[1], name, kind_type, where))
+	return rows, records
+
+
+def apply_names(symbols, rows):
+	"""Rename and type the symbols names.txt's rows name; a row at an address with no symbol of its kind (or a
+	second row at one) adds one. Every name stays unique."""
+	at = {}
+	for symbol in symbols:
+		at.setdefault((symbol.address, symbol.kind), []).append(symbol)
+	done = set()
+	for address, kind, name, kind_type, where in rows:
+		found = [s for s in at.get((address, kind), []) if id(s) not in done]
+		if found:
+			symbol = found[0]
+			done.add(id(symbol))
+			if name is not None and name != symbol.name:
+				old = f"Valley Bell's {symbol.name}"
+				symbol.comment = f"{old}; {symbol.comment}" if symbol.comment else old
+				symbol.name = name
+			symbol.type = kind_type
+		else:
+			if name is None:
+				raise SystemExit(f"{where}: no {kind} symbol at {address:06X} to give a type to")
+			symbol = Symbol(address, kind, name, "", kind_type)
+			done.add(id(symbol))
+			symbols.append(symbol)
+	seen = {}
+	for symbol in symbols:
+		group = "rom" if symbol.kind in ("func", "code", "data") else symbol.kind
+		if (group, symbol.name) in seen and symbol.kind != "const":
+			raise SystemExit(f"{symbol.name} names {seen[(group, symbol.name)]:06X} and {symbol.address:06X}")
+		seen[(group, symbol.name)] = symbol.address
 
 
 def parse_listing(path):
@@ -304,11 +375,16 @@ def main():
 	parser.add_argument("--map", default="build/asm/cartridge_map.tsv", help="the map of the cartridge's bytes")
 	parser.add_argument("--symbols", default="symbols.txt", help="the program symbols")
 	parser.add_argument("--assets", default="assets.txt", help="the binary files the disassembly includes")
+	parser.add_argument("--names", default="names.txt", help="the names and types over the listing's ('-': none)")
 	parser.add_argument("--rom", help="a cartridge dump to compare the listing's bytes with, row by row")
 	args = parser.parse_args()
 
 	rows, symbols, labels, numbered = parse_listing(args.listing)
 	compute_comments(symbols, numbered, labels)
+	records = []
+	if args.names != "-":
+		name_rows, records = read_names(args.names)
+		apply_names(symbols, name_rows)
 
 	# Write the map
 	with open(args.map, "w", encoding="utf-8", newline="\n") as out:
@@ -335,14 +411,17 @@ def main():
 		out.write("# Sonic Pocket Adventure (Neo Geo Pocket Color, World) - TLCS-900/H program symbols\n")
 		out.write("#\n")
 		out.write("# Addresses and names only: no game data lives in this file.\n")
-		out.write("# Format:  ADDRESS  KIND  NAME   [# comment]\n")
+		out.write("# Format:  ADDRESS  KIND  NAME  [TYPE [STRUCT]]  [# comment]\n")
 		out.write("#   KIND: func = function entry, code = code label, data = data label (the cartridge, 200000-3FFFFF);\n")
 		out.write("#         io = a register of the TMP95C061 and the console's ports (00-FF), var = the game's work RAM\n")
 		out.write("#         (4000-6BFF), bios = the BIOS's work RAM (6C00-6FFF), z80 = the Z80's RAM (7000-7FFF), k2ge = the\n")
 		out.write("#         K2GE's registers and palettes, video = its sprite, map and tile memory, const = a value (the\n")
 		out.write("#         disassembly's IDA segments: CPUREG, WORK_RAM, BIOS_RAM, Z80_RAM, VREGS, VRAM; const outside them)\n")
 		out.write("# The names and comments are Valley Bell's disassembly's (IDA's names where it kept them), written from\n")
-		out.write("# AS's listing by tools/listing_map.py.\n")
+		out.write("# AS's listing by tools/listing_map.py, with names.txt's names and types over them (the comment's\n")
+		out.write("# \"Valley Bell's NAME\" is the listing's name) and its records (struct, field) at the end. TYPE: u8 s8\n")
+		out.write("# u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address), a STRUCT, or\n")
+		out.write("# TYPE[N] (N of them, decimal).\n")
 		out.write("\n")
 		sections = [
 			("functions", "func"),
@@ -358,14 +437,24 @@ def main():
 		]
 		for name, kind in sections:
 			section_symbols = [s for s in symbols if s.kind == kind]
+			if kind != "const":
+				section_symbols.sort(key=lambda s: s.address)    # (names.txt's added ones in their place)
 			if not section_symbols:
 				continue
 			out.write(f"# ======== {name} ========\n")
 			out.write("\n")
 			for symbol in section_symbols:
 				line = f"{symbol.address:06X}  {symbol.kind}  {symbol.name}"
+				if symbol.type:
+					line += f"  {symbol.type}"
 				if symbol.comment:
 					line += f"  # {symbol.comment}"
+				out.write(line + "\n")
+			out.write("\n")
+		if records:
+			out.write("# ======== records (names.txt) ========\n")
+			out.write("\n")
+			for line in records:
 				out.write(line + "\n")
 			out.write("\n")
 

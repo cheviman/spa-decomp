@@ -54,14 +54,19 @@ def number(text):
 
 def load_symbols(path):
 	"""symbols.txt's names by address: (address, kind, name), sorted, and name -> address."""
-	symbols = []
+	symbols, names = [], {}
 	for line in open(path, encoding="utf-8"):
-		line = line.split("#", 1)[0].strip() if not line.startswith("#") else ""
-		parts = line.split()
-		if len(parts) >= 3:
+		text, _, comment = line.partition("#") if not line.startswith("#") else ("", "", "")
+		parts = text.split()
+		if len(parts) >= 3 and parts[0] not in ("struct", "field"):
 			symbols.append((int(parts[0], 16), parts[1], parts[2]))
+			# the listing's name of one names.txt renamed (the comment's "Valley Bell's NAME"): the listing's text has it
+			listing = re.match(r"\s*Valley Bell's (\w+)", comment)
+			if listing:
+				names[listing.group(1)] = int(parts[0], 16)
 	symbols.sort()
-	return symbols, {name: address for address, kind, name in symbols}
+	names.update({name: address for address, kind, name in symbols})
+	return symbols, names
 
 
 def resolve(expression, names):

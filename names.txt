@@ -1,0 +1,158 @@
+# Sonic Pocket Adventure - the names and types symbols.txt takes over Valley Bell's listing
+#
+# Addresses and names only: no game data lives in this file. tools/listing_map.py reads it (--names) and writes
+# symbols.txt with it: each row renames the listing's symbol at its address (Valley Bell's name goes to the
+# comment) or, at an address the listing has no label for, adds one; its TYPE goes after the name. Every row
+# comes from a row of names_redux.txt checked against the listing or ngpref (its address there), or from the
+# code it cites; the struct and field lines name the records the program keeps in the work RAM.
+#
+# Format:  ADDRESS  KIND  NAME  TYPE [STRUCT]   # why (where)
+#   NAME: in Valley Bell's style (CamelCase, his abbreviations: Plr, Obj, Spr, Cam, Gbl; at most 15 characters),
+#         - to keep the listing's name and give it a type only;
+#   TYPE: u8 s8 u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address, as the
+#         game links its records in the work RAM), a STRUCT (a record there), TYPE[N] (N of them, N decimal),
+#         - for code;
+#   a second row at an address names its first bytes with a narrower type (as arcade-decomp's load_names).
+#   struct NAME SIZE (hexadecimal), field STRUCT OFFSET NAME TYPE [STRUCT] (OFFSET hexadecimal): as
+#   arcade-decomp's load_names reads them.
+
+# ======== the object (task) records ========
+
+struct Object 4C
+field  Object 00 State     u32                  # the routine the main loop calls (CALL (XIZ+0)); a state changes it by LD (XIZ),XWA
+field  Object 04 Prev      u16 Object           # the previous record (AddToGlobalList)
+field  Object 06 Next      u16 Object           # the next record; FFFF ends the free list (sub_237706)
+field  Object 08 Creator   u16 Object           # XIZ at AddToGlobalList
+field  Object 0A Depth     u8                   # the creator's +0A plus 1
+field  Object 0B Flags     u8                   # bit 0 static (AddToGlobalLst2; RemoveObject keeps the record)
+field  Object 1E AniScript u32                  # the animation script's next entry; FFFF in its low word none (CPW (XIZ+1Eh),0FFFFh)
+
+004014  var   FreeObjList      u16 Object       # the free list's first record: AddObjToGblList takes, RemoveObject gives back
+00401A  var   RootObject       Object           # the first record: the main loop starts at it (loc_23773F)
+006708  var   -                Object           # PlayerObject: sub_39E2CC registers loc_399740 there (39E33B)
+006754  var   PowerUpObject    Object           # sub_39E2CC registers loc_39D085 there (39E32D): the invincibility's stars and the shield
+
+237706  func  InitObjList      -                # 401A's state, then 30 records from 4066 into the free list (RemObjSlots)
+23773F  code  RunObjList       -                # from 401A: CALL (XIZ+0), IZ = (XIZ+6), forever
+39E1AB  func  Game_InitRout    -                # the game modes' task (23B06B, 23B432, 23B4B9, 3D6A56, 3D6C7E); its states reach sub_39E2CC
+399740  code  Plr_InitRout     -                # the player's first state (39E33B)
+39D085  code  PowerUp_Init     -                # 6754's first state: waits for bit 6 (invincibility, PlayInvincMusic at loc_39CE89) or 5 (the shield, sound 8C at loc_39CFA2) of byte_6713
+
+# ======== the player's states and the routines around them ========
+
+399A2B  code  Plr_IdleState    -                # Plr_Stop's state
+399EF2  code  Plr_WalkState    -                # Plr_Walking's state
+399B19  code  Plr_CrouchState  -                # Plr_LookDown's state
+399BB7  code  Plr_SpdshState   -                # Plr_Spindash's state (the charge at +3C)
+399F48  code  Plr_RollState    -                # Plr_Rolling's state
+39AAEB  code  Plr_JumpState    -                # the state Plr_LeaveGround sets after a jump
+39A9EA  code  Death_FallState  -                # Death_Normal's state
+39AA11  code  Death_WaitState  -                # the state after Death_FallState
+39A98A  code  Plr_SpringJump   -                # a spring's launch: state Plr_Floating
+39B4C8  func  Obj_LoadCollRad  -                # (XIY+36h), (XIY+37h) zero-extended to word_668A, word_668C
+39B508  func  Plr_GroundColl   -                # the ground's collision of Plr_WalkState and Plr_RollState (399F1B, 399F61), after Plr_CalcXYSpeed: four quadrants of the angle, two sensors
+39B83E  func  Plr_ProbeGround  -                # carry when there is no ground 8 beyond the radius: its callers then go to Plr_LeaveGround (sub_3999E2, Plr_CheckNoGrnd)
+291613  func  Obj_AddSpeedX    -                # Valley Bell's Obj_AddSpeedY: adds +1A to +11 and +12, X by his own PlayerPosXfct8 and PlayerPosX
+291621  code  Obj_AddSpeedY    -                # Valley Bell's Obj_AddSpeedX: adds +1C to +15 and +16, Y by his own PlayerPosYfct8 and PlayerPosY
+
+# ======== the frame ========
+
+3A59C4  func  RestartTimer0    -                # byte_68E8 not 0: TRUN AND 8Eh, OR 1
+3C9370  func  CopyReqTileMaps  -                # VBlankInt: bit 0 of word_68F5 asks for two tile map copies (LDIRW, counts word_68FC and word_6904), bit 2 for sub_3C93DB's
+004006  var   VBlankCallback   u32              # read, cleared, then called when not 0 by VBlankInt: once
+00400A  var   -                u8               # FrameInc
+00400C  var   -                u8               # FreezeCounter
+0068E8  var   Timer0Enable     u8               # RestartTimer0 restarts timer 0 while it is not 0
+0049EB  var   -                u8               # CurPauseMode: FFh while the game runs
+00508E  var   -                u32              # curLevelHdrOfs
+0067D2  var   -                u8               # CurLevel
+
+# ======== the player's record at 6708 (its fields from XIZ in the Plr_ labels, and their absolute uses) ========
+
+006713  var   PlayerFlags      u8               # +0B: bit 0 static, 1 airborne, 2 the crouch's bounds, 3 rebound, 4 pushing, 5 the shield, 6 invincible
+006718  var   PlayerAngle      u8               # +10: DoSineLookup's angle (Plr_Jumping), Plr_RotateTo0
+006719  var   -                u8               # PlayerPosXfct8: +11, X's fraction
+00671A  var   -                s16              # PlayerPosX: +12, X's whole pixels
+00671C  var   -                u8               # PlayerSprFlags: +14, bit 7 faces left
+00671D  var   -                u8               # PlayerPosYfct8: +15, Y's fraction
+00671E  var   -                s16              # PlayerPosY: +16, Y's whole pixels
+006720  var   PlayerGndSpeed   s16              # +18
+006722  var   PlayerSpeedX     s16              # +1A: 8.8, added to +11 and +12 by Obj_AddSpeedX
+006724  var   PlayerSpeedY     s16              # +1C: 8.8, added to +15 and +16 by Obj_AddSpeedY
+00673E  var   PlayerRadiusX    u8               # +36: to word_668A by Obj_LoadCollRad
+00673F  var   PlayerRadiusY    u8               # +37: to word_668C by Obj_LoadCollRad
+006744  var   PlayerSpdshChrg  u16              # +3C: the spindash's charge (Plr_SpdshCharge: less a share, ADDW 200h, at most 800h)
+006744  var   PlayerLookTimer  u8               # +3C as a byte: the ticks to 1Eh while looking up or down (sub_399A85)
+006750  var   -                u8               # +48: LD (XIZ+48h),60 in Plr_Hurt
+006751  var   PlayerAction     u8               # +49: 0 by Plr_DefaultAni, 5 by Plr_Hurt, set by the animation scripts' as5_Copy1; Chaotic Space tests it for 5 (39ED07). ngpref --watch: boss_lu, last_utopia
+
+# ======== collision scratch ========
+
+006688  var   CollSensorOfs    s16              # a sensor's offset from a radius (Plr_GroundColl's labels write it)
+00668A  var   CollRadiusX      u16              # the horizontal radius: written by Obj_LoadCollRad only, read by 29 labels
+00668C  var   CollRadiusY      u16              # the vertical radius: written by Obj_LoadCollRad only, read by 30 labels
+00668E  var   -                u8               # byte_668E
+00668F  var   -                u8               # byte_668F
+006690  var   -                u8[110]          # PushHitboxes: 10 entries of 11 bytes
+0066FE  var   -                u8               # PushHbCount
+
+# ======== the pads: two records of 6 bytes (SetJoypadMask through XIX, InitJoypad) ========
+
+struct Joypad 6
+field  Joypad 00 Hold      u8                   # the buttons now
+field  Joypad 01 Press     u8                   # (old XOR now) AND now
+field  Joypad 02 PressRep  u8                   # Press or, at a repeat, RepHold OR Press
+field  Joypad 03 RepHold   u8                   # the buttons held through the repeat's wait (AND each tick, FFh after a repeat)
+field  Joypad 04 RepCntr   u8                   # INC each tick, 0 at a repeat
+field  Joypad 05 RepDelay  u8                   # InitJoypad sets 6
+
+004D40  var   -                u8               # JoypadHold: the first record's +0
+004D41  var   -                u8               # JoypadPress: +1
+004D42  var   -                u8               # JoypadPressRep: +2
+004D43  var   JoypadRepHold    u8               # +3
+004D44  var   JoypadRepCntr    u8               # +4
+004D45  var   JoypadRepDelay   u8               # +5
+004D46  var   -                Joypad           # JoypadP2: the second record, from byte_6F83
+006F82  bios  -                u8               # BIOS_Joypad: read by ReadJoypad
+
+# ======== the sprite list (ClearSprObjects, AddSpriteObject) ========
+
+struct SprEntry C
+field  SprEntry 00 Next    u16 SprEntry         # the next entry, FFFF none
+field  SprEntry 02 SortKey u16                  # DE: the list is kept in its order (CP DE,(XIY+2))
+field  SprEntry 04 PosX    s16                  # IX
+field  SprEntry 06 PosY    s16                  # IY
+field  SprEntry 08 Layout  u16                  # HL, the layout's low word
+field  SprEntry 0A Attr    u16                  # WA with W AND 0Fh
+
+0049F8  var   -                u16 SprEntry     # NextSprObj: the next free entry, +0Ch at each add
+0049FA  var   -                SprEntry         # SprObjRAM: the list's head (+0 and +2 FFFF)
+004A06  var   SprObjList       SprEntry[30]     # the 30 entries, to 4B6D (NextSprObj from 4A06)
+004CEF  var   -                u8               # RemSpriteObjs: the entries left, 30 at ClearSprObjects, one less at each add
+004B6E  var   -                u8[256]          # SpriteRAM: the shadow sprite table, 64 of 4 bytes
+
+# ======== the camera (plane 2) and the player on the screen ========
+
+00506C  var   -                s16              # Plane2_PosX
+00506E  var   -                s16              # Plane2_PosY
+00507A  var   CamLimitMinX     s16              # CamFollowPlrX: Plane2_PosX's least (CP (word_507A),DE; JR LE)
+00507C  var   CamLimitMaxX     s16              # CamFollowPlrX: its most (CP (word_507C),DE; JR GE)
+00507E  var   CamLimitMaxY     s16              # CamFollowPlrY: Plane2_PosY's most (CP (word_507E),DE; JR GE)
+005080  var   CamLimitMinY     s16              # CamFollowPlrY: its least (CP (word_5080),DE; JR LE)
+0067A4  var   PlrScrPosX       s16              # PlayerPosX less Plane2_PosX (CalcPlayerScrX)
+0067A6  var   PlrScrPosY       s16              # the same for Y (CamFollowPlrY)
+0067B8  var   -                s16              # PlrScreenPosX1: SetPlrScrPosX writes it
+0067BA  var   -                s16              # PlrScreenPosY1: SetPlrScrPosY writes it
+0067DC  var   -                s16              # word_67DC
+0067DE  var   -                s16              # word_67DE
+0067E0  var   -                s16              # word_67E0
+39C9D9  func  CamFollowPlrX    -                # moves word_67A4 toward PlrScreenPosX1, Plane2_PosX within CamLimitMinX and CamLimitMaxX
+39C960  func  CamFollowPlrY    -                # word_67A6 toward PlrScreenPosY1, Plane2_PosY within CamLimitMinY and CamLimitMaxY
+
+# ======== the save's mirror (the options screen) ========
+
+006A65  var   -                u8               # DifficultyOpt
+006AE6  var   -                u8               # LifeCntOption
+006AE7  var   -                u8               # AutoPwrOffOpt
+006AE8  var   -                u8               # TimeOverOption
+006B4A  var   -                u8               # DonePuzzleMask

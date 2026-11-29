@@ -1,14 +1,17 @@
 # Sonic Pocket Adventure (Neo Geo Pocket Color, World) - TLCS-900/H program symbols
 #
 # Addresses and names only: no game data lives in this file.
-# Format:  ADDRESS  KIND  NAME   [# comment]
+# Format:  ADDRESS  KIND  NAME  [TYPE [STRUCT]]  [# comment]
 #   KIND: func = function entry, code = code label, data = data label (the cartridge, 200000-3FFFFF);
 #         io = a register of the TMP95C061 and the console's ports (00-FF), var = the game's work RAM
 #         (4000-6BFF), bios = the BIOS's work RAM (6C00-6FFF), z80 = the Z80's RAM (7000-7FFF), k2ge = the
 #         K2GE's registers and palettes, video = its sprite, map and tile memory, const = a value (the
 #         disassembly's IDA segments: CPUREG, WORK_RAM, BIOS_RAM, Z80_RAM, VREGS, VRAM; const outside them)
 # The names and comments are Valley Bell's disassembly's (IDA's names where it kept them), written from
-# AS's listing by tools/listing_map.py.
+# AS's listing by tools/listing_map.py, with names.txt's names and types over them (the comment's
+# "Valley Bell's NAME" is the listing's name) and its records (struct, field) at the end. TYPE: u8 s8
+# u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address), a STRUCT, or
+# TYPE[N] (N of them, decimal).
 
 # ======== functions ========
 
@@ -25,7 +28,7 @@
 2376AD  func  ReadConfigData
 2376C4  func  GetSRAMAddress
 2376E8  func  CheckSRAMBlock
-237706  func  sub_237706
+237706  func  InitObjList  # Valley Bell's sub_237706
 237752  func  AddObjToGblList  # TODO: rename to AddObjToGblList
 237775  func  AddToGlobalList
 2377A5  func  AddToGlobalLst2
@@ -229,7 +232,7 @@
 291494  func  DoSineLookup  # Parameters: A - angle value (00h..FFh) IX - fixed point factor (00h .. 100h = 0.0 .. 1.0) Returns: WA - cos(A) * IX/100h BC - sin(A) * IX/100h
 2915B7  func  sub_2915B7
 291606  func  Obj_AddSpeedXY
-291613  func  Obj_AddSpeedY
+291613  func  Obj_AddSpeedX  # Valley Bell's Obj_AddSpeedY
 29162F  func  Obj_CopySpeed
 291651  func  sub_291651
 291663  func  FadeInFromBlack
@@ -337,14 +340,14 @@
 39B3C3  func  sub_39B3C3
 39B3E4  func  sub_39B3E4
 39B43E  func  sub_39B43E
-39B4C8  func  sub_39B4C8
+39B4C8  func  Obj_LoadCollRad  # Valley Bell's sub_39B4C8
 39B4DB  func  CalcPlrMoveSpd
 39B4E2  func  CalcPlrMoveSpdX
 39B4F5  func  CalcPlrMoveSpdY
-39B508  func  sub_39B508
+39B508  func  Plr_GroundColl  # Valley Bell's sub_39B508
 39B62B  func  sub_39B62B
 39B664  func  sub_39B664
-39B83E  func  sub_39B83E
+39B83E  func  Plr_ProbeGround  # Valley Bell's sub_39B83E
 39B99A  func  sub_39B99A
 39B9C3  func  sub_39B9C3
 39B9CF  func  sub_39B9CF
@@ -410,10 +413,10 @@
 39C884  func  DoPlrMainAction
 39C8F8  func  SomePlrCollChk
 39C924  func  sub_39C924
-39C960  func  sub_39C960
+39C960  func  CamFollowPlrY  # Valley Bell's sub_39C960
 39C9AF  func  sub_39C9AF
 39C9C4  func  sub_39C9C4
-39C9D9  func  sub_39C9D9
+39C9D9  func  CamFollowPlrX  # Valley Bell's sub_39C9D9
 39CAA3  func  sub_39CAA3
 39CAEA  func  sub_39CAEA
 39CB15  func  Plr_TakeHit
@@ -554,7 +557,7 @@
 39E11E  func  sub_39E11E
 39E146  func  InitDuel_Rings
 39E19D  func  MakeScreenWhite
-39E1AB  func  sub_39E1AB
+39E1AB  func  Game_InitRout  # Valley Bell's sub_39E1AB
 39E1C1  func  sub_39E1C1
 39E2CC  func  sub_39E2CC
 39E375  func  sub_39E375
@@ -670,13 +673,13 @@
 3A5984  func  SetTmr0Callback
 3A59AF  func  sub_3A59AF
 3A59BE  func  sub_3A59BE
-3A59C4  func  sub_3A59C4
+3A59C4  func  RestartTimer0  # Valley Bell's sub_3A59C4
 3A59D4  func  Timer0Int
 3A59DB  func  sub_3A59DB
 3A5A16  func  sub_3A5A16
 3A5A29  func  sub_3A5A29
 3C9351  func  sub_3C9351
-3C9370  func  sub_3C9370
+3C9370  func  CopyReqTileMaps  # Valley Bell's sub_3C9370
 3C9396  func  sub_3C9396
 3C93C5  func  sub_3C93C5
 3C93DB  func  sub_3C93DB
@@ -1112,7 +1115,7 @@
 2376E4  code  loc_2376E4
 2376E6  code  loc_2376E6
 23772B  code  loc_23772B
-23773F  code  loc_23773F
+23773F  code  RunObjList  # Valley Bell's loc_23773F
 237748  code  MainLoop
 23774D  code  MainLoop_Cont
 23776E  code  loc_23776E
@@ -1431,7 +1434,7 @@
 2915D5  code  loc_2915D5
 2915F5  code  loc_2915F5
 2915FE  code  loc_2915FE
-291621  code  Obj_AddSpeedX
+291621  code  Obj_AddSpeedY  # Valley Bell's Obj_AddSpeedX
 291679  code  loc_291679
 2916B7  code  loc_2916B7
 2916F5  code  loc_2916F5
@@ -1489,7 +1492,7 @@
 399690  code  loc_399690
 3996E2  code  loc_3996E2
 399707  code  loc_399707
-399740  code  loc_399740
+399740  code  Plr_InitRout  # Valley Bell's loc_399740
 399780  code  loc_399780
 399792  code  loc_399792
 3997A3  code  loc_3997A3
@@ -1513,7 +1516,7 @@
 399999  code  loc_399999
 3999B2  code  loc_3999B2
 399A1E  code  loc_399A1E
-399A2B  code  loc_399A2B
+399A2B  code  Plr_IdleState  # Valley Bell's loc_399A2B
 399A3B  code  loc_399A3B
 399A68  code  loc_399A68
 399A81  code  loc_399A81
@@ -1524,14 +1527,14 @@
 399AEF  code  loc_399AEF
 399AF3  code  Plr_LookDown
 399B08  code  loc_399B08
-399B19  code  loc_399B19
+399B19  code  Plr_CrouchState  # Valley Bell's loc_399B19
 399B40  code  loc_399B40
 399B4D  code  loc_399B4D
 399B5D  code  locret_399B5D
 399B75  code  loc_399B75
 399B90  code  loc_399B90
 399B98  code  Plr_Spindash
-399BB7  code  loc_399BB7
+399BB7  code  Plr_SpdshState  # Valley Bell's loc_399BB7
 399C0D  code  loc_399C0D
 399C24  code  loc_399C24
 399C39  code  loc_399C39
@@ -1558,10 +1561,10 @@
 399EBB  code  loc_399EBB
 399ED8  code  loc_399ED8
 399EE4  code  locret_399EE4
-399EF2  code  loc_399EF2
+399EF2  code  Plr_WalkState  # Valley Bell's loc_399EF2
 399F0D  code  loc_399F0D
 399F2E  code  loc_399F2E
-399F48  code  loc_399F48
+399F48  code  Plr_RollState  # Valley Bell's loc_399F48
 399F72  code  loc_399F72
 399F7E  code  loc_399F7E
 399F9A  code  loc_399F9A
@@ -1667,16 +1670,16 @@
 39A969  code  loc_39A969
 39A97E  code  loc_39A97E
 39A985  code  loc_39A985
-39A98A  code  loc_39A98A
+39A98A  code  Plr_SpringJump  # Valley Bell's loc_39A98A
 39A993  code  loc_39A993
 39A9A3  code  loc_39A9A3
 39A9AE  code  loc_39A9AE
 39A9BF  code  Death_Normal
 39A9DC  code  loc_39A9DC
-39A9EA  code  loc_39A9EA
+39A9EA  code  Death_FallState  # Valley Bell's loc_39A9EA
 39A9FB  code  loc_39A9FB
 39AA09  code  loc_39AA09
-39AA11  code  loc_39AA11
+39AA11  code  Death_WaitState  # Valley Bell's loc_39AA11
 39AA16  code  Death_Drown
 39AA34  code  loc_39AA34
 39AA45  code  loc_39AA45
@@ -1687,7 +1690,7 @@
 39AA9C  code  loc_39AA9C
 39AAC6  code  Plr_LeaveGround
 39AAE1  code  loc_39AAE1
-39AAEB  code  loc_39AAEB
+39AAEB  code  Plr_JumpState  # Valley Bell's loc_39AAEB
 39AAF7  code  Plr_Floating
 39AB09  code  loc_39AB09
 39AB18  code  loc_39AB18
@@ -1948,7 +1951,7 @@
 39D033  code  loc_39D033
 39D047  code  loc_39D047
 39D04E  code  loc_39D04E
-39D085  code  loc_39D085
+39D085  code  PowerUp_Init  # Valley Bell's loc_39D085
 39D08C  code  loc_39D08C
 39D133  code  loc_39D133
 39D18A  code  loc_39D18A
@@ -11533,16 +11536,16 @@
 
 004000  var  GlobalTimer
 004002  var  dword_4002
-004006  var  dword_4006
-00400A  var  FrameInc
+004006  var  VBlankCallback  u32  # Valley Bell's dword_4006
+00400A  var  FrameInc  u8
 00400B  var  FrameWaitCnt
-00400C  var  FreezeCounter
+00400C  var  FreezeCounter  u8
 00400D  var  NgpColorMode
 00400E  var  FrameCounter
 004012  var  SRamErrCode
-004014  var  word_4014
+004014  var  FreeObjList  u16 Object  # Valley Bell's word_4014
 004016  var  dword_4016
-00401A  var  unk_401A
+00401A  var  RootObject  Object  # Valley Bell's unk_401A
 00494E  var  unk_494E
 00499A  var  RemObjSlots
 00499C  var  unk_499C
@@ -11550,7 +11553,7 @@
 0049E8  var  GameMode
 0049E9  var  byte_49E9
 0049EA  var  Pause_Enable
-0049EB  var  CurPauseMode
+0049EB  var  CurPauseMode  u8
 0049EC  var  byte_49EC
 0049ED  var  Pause_SelEntry
 0049EE  var  TileIdxBase
@@ -11558,12 +11561,13 @@
 0049F2  var  Pause_Cntdown
 0049F4  var  curScrScrollX
 0049F6  var  curScrScrollY
-0049F8  var  NextSprObj
-0049FA  var  SprObjRAM
-004B6E  var  SpriteRAM
+0049F8  var  NextSprObj  u16 SprEntry
+0049FA  var  SprObjRAM  SprEntry
+004A06  var  SprObjList  SprEntry[30]
+004B6E  var  SpriteRAM  u8[256]
 004C6E  var  SpriteTileIDs
 004CEE  var  SprTileCount
-004CEF  var  RemSpriteObjs
+004CEF  var  RemSpriteObjs  u8
 004CF0  var  SpritePalIDs
 004D30  var  NextSprPalID
 004D34  var  RemSpriteTiles
@@ -11572,10 +11576,13 @@
 004D3A  var  DemoKeys_Ptr
 004D3E  var  DemoKeys_Enable
 004D3F  var  DemoKeys_Delay
-004D40  var  JoypadHold
-004D41  var  JoypadPress
-004D42  var  JoypadPressRep
-004D46  var  JoypadP2
+004D40  var  JoypadHold  u8
+004D41  var  JoypadPress  u8
+004D42  var  JoypadPressRep  u8
+004D43  var  JoypadRepHold  u8
+004D44  var  JoypadRepCntr  u8
+004D45  var  JoypadRepDelay  u8
+004D46  var  JoypadP2  Joypad
 004D4C  var  unk_4D4C
 004D58  var  unk_4D58
 004D64  var  byte_4D64
@@ -11617,17 +11624,17 @@
 005055  var  byte_5055
 005056  var  Plane1_PosX
 005058  var  Plane1_PosY
-00506C  var  Plane2_PosX
-00506E  var  Plane2_PosY
-00507A  var  word_507A
-00507C  var  word_507C
-00507E  var  word_507E
-005080  var  word_5080
+00506C  var  Plane2_PosX  s16
+00506E  var  Plane2_PosY  s16
+00507A  var  CamLimitMinX  s16  # Valley Bell's word_507A
+00507C  var  CamLimitMaxX  s16  # Valley Bell's word_507C
+00507E  var  CamLimitMaxY  s16  # Valley Bell's word_507E
+005080  var  CamLimitMinY  s16  # Valley Bell's word_5080
 005082  var  CamShakePtr
 005086  var  CamShakeOfsY
 005087  var  NeedCamRefresh
 005088  var  CamLimitEnable
-00508E  var  curLevelHdrOfs
+00508E  var  curLevelHdrOfs  u32
 005092  var  word_5092
 005094  var  word_5094
 005096  var  word_5096
@@ -11642,56 +11649,57 @@
 006684  var  byte_6684
 006685  var  byte_6685
 006686  var  word_6686
-006688  var  word_6688
-00668A  var  word_668A
-00668C  var  word_668C
-00668E  var  byte_668E
-00668F  var  byte_668F
-006690  var  PushHitboxes
-0066FE  var  PushHbCount
+006688  var  CollSensorOfs  s16  # Valley Bell's word_6688
+00668A  var  CollRadiusX  u16  # Valley Bell's word_668A
+00668C  var  CollRadiusY  u16  # Valley Bell's word_668C
+00668E  var  byte_668E  u8
+00668F  var  byte_668F  u8
+006690  var  PushHitboxes  u8[110]
+0066FE  var  PushHbCount  u8
 006700  var  word_6700
 006702  var  word_6702
 006704  var  byte_6704
 006705  var  byte_6705
 006706  var  Coll_CurPlane
-006708  var  PlayerObject
-006713  var  byte_6713
+006708  var  PlayerObject  Object
+006713  var  PlayerFlags  u8  # Valley Bell's byte_6713
 006714  var  byte_6714
 006715  var  byte_6715
 006716  var  word_6716
-006718  var  byte_6718
-006719  var  PlayerPosXfct8
-00671A  var  PlayerPosX
-00671C  var  PlayerSprFlags
-00671D  var  PlayerPosYfct8
-00671E  var  PlayerPosY
-006720  var  word_6720
-006722  var  word_6722
-006724  var  word_6724
+006718  var  PlayerAngle  u8  # Valley Bell's byte_6718
+006719  var  PlayerPosXfct8  u8
+00671A  var  PlayerPosX  s16
+00671C  var  PlayerSprFlags  u8
+00671D  var  PlayerPosYfct8  u8
+00671E  var  PlayerPosY  s16
+006720  var  PlayerGndSpeed  s16  # Valley Bell's word_6720
+006722  var  PlayerSpeedX  s16  # Valley Bell's word_6722
+006724  var  PlayerSpeedY  s16  # Valley Bell's word_6724
 00672F  var  byte_672F
 006730  var  byte_6730
 006731  var  CurrentPath
 00673A  var  dword_673A
-00673E  var  byte_673E
-00673F  var  byte_673F
+00673E  var  PlayerRadiusX  u8  # Valley Bell's byte_673E
+00673F  var  PlayerRadiusY  u8  # Valley Bell's byte_673F
 006740  var  word_6740
 006742  var  word_6742
-006744  var  word_6744
+006744  var  PlayerSpdshChrg  u16  # Valley Bell's word_6744
+006744  var  PlayerLookTimer  u8
 006746  var  word_6746
 006748  var  word_6748
 00674E  var  byte_674E
 00674F  var  byte_674F
-006750  var  byte_6750
-006751  var  byte_6751
-006754  var  unk_6754
+006750  var  byte_6750  u8
+006751  var  PlayerAction  u8  # Valley Bell's byte_6751
+006754  var  PowerUpObject  Object  # Valley Bell's unk_6754
 006766  var  word_6766
 00676E  var  word_676E
 006792  var  byte_6792
 006796  var  byte_6796
 006797  var  byte_6797
 0067A0  var  dword_67A0
-0067A4  var  word_67A4
-0067A6  var  word_67A6
+0067A4  var  PlrScrPosX  s16  # Valley Bell's word_67A4
+0067A6  var  PlrScrPosY  s16  # Valley Bell's word_67A6
 0067A8  var  RingCounter
 0067AA  var  RemRingInLvl
 0067AC  var  remAirFrames
@@ -11705,8 +11713,8 @@
 0067B5  var  byte_67B5
 0067B6  var  byte_67B6
 0067B7  var  byte_67B7
-0067B8  var  PlrScreenPosX1
-0067BA  var  PlrScreenPosY1
+0067B8  var  PlrScreenPosX1  s16
+0067BA  var  PlrScreenPosY1  s16
 0067BC  var  PlrPlane2PosX
 0067BE  var  PlrPlane2PosY
 0067C0  var  Dbg_Muteki
@@ -11719,22 +11727,22 @@
 0067CC  var  LevelTime
 0067CE  var  curWaterLevel
 0067D0  var  word_67D0
-0067D2  var  CurLevel
+0067D2  var  CurLevel  u8
 0067D3  var  byte_67D3
 0067D4  var  lampPostPosX
 0067D6  var  lampPostPosY
 0067D8  var  lampPostTime
 0067DA  var  lampPostParam2
 0067DB  var  lampPostID
-0067DC  var  word_67DC
-0067DE  var  word_67DE
-0067E0  var  word_67E0
+0067DC  var  word_67DC  s16
+0067DE  var  word_67DE  s16
+0067E0  var  word_67E0  s16
 0067E2  var  LvlObjFlags
 0068E0  var  objCnt_Active
 0068E1  var  objCnt_Failed
 0068E2  var  byte_68E2
 0068E4  var  Timer0Callback
-0068E8  var  byte_68E8
+0068E8  var  Timer0Enable  u8  # Valley Bell's byte_68E8
 0068E9  var  word_68E9
 0068EB  var  byte_68EB
 0068EC  var  CurSSRings
@@ -11798,16 +11806,16 @@
 006A62  var  ClearedLevel
 006A63  var  byte_6A63
 006A64  var  EmeraldMask
-006A65  var  DifficultyOpt
+006A65  var  DifficultyOpt  u8
 006A66  var  TrialTimes_TT
 006A9E  var  TrialTimes_Adv
 006AD6  var  byte_6AD6
-006AE6  var  LifeCntOption
-006AE7  var  AutoPwrOffOpt
-006AE8  var  TimeOverOption
+006AE6  var  LifeCntOption  u8
+006AE7  var  AutoPwrOffOpt  u8
+006AE8  var  TimeOverOption  u8
 006AE9  var  byte_6AE9
 006AEA  var  PuzzleMemory
-006B4A  var  DonePuzzleMask
+006B4A  var  DonePuzzleMask  u8
 006B4B  var  byte_6B4B
 
 # ======== the BIOS's work RAM ========
@@ -11834,7 +11842,7 @@
 006E8C  bios  DACDataPtr
 006E90  bios  DACRemBytes
 006E94  bios  byte_6E94
-006F82  bios  BIOS_Joypad
+006F82  bios  BIOS_Joypad  u8
 006F83  bios  byte_6F83
 006F85  bios  User_Shutdown
 006F86  bios  User_Answer
@@ -11914,4 +11922,29 @@
 000002  const  ssTubeLeft
 000003  const  ssTubeUp
 000004  const  ssTubeDown
+
+# ======== records (names.txt) ========
+
+struct Object 4C
+field  Object 00 State     u32                  # the routine the main loop calls (CALL (XIZ+0)); a state changes it by LD (XIZ),XWA
+field  Object 04 Prev      u16 Object           # the previous record (AddToGlobalList)
+field  Object 06 Next      u16 Object           # the next record; FFFF ends the free list (sub_237706)
+field  Object 08 Creator   u16 Object           # XIZ at AddToGlobalList
+field  Object 0A Depth     u8                   # the creator's +0A plus 1
+field  Object 0B Flags     u8                   # bit 0 static (AddToGlobalLst2; RemoveObject keeps the record)
+field  Object 1E AniScript u32                  # the animation script's next entry; FFFF in its low word none (CPW (XIZ+1Eh),0FFFFh)
+struct Joypad 6
+field  Joypad 00 Hold      u8                   # the buttons now
+field  Joypad 01 Press     u8                   # (old XOR now) AND now
+field  Joypad 02 PressRep  u8                   # Press or, at a repeat, RepHold OR Press
+field  Joypad 03 RepHold   u8                   # the buttons held through the repeat's wait (AND each tick, FFh after a repeat)
+field  Joypad 04 RepCntr   u8                   # INC each tick, 0 at a repeat
+field  Joypad 05 RepDelay  u8                   # InitJoypad sets 6
+struct SprEntry C
+field  SprEntry 00 Next    u16 SprEntry         # the next entry, FFFF none
+field  SprEntry 02 SortKey u16                  # DE: the list is kept in its order (CP DE,(XIY+2))
+field  SprEntry 04 PosX    s16                  # IX
+field  SprEntry 06 PosY    s16                  # IY
+field  SprEntry 08 Layout  u16                  # HL, the layout's low word
+field  SprEntry 0A Attr    u16                  # WA with W AND 0Fh
 
