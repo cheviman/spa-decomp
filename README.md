@@ -7,11 +7,11 @@ checked frame by frame against MAME's cores.
 **This repository contains no game data.** You bring your own cartridge dump (and, for the reference tool only,
 the console's BIOS); the tools check them, and everything they take from them stays on your computer.
 
-Work in progress: just started (`docs/plan.md`).
+Work in progress. What is verified and what is not is in `docs/plan.md` ("Where it was closed").
 
 ## Status
 
-As of 2026-11-28 (the nineteenth round):
+As of 2026-11-29 (the twenty-third round):
 
 - [x] Cartridge verification: the World release, CRC32 356f0849 (MAME's `sonic`) or 8bd22145 (the same with its
       save area erased)
@@ -64,12 +64,36 @@ As of 2026-11-28 (the nineteenth round):
       checked names of `names_redux.txt` in Valley Bell's style, with their types and the records' fields
       (the objects, the pads, the sprite list), and the four of Redux's names the code and `ngpref --watch` show
       wrong
-- [ ] The RAM's names with their types for the rest, from the code that reads them
+- [ ] Every function's name and comment, and the RAM's names, in `symbols.txt` (`docs/notes-names.md`): written,
+      most of them not checked one by one against the listing; 96 functions have no name, and the new RAM names
+      have no types. The C with all of them has not been built or run yet
 - [x] The program translated to C an instruction at a time (`tools/recompile.py`, console-decomp's
       `tlcs900/translate.py`): every instruction the scenarios run gives the same registers, flags, cycles and
       bus accesses as MAME's core (`ngpref_translated --check-translated`)
-- [ ] The translated program's functions on the runtime's board, the same as the reference in every frame; then
-      the decompiled C
+- [x] The translated program alone as the console's CPU from the hand-over on, on the runtime's TMP95C061
+      devices (`ngpref_translated --run-translated`): the state, picture, sound and bus hashes the reference's in
+      every frame of the scenarios; the BIOS's routines the program goes on using and the code it copies to RAM
+      translated with it
+- [x] Frame timing (the program's instructions take no time, the time passes where it waits: `runtime/src/frame_waits.c`)
+      and the program as C functions (`tools/recompile.py`, console-decomp's `tlcs900/analysis.py` and
+      `functions.py`): `ngpref_translated --timing frames --run-functions` gives `ngpref --timing frames`'s state,
+      picture, sound and bus hashes in every frame of the scenarios
+- [x] The lift of every instruction to the decompiler's IR (console-decomp's `tlcs900/lift.py`): each form of the
+      program's instructions the same as MAME's operation on random states (`tools/lift_check.py`)
+- [x] The decompiled C (`tools/decompile_program.py`, arcade-decomp's decompiler with console-decomp's
+      `tlcs900/function.py`, `profile.py`, `emit.py`; the runtime's `ngp/game.h` and `game.c`): 3099 functions,
+      0 gotos; run from the hand-over on the runtime's board (`ngpref_decompiled --run-decompiled`), the same
+      state (but the CPU's registers and the stack, which the C keeps in its variables), picture and sound as
+      `ngpref --timing frames` in every frame of the 54 scenarios (the twenty-second round's C; the changes since
+      are not verified in all of them yet: `docs/plan.md`)
+- [ ] The decompiled C cleaned: names, types, comments (`tools/noise_report.py` counts what is left)
+- [ ] The C's data from the assets, with no reads of the ROM by address (`tools/data_assets.py`,
+      `docs/notes-rom.md`): done but for 21421 bytes still taken from your dump, and the BIOS's bytes
+- [ ] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): with it, 32 of the
+      54 scenarios are identical to the reference in state, picture and sound; the other 22 have not been run with
+      its latest version
+- [ ] `spa`, the game on SDL 3 for Windows (`game/`, `docs/notes-sdl.md`): built and run in a working copy before the last merges; not yet built from a
+      clean checkout
 
 ## Layout
 
@@ -82,7 +106,16 @@ As of 2026-11-28 (the nineteenth round):
 - `runtime/`: the reader of your cartridge and BIOS (`rom_set.c`), for the tools that run the original code
 - `tests/controls/`: the scenarios, controls scripts for `ngpref` (format in console-decomp's `ngp/script.h`)
 - `tools/ram_refs.py`: the instructions that read and write a RAM address or a record's field, with their widths
-- `tools/recompile.py`: the program translated to C an instruction at a time, into `build/generated/`
+- `tools/recompile.py`: the program translated to C an instruction at a time, with the BIOS's code it uses and the
+  code it copies to RAM, into `build/generated/`
+- `tools/decompile_program.py`: the program decompiled to C, into `build/decompiled/`
+- `tools/decompile_sound_program.py`, `sound_symbols.txt`: the Z80's sound program decompiled to C, into
+  `build/decompiled_sound/`, with its timing model
+- `tools/data_assets.py`: the data the C reads, from the assets, into `assets/pieces/`
+- `tools/rom_census.py`: what of the cartridge and the BIOS the C reads
+- `game/`: `spa`, the game on SDL 3
+- `tools/noise_report.py`: what is left of the CPU and of the decompiler in the decompiled C, against
+  `tools/noise_baseline.txt`
 - `symbols.txt`, `assets.txt`: the program's names and the binary files' places (addresses only, no game data)
 - `names.txt`: the names and types `symbols.txt` takes over the listing's (`tools/listing_map.py` applies them)
 - `names_redux.txt`: names proposed from Sonic Pocket Redux's notes, each checked against the listing
@@ -124,6 +157,32 @@ to `build/sound/SoundDriver.lst`, the sequence commands' handlers among its entr
 translate the program from your cartridge into `build/generated/` (which stays on your computer) and run it beside
 MAME's core, an instruction at a time: the run ends saying how many instructions were the same, and the file lists
 any that were not.
+
+    build/bin/ngpref --trace build/nsi.trace --nvram build/setup.nv --script tests/controls/neo_south_island.txt --hashes build/nsi_ref.txt
+    py tools/recompile.py --trace build/nsi.trace
+    build/bin/ngpref_translated --nvram build/setup.nv --script tests/controls/neo_south_island.txt --run-translated --hashes build/nsi_tr.txt
+
+translate with it the BIOS's code a scenario's trace ran, and run the translated program alone as the CPU from the
+hand-over on: its hashes (`--hashes`, `--video-hashes`, `--sound-hashes`, `--bus-hashes` with `--bus-data-only`)
+are the reference's, frame by frame.
+
+    build/bin/ngpref --nvram build/setup.nv --script tests/controls/neo_south_island.txt --timing frames --banks build/nsi.banks --jumps build/nsi.jumps --hashes build/nsi_frames.txt
+    py tools/recompile.py --trace build/nsi.trace --jumps build/nsi.jumps --banks build/nsi.banks --lifted
+    build/bin/ngpref_translated --nvram build/setup.nv --script tests/controls/neo_south_island.txt --timing frames --run-functions --runtime-board --hashes build/nsi_functions.txt
+
+run the reference with frame timing, write the program as C functions (their data instructions the lift's C), and
+run them from the hand-over on the runtime's board (its K2GE, its TMP95C061's devices, its frames; MAME's Z80 still
+plays the sound): the hashes are the reference's, frame by frame.
+
+    build/bin/ngpref --nvram build/setup.nv --script tests/controls/neo_south_island.txt --timing frames --state-skip 6B4C 6BFF --jumps build/nsi.jumps --hashes build/nsi_frames.txt
+    py tools/decompile_program.py --trace build/nsi.trace --jumps build/nsi.jumps --banks build/nsi.banks
+    build/bin/ngpref_decompiled --nvram build/setup.nv --script tests/controls/neo_south_island.txt --timing frames --runtime-board --run-decompiled --state-skip 6B4C 6BFF --hashes build/nsi_decompiled.txt
+
+decompile the program (with the jumps, the banks and the BIOS's code the scenarios ran: every scenario's, for the
+whole game) and run the C from the hand-over on the runtime's board: the hashes, without the CPU's registers and the
+stack (`--state-skip`), are the reference's, frame by frame. `--checks` makes a jump to a target no scenario gave
+stop the program, and `--trace-functions` with `NGP_TRACE_FUNCTIONS=FILE` writes each function as it starts, to
+compare with the function entries of `ngpref --log`. `py tools/noise_report.py` counts what is left to clean.
 
 ## Thanks
 

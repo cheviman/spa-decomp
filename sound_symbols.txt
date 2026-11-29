@@ -1,0 +1,37 @@
+# Sonic the Hedgehog Pocket Adventure - the Z80 sound driver's symbols (sound/SoundDriver.bin, which the game copies
+# to the Z80's RAM: LoadSoundDriver, 007000-007FFF on the TLCS-900/H's side, 0000-0FFF on the Z80's)
+#
+# Addresses and names only: no game data lives in this file.
+# Format:  ADDRESS  KIND  NAME  [...]   [# comment]   (arcade-decomp's tools/core/z80/analysis.py)
+#   func     a function entry
+#   loop     the main loop's top: the program waits there for the board (a function entry)
+#   jumps    NAME COUNT: a table of COUNT 16-bit code addresses
+#   via      TABLE: the JP (HL) at ADDRESS goes to an entry of TABLE
+# The Z80's map (MAME's ngp.cpp): 0000-0FFF the RAM it shares with the TLCS-900/H, 4000-4001 the T6W28 (written),
+# 8000 the byte the two CPUs pass, C000 a write raises the TLCS-900/H's INT5; a write to any port clears its own IRQ.
+
+0000  func   SoundReset           # DI, the stack at 00C0, on to the driver's start
+0038  func   SoundIRQ             # the timer's tick (IM 1): A' counts it
+0066  func   SoundNMI             # the TLCS-900/H's command: the byte at 8000 into the queue
+024B  func   SoundStart           # the chip silenced, the work RAM cleared, the interrupts on
+026B  loop   SoundMainLoop        # the queue's commands, then a sequencer step for each tick A' counted
+
+# the stream commands' handlers (the table at 0381: an operand width and an address each, 08A8 reads them)
+0454  func   StreamCmd0
+04BA  func   StreamCmd1
+034A  func   StreamCmd2
+033C  func   StreamCmd3
+03E8  func   StreamCmd4
+03FB  func   StreamCmd5
+0504  func   StreamCmd6
+03C3  func   StreamCmd7
+
+05BA  jumps  SoundJumps 4
+05E5  via    SoundJumps
+
+# the channels' loop's callbacks (02BA calls the one its caller put at 02D3: LD HL,callback before it goes there)
+0399  func   ChannelTick          # 02B7
+0705  func   ChannelCallback0705  # 02E3
+0954  func   ChannelCallback0954  # 02E8
+069A  func   ChannelCallback069A  # 05E8
+06FA  func   ChannelCallback06FA  # 06E4

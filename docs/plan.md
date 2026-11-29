@@ -19,6 +19,19 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
   translated and decompiled with the game (steps 5-7), from the player's BIOS dump as the game from the cartridge.
 - **Game Gear: phase 2**, after the C and the port: a demake with the C as its specification, its ROM built by a tool
   from the player's NGPC ROM, never distributed.
+- **Frame timing** (Claude, 28-11-2026, for Sebas to review): the translated and the decompiled program run with
+  frame timing (`ngp/frames.h`: instructions take no time, the time passes where the program waits), as the kit's
+  other consoles do, and the reference compares in that mode (`ngpref --timing frames`); the cycle-exact run of the
+  twentieth round stays the proof that the translation is MAME's. It keeps the decompiled C free of the CPU's time
+  and fits the resource bar; the game is the same game, a few frames ahead where the cycle-exact one lags.
+- **The sound's timing model** (Claude, 29-11-2026, for Sebas to review): the Z80's program runs as decompiled C that
+  keeps the Z80's time itself, with the rules of arcade-decomp's sound runtime (SegaSonic's, `ngp/sound_cpu.h`:
+  each block's time and accesses at its start, the NMI and the IRQ taken where a block starts, the main loop a turn
+  at a time while the Z80's time is behind the console's), and the reference keeps the same rules around MAME's Z80
+  (`ngpref --sound-timing`), only while the shared RAM holds the game's driver (before, the BIOS's code runs freely
+  on MAME's core). The music and the effects are the same; their writes to the T6W28 move by a few of the Z80's
+  cycles from where the free core puts them, which changes the sound hash, not the picture (neo_south_island: the
+  same picture in every frame of the free run and the model's).
 
 ## What is here
 
@@ -1053,6 +1066,307 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
   and a review of `stage.py` against MAME's C++ (no difference found, cut at 4000 tokens). The decode, the port,
   the translator and the check were written by Claude.
 
+## What the twentieth round found (the translated program alone, from the hand-over, 28-11-2026)
+
+- **`ngpref --run-translated`** (console-decomp `ngp/reference/translated.hxx`, `ngpref.cpp`; in
+  `ngpref_translated`): MAME's core runs the BIOS to the hand-over; the first time a slice of the CPU starts after
+  the cartridge's first instruction has begun, MAME's core state is copied into the translation's `tlcs900_t` (an
+  instruction boundary, where MAME's `execute_run` starts its loop), and from then on each slice is `tr_execute_run`:
+  MAME's `tlcs900_device::execute_run` with the core replaced by the translation (`ngp_translated_step`) and the
+  device by the runtime's `tmp95c061.c` (`ngp/tmp95c061.h`'s four steps: the interrupt check with
+  `ngp_tmp95c061_pending`, the PC and SR pushed on XSSP, the IFF, the vector, `ngp_tmp95c061_acknowledge`, 18 cycles,
+  HALT left; the instruction or 8 cycles of HALT; `ngp_tmp95c061_run`; the micro DMA with the core's DMA registers
+  copied to the chip and back). The runtime's chip ran beside MAME's device from power on (the fifth and eighth
+  rounds), so it is in MAME's state at the switch. MAME's single `m_check_irqs` is the core's flag or the chip's:
+  both are cleared together; the EI and RETI shadow is the core's `irq_inhibit`.
+- **From the switch on**, the internal registers (000000-00007F) are the runtime chip's alone, the board's lines
+  (VBLANK, HBLANK, INT5, the power button's NMI) reach only the runtime chip (a line that leaves HALT clears the
+  translation's `halted`), port A's writes go to the board (TO3 to the Z80's IRQ), the micro DMA reaches the real
+  bus. Everything else is `ngpref`'s as with MAME's core: the time (`now()` reads MAME's `m_icount`, which the loop
+  decrements after every instruction as MAME's does), MAME's K2GE, the sound side (MAME's Z80, T6W28, DACs), the
+  board, the scripts and the hashes; the state hash reads the translation's registers (`tr_state_value`: the same 23
+  entries, the SR as `STATE_GENFLAGS`). An instruction with no translation stops the run with its PC.
+- **`--bus-data-only`**: `--bus-hashes` without the fetches (the translated program fetches nothing).
+- **What is translated** (`tools/recompile.py` 0.2.0, console-decomp's `tlcs900/translate.py` 0.2.0): the cartridge's
+  49979 instructions; the BIOS's code the program goes on using, translated from the user's BIOS (CRC32 6EEB6F40) at
+  every address the 54 scenarios' traces say the TMP95C061 ran there, with the code those reach by their jumps,
+  branches and calls: 4725 instructions from 3984 addresses that ran; and the two routines the game copies to 6E00
+  and calls there (`WRITE_FLASH_RAM`'s LDIR copies `sub_3F1F79`, 73h bytes; `CLR_FLASH_RAM`'s copies `loc_3F2195`,
+  62h bytes): `translate.py`'s overlays, each a switch of its own at 6E00 whose every instruction first checks the
+  RAM holds the bytes it was translated from (`ngp_translated_peek`, the host's read with no side effect), tried
+  overlay by overlay before the program's files: 34 and 25 instructions.
+- **A fix in `tools/recompile.py`**: the listing was split with `splitlines()`, which splits at the form feeds and
+  the 85h bytes the listing holds as well, so from the first of them the cases' comments were the line before's (the
+  translation itself was right: the comments only); now it splits at the line feeds only, as the map numbers the
+  lines.
+- **This round's criterion, met**: in every frame of the 54 scenarios, the state, picture, sound and bus (without
+  fetches) hashes of `ngpref_translated --run-translated` are `ngpref`'s own: 54 of 54 scenarios, every frame. Neo
+  South Island first: the translation takes the CPU at frame 455, runs 45872230 instructions and takes 15572
+  interrupts to frame 3000, and the run has the same 53737580 instructions as `ngpref`'s. It fails on an interrupt
+  taken in 19 cycles instead of 18 (the state hash from frame 456, the first after the switch, in 1564 frames; the
+  sound in 2079; the picture, frame-locked, in none). The rebuilt `ngpref` gives the same hashes as before in every
+  frame of the 54.
+- **The computed jumps of the 54 scenarios** (`ngpref --jumps`): 1519 pairs from 38 instructions (30 of the
+  cartridge, 8 of the BIOS), for the functions' analysis next.
+- **What is left of step 7**: the functions and their flow as C (`tlcs900/analysis.py` from the entries: the
+  hand-over, the vectors, the computed jumps' targets; gotos inside a function, the calls, the returns and the jumps
+  through a register through the runtime), which must give the same hashes in `--run-translated`; the interrupts are
+  then taken inside the program's C (after each instruction, with the cycles the translation counts), which in the
+  reference needs the program to own the loop (a fiber for `ngpref`) and in the port the frame's end called from the
+  program; then the runtime's K2GE and the Z80's program translated in place of MAME's; then the decompiler.
+- **The local worker this round**: the maps of `m68000/analysis.py`, `z80/analysis.py`, core `recompile.py` and
+  `handover.hxx` (used), the map of `ngpref.cpp` (cut at 4096 tokens, not needed after), the draft of
+  `translate.py`'s overlays (taken, with one fix: it counted the overlays' failed instructions as translated), a
+  review of the translated loop against MAME's `execute_run` (its one real point, the DMA registers copied back only
+  when a move took cycles, taken: they are copied back always), and the first draft of this section.
+
+## What the twenty-first round found (frame timing, the program as functions, the lift, 29-11-2026)
+
+- **Frame timing** (decided by Claude, 28-11-2026, for Sebas to review; `console-decomp` `md/frames.h`): the
+  translated and the decompiled program run with frame timing, as the kit's other consoles do; this keeps the
+  decompiled C free of the CPU's time and provides the step the resource bar (an ESP32) needs. The reference compares
+  in the same mode (`ngpref --timing frames`), while the cycle-exact run of round 20 (`--run-translated`) remains the
+  proof that the translation is MAME's. In this mode the game is the same game a few frames apart at most from the
+  cycle-exact one (Neo South Island: the same pictures, up to 4 frames ahead, since it never lags).
+- **`ngp/frames.h`, `src/frames.c`** (console-decomp): from the hand-over on, instructions take no time; the program
+  waits where it takes the branch back of one of the game's frame waits or is in HALT. A wait is a step of the time,
+  `NGP_FRAMES_STEP` (8) master clocks or less where the console has an event sooner, in which the TMP95C061's A/D,
+  timers and micro DMA run and the board's events fire; then the program goes on (an interrupt the step raised is
+  taken before its next instruction). The game's waits are `spa-decomp`'s `runtime/src/frame_waits.c`: 12 loops that
+  write nothing and test what an interrupt, the Z80 or the I/O changes (`WaitSomeFrames`' two on FrameInc,
+  `WriteZ80CmdWait`, `WriteZ80SndCmd` and `WaitForZ80Tick` on the Z80, the BIOS's delay loop, its two on the K2GE's
+  VBLANK status and four others), found by a scan of the backward branches whose loops write no memory and call
+  nothing (the others such loops are the game's own work: searches of a table, a division by subtraction, a sum).
+- **`ngpref --timing frames`** (MAME's core): MAME's core is stopped before the cartridge's first instruction (the
+  debugger hook throws, `run_cpu_until` catches it at the time the slice reached); from there it runs an instruction
+  at a time with the A/D and the timers held, and a wait is a step (`pass_time`: MAME's `tlcs900_handle_ad`,
+  `handle_timers` and `check_hdma` for the step, the runtime's chip beside them). With `--run-translated` the
+  translation takes the CPU at that same instruction.
+- **The program as C functions** (`console-decomp` `tlcs900/analysis.py`, `tlcs900/functions.py`, `ngp/program.h`,
+  `src/program.c`; `tools/recompile.py` writes `build/generated/functions_NN.c` and `entries.c`): the analysis splits
+  the program from its entries (the hand-over, the BIOS's vector table and system calls at FFFF00 and FFFE00, the
+  1067 named routines of `symbols.txt`, every call's target, every target `ngpref --jumps` saw) into 3184 functions
+  covering the 54704 instructions, 289 of them orphan starts, no missing successor; the two copies in RAM are
+  programs of their own. Each function a C function: each instruction `ngp_begin` (MAME's check before an
+  instruction) and the stage's C; the flow as C (gotos, tail calls through a trampoline, `ngp_program_tail`, so that
+  the 15 cycles of functions jumping into each other never grow the C stack; calls checked with `ngp_returned`;
+  computed jumps and calls through `ngp_call` by the table of entries; the copies in RAM chosen by their bytes).
+  Three things the program does that a C call does not: the BIOS's SWI 1 pushes the system call's address and its own
+  way back (FF102A) and returns into them, so a call that comes back elsewhere goes on there, function by function,
+  until it comes back where it was to; the block instructions (LDIR and the like) leave the PC on themselves until BC
+  runs out, so they loop on themselves; and an object ends with `LD XSP,(4016)` and a jump back into `RunObjList`'s
+  loop, leaving the calls it was in, so every call keeps the stack pointer it started with and a `jmp_buf`, and a
+  tail call made with the stack pointer above a call's unwinds to it (`longjmp`), which then comes back as if it
+  returned (test_stage1: 13763 such calls).
+- **`ngpref --run-functions`** (`ngpref_translated`, `functions.hxx`): MAME's core to the hand-over, then the
+  program's functions own the run as a port's do: their waits call the host's step, which moves the console as
+  `run_until` and `run_frames_until` do (the TMP95C061's devices for the step, the events at their times, the frame's
+  end at VBLANK), and a `longjmp` ends the run.
+- **The check**: in every frame of the 54 scenarios the state, picture, sound and bus hashes of `ngpref_translated
+  --timing frames --run-functions` are `ngpref --timing frames`'s own: 54 of 54 scenarios, every frame.
+- **The lift** (`console-decomp` `tlcs900/lift.py`, `emit_c.py`, `ngp/tlcs900_lifted.h`): every instruction to
+  arcade-decomp's IR, MAME's semantics statement for statement (the flags by the core's formulas: H from bit 4 at 8
+  and 16 bits and none at 32, V a parity for the logic operations at 8 and 16 bits, SBC's carry when the borrow and
+  an all-ones operand meet; the addresses and a postincrement's step worked out before the operation, as MAME's
+  decode does), the shifts, rotates, divisions and DAA as helpers that run MAME's own function on a scratch CPU, the
+  control registers by `stage.py`'s table. Things found on the way: MUL and DIV with an immediate name their register
+  at the source's width but work on the one that holds it (DIV A,n divides WA); the block instructions' pointers are
+  the prefix's register and the one before it; 01 is NORMAL on the TLCS-900/L and undefined on the /H (nothing
+  happens).
+- **The lift's check** (`tlcs900/lift_check.py`, `spa-decomp` `tools/lift_check.py`, the `lift_check` target): up to
+  4 instructions of each of the program's 329 forms (1081 instructions), lifted and as MAME's operation, on 200
+  random states each (every register of every bank, the flags, memory a hash of the address until written): 216200
+  states, 0 differences, 0 instructions not lifted.
+- **The functions as IR** (`tlcs900/function.py`, the decompiler's `Function` and `Block`): all 3184 build.
+- **Left**: the program's banks (`ngpref --banks`, written) for the lifted function form and the decompiler; the
+  decompiler's passes on the TLCS-900/H (its cpu profile, the memory map, the emitter, the stack and the interrupts);
+  the runtime's K2GE and the Z80's program in place of MAME's; the assets in place of the ROM.
+
+- **The runtime's board** (console-decomp `ngp/console.h`, `src/console.c`; `ngpref --runtime-board` with
+  `--run-functions`): from the hand-over on the K2GE, its lines, the clock's seconds and the frames are the
+  runtime's: `ngp_console_step` moves the time a step towards the next event and fires the events in ngpref's order
+  (the sound side brought up to it; the K2GE's line start, MAME's `timer_callback` with the runtime's
+  `ngp_k2ge_line_start`, VBLANK and HBLANK called, the line before drawn; the end of an HBLANK at dot 480 of lines
+  0-150 and 198; a second; at VBLANK the frame's end), the K2GE's reads and writes are the runtime's (the beam's line
+  and dot from the console's time), and the picture is the runtime's pens through the palette at the frame's end.
+  MAME's TLCS-900/H, its TMP95C061 and its K2GE are left behind at the hand-over; only its Z80 (and the T6W28 and
+  DACs whose samples the sound hash takes, the runtime's beside them, the same) goes on.
+- **The lifted function form** (`tools/recompile.py --lifted --banks`): the data instructions of the functions as the
+  lift's C, each in the register bank `ngpref --banks` saw it run in from the hand-over (the 54 scenarios: 2
+  instructions of the BIOS ran in two banks and keep MAME's operation; an instruction no scenario ran takes the bank
+  of the one before it in its function); 16456 operations are left, the control instructions'.
+- **This round's criterion, met**: in every frame of the 54 scenarios, the state, picture, sound and bus hashes of
+  `ngpref_translated --timing frames --run-functions --runtime-board`, the lifted function form on the runtime's
+  board, are `ngpref --timing frames`'s own: 54 of 54 scenarios, every frame.
+- **The decompiler's first passes** (round 22's start): the program's 3184 functions as IR graphs
+  (`tlcs900/function.py`; a call through a register no scenario took, VBlankInt's VBlankCallback which only 0 is
+  stored in, is `Effect("unknown_call")`), the TLCS-900/H's profile (`tlcs900/profile.py`), and the stack analysis: 0
+  problems, 28 functions whose stack stays in memory (the object loop's `LD XSP,(4016)`, CheckGameReset's `LD
+  XSP,(4002)`, Start's, the handlers a dispatcher pushed XWA for).
+
+## What the twenty-second round found (the decompiled C, run from the hand-over, 29-11-2026)
+
+- **The decompiled C** (`tools/decompile_program.py`, arcade-decomp's decompiler with console-decomp's
+  `tlcs900/function.py`, `profile.py`, `emit.py`): 3099 functions, 0 gotos, into `build/decompiled/` (`program.h`,
+  `program_NN.c`, `table.c`); `ngpref_decompiled --run-decompiled --runtime-board` runs it from the hand-over on
+  (`decompiled.hxx`), the runtime's `game.c` taking its interrupts; its hashes are compared with `ngpref --timing
+  frames --state-skip 6B4C 6BFF` (the work RAM but the stack, and with that option no CPU's registers: the C keeps
+  them in its variables).
+- **What the C shares** (`signatures.CONTEXT`): XIZ, the object running; the SR but its flags (`sr_rest`: the IFF,
+  the RFP) and F''s bits; and `memory_sp`, the SP of the functions whose stack stays in memory, one for the whole
+  program as the CPU's (the hand-over's XSP). The C has no stack for the PC and the SR an interrupt pushes: the
+  handler is called as a C function and the runtime puts the SR back when it returns.
+- **The interrupts** (`game.c`): taken where MAME's core checks first after the time passed or the SR changed: after
+  a wait's step, in HALT, after a POP SR; after EI and a system call's RETI one instruction later, as MAME's shadow
+  lets one more instruction run (the Builder puts `ngp_check()` after it, before it when it is a call). EI and LDF
+  are writes of `sr_rest` in the IR: the runtime's effects never write it behind the data flow (a system call's SR
+  put back was taken for a write of the same value and dropped while `ngp_ei` wrote the IFF: InitializeRNG left the
+  interrupts masked).
+- **The system calls** (SWI 1 after `LD RW3,n`, up to 12 instructions back): the BIOS's handler's own instructions
+  (DI, LDF 3, W times 4 in its 8 bits, the routine's address at 6C49), the routine called, and its RETI's SR and
+  flags put back. 0F0h, the debug BIOS's call, is entry C0h, which holds 0: it stays a SWI.
+- **The BIOS's handlers go to the game's vectors by pushing one and returning into it** (`PUSHW (A+2); PUSHW (A);
+  RET`, 10 places): the RET is a jump through the long at A to the targets `ngpref --jumps` saw (it now records the
+  BIOS's RETs), and the pushes are not written. As plain returns, the game's VBlank handler never ran and `memory_sp`
+  went 4 lower at every VBLANK.
+- **An object's end** (`LD XSP,(4016); JRL MainLoop_Cont`, the object loop's call's return address):
+  `memory_sp = dword_4016; ngp_object_end();`, a `longjmp` back to the object loop's `call_code`.
+- **The code copied into RAM** runs its source (REDIRECTS) in the banks its copy ran with at 6E00 (the flash's
+  programming routines run in bank 3: in bank 0 they wrote the save's bytes nowhere).
+- **A function that goes on into another with its SP not where it started keeps its stack in memory** (Timer0Int
+  pushes XWA and jumps to the timer's callback, which pops it before its RETI): as a C variable the push left the
+  callback popping 4 bytes no one wrote, and `memory_sp` went 4 higher at every timer interrupt.
+- **The recorder** (`ngpref --jumps`): a JP or CALL through a register with the condition T that goes to the
+  instruction after it is a jump there too (DoAnimScript's command 0, ShowHUD_2's first mode); it was taken for one
+  not taken.
+- **A build for the checks**: `--checks` (a switch's default stops the program at an address no scenario gave) and
+  `--trace-functions` (each function starts with `ngp_trace_function`; `NGP_TRACE_FUNCTIONS=FILE` writes them with
+  the frame, the shared registers at each frame's end and where `memory_sp` first went above the hand-over's), which
+  the function entries of `ngpref --log` are compared against.
+- **A jump or a call through a register takes the address's 24 bits** (the PC's): a long read for one can hold more
+  (943E2B0A goes to 3E2B0A).
+- **The registers the objects' routines leave to each other** (the object loop touches none of them: 3E6BEA hands
+  SetCameraMove the IY the routine before it left as the camera's Y speed, 3E6E3D the IX as the X speed, a slip of
+  the original the C repeats): XWA, XBC, XDE, XHL of bank 0, XIX and XIY are the scratch context (arcade-decomp's
+  `SCRATCH_CONTEXT`, as OutRunners' R12 and R14): global variables in the functions that hand them on (the routines,
+  the functions that call through the slot or wait, their callers: decompile.py's `global_users`), registers like
+  the rest in the others. An interrupt's handler pushes the registers it uses and pops them before its RETI: the
+  runtime keeps those six around it (`ngp_game_scratch[]`, table.c), as the C cannot see the pops of a stack in
+  memory put them back.
+- **This round's criterion, met**: in every frame of the 54 scenarios, the state, picture and sound hashes of
+  `ngpref_decompiled --run-decompiled --runtime-board` (the decompiled C, the checks' build) are `ngpref --timing
+  frames --state-skip 6B4C 6BFF`'s: 54 of 54. The noise meter (`tools/noise_report.py`) counts, on that C: 0 gotos,
+  2632 functions named after their address, 204 variables, 10480 parameters and locals named after a register,
+  24028 lines with a flag, 2920 temporaries, 18226 accesses through the bus, 76 reads of the ROM by address, 4988
+  results copied back, 8230 partial writes, 3099 functions without a comment; 12 functions in a thousand clean.
+- **Left for step 7**: the cleaning rounds the meter measures (names, types, the flags as conditions, the bus's
+  accesses as the structures they reach, comments), the ROM's reads as tables with names, the Z80's program in C
+  in place of MAME's core (the sound side), and then the SDL build.
+
+## What the twenty-third round found (the Z80's sound program in C, 29-11-2026)
+
+- **The driver decompiled** (`tools/decompile_sound_program.py`, through arcade-decomp's `decompile_sound.py` with this
+  board's profile and memory map: the driver runs from the RAM it shares with the TLCS-900/H, 0000-0FFF, which holds
+  its code, tables and variables; `sound_symbols.txt`): 68 functions, 0 gotos, into `build/decompiled_sound/` with the
+  timing model's table (`timing.txt`, and the driver's first 64 bytes, by which the sound side recognises it). The
+  runtime that runs it is console-decomp's `ngp/sound_cpu.h` and `src/sound_cpu.c`, with `sound/support.h`.
+- **What the core had not met**: `SCF` and `RETN` (added to the core's lift); a conditional branch back to the main
+  loop's top inside the loop's own code (the core's Builder made it a jump: it returns to the board now); the IRQ's
+  tick counter in A', which the main loop reads (A' a register the program shares); the NMI's handler, which nothing
+  calls and which takes nothing (both handlers are interrupts for the data flow, not code nothing calls); the
+  core's sound decompiler never linked the functions that drop their caller's return address
+  (`stack.link_caller_exits`).
+- **The driver's own tricks**: the stream commands' handlers share the `JP (HL)` of the table at 05BA, by a table of
+  3-byte entries at 0381 (its eight addresses read from the driver); StreamCmd5's end of stream (0436) pops its
+  return address and the HL the event reader pushed (one level, not two: what its caller's caller does next writes
+  A and the flags); `PUSH IY; POP HL` is a copy (the Z80 has no `LD HL,IY`); the NMI's command FFh starts the driver
+  again from 0000 (`sound_restart()`, a `longjmp` to the runtime); and it writes into its own code: the operands of
+  `LD HL,nn` at 06A8 and of four `LD (HL),n` from 06CC, read from the RAM when they run, and the `CALL` at 02D2,
+  which goes to the callback its five callers put at 02D3 (the channels' loop at 02BA).
+- **The main loop's turns**: the board calls it a turn at a time, and a turn takes BC, DE, IX and IY from the one
+  before (the data flow's reads at its top): it leaves them at F000-F007, where nothing is on the Z80's bus, as it
+  goes back, and takes them again as it starts.
+- **What the comparison found** (MAME's Z80 under the model against the C): an NMI asked for while the Z80 was
+  stopped is forgotten by its reset (the C kept it); the console's time rounded up to the Z80's cycle where its clock
+  starts; and `left_caller` counted down by the caller that returns for it (arcade-decomp's
+  `stack.COUNT_LEFT_CALLER`: left at 1, the event reader's leave came back up to the main loop, which took it as its
+  own). A trace of the functions each side starts, with their times (`--trace-functions`, `NGP_TRACE_SOUND`,
+  `NGP_TRACE_SOUND_ENTRIES`), found the last two.
+- **neo_south_island, identical in every frame** (state, picture, sound) between `ngpref --sound-timing` and
+  `ngpref_decompiled --run-decompiled --decompiled-sound`: the game's two programs both decompiled, and only the
+  BIOS's code before the hand-over on MAME's cores. The 54 scenarios: below.
+- **The 54 with the sound decompiled, first pass**: the picture the same in all 54, the state and the sound in 44.
+  The ten others (attract, boss_4-2, objects_1-2, rooms_trial, setup, special_ring, special_stage, trial_end,
+  true_ending, zone4) went apart where the stream commands' `JP (HL)` at 05E5 goes somewhere neither the table at
+  05BA nor the one at 0381 says: 05F5's commands of C0h and up take the address out of the table at 09FB, in the
+  sound data the game loads, not in the driver. A probe of rooms_trial at frame 1504 (the functions each side
+  starts, with their times, and the two memories) showed MAME's Z80 at 06EF where the C's switch had no case.
+- **The targets, recorded**: `ngpref` with `NGP_SOUND_JUMPS=FILE` writes, under the timing model, each place a
+  `JP (HL)` goes, once (`build/runs/*.sound_jumps`); the 54 gave 14 for 05E5 (the 8 commands, and 0297, 02DE, 02E8,
+  050B, 06D8, 06EF). `tools/decompile_sound_program.py` adds them before the core decodes the driver (its
+  `decode_all`), so their code is decoded and walked: 050B was in no block, and the model's table has three more
+  (0507, 050B, 0511). A `JP (HL)` to where the model has no block now stops the run with what it found (it gave its
+  time to the block before, silently), but while the targets are recorded.
+- **The program's data from the 54**: the same runs with `--rom-reads` (`build/runs/*.reads`), and
+  `tools/data_assets.py` with them: 5398 pieces, 1923189 bytes (21421 still from the dump: the listing's data with
+  no form, 21077, and code read as data, 344; 10082 of the BIOS), `--check` 0 failures. rooms_trial, with the
+  decompiled sound and the C's data from the pieces: identical in every frame, 0 reads over the bus where the
+  pieces have none.
+- **Merged into this checkout**: the ROM independence session's (the data the C reads by name and by address
+  from the pieces, `docs/notes-rom.md`), the SDL session's (`game/`, `spa` on SDL 3 from the assets, the speaker's
+  DC blocker: `docs/notes-sdl.md`) and the names session's first part (280 code labels of Valley Bell's at the C's
+  function entries made func rows, the BIOS's 13 system calls named: `names.txt`, `tools/listing_map.py` 0.3.0).
+  With them, and symbols.txt's `bios` lines taken as the BIOS's RAM by name (`typed_symbols`): 303 sub_ fewer,
+  19 unk_ fewer, 0 reads of the ROM by address. Ten functions fewer (3089): all ten are tails of 1 to 6 statements
+  that 2 to 4 functions share and that end in the call to KillObjectTree, a func row now, and the C copies them
+  into those functions.
+- **The names session's second part, merged after that C**: 2243 more names, 165 of the RAM without types, and a
+  comment for each of the 3099 functions (`docs/notes-names.md`: the rules, what was checked and what was not). Most
+  names and comments were not checked one by one against the listing, and the BIOS's are the least reviewed. 24 at
+  random (14 of the BIOS, 10 of the game, each of at most 34 lines of C) were compared with the C and none was
+  wrong; the 589 longer functions were not in that sample. The `comment` lines broke `extract_assets.py` and
+  `ram_refs.py`: fixed (0.4.1, 0.1.1).
+- **What the noise meter says of the C before that second part**, against `tools/noise_baseline.txt` (the C of round
+  22, not saved again): the ROM merge gives `rom_names` -18, `rom_reads` -76, `data_reads` +70 (a new count) and
+  `bus_access` +6. The first names and the BIOS's RAM by name, which were made together, give `bus_access` +27,
+  `wide_access` +12 (3 of them 6DA0, one variable of 32 bits now, read by bytes; the other 9 not traced),
+  `flag_names` +15, `page_links` +10, `partial_writes` +8, `context_registers` +28 and `casts` +14. Not explained
+  further yet.
+
+### Where it was closed (29-11-2026)
+
+The round was closed with its last run unfinished. **Nothing below is verified for the C the repository's names give
+now: that C was never written to the end, built or run** (its generation was stopped).
+
+- **Run**, with the C before the second part of the names, the decompiled sound and the data from the pieces,
+  against the model with the recorded jumps: 31 scenarios finished, identical in state, picture and sound, and none
+  that finished differed. Run alone before them, rooms_trial was identical too. Of the ten that differed, that is
+  attract, boss_4-2, objects_1-2 and rooms_trial; setup, special_ring, special_stage, trial_end, true_ending and
+  zone4 were not run again.
+- **Cut while running** (no result): objects_6-2, posts_4-1, posts_4-2 and posts_5-2. **Not started**: posts_6-1,
+  posts_6-2, rooms_duel, rooms_options, rooms_puzzle, rooms_ranking, setup, special_ring, special_stage,
+  test_stage1, trial_end, true_ending and zone1 to zone6.
+- `data_assets.py --check` gave 0 failures with the symbols before the second part; neither it nor
+  `extract_assets.py --check` was run with the merged `symbols.txt`.
+
+### What is next, a piece at a time
+
+Each is one session with its own check:
+
+1. Write the C with all the names and build it. Check: 0 functions not written, 0 gotos, it builds; the list of the
+   named RAM whose declared width changed; whether the ten tails are functions again.
+2. The assets with the merged symbols. Check: `extract_assets.py --check` and `data_assets.py --check`, 0 failures
+   (the BIOS's func rows may move the last cut of the cartridge's data).
+3. The 54 with 1 and 2. Check: 54 of 54 the same in state, picture and sound, with the decompiled sound.
+4. The noise meter. Check: each count above the baseline brought down or explained, then `--save`.
+5. `spa` (SDL) built from a clean checkout. Check: its hashes are the reference's, and it is played.
+6. The data still taken from the dump (21421 bytes) and the BIOS's bytes. Check: counted, each with a form or a reason.
+7. The cleaning, one kind of noise a session (flags, the registers' names, the bus, partial writes, wide accesses).
+   Check: that count down, no other up, the 54 the same.
+8. README's "Reading the C", when the counts are final.
+9. tools/core moved on to arcade-decomp's `main`. The C here comes from the commit the submodule has, not from that
+   `main`. Check: both programs written with it, and the 54 the same.
+
 ## The steps, each with its check
 
 1. **Repositories**: `spa-decomp` (tools/core = arcade-decomp, tools/console = console-decomp on `ngp`) and
@@ -1112,7 +1426,11 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
    step: every instruction translated (console-decomp's `tlcs900/translate.py`, `stage.py`, `ngp/runtime/src/tlcs900.c`;
    `tools/recompile.py`) and run beside MAME's core an instruction at a time (`ngpref_translated
    --check-translated`): the same registers, flags, cycles and bus accesses in every instruction of the 54
-   scenarios. Left (the nineteenth round's list): the functions and their flow as C on the runtime's board by
-   frames, to the step's check; then the decompiler, the RAM's types, the noise report.
+   scenarios. The twentieth round ran the translation alone as the CPU from the hand-over on, on the runtime's
+   TMP95C061 devices (`ngpref_translated --run-translated`), with the BIOS's routines the program uses and the
+   code it copies to RAM translated too: every hash `ngpref`'s in every frame of the 54 scenarios. Left (the
+   twentieth round's list): the functions and their flow as C, the same hashes in `--run-translated`; the
+   runtime's K2GE and the Z80's program in place of MAME's, to the step's check; then the decompiler, the RAM's
+   types, the noise report.
 8. **The port** (SDL 3, the minimum of ports-dispositivos, 64-bit only). Check: that minimum, and the resource bar
    measured (RAM, time per frame with SDL's software renderer forced).

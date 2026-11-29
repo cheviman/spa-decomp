@@ -3,9 +3,9 @@ Name:        extract_assets.py
 Description: the cartridge's binary files (the ones Valley Bell's disassembly includes whole) and the data the
              listing holds that has a form of its own, cut from the player's own cartridge dump, as they are and
              in forms one can edit, and the check that the edited forms build the cartridge's bytes back exactly
-Version:     0.4.0
+Version:     0.4.1
 Created:     28-11-2026
-Modified:    28-11-2026
+Modified:    29-11-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -199,7 +199,8 @@ def read_all_symbols(path):
 	with open(path, encoding="latin-1") as f:
 		for line in f:
 			parts = line.split()
-			if len(parts) >= 3 and not line.startswith("#") and parts[1] != "const" and parts[0] not in ("struct", "field"):
+			if len(parts) >= 3 and not line.startswith("#") and parts[1] != "const" \
+					and parts[0] not in ("struct", "field", "comment"):
 				names.setdefault(int(parts[0], 16), parts[2])
 	return names
 

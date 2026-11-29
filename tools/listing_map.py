@@ -4,9 +4,9 @@ Description: a map of the cartridge's bytes in AS's listing (build/asm/Main.lst)
              bytes in 200000-3FFFFF, its kind, label and crc32; the binary files the disassembly includes whole
              (binclude); the program symbols (functions, code and data labels, the registers, the RAMs and the
              video memory by the disassembly's IDA segments, constants) with their comments
-Version:     0.2.0
+Version:     0.3.0
 Created:     28-11-2026
-Modified:    28-11-2026
+Modified:    29-11-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -16,7 +16,10 @@ addresses: docs/plan.md, the first round). Every row's length is the next number
 of the cartridge is a line of the disassembly. It writes the map (build/, it holds crc32s of the game's bytes),
 assets.txt (the binclude files: addresses, sizes and paths) and symbols.txt (names and comments), and with --rom
 the rows whose bytes are not that dump's (docs/plan.md, the fourteenth round: five instructions AS encodes
-otherwise, and the save area of a dump that has it erased).
+otherwise, and the save area of a dump that has it erased). names.txt's names and types go over the listing's: a
+func row at a code label makes the label a function entry (the decompiled C names its functions by func lines
+only), and its comment lines (comment FUNCTION TEXT) go to symbols.txt's end, the line the C writes above each
+function.
   py tools/listing_map.py [--listing build/asm/Main.lst] [--map build/asm/cartridge_map.tsv]
                           [--symbols symbols.txt] [--assets assets.txt] [--rom FILE]
 """
@@ -84,12 +87,18 @@ def read_names(path):
 	"""names.txt: its address rows as (address, kind, name or None, type, line) and its struct and field lines as
 	they are (their comments kept), checked: a known kind, a name of at most 15 characters, a type of the value
 	types, a structure it declares, or either with [N]."""
-	rows, records, structs = [], [], set()
+	rows, records, structs, comments = [], [], set(), []
 	for number, line in enumerate(open(path, encoding="utf-8"), 1):
 		text = line.split("#", 1)[0].split()
 		if not text:
 			continue
 		where = f"{path}:{number}"
+		if text[0] == "comment":
+			words = line.split("#", 1)[0].split(None, 2)
+			if len(words) != 3 or not words[1].isidentifier():
+				raise SystemExit(f"{where}: expected 'comment FUNCTION TEXT'")
+			comments.append((words[1], words[2].strip(), where))
+			continue
 		if text[0] in ("struct", "field"):
 			if text[0] == "struct":
 				if len(text) != 3 or not text[1].isidentifier():
@@ -112,7 +121,22 @@ def read_names(path):
 		elif base not in VALUE_TYPES and base not in structs or len(text) == 5 and text[4] not in structs:
 			raise SystemExit(f"{where}: '{kind_type}' is no type (a value type, a struct declared above, TYPE[N])")
 		rows.append((int(text[0], 16), text[1], name, kind_type, where))
-	return rows, records
+	return rows, records, comments
+
+
+def check_comments(symbols, comments):
+	"""Each comment line names a function: a func symbol, or sub_ADDRESS of an entry with none (the decompiler's
+	name for it); one comment a function."""
+	functions = {symbol.name for symbol in symbols if symbol.kind == "func"}
+	entries = {symbol.address for symbol in symbols if symbol.kind == "func"}
+	seen = set()
+	for name, text, where in comments:
+		match = re.fullmatch(r"sub_([0-9A-F]{6})", name)
+		if name not in functions and not (match and int(match.group(1), 16) not in entries):
+			raise SystemExit(f"{where}: '{name}' is no function of symbols.txt")
+		if name in seen:
+			raise SystemExit(f"{where}: {name} has a comment already")
+		seen.add(name)
 
 
 def apply_names(symbols, rows):
@@ -124,6 +148,14 @@ def apply_names(symbols, rows):
 	done = set()
 	for address, kind, name, kind_type, where in rows:
 		found = [s for s in at.get((address, kind), []) if id(s) not in done]
+		if not found and kind == "func":
+			# a function entry at a code label (the decompiler's functions start there: an object's state, a
+			# routine the listing reaches only by a jump): the label becomes the entry, its name kept or renamed
+			found = [s for s in at.get((address, "code"), []) if id(s) not in done]
+			for symbol in found[:1]:
+				at[(address, "code")].remove(symbol)
+				at.setdefault((address, "func"), []).append(symbol)
+				symbol.kind = "func"
 		if found:
 			symbol = found[0]
 			done.add(id(symbol))
@@ -381,10 +413,11 @@ def main():
 
 	rows, symbols, labels, numbered = parse_listing(args.listing)
 	compute_comments(symbols, numbered, labels)
-	records = []
+	records, comments = [], []
 	if args.names != "-":
-		name_rows, records = read_names(args.names)
+		name_rows, records, comments = read_names(args.names)
 		apply_names(symbols, name_rows)
+		check_comments(symbols, comments)
 
 	# Write the map
 	with open(args.map, "w", encoding="utf-8", newline="\n") as out:
@@ -456,6 +489,12 @@ def main():
 			out.write("\n")
 			for line in records:
 				out.write(line + "\n")
+			out.write("\n")
+		if comments:
+			out.write("# ======== what the C says above each function (names.txt) ========\n")
+			out.write("\n")
+			for name, text, _ in comments:
+				out.write(f"comment  {name}  {text}\n")
 			out.write("\n")
 
 	# Stdout summary
