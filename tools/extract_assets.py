@@ -3,9 +3,9 @@ Name:        extract_assets.py
 Description: the cartridge's binary files (the ones Valley Bell's disassembly includes whole) and the data the
              listing holds that has a form of its own, cut from the player's own cartridge dump, as they are and
              in forms one can edit, and the check that the edited forms build the cartridge's bytes back exactly
-Version:     0.4.1
+Version:     0.8.1
 Created:     28-11-2026
-Modified:    29-11-2026
+Modified:    30-11-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -26,7 +26,8 @@ has, from the code that reads it (tools/forms/ has the text and WAV forms):
   - the levels' block layouts (BlkPlane1/2, as wide as the level's header says), block tile maps (a block a
     line), tile collision values, plane palette lists, the scripted objects' paths (ObjParams, a point a line),
     and the hidden Sonic screen's tile map, as lines of 16-bit words (words/PATH.txt);
-  - the levels' object layouts (Objects.bin, read by LoadObjects) as a list a screen (objects/PATH.txt);
+  - the levels' object layouts (Objects.bin, read by LoadObjects) as a list a screen (objects/PATH.txt), with the
+    point of the level's paths (ObjParams) that some objects start at by its number;
   - the SEGA voice (sound/SegaSound.bin, 8-bit unsigned PCM played by WAVE_OUT on timer 2 at 8000 Hz) as a WAV
     (sound/PATH.wav);
   - the songs and effects (sound/bgm*.bin, se*.bin: the Z80 driver's bit streams, tools/forms/seq.py) as a channel
@@ -43,12 +44,18 @@ katakana for A1-DF), as UTF-8 text (texts/LABEL.txt); the pointer tables (each e
 at), the sound groups LoadSoundGroup reads, the sequences' headers and the driver's instrument data
 (tools/forms/data.py, data/LABEL.txt); and the font block's tile data as a PNG (tiles/listing/LABEL.png). A run
 never holds a binary file's bytes, and the save area and the system's block (3F8000-3FFFFF) have no form.
+The small tables and records that are left are tables/FILE.txt, a section a table, by subject (tools/forms/records.py;
+tools/forms/records.txt says where each one is, its layout, what reads it, and the bytes nothing reads), and so are
+the BIOS's few that the game reads after the BIOS hands over to it, from the player's BIOS dump (64 KB, CRC32
+6EEB6F40).
 With --check, nothing is written: each file is built back from its form and compared with the dump's bytes
 at its address (a tile set from its PNG and its count in tiles.txt, the rest from their text, WAV or raw
 copy, a run of the listing's data from its text or PNG). A file missing, a picture of the wrong size or an index above 3, a text
-that does not parse, and any byte that differs are each a failure, printed as PATH: what, at most 20 of them,
-then the count of each form and of the failures. It exits 1 if there is any failure, else 0.
-  py tools/extract_assets.py [--rom FILE] [--assets assets.txt] [--symbols symbols.txt] [--out assets] [--check]
+that does not parse, any byte that differs, and a file in the folders of the listing's forms that is none of them
+(an older extraction's, which nothing reads) are each a failure, printed as PATH: what, at most 20 of them, then the
+count of each form and of the failures. It exits 1 if there is any failure, else 0.
+  py tools/extract_assets.py [--rom FILE] [--bios FILE] [--assets assets.txt] [--symbols symbols.txt]
+                             [--out assets] [--check]
 """
 import argparse
 import bisect
@@ -61,6 +68,8 @@ import zlib
 # Find the repository root (the folder that holds tools/core/) by walking up from this file's folder.
 _d = os.path.dirname(os.path.abspath(__file__))
 while not os.path.isdir(os.path.join(_d, "tools", "core")):
+	if os.path.dirname(_d) == _d:
+		sys.exit(f"{os.path.abspath(__file__)}: no folder above it has tools/core (the arcade-decomp submodule)")
 	_d = os.path.dirname(_d)
 sys.path.insert(0, os.path.join(_d, "tools", "core"))
 sys.path.insert(0, os.path.join(_d, "tools"))
@@ -73,11 +82,17 @@ from forms.script import script_to_text, script_from_text
 from forms.text import text_to_text, text_from_text
 from forms.data import data_to_text, data_from_text
 from forms.seq import seq_to_text, seq_from_text
+from forms.order import goes_on
+from forms.records import OTHER_FORMS, fields_line, read_records, read_sections, record_from_lines, record_to_text
 
 TILE_PALETTE = [(255, 255, 255), (170, 170, 170), (85, 85, 85), (0, 0, 0)]
 ROM_SIZE = 2097152
 ROM_CRC = (0x356F0849, 0x8BD22145)
 CARTRIDGE_BASE = 0x200000
+BIOS_SIZE = 0x10000
+BIOS_CRC = 0x6EEB6F40
+BIOS_BASE = 0xFF0000
+SYMBOL_ADDRESS = re.compile(r"[0-9A-F]{6}")
 SEGA_VOICE_RATE = 8000  # timer 2 on T1 (the clock / 128, 48000 Hz) with TREG2 6, as WAVE_OUT sets it
 HEADERLESS_TILES = re.compile(r"^(sprites/Tiles|level/.*_TileData|art/.*_Tiles)\.bin$")
 LEVEL_WORDS = re.compile(r"^level/.*_(BlkPlane[12]|BlkTileMap|Coll|PalsPlane[12]|ObjParams)\.bin$")
@@ -143,6 +158,24 @@ def find_rom(rom_dir):
 	return None
 
 
+def find_bios(rom_dir):
+	"""The Neo Geo Pocket Color's BIOS in rom_dir (64 KB, CRC32 6EEB6F40), or None."""
+	for name in sorted(os.listdir(rom_dir)):
+		path = os.path.join(rom_dir, name)
+		if os.path.isfile(path) and os.path.getsize(path) == BIOS_SIZE:
+			with open(path, "rb") as f:
+				if zlib.crc32(f.read()) & 0xFFFFFFFF == BIOS_CRC:
+					return path
+	return None
+
+
+def dump_bytes(rom, bios, address, length):
+	"""The bytes the dumps have at an address: the BIOS's from FF0000 on, the cartridge's below."""
+	if address >= BIOS_BASE:
+		return bios[address - BIOS_BASE:address - BIOS_BASE + length]
+	return rom[address - CARTRIDGE_BASE:address - CARTRIDGE_BASE + length]
+
+
 def read_assets(path):
 	"""The lines of assets.txt: (address, length, path, label), skipping blanks and #."""
 	lines = []
@@ -160,60 +193,63 @@ def read_assets(path):
 	return lines
 
 
-def read_cartridge_symbols(path):
-	"""The cartridge's labels of symbols.txt (func, code and data): a list of (address, name), by address."""
-	symbols = []
+def read_symbol_rows(path):
+	"""symbols.txt's rows at an address: (address, kind, name). Its other lines (struct, field, scoped, comment) start
+	with a word that is no address."""
+	rows = []
 	with open(path, encoding="latin-1") as f:
 		for line in f:
-			parts = line.split()
-			if len(parts) >= 3 and not line.startswith("#") and parts[1] in ("func", "code", "data"):
-				symbols.append((int(parts[0], 16), parts[2]))
-	symbols.sort()
-	return symbols
+			parts = line.partition("#")[0].split()
+			if len(parts) >= 3 and SYMBOL_ADDRESS.fullmatch(parts[0]):
+				rows.append((int(parts[0], 16), parts[1], parts[2]))
+	return rows
+
+
+def read_cartridge_symbols(path):
+	"""The cartridge's labels of symbols.txt (func, code and data; none of the BIOS's, which it also has): a list of
+	(address, name), by address."""
+	return sorted((address, name) for address, kind, name in read_symbol_rows(path)
+		if kind in ("func", "code", "data") and CARTRIDGE_BASE <= address < CARTRIDGE_BASE + ROM_SIZE)
 
 
 def listing_data_range(symbols, label):
-	"""The address of label and the address of the next label after it, or None if it is not there."""
+	"""The address of label and the address of the next label after it (the cartridge's end after the last one), or
+	None if it is not there."""
 	for i, (address, name) in enumerate(symbols):
 		if name == label:
-			following = [a for a, _ in symbols[i + 1:] if a > address]
-			return (address, following[0]) if following else None
+			return address, next((a for a, _ in symbols[i + 1:] if a > address), CARTRIDGE_BASE + ROM_SIZE)
 	return None
 
 
 def read_data_labels(path):
 	"""The names of symbols.txt's data labels (the cartridge's data, not its code)."""
-	names = set()
-	with open(path, encoding="latin-1") as f:
-		for line in f:
-			parts = line.split()
-			if len(parts) >= 3 and not line.startswith("#") and parts[1] == "data":
-				names.add(parts[2])
-	return names
+	return {name for _, kind, name in read_symbol_rows(path) if kind == "data"}
 
 
 def read_all_symbols(path):
 	"""Every address of symbols.txt but the values (const) mapped to its first name: the names a pointer of the
 	listing's data is written by."""
 	names = {}
-	with open(path, encoding="latin-1") as f:
-		for line in f:
-			parts = line.split()
-			if len(parts) >= 3 and not line.startswith("#") and parts[1] != "const" \
-					and parts[0] not in ("struct", "field", "comment"):
-				names.setdefault(int(parts[0], 16), parts[2])
+	for address, kind, name in read_symbol_rows(path):
+		if kind != "const":
+			names.setdefault(address, name)
 	return names
 
 
-def listing_runs(rom, symbols, data_labels, names, bincludes):
+def listing_runs(rom, symbols, data_labels, names, stops, tables):
 	"""The runs of consecutive labels of the listing's data that have a form: a list of (family, sections, end),
 	family "script" (tools/forms/script.py), "text", "data" or "tiles", sections the run's (address, name, kind)
-	in order, end the address of the next label after it or of a binary file that starts before it (a run never
-	holds a binclude's bytes). A label at the address of the section before it (another name of it) is left out."""
+	in order, end the address of the next label after it, or of what starts before it and is no part of it ('stops':
+	the binary files, and the bytes between that nothing reads). The labels of records.txt's 'tables' are in no run,
+	but the ones it gives one of these kinds. A label at the address of the section before it (another name of it) is
+	left out."""
 	kinds = {}
+	given = {table.address: table.layout for table in tables if table.layout in OTHER_FORMS}
+	own = {table.address for table in tables if table.layout not in OTHER_FORMS}
 	for address, name in symbols:
-		if name in data_labels and address < SAVE_AREA:
-			kind = next((k for k, pattern in SCRIPT_KINDS + LISTING_KINDS if pattern.match(name)), None)
+		if name in data_labels and address < SAVE_AREA and address not in own:
+			kind = given.get(address) or next((k for k, pattern in SCRIPT_KINDS + LISTING_KINDS if pattern.match(name)),
+				None)
 			if kind:
 				kinds[name] = kind
 	span = listing_data_range(symbols, OBJECT_LIST)
@@ -224,7 +260,7 @@ def listing_runs(rom, symbols, data_labels, names, bincludes):
 		for (pointer,) in struct.iter_unpack("<I", rom[span[0] - CARTRIDGE_BASE:span[1] - CARTRIDGE_BASE]):
 			if pointer in first_name:
 				kinds[first_name[pointer]] = "object"
-	starts = sorted(bincludes)
+	starts = sorted(own.union(stops))
 	addresses = [address for address, _ in symbols]
 	following = {}
 	for address, name in symbols:
@@ -234,12 +270,14 @@ def listing_runs(rom, symbols, data_labels, names, bincludes):
 		following[name] = min(end, starts[j]) if j < len(starts) else end
 	for address, name in symbols:
 		data = rom[address - CARTRIDGE_BASE:following[name] - CARTRIDGE_BASE]
-		if name in data_labels and name not in kinds and address < SAVE_AREA and data and len(data) % 4 == 0:
+		if name in data_labels and name not in kinds and address < SAVE_AREA and address not in own and data \
+				and len(data) % 4 == 0:
 			values = [v for (v,) in struct.iter_unpack("<I", data)]
 			if any(values) and all(v == 0 or v in names for v in values):
 				kinds[name] = "pointers"
 	runs = []
 	current = []
+	current_family = None
 	for address, name in symbols:
 		if current and address == current[-1][0]:
 			continue
@@ -254,6 +292,92 @@ def listing_runs(rom, symbols, data_labels, names, bincludes):
 	if current:
 		runs.append((current_family, current, following[current[-1][1]]))
 	return runs
+
+
+def table_names(tables, names):
+	"""{address: name} of records.txt's tables: each one's label, or table_ADDRESS where it has none."""
+	return {table.address: names.get(table.address, f"table_{table.address:06X}") for table in tables}
+
+
+def tables_to_text(rom, bios, tables, names, sprites):
+	"""The tables of records.txt with a layout of records.py, as their files' lines: ({file: lines}, [the names of
+	the ones whose bytes do not fit their layout])."""
+	called = table_names(tables, names)
+	pointed = dict(names)
+	pointed.update(called)
+	files, unfit, explained = {}, [], set()
+	for table in tables:
+		if table.layout in OTHER_FORMS:
+			continue
+		data = dump_bytes(rom, bios, table.address, table.length)
+		lines = record_to_text(table.layout, called[table.address], table.address, data, table.unread, pointed, sprites)
+		if lines is None:
+			unfit.append(called[table.address])
+			continue
+		out = files.setdefault(table.file, [f"# {table.file}: small tables and records (tools/forms/records.py), a "
+			"section a table: LAYOUT NAME, then its rows"])
+		out += ["", f"# {table.what}"]
+		if (table.file, table.layout) not in explained and fields_line(table.layout):
+			out.append(f"# {table.layout}: {fields_line(table.layout)}")
+		explained.add((table.file, table.layout))
+		out += lines
+	return files, unfit
+
+
+def tables_back(forms, tables, names, sprite_addresses, failures, refs=None, going_on=None):
+	"""The bytes the tables of records.txt build back from tables/FILE.txt: [(table, name, bytes)]. What does not
+	build, and a section that is no table's, go to 'failures'; refs as the forms take it, and going_on, a list, takes
+	the address of each table whose reader goes on past it (tools/forms/order.py)."""
+	called = table_names(tables, names)
+	addresses = {name: address for address, name in names.items()}
+	addresses.update({name: address for address, name in called.items()})
+	built, files = [], {}
+	for table in tables:
+		if table.layout in OTHER_FORMS:
+			continue
+		if table.file not in files:
+			path = os.path.join(forms, "tables", table.file + ".txt")
+			files[table.file] = read_sections(path) if os.path.exists(path) else {}
+			if files[table.file] is None:
+				failures.append(f"tables/{table.file}.txt: a line before any section, or a name twice")
+				files[table.file] = {}
+		name = called[table.address]
+		lines = files[table.file].pop(name, None)
+		if lines is None:
+			failures.append(f"{name}: no section in tables/{table.file}.txt")
+			continue
+		data = record_from_lines(lines, table.address, addresses, sprite_addresses, refs)
+		if data is None or lines[0].split()[0] != table.layout:
+			failures.append(f"{name}: its section of tables/{table.file}.txt does not parse as {table.layout}")
+			continue
+		if going_on is not None and goes_on(table.layout, lines[1:]):
+			going_on.append(table.address)
+		built.append((table, name, data))
+	for group, sections in files.items():
+		failures += [f"tables/{group}.txt: {name} is no table of records.txt" for name in sections]
+	return built
+
+
+def raw_copies(out_dir):
+	"""The paths of the files in raw/."""
+	found, top = [], os.path.join(out_dir, "raw")
+	for folder, _, names in os.walk(top):
+		found += [os.path.relpath(os.path.join(folder, name), top).replace(os.sep, "/") for name in names]
+	return sorted(found)
+
+
+def stray_files(out_dir, runs, tables):
+	"""The files in the folders of the listing's forms that are no form of it, which nothing reads."""
+	used = {run_path(out_dir, family, sections) for family, sections, end in runs}
+	used |= {os.path.join(out_dir, "tables", table.file + ".txt") for table in tables}
+	used = {os.path.normcase(os.path.normpath(path)) for path in used}
+	strays = []
+	for folder in sorted(RUN_FOLDERS.values()) + ["tables", os.path.join("tiles", "listing")]:
+		path = os.path.join(out_dir, folder)
+		for name in sorted(os.listdir(path)) if os.path.isdir(path) else []:
+			if os.path.normcase(os.path.normpath(os.path.join(path, name))) not in used:
+				strays.append(f"{folder}/{name}")
+	return strays
 
 
 RUN_FOLDERS = {"script": "scripts", "text": "texts", "data": "data"}
@@ -290,8 +414,8 @@ def run_fits(family, data, base, sections, names, sprites):
 	return run_to_text(family, data, base, sections, names, sprites) is not None
 
 
-def run_back(family, path, base, addresses, sprite_addresses, length):
-	"""The bytes the form of a run builds back, or a str saying why it cannot."""
+def run_back(family, path, base, addresses, sprite_addresses, length, refs=None):
+	"""The bytes the form of a run builds back, or a str saying why it cannot; refs as the forms take it."""
 	if not os.path.exists(path):
 		return f"missing {path}"
 	if family == "tiles":
@@ -305,9 +429,9 @@ def run_back(family, path, base, addresses, sprite_addresses, length):
 		with open(path, encoding="utf-8") as f:
 			built = text_from_text([line.rstrip("\r\n") for line in f])
 	elif family == "data":
-		built = data_from_text(read_lines(path), base, addresses)
+		built = data_from_text(read_lines(path), base, addresses, refs)
 	else:
-		built = script_from_text(read_lines(path), base, addresses, sprite_addresses)
+		built = script_from_text(read_lines(path), base, addresses, sprite_addresses, refs)
 	return f"the {family} text does not parse" if built is None else built
 
 
@@ -328,7 +452,10 @@ def level_widths(rom, symbols):
 
 
 def form_of(path):
-	"""The form a file of assets.txt is kept in: tiles, map, sprite, words, objects, wav or raw."""
+	"""The form a file of assets.txt is kept in: tiles, map, sprite, words, objects, sequence, wav or raw; driver for
+	the Z80's, which has no file of its own (its data is in records.txt's tables, its code in the C)."""
+	if path == "sound/SoundDriver.bin":
+		return "driver"
 	if path.endswith(".til") or HEADERLESS_TILES.match(path):
 		return "tiles"
 	if path.endswith(".map"):
@@ -506,10 +633,10 @@ def form_fits(form, path, data):
 		return objects_to_text(data) is not None
 	if form == "sequence":
 		return seq_to_text(data) is not None
-	return form == "wav"
+	return form in ("wav", "driver")
 
 
-def write_form(form, path, data, out_dir, widths, address, sprite_tiles):
+def write_form(form, path, data, out_dir, widths, address, sprite_tiles, paths):
 	"""Write the form of one file; returns the tile count for tiles.txt, True for any other form written,
 	or None when the data does not fit its form (and only the raw copy holds it)."""
 	target = form_path(out_dir, form, path)
@@ -539,7 +666,7 @@ def write_form(form, path, data, out_dir, widths, address, sprite_tiles):
 		width = OTHER_WORDS.get(path) or WORDS_WIDTH.get(kind) or widths.get(address, 16)
 		lines = words_to_text(data, width, True)
 	elif form == "objects":
-		lines = objects_to_text(data)
+		lines = objects_to_text(data, paths.get(path))
 	elif form == "sequence":
 		lines = seq_to_text(data)
 	elif form == "wav":
@@ -555,8 +682,15 @@ def write_form(form, path, data, out_dir, widths, address, sprite_tiles):
 	return True
 
 
-def build_back(form, path, out_dir, tile_counts):
-	"""The bytes the form of one file builds back, or a str saying why it cannot."""
+def level_paths(entries):
+	"""Each object layout's path mapped to where its level's paths (ObjParams) are: (address, length)."""
+	where = {path: (address, length) for address, length, path, _ in entries if path.endswith("_ObjParams.bin")}
+	return {path.replace("_ObjParams", "_Objects"): found for path, found in where.items()}
+
+
+def build_back(form, path, out_dir, tile_counts, paths, address=0, refs=None):
+	"""The bytes the form of one file builds back, or a str saying why it cannot; paths is level_paths', and refs
+	as the listing's forms take it, from the file's address."""
 	target = form_path(out_dir, form, path)
 	if form == "tiles" and path not in tile_counts:
 		return "no count in tiles.txt"
@@ -579,8 +713,11 @@ def build_back(form, path, out_dir, tile_counts):
 			built = wav_to_pcm(f.read())
 		return "not an 8-bit mono PCM WAV" if built is None else built
 	lines = read_lines(target)
-	built = {"map": build_map_data, "sprite": sprite_from_text, "words": words_from_text,
-		"objects": objects_from_text, "sequence": seq_from_text}[form](lines)
+	if form == "objects":
+		built = objects_from_text(lines, paths.get(path), address, refs)
+	else:
+		built = {"map": build_map_data, "sprite": sprite_from_text, "words": words_from_text,
+			"sequence": seq_from_text}[form](lines)
 	return f"the {form} text does not parse" if built is None else built
 
 
@@ -600,6 +737,7 @@ def compare(failures, path, built, expected):
 def main():
 	parser = argparse.ArgumentParser(description="The cartridge's binary files cut from the dump, and the check that the edited forms build the bytes back.")
 	parser.add_argument("--rom", help="the cartridge dump")
+	parser.add_argument("--bios", help="the BIOS's dump")
 	parser.add_argument("--assets", default=None, help="the assets list (default: the repository's assets.txt)")
 	parser.add_argument("--symbols", default=None, help="the symbols (default: the repository's symbols.txt)")
 	parser.add_argument("--out", default=None, help="the output folder (default: the repository's assets/)")
@@ -619,8 +757,15 @@ def main():
 	symbols_path = args.symbols or os.path.join(root, "symbols.txt")
 	out_dir = args.out or os.path.join(root, "assets")
 
+	bios_path = args.bios or find_bios(rom_dir)
+	if not bios_path:
+		print(f"no Neo Geo Pocket Color BIOS in {rom_dir} with CRC32 {BIOS_CRC:08X} and size {BIOS_SIZE}", file=sys.stderr)
+		sys.exit(1)
+
 	with open(rom_path, "rb") as f:
 		rom = f.read()
+	with open(bios_path, "rb") as f:
+		bios = f.read()
 	entries = read_assets(assets_path)
 	symbols = read_cartridge_symbols(symbols_path)
 	listing = []
@@ -638,10 +783,12 @@ def main():
 	names.update(label_names)
 	label_addresses = {name: address for address, name in names.items()}
 	label_addresses.update({name: address for address, name in symbols})
+	tables, gaps, copies, drivers = read_records()
 	runs = listing_runs(rom, symbols, read_data_labels(symbols_path), names,
-		[address for address, length, path, label in entries])
+		[address for address, *_ in entries + gaps], tables)
 	sprite_names = {address: path for address, length, path, label in entries if path.endswith(".spr")}
 	sprite_addresses = {path: address for address, path in sprite_names.items()}
+	paths = level_paths(entries)
 
 	if args.check:
 		tile_counts = {}
@@ -665,7 +812,11 @@ def main():
 			if not form_fits(form, path, expected):
 				form = "raw"
 			counts[form] = counts.get(form, 0) + 1
-			compare(failures, path, build_back(form, path, out_dir, tile_counts), expected)
+			if form == "driver":
+				if (address, length) not in [driver[:2] for driver in drivers]:
+					failures.append(f"{path}: no z80 line of records.txt")
+				continue
+			compare(failures, path, build_back(form, path, out_dir, tile_counts, paths), expected)
 		for label, address, length, target, width in listing:
 			counts["listing"] = counts.get("listing", 0) + 1
 			path = os.path.join(out_dir, target)
@@ -685,6 +836,15 @@ def main():
 			built = run_back(family, run_path(out_dir, family, sections), base, label_addresses, sprite_addresses,
 				len(expected))
 			compare(failures, sections[0][1], built, expected)
+		for table, name, data in tables_back(out_dir, tables, names, sprite_addresses, failures):
+			counts["table"] = counts.get("table", 0) + 1
+			compare(failures, name, data, dump_bytes(rom, bios, table.address, table.length))
+		failures += [f"{name}: its bytes do not fit its layout"
+			for name in tables_to_text(rom, bios, tables, names, sprite_names)[1]]
+		failures += [f"{path}: a file no form of the listing is in" for path in stray_files(out_dir, runs, tables)]
+		failures += [f"raw/{path}: a raw copy of a file that has a form" for path in raw_copies(out_dir)
+			if not any(path == name and not form_fits(form_of(name), name, rom[address - CARTRIDGE_BASE:address
+				- CARTRIDGE_BASE + length]) for address, length, name, _ in entries)]
 
 		for failure in failures[:20]:
 			print(failure)
@@ -693,8 +853,12 @@ def main():
 			("script", "script and table runs"), ("script labels", "labels in them"), ("text", "text runs"),
 			("text labels", "labels in them"), ("data", "data runs"), ("data labels", "labels in them"),
 			("listing tiles", "listing tile sets"), ("listing tiles labels", "labels in them"),
+			("table", "tables"), ("driver", "Z80 driver (its data in the tables, its code in none)"),
 			("listing raw", "runs with no form"), ("raw", "raw")]
-		print("checked: " + ", ".join(f"{counts.get(k, 0)} {name}" for k, name in names) + f"; {len(failures)} failures")
+		unused = [table.length for table in tables if table.unused]
+		print("checked: " + ", ".join(f"{counts.get(k, 0)} {name}" for k, name in names) + "; nothing reads "
+			f"{len(unused)} of the tables ({sum(unused)} bytes), {sum(table.unread for table in tables)} bytes at the end "
+			f"of others and {sum(length for _, length, _ in gaps)} in no form; {len(failures)} failures")
 		sys.exit(1 if failures else 0)
 
 	widths = level_widths(rom, symbols)
@@ -708,13 +872,15 @@ def main():
 		offset = address - CARTRIDGE_BASE
 		data = rom[offset:offset + length]
 		total_bytes += len(data)
-		raw_path = os.path.join(out_dir, "raw", path)
-		os.makedirs(os.path.dirname(raw_path), exist_ok=True)
-		with open(raw_path, "wb") as f:
-			f.write(data)
 		form = form_of(path)
-		result = write_form(form, path, data, out_dir, widths, address, sprite_tiles)
+		if form == "driver":
+			continue
+		result = write_form(form, path, data, out_dir, widths, address, sprite_tiles, paths)
 		if result is None:
+			raw_path = os.path.join(out_dir, "raw", path)
+			os.makedirs(os.path.dirname(raw_path), exist_ok=True)
+			with open(raw_path, "wb") as f:
+				f.write(data)
 			raw_only.append(path)
 			continue
 		written[form] = written.get(form, 0) + 1
@@ -747,6 +913,13 @@ def main():
 		runs_done, labels_done = written_runs.get(family, (0, 0))
 		written_runs[family] = (runs_done + 1, labels_done + len(sections))
 
+	table_files, unfit = tables_to_text(rom, bios, tables, names, sprite_names)
+	for group, lines in table_files.items():
+		path = os.path.join(out_dir, "tables", group + ".txt")
+		os.makedirs(os.path.dirname(path), exist_ok=True)
+		with open(path, "w", encoding="utf-8", newline="\n") as f:
+			f.write("\n".join(lines) + "\n")
+
 	tiles_txt_path = os.path.join(out_dir, "tiles.txt")
 	os.makedirs(out_dir, exist_ok=True)
 	with open(tiles_txt_path, "w", encoding="latin-1", newline="\n") as f:
@@ -765,6 +938,10 @@ def main():
 			("data", "pointer table and sound data runs as text"), ("tiles", "listing tile data as PNG")):
 		runs_done, labels_done = written_runs.get(family, (0, 0))
 		print(f"{what}: {runs_done} of {sum(1 for f, _, _ in runs if f == family)} ({labels_done} labels)")
+	print(f"tables as text: {sum(table.layout not in OTHER_FORMS for table in tables) - len(unfit)} in "
+		f"{len(table_files)} files; {len(unfit)} do not fit their layout {' '.join(unfit)}".rstrip())
+	for path in stray_files(out_dir, runs, tables):
+		print(f"{path}: a file no form of the listing is in")
 	kinds = {}
 	for path in raw_only:
 		kind = os.path.splitext(path)[1] or "(none)"

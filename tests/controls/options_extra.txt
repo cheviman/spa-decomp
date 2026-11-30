@@ -1,0 +1,40 @@
+# The options' extra lines, from a console set up and off (--nvram build/setup.nv). At 590 the puzzles done (6B4A) and
+# the emeralds (6A64) are poked to all six, which open both lines: no scenario finishes the puzzles. A on the SEGA
+# screen goes to the title's menu (600); down to GO TO ROOM and A (750); GAME OPTION (1030): the two new lines flash.
+# Up three times to the sound test (1270): a song played, the one before twice, the next one twice, another played,
+# stopped, and B (2200). Back in the options, up twice to the special stages (2660): the first one, with nothing
+# pressed, fails at its first checkpoint, and the options should come back
+# must reach: LoadTitleScr 23B3F3 GetSeenSnTst GetSeenSpcSt SetSeenSnTst SetSeenSpcSt MenuFlash_SnTst
+# must reach: MenuFlash_SpcSt SndTest_Init SndTest_Load SndTest_Main SndTest_Press SndTest_Release SndTest_Sprite
+# must reach: SndTest_Cursor SndTest_Char OptScr_SSPlay 3D6FE5
+# may reach: 3D6FD8
+590 poke 6B4A 3F
+590 poke 6A64 3F
+600 press a
+720 press down
+750 press a
+940 press down
+970 press down
+1000 press down
+1030 press a
+1180 press up
+1210 press up
+1240 press up
+1270 press a
+1500 press a
+1600 press left
+1620 press left
+1640 press a
+1720 press a
+1800 press right
+1820 press a
+1900 press a
+1980 press right
+2000 press a
+2100 press right
+2120 press a
+2200 press b
+2600 press up
+2630 press up
+2660 press a
+7000 end

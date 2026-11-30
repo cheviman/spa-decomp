@@ -14,19 +14,19 @@
  *    frame.
  *
  *    The BIOS's run is not there: its boot in C (ngp_bios_boot) writes what the BIOS leaves through the board, as
- *    ngpref --boot checked it. What depends on how long the BIOS ran, which its writes do not say, is given here as
- *    ngpref measured it at the hand-over of the BIOS's restart (frame 455 of every scenario but setup.txt): the
- *    time, the clock, the TMP95C061's prescaler, its flip-flops TO1 and TO3, timer 3's request left pending, and
- *    the VBLANK it hands over in (the K2GE's status, the INT4 line high).
+ *    ngpref --boot checked it, and ngp_bios_leave puts in the chips what depends on how long the BIOS ran, which
+ *    its writes do not say: the values ngpref measured at the hand-over of the BIOS's restart (frame 455 of every
+ *    scenario but setup.txt), which are here (bios_run), as they are this cartridge's.
  *
  *    No dump is plugged in (ngpref_decompiled takes its dumps out at the hand-over; here there are none from power
  *    on): the board serves the cartridge's and the BIOS's spaces from the assets (its data_at hook), and keeps the
- *    save area and the flash's IDs, which ngp_insert takes from a dump, as take_flash_ids takes them here.
+ *    save area and the flash's IDs (ngp_insert with no dump).
  */
 #include "machine.h"
 #include "sound.h"
 
 #include "ngp/bios.h"
+#include "ngp/handover_values.h"
 #include "ngp/console.h"
 #include "ngp/game.h"
 #include "ngp/k2ge.h"
@@ -38,33 +38,37 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The hand-over of the BIOS's restart, as ngpref measures it on MAME's BIOS (with the setup's NVRAM) */
-#define HANDOVER_TIME        46506378ull   /* master clocks: frame 455, line 156 (VBLANK), dot 333 */
-#define HANDOVER_NEXT_SECOND 49152000ull   /* the clock's eighth second */
-#define HANDOVER_PRESCALER   12948391u     /* the TMP95C061's prescaler (TRUN 80: the 8-bit timers stopped) */
-#define HANDOVER_AD_FRAMES   0x01BFu       /* 6C18 after the BIOS's logo (a first boot's after its setup: 000A) */
-#define INTET32              4             /* the TMP95C061's int_reg of timers 2 and 3 */
-#define HANDOVER_T6W28_MADE  1453250ull    /* the T6W28's samples made when its stream was last brought up to date,
-                                              75 before the hand-over: its next run starts there */
-
-/* The T6W28 as the BIOS's Z80 driver leaves it (its logo's chime: port 1's tones, the volumes, the voices' counters
-   and outputs, the chip off), as ngpref's runtime T6W28 has it at the hand-over: the game's driver does not write
-   all of it before its music starts, and a voice whose volume is off counts on from where the BIOS left it */
-static const ngp_t6w28 bios_t6w28 = {
-	{ 0, 15, 0, 7, 0, 15, 0, 15, 91, 15, 122, 7, 129, 9, 0, 15 },      /* reg */
-	{ 5, 5 },                                                        /* last_register */
-	{ 0, 2179, 0, 0, 0, 2179, 1374, 0 },                             /* volume */
-	{ 16384, 16384 },                                                /* rng */
-	{ 0, 0 },                                                        /* noise_mode */
-	32768, 6, 0,                                                     /* feedback_mask, whitenoise_taps, _invert */
-	{ 65536, 65536, 65536, 65536, 5963776, 7995392, 8454144, 65536 },  /* period */
-	{ 355401728, 355401728, 65536, 65536, 65536, 4653056, 3276800, 355401728 },   /* count */
-	{ 0, 0, 0, 0, 0, 1, 0, 0 },                                      /* output */
-	0                                                                /* enabled */
+/* How the BIOS's restart leaves the console (ngp/bios.h's ngp_boot_run), as ngpref measures it on MAME's BIOS at
+   the hand-over, with the setup's NVRAM */
+static const ngp_boot_run bios_run = {
+	46506378ull,                     /* time: frame 455, line 156 (VBLANK), dot 333 */
+	49152000ull,                     /* next_second: the clock's eighth */
+	{ 2000, 1, 1, 0, 0, 7 },         /* clock: MAME's date, 7 seconds on */
+	12948391u,                       /* timer_pre (TRUN is 80: the 8-bit timers are stopped) */
+	1, 1,                            /* to1, to3 */
+	1,                               /* timer3_request */
+	{                                /* t6w28: the logo's chime: port 1's tones, the chip off */
+		{ 0, 15, 0, 7, 0, 15, 0, 15, 91, 15, 122, 7, 129, 9, 0, 15 },                 /* reg */
+		{ 5, 5 },                                                                     /* last_register */
+		{ 0, 2179, 0, 0, 0, 2179, 1374, 0 },                                          /* volume */
+		{ 16384, 16384 },                                                             /* rng */
+		{ 0, 0 },                                                                     /* noise_mode */
+		32768, 6, 0,                              /* feedback_mask, whitenoise_taps, whitenoise_invert */
+		{ 65536, 65536, 65536, 65536, 5963776, 7995392, 8454144, 65536 },             /* period */
+		{ 355401728, 355401728, 65536, 65536, 65536, 4653056, 3276800, 355401728 },   /* count */
+		{ 0, 0, 0, 0, 0, 1, 0, 0 },                                                   /* output */
+		0                                                                             /* enabled */
+	},
+	1453250ull                       /* t6w28_samples: 75 before the hand-over */
 };
 
-static const uint8_t *handover_state;
+#define RESTART_AD_FRAMES    0x01BFu       /* 6C18 after the BIOS's logo */
+#define FIRST_AD_FRAMES      0x000Au       /* and after a first boot's setup */
 
+static const uint8_t *handover_state;
+static const char *handover_run;
+
+#define CARTRIDGE_SIZE       0x200000u     /* 2 MB: one flash chip, a Toshiba 16 Mbit */
 #define SAVE_BASE            0x1F8000u     /* the save area (3F8000-3FBFFF) and the block after it, in the cartridge's
                                               space: the 32 KB of flash the board keeps */
 
@@ -81,7 +85,7 @@ static char fault_text[160];
 /* The console's present: its time once it runs, the hand-over's while the boot writes */
 static uint64_t present(void)
 {
-	return console_on ? ngp_console_now() : HANDOVER_TIME;
+	return console_on ? ngp_console_now() : bios_run.time;
 }
 
 /* ---- the TMP95C061's devices (ngp/tmp95c061.h): ngp.cpp binds port A's output (TO3 to the Z80's IRQ) and AN0
@@ -206,11 +210,20 @@ static void frame_end(uint64_t frame, uint64_t time)
 	ngp_set_controls(host->controls(frame, host->context));
 	spa_sound_end_frame(time);
 	host->frame_end(frame, host->context);
+	ngp_game_frame_ended();
 }
 
 static const ngp_console_host console_host = { k2ge, pens, pass, cpu_line, spa_sound_run, frame_end };
 
 /* ---- the run ---- */
+
+/* (a frame ends at its line 152: the first one at 152 lines, then one a frame) */
+uint64_t spa_handover_frame(void)
+{
+	const uint64_t first_vblank = NGP_VBLANK_LINE * NGP_LINE_CLOCKS;
+
+	return bios_run.time < first_vblank ? 1 : (bios_run.time - first_vblank) / NGP_FRAME_CLOCKS + 2;
+}
 
 static void program_fault(const char *what, uint32_t address)
 {
@@ -234,62 +247,28 @@ const char *spa_load(const char *assets)
 	return problem;
 }
 
-/* The flash's 16 bytes of IDs (ngp/machine.h: 4 at offsets 0, 7C000, FC000 and 1FC000 of a chip) as machine_start
-   takes them when the cartridge goes in: here from the save area and the assets, as ngp_insert takes them from a
-   dump; a byte nothing holds is 0, as past a dump */
-static void take_flash_ids(void)
+/* The console from power on to the hand-over, with no BIOS: 'hand_over' gets the registers it hands over, by the
+   numbers of the lift (ngp_game_entry's) */
+static void start_console(const uint8_t *nvram, const uint8_t *flash, uint8_t controls, uint32_t *hand_over)
 {
-	static const uint32_t places[4] = { 0x000000, 0x07C000, 0x0FC000, 0x1FC000 };
-	unsigned flash, index;
-
-	for (flash = 0; flash < 2; flash++)
-		for (index = 0; index < 16; index++)
-		{
-			const uint32_t offset = flash * NGP_CHIP_SIZE + places[index >> 2] + (index & 3);
-			const uint8_t *place = offset - SAVE_BASE < NGP_SAVE_SIZE ? &ngp_board.save[offset - SAVE_BASE]
-				: ngp_board.hooks.data_at(0x200000u + offset);
-			ngp_board.flash[flash].org_data[index] = place ? *place : 0;
-			ngp_board.flash[flash].id_data[index] = ngp_board.flash[flash].org_data[index];
-		}
-}
-
-const char *spa_run(const spa_host *run_host, const uint8_t *nvram, const uint8_t *flash, uint8_t controls)
-{
-	static const ngp_clock handover_clock = { 2000, 1, 1, 0, 0, 7 };    /* MAME's date, 7 seconds on */
 	static const uint8_t first_date[7] = { 0x99, 0x01, 0x01, 0x00, 0x00, 0x00, 0x35 };
 	ngp_boot boot;
 	ngp_boot_cpu cpu;
 	ngp_k2ge_window window;
-	uint32_t hand_over[20];
-	uint32_t entry;
 	unsigned index;
 
-	host = run_host;
-	console_on = 0;
-	run_end = NULL;
-
-	/* MAME's machine_start and machine_reset: the cartridge in the board, the BIOS, the NVRAM, the chips */
-	if (!assets_at)
-		return "the game's data was not loaded (spa_load)";
+	/* MAME's machine_start and machine_reset: the cartridge in the board, the NVRAM, the chips */
+	memset(&ngp_board.hooks, 0, sizeof(ngp_board.hooks));
 	ngp_board.hooks.data_at = assets_at;
-	ngp_insert(NULL, 0, SAVE_BASE);
-	ngp_board.flash[0].device_id = 0x2F;        /* a Toshiba 16 Mbit chip, as load_ngp_cart gives 2 MB */
-	if (flash)
-		memcpy(ngp_board.save, flash, NGP_SAVE_SIZE);
-	else
-		memset(ngp_board.save, 0xFF, NGP_SAVE_SIZE);
-	take_flash_ids();
 	ngp_board.bios = NULL;
-	ngp_board.data_missing = 0;
-	ngp_board.first_missing = 0;
-	ngp_board.clock = handover_clock;
+	ngp_insert(NULL, CARTRIDGE_SIZE, SAVE_BASE);
+	if (flash)
+		ngp_insert_save(flash);
 	ngp_power_on();
 	if (nvram)
 		ngp_nvram_read(nvram);
 	ngp_board.controls = controls;              /* held at power on: no NMI for them */
 	ngp_tmp95c061_init(&chip, &chip_host);
-	memset(&ngp_board.hooks, 0, sizeof(ngp_board.hooks));
-	ngp_board.hooks.data_at = assets_at;
 	ngp_board.hooks.internal_read = internal_read;
 	ngp_board.hooks.internal_write = internal_write;
 	ngp_board.hooks.k2ge_read = k2ge_read;
@@ -301,31 +280,21 @@ const char *spa_run(const spa_host *run_host, const uint8_t *nvram, const uint8_
 	ngp_board.hooks.z80_nmi = z80_nmi;
 	ngp_board.hooks.z80_irq = z80_irq;
 	ngp_board.hooks.nmi = power_nmi;
-	spa_sound_attach(HANDOVER_TIME);
+	spa_sound_attach(bios_run.time);
 	ngp_k2ge_reset(k2ge);
 	ngp_tmp95c061_reset(&chip);
 	memset(pens, 0, sizeof(pens));
 
-	/* The BIOS's boot in C, its writes through the board */
+	/* The BIOS's boot in C, its writes through the board, and what its run leaves beside them */
 	memset(&boot, 0, sizeof(boot));
 	boot.restart = nvram != NULL;
-	boot.ad_frames = nvram ? HANDOVER_AD_FRAMES : 0x000Au;
+	boot.ad_frames = nvram ? RESTART_AD_FRAMES : FIRST_AD_FRAMES;
 	boot.language = nvram ? ngp_board.main_ram[0x6F87 - 0x4000] : 0x01;
 	memcpy(boot.date, first_date, sizeof(boot.date));
-	entry = DATA32(0x20001Cu) & 0xFFFFFFu;
-	memset(&cpu, 0, sizeof(cpu));
-	ngp_bios_boot(&boot, entry, ngp_write8, &cpu);
-
-	/* What the BIOS's run leaves that its writes do not say */
-	chip.timer_pre = HANDOVER_PRESCALER;
-	chip.to1 = 1;
-	chip.to3 = 1;
-	ngp_board.old_to3 = 1;
-	chip.int_reg[INTET32] |= 0x80;
-	chip.level[NGP_TMP95C061_INT4] = 1;
-	chip.check_irqs = 0;
-	k2ge[0x010] |= 0x40;
-	spa_sound_handover(&bios_t6w28, HANDOVER_T6W28_MADE);
+	boot.run = bios_run;
+	ngp_bios_boot(&boot, DATA32(0x20001Cu) & 0xFFFFFFu, ngp_write8, &cpu);
+	ngp_bios_leave(&boot, &cpu, &chip, k2ge);
+	spa_sound_handover(&boot.run.t6w28, boot.run.t6w28_samples);
 	if (handover_state)
 	{
 		const uint8_t *state = handover_state;
@@ -340,13 +309,6 @@ const char *spa_run(const spa_host *run_host, const uint8_t *nvram, const uint8_
 		ngp_board.flash_writes = 0;
 		for (index = 0; index < 8; index++)
 			ngp_board.flash_writes |= (uint64_t)state[index] << (8 * index);
-	}
-	for (index = 0; index < 4; index++)
-	{
-		chip.dmas[index] = cpu.dmas[index];
-		chip.dmad[index] = cpu.dmad[index];
-		chip.dmac[index] = cpu.dmac[index];
-		chip.dmam[index] = cpu.dmam[index];
 	}
 
 	/* The registers it hands over: those the entry takes, and those the whole program shares */
@@ -366,19 +328,48 @@ const char *spa_run(const spa_host *run_host, const uint8_t *nvram, const uint8_
 	sr_rest = cpu.sr & ~0xD7u;
 	f_alt_rest = 0;
 	memory_sp = cpu.xssp;
-	ngp_game.chip = &chip;
-	ngp_game.step = ngp_console_step;
-	ngp_game.fault = program_fault;
-	ngp_game.trace = NULL;
-	ngp_game_interrupts = ngp_game_steps = ngp_game_objects_ended = 0;
 
 	/* The console's time from the hand-over, in its frame's VBLANK: the window the K2GE took at line 0 is the
 	   registers the boot leaves (the BIOS's had been the same since before the frame began) */
 	ngp_k2ge_take_window(k2ge, &window);
-	ngp_console_start(HANDOVER_TIME, SPA_HANDOVER_FRAME, HANDOVER_NEXT_SECOND, &window, &console_host);
+	ngp_console_start(boot.run.time, spa_handover_frame(), boot.run.next_second, &window, &console_host);
 	console_on = 1;
+	if (handover_run)
+	{
+		uint64_t samples;
+		const ngp_t6w28 *t6w28 = spa_sound_t6w28(&samples);
+
+		if (!ngp_write_handover_values(handover_run, boot.run.time, boot.run.next_second, &chip, t6w28, samples))
+		{
+			run_end = "the hand-over's time and chips could not be written";
+			longjmp(run_jump, 2);
+		}
+	}
+}
+
+const char *spa_run(const spa_host *run_host, const uint8_t *nvram, const uint8_t *flash, uint8_t controls)
+{
+	static uint32_t hand_over[20];
+	const char *problem;
+
+	if (!assets_at)
+		return "the game's data was not loaded (spa_load)";
+	if ((problem = ngp_ram_guard()) != NULL)
+		return problem;
+	host = run_host;
+	console_on = 0;
+	run_end = NULL;
+	ngp_game.chip = &chip;
+	ngp_game.step = ngp_console_step;
+	ngp_game.fault = program_fault;             /* (the boot reads the assets too) */
+	ngp_game.power_off = spa_stop;
+	ngp_game.trace = NULL;
+	ngp_game_power_off_frame = 0;
+	ngp_game_interrupts = ngp_game_steps = ngp_game_objects_ended = 0;
+	ngp_copies_start(&ngp_code_copies);
 	if (!setjmp(run_jump))
 	{
+		start_console(nvram, flash, controls, hand_over);
 		ngp_game_entry(hand_over);
 		run_end = "the program's first function came back";
 	}
@@ -427,7 +418,7 @@ uint64_t spa_state_hash(uint32_t first, uint32_t last, uint32_t sound_first, uin
 	hash = fnv(hash, k2ge, sizeof(k2ge));
 	hash = fnv(hash, ngp_board.save, 0x4000);
 	hash = fnv(hash, &ngp_board.flash_writes, sizeof(ngp_board.flash_writes));
-	return hash;
+	return ngp_copies_hash(&ngp_code_copies, hash);
 }
 
 uint64_t spa_picture_hash(void)
@@ -455,6 +446,11 @@ uint64_t spa_picture_hash(void)
 void spa_handover_state(const uint8_t *state)
 {
 	handover_state = state;
+}
+
+void spa_handover_run(const char *path)
+{
+	handover_run = path;
 }
 
 const uint8_t *spa_k2ge(void)

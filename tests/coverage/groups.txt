@@ -1,0 +1,110 @@
+# How the game gets to what the scenarios leave out: tools/scenario_coverage.py. The first group that matches a
+# function has it. Each line: "group KEY WHO: what it is", then regular expressions (the whole name) or ranges.
+# WHO: player (a normal game gets there), link (it needs a second console), code (no player can choose it: what
+# decides it is in the line), targets (a table's or an object's routine that the runs did not take, which the static
+# targets follow first), unknown (not followed yet), nobody, and started (only for functions that are started: see
+# scenario_coverage.py). "player" says who its code is for. Not every instruction in it was followed.
+# A function whose first instruction is in no_way.txt is in the report's "no-way".
+
+group map-queue nobody: the map queue's drawing. Only AddToMapQueue adds to it (23E9CC), and nothing has a way to it, so DoMapQueue finds it empty
+DrawScrollMap DrawMap(Columns|Rows|RowBtm|Row|RowTop|ColRight|Column|ColLeft) DoMapQueue sub_23E9B6
+
+group pause player: the pause and its menus, in every mode (spa-assets writes these scenarios)
+ShowPause_.* LoadPause_.* PauseMenu_.* PModeDuel_Confirm ShowP_.*_Tmr0 ScrollPlane(1|2|2b) UnpauseGame CheckPauseBtn
+(Show|Do)PauseCursor CopyTilesByID Set_byte_67D3 GetTileOfsAt00
+
+group look player: looking up and down, and the free movement (spa-assets writes these scenarios)
+Plr_LookUp Plr_LookDown Plr_LookPan Plr_MoveScrPosY Plr_FreeMovemnt Plr_IdleState Plr_CheckJump
+
+group name-entry player: the name entry (spa-assets writes these scenarios)
+NameEnt_.* r11_Trial_EnterName sub_3DC6A6 3DB800-3DCCBF
+
+group japanese player: the Japanese texts and the puzzle's parts in Japanese (spa-assets writes these scenarios)
+Txt_.* nullsub_2 sub_23F038 DoTextCtrlCode PuzPartByLang
+
+group mono code: a console without colour, and the language's error screen: the header and the console decide them
+LoadMonoPalette DispLangErrMsg FlipTMapMonoPal
+
+group link link: the duel and the records over the cable: there is no second console, nor any model of one
+Comm_.* LinkDisconError Link.* r10_.* r13_.* r17_.* r18_.* r19_.* r03_.* r23_.* r24_.* r2C_.* MergeTop5Act PickTop5.*
+SkipTop5Dup CmpStrings GetPlr2Pos GetRings_OthPlr ShowDuelHUD GetDuelResult sub_23BB50 ActSel_Duel.* ActSel_Rush.*
+ActSel_Rngs.* sub_3CD0D2 sub_3CD0F2 ShowHUD_P2.* ShowPlr2Shadow GetOffScrDist ShowHUD_RingsL InitDuel.* GetRingTotal
+ChkDuelRings ActClr_Duel.* RngDuel_.* ShowRingSprite sub_3E2989 Top5Upd_.* ShowLnkDiscnScr Serial.* DoDuelLink
+SetPauseFadeOut sub_3CDEA8 sub_3CE125 sub_3CE166 IsDuelGameMode Game_InitMode
+
+group ss-stage player: the special stages: bombs, flowers, getting hurt, passing the checkpoints and the end
+ssc.* ssobj.* SSSonic_.* SubSSRings SSLostRing SpcStg_.* SetEmerald SSTube.* stc.* DoSpcStgScript DoSSCheckpoint.*
+SSClrMsg.* SSChk.* SSRing.* SSMsg.* SpcStgSonic.* sub_3C9E96 dbm_SSSel.* sub_3D4B1C sub_3D4B47 LoadSpcStage.* SSStart.*
+
+group ss-results player: the special stage's results, with a continue and the emeralds
+SSRes_.* AddContinue
+
+group all-emeralds player: the screen after all the special stages of the options' extra line
+AllClear_.* 3E5603-3E57FF
+
+group continue player: the continue after a game over
+UseContinue ContScr_.* Game_Continue.* GameOver.* Game_Over.*
+
+group title player: the title's menu (CONTINUE, GO TO ROOM), its animation skipped, and the demos left
+LoadTitleScr TitleMenu_.* TitleAnim_.* TitleWaitA_.* TitlePrompt.* TitleHand.* TitleScr_.* ts_.* SegaScr_.* DemoPlay.*
+DemoKeys.* FadeToTitle LoadSegaScreen StartDemoPlay LoadDemoPlay
+
+group level-select player: the level select of CONTINUE, with the acts already cleared
+sub_23B474 ShowContLvlSel ContSel_.* sub_3E4D93 sub_3E4DFE
+
+group options player: the options, with the two extra lines that 3 and 6 finished puzzles open: the sound test and the special stages
+(Get|Set)Seen(SnTst|SpcSt) MenuFlash_.* OptScr_.* SndTest_.* ShowVal_.* GetPuzzleOpts sub_3CC8FD sub_3CC93C LoadOptionsScr
+3E5AE1-3E6100
+
+group debug code: the debug menu and its screens: a poke opens it, and a normal game cannot
+Dbg.* dbm_.* DebugMenu.* ShowDebug.* ShowDbg.* DebugOpt.* ShowDirect.* Direct.* ShowSoundTest.* 3E5400-3E54D8
+
+group puzzle player: the puzzle: its boards, its buttons, and looking at the finished ones
+Puzzle_.* PuzzView_.* PuzHeld_.* GetBoardPic GetPuzzleMask GetDonePuzzles r1E_Puzzle_View r20_Puzzle_Build2 r1D_.* r04_.*
+InitPuzzle.* PuzInit.* Puz.* r25_.*
+
+group trial player: the time trials: choosing an act, its details and shortcuts, the records, and an act ended with fewer than 50 rings
+Need50_.* ActClr_Mode2 r05_.* r06_.* r07_.* r08_.* r09_.* r0[ACDEF]_.* r12_.* r1F_.* r21_.* r22_.* r28_.* r2A_.* r2B_.*
+Trial.* TrlShct_.* TimeTr_.* ActSel_.* GoalMark.* BestMark.* Top5Mark.* YesNo_.* DataRst_.* Top5.* sub_3D8A34 sub_3D8A97
+sub_3D8C3D sub_3D97D5 sub_3D795F sub_3D7840 sub_3DD96A sub_3DDA73 sub_3CE.* TrialMenu.* r02_.* Rank.* SaveTrialTime
+CompareRankTime FindTop5Entry GetTop5.* ClearTrialData SortTop5.* InsTop5.*
+
+group rooms unknown: rooms that no run picked, and whose picker I have not followed (the endings, the title's animation, all clear)
+r0B_AllClear r26_BadEnding r27_GoodEnding r29_TitleAnim r01_.* ShowGoToRoom RoomSel.* RunScreens r1[ABC]_.*
+
+group bios nobody: the BIOS's functions that the traces do not start (the listing has none of their instructions)
+FF0000-FFFFFF
+
+group computed targets: routines whose address is worked out or read from a table that the runs did not use in full (spa-assets' targets)
+asCond_.* as[0-9J].* InitObj(SpdX|Patrol) (Do|Init)ObjPatrol Obj_AddSpdXY_2 PathMove_.* nullsub_[0-9]+ GenericObj.* InitializeObj
+
+group box player: the boxes of Aerobase's wind (object ID 73): grabbing them, and their breaking (spa-assets writes these scenarios)
+Obj74_.* ABBox_.* Plr_GrabBox
+
+group corkscrew player: Neo South Island's corkscrews (object ID 21), at 7 pixels a frame or more (spa-assets writes these scenarios)
+Plr_CScrew.* Obj22_.* PathSwap_(Get|Toggle)
+
+group drown player: breathing under water, the music and the numbers as the air runs out, and drowning (spa-assets writes these scenarios)
+DoAirInWater DoDrownJingle Death_Drown GetAirBubble Obj3C_.* RestoreBGM IsPlayerInWater
+
+group super player: Super Sonic without rings and the end of Chaotic Space
+Death_Super.* LvlCS_.* SonicTurnSuper.* Set(SeenGoodEnd|SeenBadEnd)
+
+group bad-ending player: Last Utopia beaten without all the emeralds
+Boss6_Bad.* Boss6_Debris.* Boss6_Explode.* Boss6_Throw Boss6_SonicDuck SetGlobalFade2 Boss6_Egg(Hit|Lead|Bob).* Boss6_Wall
+
+group bosses player: the bosses' other attacks, hits and states
+Boss.* boss0.* Knux_.* b7_.* SetBossHits DoBoss6Script Opts_BossHitCnt
+
+group save code: errors reading or writing the flash, which no run has, and the flash's bytes written in other ways
+ShowSRAMErrMsg Flash.* WRITE_FLASH.* CLR_FLASH.* WriteSRAM.* ReadSRAM.* .*SRAM.* SYS_PATCH GetFlash.* Gbl_InitRout2
+SRWork.* SRInit.* SRWrite.* ReadConfigData CalcSRAM.* Game_AfterSS
+
+group objects player: the acts' objects and the player's states that the scenarios did not meet
+Obj[0-9A-F][0-9A-F]_.* ABBox_.* Plr_.* GetPlr.* Death_.* DoExtraLife DoDeath AddRings ExecMonitorItem ActivateLmpPost
+IsInBlockRange BadnikRemove o14_.* PathSwap_.* PowerUp.* ShowTails.* DoHUD.* ShowHUD.* HUD.* Game_.* LevelClr.* ActClr_.*
+Goal.* TitleCard.* Coll_.* Lvl.* Monitor.* Spring.* Player.* Check.* Shield.* Invinc.* Animal.* Badnik.* Shot.* Set.*Shot.*
+Ring.* LostRing.* Path.* Tmr0_.* Scrl.* LvlInit.* BG.*
+
+group other started: the other functions that are started, with a few instructions left: the other side of a test, as a rule
+.*

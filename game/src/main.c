@@ -14,10 +14,11 @@
  *    reference's (ngpref_decompiled --timing frames --runtime-board --run-decompiled) frame by frame.
  *
  *    usage: spa [--assets DIR] [--save FILE] [--nvram FILE] [--script FILE] [--frames N] [--scale N]
- *               [--handover-state FILE] [--sound-wav FILE] [--wav-out FILE]
+ *               [--handover-state FILE] [--handover-run FILE] [--sound-wav FILE] [--wav-out FILE]
  *               [--full-screen] [--no-vsync] [--mute]
  *               [--hashes FILE] [--video-hashes FILE] [--sound-hashes FILE] [--state-skip FIRST LAST]
  *               [--sound-state-skip FIRST LAST] [--video-dump FRAME ... --video-dir DIR] [--dump FRAME ... --dump-dir DIR]
+ *               [--copied-code PC TO LENGTH ...] [--copied-code-wrong N missing|late]
  */
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
@@ -26,15 +27,20 @@
 #include "machine.h"
 #include "sound.h"
 
+#include "ngp/game.h"
 #include "ngp/machine.h"
+#include "ngp/ram.h"
 #include "ngp/script.h"
 
 #include <inttypes.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define FRAME_NS   ((Uint64)NGP_FRAME_CLOCKS * 1000000000ull / NGP_MASTER_CLOCK)   /* 16.68 ms */
+#define SOUND_WAITING (SPA_SOUND_RATE * 4 / 20)    /* the sound kept waiting for the speakers: 50 ms, in bytes */
+#define SAVE_QUIET 60             /* frames with no write to the flash, after which the save goes to its file */
 #define MAX_FRAMES 64
 #define MAX_PADS   8
 
@@ -72,9 +78,32 @@ static struct
 	SDL_AudioStream *audio;
 	SDL_Gamepad *pads[MAX_PADS];
 	Uint64 deadline;
+	double queued;                /* the sound waiting, in bytes, averaged (queue_sound) */
 	int paused, quit;
+
+	/* the save area's file (the window's only: NULL in a run with no window) */
+	const char *save_path;
+	char save_problem[512];       /* why it could not be written, the last time */
+	uint8_t saved[NGP_SAVE_SIZE]; /* what it holds (FF when there is none) */
+	uint64_t flash_writes;        /* the flash's writes at the last frame */
+	unsigned flash_quiet;         /* the frames since the last one */
 	uint32_t picture[SPA_WIDTH * SPA_HEIGHT];
 } spa;
+
+/* What went wrong, in the console and, for a run with a window, in a message box (the console may not be there) */
+static int failed(const char *format, ...)
+{
+	char text[1400];
+	va_list arguments;
+
+	va_start(arguments, format);
+	vsnprintf(text, sizeof(text), format, arguments);
+	va_end(arguments);
+	fprintf(stderr, "%s\n", text);
+	if (!spa.headless)
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "spa", text, spa.window);
+	return 1;
+}
 
 /* ---- the controls ---- */
 
@@ -84,7 +113,8 @@ static void script_poke(void *context, uint32_t address, uint8_t value)
 	spa_poke(address, value);
 }
 
-/* The script up to 'frame', in order (the frames before the hand-over too, which the console never ends here) */
+/* The script up to 'frame', in order (main applies the frames before the hand-over, which the console never ends
+   here, before the run: what is held then is held at the hand-over, and their pokes are in no RAM of the program's) */
 static void apply_script(uint64_t frame)
 {
 	while (spa.script && spa.script_frame < frame)
@@ -114,7 +144,8 @@ static uint8_t player_controls(void)
 		controls |= NGP_A;
 	if (keys[SDL_SCANCODE_X] || keys[SDL_SCANCODE_K])
 		controls |= NGP_B;
-	if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER])
+	/* (Alt and Enter is the full screen's) */
+	if ((keys[SDL_SCANCODE_RETURN] && !(SDL_GetModState() & SDL_KMOD_ALT)) || keys[SDL_SCANCODE_KP_ENTER])
 		controls |= NGP_OPTION;
 	for (index = 0; index < MAX_PADS; index++)
 	{
@@ -143,6 +174,7 @@ static uint8_t player_controls(void)
 	return controls;
 }
 
+/* (a player's are read again once the frame has been shown: window_frame) */
 static uint8_t frame_controls(uint64_t frame, void *context)
 {
 	(void)context;
@@ -288,6 +320,19 @@ static void write_outputs(uint64_t frame)
 
 /* ---- the window ---- */
 
+static int make_texture(void)
+{
+	if (spa.texture)
+		SDL_DestroyTexture(spa.texture);
+	spa.texture = SDL_CreateTexture(spa.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, SPA_WIDTH,
+		SPA_HEIGHT);
+	if (!spa.texture)
+		return 0;
+	SDL_SetTextureScaleMode(spa.texture, SDL_SCALEMODE_NEAREST);
+	SDL_SetTextureBlendMode(spa.texture, SDL_BLENDMODE_NONE);
+	return 1;
+}
+
 static void toggle_full_screen(void)
 {
 	const bool full = (SDL_GetWindowFlags(spa.window) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -319,7 +364,12 @@ static void handle_event(const SDL_Event *event)
 			{
 				spa.pads[index] = SDL_OpenGamepad(event->gdevice.which);
 				if (spa.pads[index])
-					printf("Gamepad %u: %s\n", index + 1, SDL_GetGamepadName(spa.pads[index]));
+				{
+					const char *name = SDL_GetGamepadName(spa.pads[index]);
+					printf("Gamepad %u: %s\n", index + 1, name ? name : "(no name)");
+				}
+				else
+					fprintf(stderr, "A gamepad could not be opened: %s\n", SDL_GetError());
 				break;
 			}
 		break;
@@ -330,6 +380,11 @@ static void handle_event(const SDL_Event *event)
 				SDL_CloseGamepad(spa.pads[index]);
 				spa.pads[index] = NULL;
 			}
+		break;
+	case SDL_EVENT_RENDER_DEVICE_RESET:
+		/* (the textures went with the graphics device: a driver's update or reset) */
+		if (!make_texture())
+			fprintf(stderr, "The picture's texture could not be made again: %s\n", SDL_GetError());
 		break;
 	case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
 		if (event->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
@@ -360,11 +415,81 @@ static int wait_for_frame(void)
 
 static void present(void)
 {
-	SDL_UpdateTexture(spa.texture, NULL, spa.picture, SPA_WIDTH * 4);
 	SDL_SetRenderDrawColor(spa.renderer, 0, 0, 0, 255);
 	SDL_RenderClear(spa.renderer);
-	SDL_RenderTexture(spa.renderer, spa.texture, NULL, NULL);
+	if (spa.texture)
+	{
+		SDL_UpdateTexture(spa.texture, NULL, spa.picture, SPA_WIDTH * 4);
+		SDL_RenderTexture(spa.renderer, spa.texture, NULL, NULL);
+	}
 	SDL_RenderPresent(spa.renderer);
+}
+
+/* ---- the save's file ---- */
+
+/* Writes the save area in its file when it is not what the file holds: in a file beside it, which then takes its
+   place, so that the one there stays whole if the writing is cut. 1 when the file holds it; 0, and why in
+   spa.save_problem, when it could not be written */
+static int write_save(void)
+{
+	char path[1200];
+	SDL_IOStream *out;
+	int written = 0;
+
+	if (!spa.save_path || !memcmp(spa.saved, ngp_board.save, NGP_SAVE_SIZE))
+		return 1;
+	if ((size_t)snprintf(path, sizeof(path), "%s.new", spa.save_path) >= sizeof(path))
+	{
+		snprintf(spa.save_problem, sizeof(spa.save_problem), "its name is too long");
+		return 0;
+	}
+	out = SDL_IOFromFile(path, "wb");
+	if (out)
+	{
+		written = SDL_WriteIO(out, ngp_board.save, NGP_SAVE_SIZE) == NGP_SAVE_SIZE;
+		written = SDL_CloseIO(out) && written;
+		written = written && SDL_RenamePath(path, spa.save_path);
+	}
+	if (!written)
+	{
+		snprintf(spa.save_problem, sizeof(spa.save_problem), "%s", SDL_GetError());
+		if (out)
+			SDL_RemovePath(path);
+		return 0;
+	}
+	memcpy(spa.saved, ngp_board.save, NGP_SAVE_SIZE);
+	return 1;
+}
+
+/* The save goes to its file a second after the game's last write to the flash (its writes are many, one after
+   another), not only when the run ends: a run that is cut keeps it */
+static void keep_save(void)
+{
+	if (ngp_board.flash_writes != spa.flash_writes)
+	{
+		spa.flash_writes = ngp_board.flash_writes;
+		spa.flash_quiet = 0;
+	}
+	else if (spa.flash_quiet < SAVE_QUIET && ++spa.flash_quiet == SAVE_QUIET && !write_save())
+		fprintf(stderr, "The save could not be written in %s: %s\n", spa.save_path, spa.save_problem);
+}
+
+/* The save in 'path', in spa.saved: 1 when it is there, 0 when there is none yet (an erased flash, FF), -1 when
+   there is something that is no save */
+static int read_save(const char *path)
+{
+	SDL_PathInfo info;
+	void *data;
+	size_t size = 0;
+
+	memset(spa.saved, 0xFF, NGP_SAVE_SIZE);
+	if (!SDL_GetPathInfo(path, &info))
+		return 0;
+	data = info.type == SDL_PATHTYPE_FILE ? SDL_LoadFile(path, &size) : NULL;
+	if (data && size == NGP_SAVE_SIZE)
+		memcpy(spa.saved, data, NGP_SAVE_SIZE);
+	SDL_free(data);
+	return data && size == NGP_SAVE_SIZE ? 1 : -1;
 }
 
 /* What the speaker gets: the frame's mix through a DC blocker a channel. The console's output is AC-coupled, but the
@@ -403,37 +528,69 @@ static const int16_t *speaker_output(size_t *count)
 	return out;
 }
 
-static void window_frame(uint64_t frame, const int16_t *speaker, size_t count)
+/* A frame's sound to the speakers. The frames come at the computer's clock and the speakers take the sound at
+   their own, a piece at a time (as long as a frame or more): SOUND_WAITING waits for them, silence where there is
+   nothing (the start, or after they ran out), and the sound goes up to 0.5% faster or slower as the average of
+   what waits is more or less than that, so that the two clocks' difference neither runs it out nor delays it.
+   More than a fifth of a second waiting: the pace was lost, the old sound is dropped */
+static void queue_sound(const int16_t *speaker, size_t count)
+{
+	static const uint8_t silence[SOUND_WAITING];
+	int waiting = SDL_GetAudioStreamQueued(spa.audio);
+	double off;
+
+	if (waiting > (int)(SPA_SOUND_RATE * 4 / 5))
+	{
+		SDL_ClearAudioStream(spa.audio);
+		waiting = 0;
+	}
+	if (waiting <= 0)
+	{
+		SDL_PutAudioStreamData(spa.audio, silence, (int)sizeof(silence));
+		waiting = SOUND_WAITING;
+		spa.queued = SOUND_WAITING;
+	}
+	SDL_PutAudioStreamData(spa.audio, speaker, (int)(count * 4));
+	spa.queued += (waiting - spa.queued) / 64.0;
+	off = (spa.queued - SOUND_WAITING) / SOUND_WAITING;
+	SDL_SetAudioStreamFrequencyRatio(spa.audio, (float)(1.0 + 0.005 * (off > 1.0 ? 1.0 : off < -1.0 ? -1.0 : off)));
+}
+
+static void window_frame(const int16_t *speaker, size_t count)
 {
 	SDL_Event event;
 
-	(void)frame;
 	spa_picture(spa.picture);
 	if (spa.audio)
-	{
-		/* (more than a fifth of a second waiting: the pace was lost, the old sound is dropped) */
-		if (SDL_GetAudioStreamQueued(spa.audio) > (int)(SPA_SOUND_RATE * 4 / 5))
-			SDL_ClearAudioStream(spa.audio);
-		SDL_PutAudioStreamData(spa.audio, speaker, (int)(count * 4));
-	}
+		queue_sound(speaker, count);
+	keep_save();
 	while (SDL_PollEvent(&event))
 		handle_event(&event);
 	if (wait_for_frame())
 		present();
 	/* the pause: the picture kept, the console's time stopped where the frame ended */
-	if (spa.paused && spa.audio)
-		SDL_PauseAudioStreamDevice(spa.audio);
-	while (spa.paused && !spa.quit)
+	if (spa.paused && !spa.quit)
 	{
-		while (SDL_PollEvent(&event))
-			handle_event(&event);
-		if (wait_for_frame())
-			present();
+		if (spa.audio)
+			SDL_PauseAudioStreamDevice(spa.audio);
+		while (spa.paused && !spa.quit)
+		{
+			while (SDL_PollEvent(&event))
+				handle_event(&event);
+			if (wait_for_frame())
+				present();
+		}
+		if (spa.audio)
+			SDL_ResumeAudioStreamDevice(spa.audio);
 	}
-	if (spa.audio)
-		SDL_ResumeAudioStreamDevice(spa.audio);
 	if (spa.quit)
 		spa_stop();
+	/* what the player holds now, for the frame about to run: a frame's wait ago, its VBLANK took what was held */
+	if (!spa.script)
+	{
+		SDL_PumpEvents();
+		ngp_set_controls(player_controls());
+	}
 }
 
 static void frame_end(uint64_t frame, void *context)
@@ -453,7 +610,7 @@ static void frame_end(uint64_t frame, void *context)
 	if (spa.headless)
 		write_outputs(frame);
 	else
-		window_frame(frame, speaker, count);
+		window_frame(speaker, count);
 	if (spa.frames && frame >= spa.frames)
 		spa_stop();
 }
@@ -462,35 +619,37 @@ static int open_window(void)
 {
 	SDL_AudioSpec spec;
 
-	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | (spa.mute ? 0 : SDL_INIT_AUDIO)))
+	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
 	{
-		fprintf(stderr, "SDL could not start: %s\n", SDL_GetError());
+		failed("SDL could not start: %s", SDL_GetError());
 		return 0;
+	}
+	/* (a computer with no sound plays in silence) */
+	if (!spa.mute && !SDL_InitSubSystem(SDL_INIT_AUDIO))
+	{
+		fprintf(stderr, "No sound: %s\n", SDL_GetError());
+		spa.mute = 1;
 	}
 	spa.window = SDL_CreateWindow("Sonic the Hedgehog Pocket Adventure (decompiled)", SPA_WIDTH * spa.scale,
 		SPA_HEIGHT * spa.scale, SDL_WINDOW_RESIZABLE | (spa.full_screen ? SDL_WINDOW_FULLSCREEN : 0));
 	if (!spa.window)
 	{
-		fprintf(stderr, "The window could not be made: %s\n", SDL_GetError());
+		failed("The window could not be made: %s", SDL_GetError());
 		return 0;
 	}
 	spa.renderer = SDL_CreateRenderer(spa.window, NULL);
 	if (!spa.renderer)
 	{
-		fprintf(stderr, "The window's renderer could not be made: %s\n", SDL_GetError());
+		failed("The window's renderer could not be made: %s", SDL_GetError());
 		return 0;
 	}
 	SDL_SetRenderVSync(spa.renderer, spa.vsync ? 1 : 0);
 	SDL_SetRenderLogicalPresentation(spa.renderer, SPA_WIDTH, SPA_HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-	spa.texture = SDL_CreateTexture(spa.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, SPA_WIDTH,
-		SPA_HEIGHT);
-	if (!spa.texture)
+	if (!make_texture())
 	{
-		fprintf(stderr, "The picture's texture could not be made: %s\n", SDL_GetError());
+		failed("The picture's texture could not be made: %s", SDL_GetError());
 		return 0;
 	}
-	SDL_SetTextureScaleMode(spa.texture, SDL_SCALEMODE_NEAREST);
-	SDL_SetTextureBlendMode(spa.texture, SDL_BLENDMODE_NONE);
 	printf("SDL %d.%d.%d, renderer %s\n", SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
 		SDL_VERSIONNUM_MICRO(SDL_GetVersion()), SDL_GetRendererName(spa.renderer));
 	fflush(stdout);
@@ -502,9 +661,10 @@ static int open_window(void)
 		spa.audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
 		if (spa.audio)
 		{
+			const char *name = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(spa.audio));
+
 			SDL_ResumeAudioStreamDevice(spa.audio);
-			printf("Sound: %u Hz stereo into %s\n", SPA_SOUND_RATE,
-				SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(spa.audio)));
+			printf("Sound: %u Hz stereo into %s\n", SPA_SOUND_RATE, name ? name : "(no name)");
 			fflush(stdout);
 		}
 		else
@@ -584,18 +744,22 @@ static void frame_list_take(frame_list *list, int argc, char **argv, int *index)
 static int usage(void)
 {
 	fprintf(stderr, "usage: spa [--assets DIR] [--save FILE] [--nvram FILE] [--script FILE] [--frames N] [--scale N]\n"
-		"           [--handover-state FILE] [--sound-wav FILE] [--wav-out FILE]\n"
+		"           [--handover-state FILE] [--handover-run FILE] [--sound-wav FILE] [--wav-out FILE]\n"
 		"           [--full-screen] [--no-vsync] [--mute]\n"
 		"           [--hashes FILE] [--video-hashes FILE] [--sound-hashes FILE] [--state-skip FIRST LAST]\n"
-		"           [--sound-state-skip FIRST LAST] [--video-dump FRAME ... --video-dir DIR] [--dump FRAME ... --dump-dir DIR]\n");
+		"           [--sound-state-skip FIRST LAST] [--video-dump FRAME ... --video-dir DIR] [--dump FRAME ... --dump-dir DIR]\n"
+		"           [--copied-code PC TO LENGTH ...] (again for each copy) [--copied-code-wrong N missing|late]\n");
 	return 1;
 }
 
 int main(int argc, char **argv)
 {
 	const spa_host host = { frame_controls, frame_end, NULL };
-	uint8_t *nvram = NULL, *flash = NULL, *handover = NULL;
-	char *flash_path = NULL;
+	uint8_t *nvram = NULL, *handover = NULL;
+	static uint8_t flash[NGP_SAVE_SIZE];
+	char *pref_path = NULL;
+	const char *flash_path;
+	int kept = 0;
 	const char *problem, *end;
 	int index;
 
@@ -616,6 +780,8 @@ int main(int argc, char **argv)
 			spa.nvram = argv[++index];
 		else if (!strcmp(option, "--handover-state") && has_value)
 			spa.handover_path = argv[++index];
+		else if (!strcmp(option, "--handover-run") && has_value)
+			spa_handover_run(argv[++index]);
 		else if (!strcmp(option, "--script") && has_value)
 			spa.script_path = argv[++index];
 		else if (!strcmp(option, "--frames") && has_value)
@@ -653,6 +819,26 @@ int main(int argc, char **argv)
 			*(sound ? &spa.sound_skip_first : &spa.skip_first) = first;
 			*(sound ? &spa.sound_skip_last : &spa.skip_last) = last;
 		}
+		else if (!strcmp(option, "--copied-code") && index + 3 < argc)
+		{
+			problem = ngp_copies_add(&ngp_code_copies, argv[index + 1], argv[index + 2], argv[index + 3]);
+			if (problem)
+			{
+				fprintf(stderr, "--copied-code %s: %s %s %s\n", problem, argv[index + 1], argv[index + 2],
+					argv[index + 3]);
+				return 1;
+			}
+			index += 3;
+		}
+		else if (!strcmp(option, "--copied-code-wrong") && index + 2 < argc)
+		{
+			if (!ngp_game_take_wrong_copy(argv[index + 1], argv[index + 2]))
+			{
+				fprintf(stderr, "--copied-code-wrong takes a copy's number, 1 the first, and missing or late\n");
+				return 1;
+			}
+			index += 2;
+		}
 		else if (!strcmp(option, "--video-dump"))
 			frame_list_take(&spa.video_dumps, argc, argv, &index);
 		else if (!strcmp(option, "--video-dir") && has_value)
@@ -677,28 +863,19 @@ int main(int argc, char **argv)
 		spa.assets = default_assets();
 	problem = spa_load(spa.assets);
 	if (problem)
-	{
-		fprintf(stderr, "The game's assets in %s: %s\n", spa.assets, problem);
-		return 1;
-	}
+		return failed("The game's assets in %s: %s", spa.assets, problem);
 	if (spa.nvram)
 	{
 		nvram = read_file(spa.nvram, NGP_NVRAM_SIZE);
 		if (!nvram)
-		{
-			fprintf(stderr, "The NVRAM %s cannot be read (%u bytes)\n", spa.nvram, (unsigned)NGP_NVRAM_SIZE);
-			return 1;
-		}
+			return failed("The NVRAM %s cannot be read (%u bytes)", spa.nvram, (unsigned)NGP_NVRAM_SIZE);
 	}
 	if (spa.handover_path)
 	{
 		handover = read_file(spa.handover_path, SPA_HANDOVER_STATE_SIZE);
 		if (!handover)
-		{
-			fprintf(stderr, "The hand-over's state %s cannot be read (%u bytes)\n", spa.handover_path,
+			return failed("The hand-over's state %s cannot be read (%u bytes)", spa.handover_path,
 				(unsigned)SPA_HANDOVER_STATE_SIZE);
-			return 1;
-		}
 		spa_handover_state(handover);
 	}
 	if (spa.script_path)
@@ -706,10 +883,7 @@ int main(int argc, char **argv)
 		char error[256];
 		spa.script = ngp_script_load(spa.script_path, error, sizeof(error));
 		if (!spa.script)
-		{
-			fprintf(stderr, "%s\n", error);
-			return 1;
-		}
+			return failed("%s", error);
 		if (!spa.frames)
 			spa.frames = ngp_script_frames(spa.script);
 		ngp_script_apply(spa.script, 0, &spa.script_controls, script_poke, NULL);
@@ -719,12 +893,9 @@ int main(int argc, char **argv)
 		fprintf(stderr, "A run with no window needs --frames or a script that ends\n");
 		return 1;
 	}
-	if (spa.frames && spa.frames < SPA_HANDOVER_FRAME)
-	{
-		fprintf(stderr, "The game starts at the BIOS's hand-over, in frame %u: --frames is before it\n",
-			SPA_HANDOVER_FRAME);
-		return 1;
-	}
+	if (spa.frames && spa.frames < spa_handover_frame())
+		return failed("The game starts at the BIOS's hand-over, in frame %" PRIu64 ": --frames is before it",
+			spa_handover_frame());
 	if (spa.hashes_path && !(spa.hashes = fopen(spa.hashes_path, "w")))
 		return fprintf(stderr, "%s cannot be written\n", spa.hashes_path), 1;
 	if (spa.video_hashes_path && !(spa.video_hashes = fopen(spa.video_hashes_path, "w")))
@@ -747,41 +918,61 @@ int main(int argc, char **argv)
 		printf("The Z80's sound program is not linked (build/decompiled_sound was not there): the game runs silent\n");
 
 	/* the save area: --save's file, or in the window the one kept in SDL's pref path; with none (or none yet) an
-	   erased flash. Only the window writes it back */
-	if (!spa.headless && !open_window())
-		return 1;
-	if (spa.save_file)
-	{
-		size_t length = strlen(spa.save_file) + 1;
-		flash_path = (char *)malloc(length);
-		if (flash_path)
-			memcpy(flash_path, spa.save_file, length);
-	}
-	else if (!spa.headless)
-		flash_path = save_path();
+	   erased flash. Only the window writes it, and never over something that is no save */
+	if (!spa.save_file && !spa.headless)
+		pref_path = save_path();
+	flash_path = spa.save_file ? spa.save_file : pref_path;
 	if (flash_path)
-		flash = read_file(flash_path, NGP_SAVE_SIZE);
-	end = spa_run(&host, nvram, flash, spa.script ? spa.script_controls : 0);
-	if (!spa.headless && flash_path)
+		kept = read_save(flash_path);
+	if (kept < 0)
+		return failed("The save %s cannot be read (%u bytes)", flash_path, (unsigned)NGP_SAVE_SIZE);
+	if (!spa.headless)
 	{
-		FILE *out = fopen(flash_path, "wb");
-		if (out)
+		if (!open_window())
 		{
-			fwrite(ngp_board.save, 1, NGP_SAVE_SIZE, out);
-			fclose(out);
+			SDL_Quit();
+			return 1;
 		}
+		spa.save_path = flash_path;
+		if (!flash_path)
+			fprintf(stderr, "No folder for the save: %s\n", SDL_GetError());
 	}
+	apply_script(spa_handover_frame() - 1);
+	memcpy(flash, spa.saved, NGP_SAVE_SIZE);     /* (the run's own copy: spa.saved follows the file) */
+	end = spa_run(&host, nvram, kept ? flash : NULL, spa.script ? spa.script_controls : 0);
+	if (spa.last_frame && !write_save())
+		failed("The save could not be written in %s: %s", spa.save_path, spa.save_problem);
 	{
 		uint64_t interrupts, steps, objects;
+		char copies[NGP_COPIES_TEXT];
+
 		spa_counts(&interrupts, &steps, &objects);
-		printf("frames %u-%" PRIu64 ": %" PRIu64 " interrupts taken, %" PRIu64 " waits' steps, %" PRIu64
-			" objects ended, flash writes %" PRIu64 ", Z80 cycles %" PRIu64 "\n", SPA_HANDOVER_FRAME, spa.last_frame,
+		printf("frames %" PRIu64 "-%" PRIu64 ": %" PRIu64 " interrupts taken, %" PRIu64 " waits' steps, %" PRIu64
+			" objects ended, flash writes %" PRIu64 ", Z80 cycles %" PRIu64 "\n", spa_handover_frame(), spa.last_frame,
 			interrupts, steps, objects, ngp_board.flash_writes, spa_sound_cycles());
 		printf("the program's data from the assets in %s: %" PRIu64 " reads over the bus where they have none",
 			spa.assets, ngp_board.data_missing);
 		if (ngp_board.data_missing)
 			printf(" (the first at %06X)", (unsigned)ngp_board.first_missing);
+		if (ngp_ram_guarded())
+			printf("\naddresses of the C outside its RAM: none, with the guard (each would have stopped the run)");
+		else
+			printf("\naddresses of the C outside its RAM: %" PRIu64, ngp_board.ram_outside);
+		if (ngp_board.ram_outside)
+			printf(" (the first %06X)", (unsigned)ngp_board.first_ram_outside);
 		printf("\n");
+		if (ngp_game_power_off_frame)
+			printf("power off: frame %" PRIu64 "\n", ngp_game_power_off_frame);
+		else
+			printf("power off: none\n");
+		if (ngp_game_wrong_copy.number)
+			printf("the C's copy of code %" PRIu64 "%s (--copied-code-wrong)\n", ngp_game_wrong_copy.number,
+				!ngp_game_wrong_copy.gone_wrong ? " was asked to go wrong, and there was none"
+					: ngp_game_wrong_copy.late ? " was made late" : " was left out");
+		ngp_copies_option_text(&ngp_code_copies, copies, sizeof(copies));
+		printf("copied code: %s\n", copies);
+		ngp_copies_made_text(&ngp_code_copies, copies, sizeof(copies));
+		printf("copies of code made: %s\n", copies);
 	}
 	if (spa.hashes)
 		fclose(spa.hashes);
@@ -802,16 +993,11 @@ int main(int argc, char **argv)
 	if (spa.script)
 		ngp_script_free(spa.script);
 	if (end)
-	{
-		fprintf(stderr, "The program left its path in frame %" PRIu64 ": %s\n", spa.last_frame + 1, end);
-		if (!spa.headless)
-			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "spa", end, spa.window);
-	}
+		failed("The program left its path in frame %" PRIu64 ": %s", spa.last_frame + 1, end);
 	if (!spa.headless)
 		SDL_Quit();
 	free(nvram);
 	free(handover);
-	free(flash);
-	free(flash_path);
+	free(pref_path);
 	return end ? 2 : 0;
 }

@@ -175,6 +175,624 @@ FFE242  data  BiosHdrCatalog   u16              # its catalog number, as 200020 
 FFE244  data  BiosHdrVersion   u8               # its version byte, as HdrVersion
 FFFFFF  data  byte_FFFFFF      u8               # the BIOS's last byte, a table the analysis types and no C reads (IDA's name for it)
 
+# the listing's tables that had no name (tools/forms/records.txt has what each is and what reads it)
+
+200020  data  HdrCatalog       -                # tables/system.txt
+23B514  data  RankTimesA01     -                # tables/records.txt
+23B524  data  RankTimesA02     -                # tables/records.txt
+23B534  data  RankTimesA03     -                # tables/records.txt
+23B544  data  RankTimesA04     -                # tables/records.txt
+23B554  data  RankTimesA05     -                # tables/records.txt
+23B564  data  RankTimesA06     -                # tables/records.txt
+23B574  data  RankTimesA07     -                # tables/records.txt
+23B584  data  RankTimesA08     -                # tables/records.txt
+23B594  data  RankTimesA09     -                # tables/records.txt
+23B5A4  data  RankTimesA10     -                # tables/records.txt
+23B5B4  data  RankTimesA11     -                # tables/records.txt
+23B5C4  data  RankTimesA12     -                # tables/records.txt
+23B5D4  data  RankTimesA13     -                # tables/records.txt
+23B5E4  data  RankTimesA14     -                # tables/records.txt
+23B5F4  data  RankTimesB01     -                # tables/records.txt
+23B604  data  RankTimesB02     -                # tables/records.txt
+23B614  data  RankTimesB03     -                # tables/records.txt
+23B624  data  RankTimesB04     -                # tables/records.txt
+23B634  data  RankTimesB05     -                # tables/records.txt
+23B644  data  RankTimesB06     -                # tables/records.txt
+23B654  data  RankTimesB07     -                # tables/records.txt
+23B664  data  RankTimesB08     -                # tables/records.txt
+23B674  data  RankTimesB09     -                # tables/records.txt
+23B684  data  RankTimesB10     -                # tables/records.txt
+23B694  data  RankTimesB11     -                # tables/records.txt
+23B6A4  data  RankTimesB12     -                # tables/records.txt
+23B6B4  data  RankTimesB13     -                # tables/records.txt
+23B6C4  data  RankTimesB14     -                # tables/records.txt
+291214  data  -                s16[320]         # EXTS or MULS of what is read; a byte's angle (0-255) and 64 more for the cosine, 319 at most: in bounds by the code
+2914B6  data  AtanTable        -                # tables/math.txt
+291641  data  PadDirTable      u8[16]           # tables/system.txt; 16 of the form; the index is AND 0Fh of the d-pad (SUB_291651): in bounds by the code
+291764  data  DecimalPowers    -                # tables/math.txt
+396EAA  data  ShapeSteps00     -                # tables/collision.txt
+396EEA  data  ShapeSteps01     -                # tables/collision.txt
+396F2A  data  ShapeSteps02     -                # tables/collision.txt
+396F6A  data  ShapeSteps03     -                # tables/collision.txt
+396FAA  data  ShapeSteps04     -                # tables/collision.txt
+396FEA  data  ShapeSteps05     -                # tables/collision.txt
+39702A  data  ShapeSteps06     -                # tables/collision.txt
+39706A  data  ShapeSteps07     -                # tables/collision.txt
+3970AA  data  ShapeSteps08     -                # tables/collision.txt
+3970EA  data  ShapeSteps09     -                # tables/collision.txt
+39712A  data  ShapeSteps10     -                # tables/collision.txt
+39716A  data  ShapeSteps11     -                # tables/collision.txt
+3971AA  data  ShapeSteps12     -                # tables/collision.txt
+3971EA  data  ShapeSteps13     -                # tables/collision.txt
+39722A  data  ShapeSteps14     -                # tables/collision.txt
+39726A  data  ShapeSteps15     -                # tables/collision.txt
+3972AA  data  ShapeSteps16     -                # tables/collision.txt
+3972EA  data  ShapeSteps17     -                # tables/collision.txt
+39732A  data  ShapeSteps18     -                # tables/collision.txt
+39736A  data  ShapeSteps19     -                # tables/collision.txt
+3973AA  data  ShapeSteps20     -                # tables/collision.txt
+3973EA  data  ShapeSteps21     -                # tables/collision.txt
+39742A  data  ShapeSteps22     -                # tables/collision.txt
+39746A  data  ShapeSteps23     -                # tables/collision.txt
+3974AA  data  ShapeSteps24     -                # tables/collision.txt
+3974EA  data  ShapeSteps25     -                # tables/collision.txt
+39752A  data  ShapeSteps26     -                # tables/collision.txt
+39756A  data  ShapeSteps27     -                # tables/collision.txt
+3975AA  data  ShapeSteps28     -                # tables/collision.txt
+3975EA  data  ShapeSteps29     -                # tables/collision.txt
+39762A  data  ShapeSteps30     -                # tables/collision.txt
+39766A  data  ShapeSteps31     -                # tables/collision.txt
+3976AA  data  ShapeSteps32     -                # tables/collision.txt
+3976EA  data  ShapeSteps33     -                # tables/collision.txt
+39772A  data  ShapeSteps34     -                # tables/collision.txt
+39776A  data  ShapeSteps35     -                # tables/collision.txt
+3977AA  data  ShapeSteps36     -                # tables/collision.txt
+3977EA  data  ShapeSteps37     -                # tables/collision.txt
+39782A  data  ShapeSteps38     -                # tables/collision.txt
+39786A  data  ShapeSteps39     -                # tables/collision.txt
+3978AA  data  ShapeSteps40     -                # tables/collision.txt
+3978EA  data  ShapeSteps41     -                # tables/collision.txt
+39792A  data  ShapeSteps42     -                # tables/collision.txt
+39796A  data  ShapeSteps43     -                # tables/collision.txt
+3979AA  data  ShapeSteps44     -                # tables/collision.txt
+3979EA  data  ShapeSteps45     -                # tables/collision.txt
+397A2A  data  ShapeSteps46     -                # tables/collision.txt
+397A6A  data  ShapeSteps47     -                # tables/collision.txt
+397AAA  data  ShapeSteps48     -                # tables/collision.txt
+397AEA  data  ShapeSteps49     -                # tables/collision.txt
+397B2A  data  ShapeSteps50     -                # tables/collision.txt
+397B6A  data  ShapeSteps51     -                # tables/collision.txt
+397BAA  data  ShapeSteps52     -                # tables/collision.txt
+397BEA  data  ShapeSteps53     -                # tables/collision.txt
+397C2A  data  ShapeSteps54     -                # tables/collision.txt
+397C6A  data  ShapeSteps55     -                # tables/collision.txt
+397CAA  data  ShapeSteps56     -                # tables/collision.txt
+397CEA  data  ShapeSteps57     -                # tables/collision.txt
+397D2A  data  ShapeSteps58     -                # tables/collision.txt
+397D6A  data  ShapeSteps59     -                # tables/collision.txt
+397DAA  data  ShapeSteps60     -                # tables/collision.txt
+397DEA  data  ShapeSteps61     -                # tables/collision.txt
+397E2A  data  ShapeSteps62     -                # tables/collision.txt
+397E6A  data  ShapeSteps63     -                # tables/collision.txt
+397EAA  data  ShapeSteps64     -                # tables/collision.txt
+397EEA  data  ShapeSteps65     -                # tables/collision.txt
+397F2A  data  ShapeSteps66     -                # tables/collision.txt
+397F6A  data  ShapeSteps67     -                # tables/collision.txt
+397FAA  data  ShapeSteps68     -                # tables/collision.txt
+397FEA  data  ShapeSteps69     -                # tables/collision.txt
+39802A  data  ShapeSteps70     -                # tables/collision.txt
+39806A  data  ShapeSteps71     -                # tables/collision.txt
+3980AA  data  ShapeSteps72     -                # tables/collision.txt
+3980EA  data  ShapeSteps73     -                # tables/collision.txt
+39812A  data  ShapeSteps74     -                # tables/collision.txt
+39816A  data  ShapeSteps75     -                # tables/collision.txt
+3981AA  data  ShapeSteps76     -                # tables/collision.txt
+3981EA  data  ShapeSteps77     -                # tables/collision.txt
+39822A  data  ShapeSteps78     -                # tables/collision.txt
+39826A  data  ShapeSteps79     -                # tables/collision.txt
+3982AA  data  ShapeSteps80     -                # tables/collision.txt
+3982EA  data  ShapeSteps81     -                # tables/collision.txt
+39832A  data  ShapeSteps82     -                # tables/collision.txt
+39836A  data  ShapeSteps83     -                # tables/collision.txt
+398D86  data  AngSprWalkR      -                # tables/player.txt
+398E86  data  AngSprWalkL      -                # tables/player.txt
+398F86  data  AngSprRunR       -                # tables/player.txt
+399086  data  AngSprRunL       -                # tables/player.txt
+399186  data  AngSprRollR      -                # tables/player.txt
+399286  data  AngSprRollL      -                # tables/player.txt
+399720  data  FreeMoveSteps    -                # tables/player.txt
+39A075  data  CorkSprRight     -                # tables/player.txt
+39A136  data  CorkSprLeft      -                # tables/player.txt
+39B20F  data  CSEmeraldPals    -                # tables/player.txt
+39E8CC  data  PalCyc_NSI1      -                # tables/stages.txt
+39E8DA  data  PalCyc_NSI2      -                # tables/stages.txt
+39E8E4  data  PalCyc_SP1       -                # tables/stages.txt
+39E8F6  data  PalCyc_SP2       -                # tables/stages.txt
+39E904  data  PalCyc_CC1       -                # tables/stages.txt
+39E90E  data  PalCyc_CC2       -                # tables/stages.txt
+39E91C  data  PalCyc_CC3       -                # tables/stages.txt
+39E926  data  PalCyc_CC4       -                # tables/stages.txt
+39E934  data  PalCyc_AR        -                # tables/stages.txt
+39E942  data  PalCyc_GA1       -                # tables/stages.txt
+39E950  data  PalCyc_AB        -                # tables/stages.txt
+39E95A  data  PalCyc_GA2       -                # tables/stages.txt
+39E968  data  PalCyc_GA3       -                # tables/stages.txt
+39FECC  data  UnusedPath1      -                # tables/stages.txt
+39FEE4  data  UnusedPath2      -                # tables/stages.txt
+3A1430  data  Boss0_Def        -                # tables/bosses.txt
+3A1446  data  Boss0_PalLst     -                # tables/bosses.txt
+3A144E  data  Boss0_PalHit     -                # tables/bosses.txt
+3A1456  data  BossShakeBig     -                # tables/bosses.txt
+3A1FB3  data  Boss1_Def        -                # tables/bosses.txt
+3A201D  data  Boss1_PalLst     -                # tables/bosses.txt
+3A2025  data  Boss1_PalHit     -                # tables/bosses.txt
+3A202D  data  Boss1_Sway       -                # tables/bosses.txt
+3A25F3  data  Boss2_PalGlow1   -                # tables/bosses.txt
+3A25F7  data  Boss2_PalGlow2   -                # tables/bosses.txt
+3A25FB  data  Boss2_PalGlow3   -                # tables/bosses.txt
+3A25FF  data  Boss2_PalScr     -                # tables/bosses.txt
+3A2613  data  Boss2_Def        -                # tables/bosses.txt
+3A2685  data  Boss2_PalLst     -                # tables/bosses.txt
+3A2693  data  Boss2_PalHit     -                # tables/bosses.txt
+3A2841  data  Boss4_Moves1     -                # tables/bosses.txt
+3A2845  data  Boss4_Moves2     -                # tables/bosses.txt
+3A32CE  data  Boss4_Def        -                # tables/bosses.txt
+3A32E4  data  Boss4_PalLst     -                # tables/bosses.txt
+3A3478  data  Boss5_Counts     -                # tables/bosses.txt
+3A3AED  data  Boss5_BombSpd    -                # tables/bosses.txt
+3A3DCA  data  Boss5_Def        -                # tables/bosses.txt
+3A3DE0  data  Boss5_PalLst     -                # tables/bosses.txt
+3A3DEC  data  Boss5_PalHit     -                # tables/bosses.txt
+3A3F42  data  Boss5_Shake      -                # tables/bosses.txt
+3A41E9  data  Boss6_AtkTable   -                # tables/bosses.txt
+3A4952  data  Boss6_WallPal    -                # tables/bosses.txt
+3A4E26  data  Boss6_FistOfs    -                # tables/bosses.txt
+3A4FCC  data  Boss6_HoldOfs    -                # tables/bosses.txt
+3A51D6  data  Boss6_SpinScr    -                # tables/bosses.txt
+3A54C6  data  Boss6_EmrOfs     -                # tables/bosses.txt
+3A5736  data  Boss6_Def        -                # tables/bosses.txt
+3A574C  data  Boss6_PalLst     -                # tables/bosses.txt
+3A5760  data  Boss6_PalHit     -                # tables/bosses.txt
+3A5959  data  Boss6_Shake1     -                # tables/bosses.txt
+3A5962  data  Boss6_Shake2     -                # tables/bosses.txt
+3A5973  data  Boss6_Shake3     -                # tables/bosses.txt
+3C8D0C  data  SSPalMain_A      -                # tables/special_stage.txt
+3C8D38  data  SSPal1_A         -                # tables/special_stage.txt
+3C8D4A  data  SSPal2_A         -                # tables/special_stage.txt
+3C8D5C  data  SSPalMain_B      -                # tables/special_stage.txt
+3C8D88  data  SSPal1_B         -                # tables/special_stage.txt
+3C8D9A  data  SSPal2_B         -                # tables/special_stage.txt
+3C8DAC  data  SSPalMain_C      -                # tables/special_stage.txt
+3C8DD8  data  SSPal1_C         -                # tables/special_stage.txt
+3C8DEA  data  SSPal2_C         -                # tables/special_stage.txt
+3C9620  data  Tube_Straight1   -                # tables/special_stage.txt
+3C965C  data  Tube_Straight2   -                # tables/special_stage.txt
+3C9686  data  Tube_RightLoop   -                # tables/special_stage.txt
+3C96EC  data  Tube_LeftLoop    -                # tables/special_stage.txt
+3C9752  data  Tube_RightIn     -                # tables/special_stage.txt
+3C97C6  data  Tube_LeftIn      -                # tables/special_stage.txt
+3C983A  data  Tube_RightOut    -                # tables/special_stage.txt
+3C98AE  data  Tube_LeftOut     -                # tables/special_stage.txt
+3C9922  data  Tube_UpLoop      -                # tables/special_stage.txt
+3C9988  data  Tube_UpIn        -                # tables/special_stage.txt
+3C9A1A  data  Tube_UpOut       -                # tables/special_stage.txt
+3C9A6A  data  Tube_DownLoop    -                # tables/special_stage.txt
+3C9AD0  data  Tube_DownIn      -                # tables/special_stage.txt
+3C9B68  data  Tube_DownOut     -                # tables/special_stage.txt
+3C9FEA  data  SSObjSizes       -                # tables/special_stage.txt
+3CA861  data  AcosTable        -                # tables/math.txt
+3CACFB  data  SSRingAngles     -                # tables/special_stage.txt
+3CAED8  data  SSHideSide       -                # tables/special_stage.txt
+3CAEE8  data  SSHideDown       -                # tables/special_stage.txt
+3CC51A  data  OptScr_SubPos    -                # tables/menus.txt
+3CCB3A  data  UnusedFonts1     -                # tables/menus.txt
+3CCB4E  data  GoRoom_PalLst    -                # tables/menus.txt
+3CCB62  data  GoRoom_Set       -                # tables/menus.txt
+3CCB90  data  GoRoom_Sel1      -                # tables/menus.txt
+3CCB9C  data  GoRoom_Sel2      -                # tables/menus.txt
+3CCBA8  data  GoRoom_Sel3      -                # tables/menus.txt
+3CCBB4  data  GoRoom_Sel4      -                # tables/menus.txt
+3CCBC0  data  GoRoom_Sel5      -                # tables/menus.txt
+3CCBCC  data  GoRoom_Blink1    -                # tables/menus.txt
+3CCBD0  data  GoRoom_Rest1     -                # tables/menus.txt
+3CCBD4  data  GoRoom_Blink2    -                # tables/menus.txt
+3CCBD8  data  GoRoom_Rest2     -                # tables/menus.txt
+3CCBDC  data  GoRoom_Blink3    -                # tables/menus.txt
+3CCBE0  data  GoRoom_Rest3     -                # tables/menus.txt
+3CCBE4  data  GoRoom_Blink4    -                # tables/menus.txt
+3CCBE8  data  GoRoom_Rest4     -                # tables/menus.txt
+3CCBEC  data  GoRoom_Blink5    -                # tables/menus.txt
+3CCBF0  data  GoRoom_Rest5     -                # tables/menus.txt
+3CCC4C  data  ActSel_PalLst    -                # tables/menus.txt
+3CCCF0  data  ActSel_Fonts     -                # tables/menus.txt
+3CCD45  data  ActSel_CurX      -                # tables/menus.txt
+3CCD4B  data  ActSel_MarkX     -                # tables/menus.txt
+3CCD4F  data  ActSel_MarkY     -                # tables/menus.txt
+3CCD6B  data  ActSel_RingsY    -                # tables/menus.txt
+3CCD7B  data  ActSel_RngActs   -                # tables/menus.txt
+3CDF9D  data  DbgMenu_PalLst   -                # tables/debug.txt
+3CE563  data  -                u32[5]           # code, a game mode each; the index is GetGameMode (0-4 as the game sets it), not bounded here
+3CE9DD  data  TCard_BandsIn    -                # tables/screens.txt
+3CE9F2  data  TCard_BandsOut   -                # tables/screens.txt
+3CEA07  data  TCardEnd_PalLst  -                # tables/screens.txt
+3CEA0F  data  TCard_TimeBonus  -                # tables/screens.txt
+3CEA33  data  TCard_TimeLims   -                # tables/screens.txt
+3CEA45  data  TCard_CountStep  -                # tables/screens.txt
+3CEA58  data  TCard_LvlAni     -                # tables/screens.txt
+3CEA82  data  TCard_Fonts      -                # tables/screens.txt
+3CEAA4  data  TCard_Text1      -                # tables/screens.txt
+3CEAB3  data  TCard_Text2      -                # tables/screens.txt
+3CEAC2  data  TCard_Text3      -                # tables/screens.txt
+3CF0B4  data  -                u32[35]          # texts, from number 20h on; the index is the sound test's number less 20h, kept by the code between its limits in SndTst_IDStart and SndTst_IDEnd
+3CF140  data  -                u32[81]          # texts, from number 80h on; the index is the sound test's number less 80h, kept by the code between its limits in SndTst_IDStart and SndTst_IDEnd
+3CF3BA  data  SndTst_CursorY   -                # tables/debug.txt
+3CFAE0  data  TCardAct_Kind    u8[17]           # tables/screens.txt; a byte a level; the index is CurLevel: not bounded here (0-0Dh as the game goes, up to 10h from the debug menu)
+3D027A  data  HbGen_3D027A     -                # a hit box
+3D0280  data  HbGen_3D0280     -                # a hit box
+3D0286  data  HbGen_3D0286     -                # a hit box
+3D028C  data  HbGen_3D028C     -                # a hit box
+3D068A  data  SlotTriples      -                # tables/objects.txt
+3D0696  data  SlotPairs        -                # tables/objects.txt
+3D06A2  data  SlotReels        -                # tables/objects.txt
+3D06D2  data  SlotSymbolPals   -                # tables/objects.txt
+3D0E2E  data  HbGen_3D0E2E     -                # a hit box
+3D0E34  data  HbGen_3D0E34     -                # a hit box
+3D1610  data  Boss3_Def        -                # tables/bosses.txt
+3D1844  data  KnuxShakeBig     -                # tables/bosses.txt
+3D1E66  data  KnuxShakeSmall   -                # tables/bosses.txt
+3D24DA  data  Boss7_PalLst     -                # tables/bosses.txt
+3D24E4  data  Boss7_PalHit     -                # tables/bosses.txt
+3D2644  data  Boss7_RktOfs     -                # tables/bosses.txt
+3D2E7A  data  Boss7_RktFlip    -                # tables/bosses.txt
+3D2F1A  data  Boss7_GunAims    -                # tables/bosses.txt
+3D31B0  data  Obj1D_Climbs     -                # tables/objects.txt
+3D3D9C  data  SSMsgStart       -                # tables/special_stage.txt
+3D3DDC  data  SSMsgGoal3       -                # tables/special_stage.txt
+3D3E37  data  SSMsgGoal2       -                # tables/special_stage.txt
+3D3E92  data  SSMsgTens0       -                # tables/special_stage.txt
+3D3E9C  data  SSMsgTens1       -                # tables/special_stage.txt
+3D3EA6  data  SSMsgTens2       -                # tables/special_stage.txt
+3D3EB0  data  SSMsgTens3       -                # tables/special_stage.txt
+3D3EBA  data  SSMsgTens4       -                # tables/special_stage.txt
+3D3EC4  data  SSMsgTens5       -                # tables/special_stage.txt
+3D3ECE  data  SSMsgTens6       -                # tables/special_stage.txt
+3D3ED8  data  SSMsgTens7       -                # tables/special_stage.txt
+3D3EE2  data  SSMsgTens8       -                # tables/special_stage.txt
+3D3EEC  data  SSMsgTens9       -                # tables/special_stage.txt
+3D3F1E  data  SSMsgHundred1    -                # tables/special_stage.txt
+3D3F28  data  SSMsgHundred2    -                # tables/special_stage.txt
+3D42B6  data  SSRes_PalLst     -                # tables/special_stage.txt
+3D42CE  data  SSRes_PalExit    -                # tables/special_stage.txt
+3D42D2  data  SSRes_Fonts      -                # tables/special_stage.txt
+3D4304  data  SSRes_Text1      -                # tables/special_stage.txt
+3D4324  data  SSRes_Text2      -                # tables/special_stage.txt
+3D4344  data  SSRes_Text3      -                # tables/special_stage.txt
+3D4373  data  SSRes_CountStp   -                # tables/special_stage.txt
+3D437E  data  SSRes_BandsOut   -                # tables/special_stage.txt
+3D4397  data  SSRes_BandsIn    -                # tables/special_stage.txt
+3D4568  data  Obj0C_IconPals   -                # tables/special_stage.txt
+3D4A25  data  SSSel_Letters    -                # tables/special_stage.txt
+3D4A2B  data  SSSel_Fonts      -                # tables/special_stage.txt
+3D4A39  data  SSSel_PalLst     -                # tables/special_stage.txt
+3D4BD0  data  Room_PalLst1     -                # tables/menus.txt
+3D4BE6  data  TrialRoom_Set    -                # tables/menus.txt
+3D4C00  data  RankRoom_PalLst  -                # tables/menus.txt
+3D4C18  data  RankRoom_Set     -                # tables/menus.txt
+3D4C42  data  RankRoom_Sel1    -                # tables/menus.txt
+3D4C4E  data  RankRoom_Sel2    -                # tables/menus.txt
+3D4C5A  data  RankRoom_Sel3    -                # tables/menus.txt
+3D4C66  data  RankRoom_Sel4    -                # tables/menus.txt
+3D4C72  data  RankRoom_Blink1  -                # tables/menus.txt
+3D4C78  data  RankRoom_Rest1   -                # tables/menus.txt
+3D4C7E  data  RankRoom_Blink2  -                # tables/menus.txt
+3D4C84  data  RankRoom_Rest2   -                # tables/menus.txt
+3D4C8A  data  RankRoom_Blink3  -                # tables/menus.txt
+3D4C8E  data  RankRoom_Rest3   -                # tables/menus.txt
+3D4C92  data  RankRoom_Blink4  -                # tables/menus.txt
+3D4C96  data  RankRoom_Rest4   -                # tables/menus.txt
+3D4CC6  data  DuelRoom_PalLst  -                # tables/menus.txt
+3D4CDA  data  DuelRoom_Rooms   -                # tables/menus.txt
+3D4CDC  data  DuelRoom_Set     -                # tables/menus.txt
+3D5A64  data  Puzzle_StockSet  -                # tables/puzzle.txt
+3D5A77  data  Puzzle_BoardSet  -                # tables/puzzle.txt
+3D5A9A  data  Puzzle_SlotMap1  -                # tables/puzzle.txt
+3D5ABE  data  Puzzle_SlotMap2  -                # tables/puzzle.txt
+3D5B36  data  PuzzCurStock01   -                # tables/puzzle.txt
+3D5B3C  data  PuzzCurStock02   -                # tables/puzzle.txt
+3D5B42  data  PuzzCurStock03   -                # tables/puzzle.txt
+3D5B48  data  PuzzCurStock04   -                # tables/puzzle.txt
+3D5B4E  data  PuzzCurStock05   -                # tables/puzzle.txt
+3D5B54  data  PuzzCurStock06   -                # tables/puzzle.txt
+3D5B5A  data  PuzzCurStock07   -                # tables/puzzle.txt
+3D5B60  data  PuzzCurStock08   -                # tables/puzzle.txt
+3D5B66  data  PuzzCurStock09   -                # tables/puzzle.txt
+3D5B6C  data  PuzzCurStock10   -                # tables/puzzle.txt
+3D5B72  data  PuzzCurStock11   -                # tables/puzzle.txt
+3D5B78  data  PuzzCurStock12   -                # tables/puzzle.txt
+3D5B7E  data  PuzzCurStock13   -                # tables/puzzle.txt
+3D5B84  data  PuzzCurStock14   -                # tables/puzzle.txt
+3D5B8A  data  PuzzCurStock15   -                # tables/puzzle.txt
+3D5B90  data  PuzzCurStock16   -                # tables/puzzle.txt
+3D5B96  data  PuzzCurStock17   -                # tables/puzzle.txt
+3D5B9C  data  PuzzCurStock18   -                # tables/puzzle.txt
+3D5BA2  data  PuzzCurStock19   -                # tables/puzzle.txt
+3D5BA8  data  PuzzCurStock20   -                # tables/puzzle.txt
+3D5BAE  data  PuzzCurStock21   -                # tables/puzzle.txt
+3D5BE2  data  PuzzCurBoard01   -                # tables/puzzle.txt
+3D5BE8  data  PuzzCurBoard02   -                # tables/puzzle.txt
+3D5BEE  data  PuzzCurBoard03   -                # tables/puzzle.txt
+3D5BF4  data  PuzzCurBoard04   -                # tables/puzzle.txt
+3D5BFA  data  PuzzCurBoard05   -                # tables/puzzle.txt
+3D5C00  data  PuzzCurBoard06   -                # tables/puzzle.txt
+3D5C06  data  PuzzCurBoard07   -                # tables/puzzle.txt
+3D5C0C  data  PuzzCurBoard08   -                # tables/puzzle.txt
+3D5C12  data  PuzzCurBoard09   -                # tables/puzzle.txt
+3D5C18  data  PuzzCurBoard10   -                # tables/puzzle.txt
+3D5C1E  data  PuzzCurBoard11   -                # tables/puzzle.txt
+3D5C24  data  PuzzCurBoard12   -                # tables/puzzle.txt
+3D5C2A  data  PuzzCurBoard13   -                # tables/puzzle.txt
+3D5C30  data  PuzzCurBoard14   -                # tables/puzzle.txt
+3D5C36  data  PuzzCurBoard15   -                # tables/puzzle.txt
+3D5C3C  data  PuzzCurBoard16   -                # tables/puzzle.txt
+3D5C42  data  PuzzCurBoard17   -                # tables/puzzle.txt
+3D5C48  data  PuzzCurBoard18   -                # tables/puzzle.txt
+3D5C4E  data  PuzzCurBoard19   -                # tables/puzzle.txt
+3D5C54  data  PuzzCurBoard20   -                # tables/puzzle.txt
+3D5C5A  data  PuzzCurBoard21   -                # tables/puzzle.txt
+3D5C60  data  PuzzCurBoard22   -                # tables/puzzle.txt
+3D5C66  data  PuzzCurBoard23   -                # tables/puzzle.txt
+3D5C81  data  Puzzle_StockPal  -                # tables/puzzle.txt
+3D5C97  data  Puzzle_BoardPal  -                # tables/puzzle.txt
+3D5CAB  data  Puzzle_PalLst    -                # tables/puzzle.txt
+3D5CC7  data  Puzzle_SlotPal   u8[6]            # tables/puzzle.txt; a byte a set of 16 parts; the index is a part's number over 16, 0-15 in the code: not bounded here
+3D5CCD  data  Puzzle_HeldPal   u16[12]          # tables/puzzle.txt; two words a set of 16 parts; the index is a part's number over 16, 0-15 in the code: not bounded here
+3D5CE5  data  -                u32[6]           # palette lists; the index (A less 11h, pushed) was not followed
+3D5CFD  data  Puzzle_Pic1Pal   -                # tables/puzzle.txt
+3D5D03  data  Puzzle_Pic2Pal   -                # tables/puzzle.txt
+3D5D09  data  Puzzle_Pic3Pal   -                # tables/puzzle.txt
+3D5D0F  data  Puzzle_Pic4Pal   -                # tables/puzzle.txt
+3D5D15  data  Puzzle_Pic5Pal   -                # tables/puzzle.txt
+3D5D1B  data  Puzzle_Pic6Pal   -                # tables/puzzle.txt
+3D5D21  data  Puzzle_TabsL     -                # tables/puzzle.txt
+3D5D63  data  Puzzle_TabsR     -                # tables/puzzle.txt
+3D5D87  data  Puzzle_PicLang   -                # tables/puzzle.txt
+3D6214  data  UnusedFonts2     -                # tables/menus.txt
+3D621A  data  ActMenu_PalLst   -                # tables/menus.txt
+3D6228  data  ActMenu_CurY     -                # tables/menus.txt
+3D6888  data  UnusedWords1     -                # tables/menus.txt
+3D71AE  data  TimeTr_PalLst    -                # tables/records.txt
+3D73B6  data  RankMark_X       -                # tables/records.txt
+3D73C0  data  UnusedDigits     -                # tables/records.txt
+3D7CDB  data  TrClr_Bands      -                # tables/records.txt
+3D7CF0  data  TrClr_PalLst     -                # tables/records.txt
+3D7D0D  data  -                u32[5]           # texts, a rank each; the index (+43h) was not followed
+3D7D49  data  RankTxt_None     -                # a text
+3D7D53  data  TrClr_Fonts      -                # tables/records.txt
+3D8288  data  BestTime_Fonts   -                # tables/records.txt
+3D82A6  data  BestTime_PalLst  -                # tables/records.txt
+3D837E  data  BestTime_Min     -                # a text
+3D8380  data  BestTime_Secs    -                # a text
+3D842F  data  BestTime_MarkY   -                # tables/records.txt
+3D93A4  data  Top5_Fonts       -                # tables/records.txt
+3D9445  data  Top5_PalLst      -                # tables/records.txt
+3D94ED  data  Top5_MarkY       -                # tables/records.txt
+3DA01D  data  Obj3E_Swing      -                # tables/objects.txt
+3DA1BA  data  Obj55_Slide      -                # tables/objects.txt
+3DA439  data  Obj26_Stages     u8[9]            # tables/objects.txt; 8 limits and FFh; read in order until one is over the value: FFh does not stop a value of FFh, so it is not bounded
+3DA442  data  -                u32[9]           # code; the index is how many of Obj26_Stages the value passed (above): not bounded for a value of FFh
+3DAAFE  data  Obj2E_ArchY      -                # tables/objects.txt
+3DB4B9  data  ContScr_Set      -                # tables/screens.txt
+3DB4EA  data  ContScr_PalLst   -                # tables/screens.txt
+3DB500  data  ContScr_Fonts    -                # tables/screens.txt
+3DB887  data  Obj2C_Lower      -                # tables/objects.txt
+3DB8C8  data  UnusedRecords    -                # tables/objects.txt
+3DB920  data  NameEnt_KanaCtl  -                # tables/records.txt
+3DB922  data  NameEnt_Kana1    -                # tables/records.txt
+3DB9CC  data  NameEnt_Kana2    -                # tables/records.txt
+3DBA76  data  NameEnt_Alpha    -                # tables/records.txt
+3DBAD6  data  NameEnt_Marks1   -                # tables/records.txt
+3DBB6C  data  NameEnt_Marks2   -                # tables/records.txt
+3DBC02  data  NameEnt_PalLst   -                # tables/records.txt
+3DBC0E  data  NameEnt_Fonts    -                # tables/records.txt
+3DBC8E  data  NameEnt_Bands    -                # tables/records.txt
+3DBC97  data  NameEnt_KanaX    -                # tables/records.txt
+3DBCB5  data  NameEnt_KanaY    -                # tables/records.txt
+3DBCC1  data  NameEnt_AlphaX   -                # tables/records.txt
+3DBCE1  data  NameEnt_AlphaY   -                # tables/records.txt
+3DBCE7  data  NameEnt_KeyX1    -                # tables/records.txt
+3DBCEC  data  NameEnt_KeyX2    -                # tables/records.txt
+3DD383  data  Obj10_Cells1     -                # tables/objects.txt
+3DD393  data  Obj10_Cells2     -                # tables/objects.txt
+3DD3B7  data  Obj10_Animals    -                # tables/objects.txt
+3DD3CF  data  Obj10_PalLst     -                # tables/objects.txt
+3DD6F1  data  TrlShct_Set1     -                # tables/records.txt
+3DD712  data  TrlShct_Set2     -                # tables/records.txt
+3DD744  data  TrlShct_PalLst   -                # tables/records.txt
+3DD756  data  TrlShct_YesNo    -                # tables/records.txt
+3DD75C  data  TrlShct_CurX     -                # tables/records.txt
+3DD760  data  TrlShct_Picks    -                # tables/records.txt
+3DD77C  data  DataRst_PalLst   -                # tables/records.txt
+3DD790  data  DataRst_Fonts    -                # tables/records.txt
+3DD7A0  data  DataRst_TxtTrl   -                # a text
+3DD7B9  data  DataRst_TxtPuz   -                # a text
+3DDC77  data  DataRst_YesNo    -                # tables/records.txt
+3DDC7D  data  DataRst_CurX     -                # tables/records.txt
+3DDC81  data  DataRst_Picks    -                # tables/records.txt
+3DDCB4  data  TlsPlane_PalLst  -                # tables/screens.txt
+3DE291  data  Need50_PalLst    -                # tables/screens.txt
+3DE295  data  Need50_Fonts     -                # tables/screens.txt
+3DE2CC  data  Need50_Set       -                # tables/screens.txt
+3DE46D  data  -                u32[4]           # the bumper's sides; the index is the bumper's kind (the layout's parameter: 0-3 in it): bounded by the layouts only
+3DE47D  data  Obj32_Sides0     -                # tables/objects.txt
+3DE480  data  Obj32_Sides1     -                # tables/objects.txt
+3DE483  data  Obj32_Sides2     -                # tables/objects.txt
+3DE488  data  Obj32_Sides3     -                # tables/objects.txt
+3DE48B  data  Obj32_Angles     u8[8]            # tables/objects.txt; angles as bytes; the index is 2 times the bumper's kind (the layout's parameter: 0-3 in it) and 0 or 1: bounded by the layouts only
+3DE62C  data  Obj33_Corners    -                # tables/objects.txt
+3DE644  data  Obj33_Sides      -                # tables/objects.txt
+3DE660  data  Obj33_Bounce0    -                # tables/objects.txt
+3DE663  data  Obj33_Bounce1    -                # tables/objects.txt
+3DE66C  data  Obj33_Bounce2    -                # tables/objects.txt
+3DE675  data  Obj33_Bounce3    -                # tables/objects.txt
+3DE678  data  Obj33_Bounce4    -                # tables/objects.txt
+3DE681  data  Obj33_Bounce5    -                # tables/objects.txt
+3DE68A  data  Obj33_Wobbles    s16[8]           # tables/objects.txt; X and Y speeds, four of them; the index is the bounce's way: 0-3 in the bounce tables, bounded by them only
+3DE6BE  data  Top5Upd_MarkX    -                # tables/records.txt
+3DE6D8  data  Top5Upd_PalLst   -                # tables/records.txt
+3DE6EA  data  UnusedCurX       -                # tables/records.txt
+3DE6F2  data  Top5Upd_Fonts    -                # tables/records.txt
+3DE708  data  Top5Upd_Text     -                # a text
+3DEBC1  data  Top5Upd_YesNo    -                # tables/records.txt
+3DEBC7  data  Top5Upd_CurX     -                # tables/records.txt
+3DEBCB  data  Top5Upd_Picks    -                # tables/records.txt
+3DF582  data  UnusedWave       -                # tables/objects.txt
+3DF97D  data  Obj3F_PieceSprs  -                # tables/objects.txt
+3DF9C4  data  Link_PalLst      -                # tables/screens.txt
+3DF9D6  data  Link_Fonts       -                # tables/screens.txt
+3E0776  data  Obj49_Delays     -                # tables/objects.txt
+3E077D  data  Obj49_Sprites    -                # tables/objects.txt
+3E078F  data  Obj49_Falls      -                # tables/objects.txt
+3E0945  data  Obj4F_OfsY       s8[3]            # tables/objects.txt; EXTS after the read; the index is the object's own byte (+41h), whose writes were not followed
+3E0BC2  data  Obj53_Ways       u16[4]           # tables/objects.txt; read as a word, its bytes the X and Y speeds (signed, each the high byte of its own); the index is AND 3: in bounds by the code
+3E1624  data  DuelRes_PalLst   -                # tables/screens.txt
+3E1640  data  UnusedFonts3     -                # tables/screens.txt
+3E16C6  data  ResMapWin        -                # tables/objects.txt
+3E16CB  data  ResMapLose       -                # tables/objects.txt
+3E16D0  data  ResMapDraw       -                # tables/objects.txt
+3E2438  data  RngDuel_PalLst   -                # tables/screens.txt
+3E24CA  data  RngDuel_Bands    -                # tables/screens.txt
+3E2B24  data  Obj68_Ends       u8[4]            # tables/objects.txt; read in order until one is over the value (the object's +10h): its last is 77, so it is not bounded
+3E2B28  data  Obj68_Parts      -                # tables/objects.txt
+3E311A  data  Obj_OscSizes     u8[12]           # tables/objects.txt; pairs of bytes (a length and an angle's step), six of them; the index is 2 times the kind: the layout's parameter, 4 or 5
+3E31A1  data  DbgScr_Fonts     -                # tables/debug.txt
+3E31A9  data  DbgScr_PalLst    -                # tables/debug.txt
+3E31BB  data  DbgScr_CursorY   -                # tables/debug.txt
+3E31C7  data  DbgScr_Modes     -                # tables/debug.txt
+3E3676  data  PanelBreakSpd    -                # tables/bosses.txt
+3E3680  data  DebrisShapes     -                # tables/bosses.txt
+3E36C0  data  TitleMenu_Y3     -                # tables/menus.txt
+3E36C6  data  TitleMenu_Y2     -                # tables/menus.txt
+3E3FCE  data  ABTimerPals      -                # tables/stages.txt
+3E40EC  data  Obj79_Frames     -                # tables/objects.txt
+3E424F  data  TrialRoom_Sel1   -                # tables/menus.txt
+3E425B  data  TrialRoom_Sel2   -                # tables/menus.txt
+3E4267  data  TrialRoom_Sel3   -                # tables/menus.txt
+3E427F  data  PuzzRoom_Sel1    -                # tables/menus.txt
+3E428B  data  PuzzRoom_Sel2    -                # tables/menus.txt
+3E4297  data  PuzzRoom_Sel3    -                # tables/menus.txt
+3E42A3  data  Room_Blink1      -                # tables/menus.txt
+3E42AB  data  Room_Rest1       -                # tables/menus.txt
+3E42B3  data  Room_Blink2      -                # tables/menus.txt
+3E42B9  data  Room_Rest2       -                # tables/menus.txt
+3E42BF  data  Room_Blink3      -                # tables/menus.txt
+3E42C3  data  Room_Rest3       -                # tables/menus.txt
+3E42C7  data  PuzzleRoom_Set   -                # tables/menus.txt
+3E4649  data  PuzzView_Set     -                # tables/puzzle.txt
+3E465C  data  PuzzView_PalBlk  -                # tables/puzzle.txt
+3E4660  data  PuzzView_PalWht  -                # tables/puzzle.txt
+3E4664  data  PuzzView_Pal1    -                # tables/puzzle.txt
+3E466A  data  PuzzView_Pal2    -                # tables/puzzle.txt
+3E4670  data  PuzzView_Pal3    -                # tables/puzzle.txt
+3E4676  data  PuzzView_Pal4    -                # tables/puzzle.txt
+3E467C  data  PuzzView_Pal5    -                # tables/puzzle.txt
+3E4682  data  PuzzView_Pal6    -                # tables/puzzle.txt
+3E4688  data  PuzzView_PicIdx  -                # tables/puzzle.txt
+3E4694  data  PuzzView_Pics    -                # tables/puzzle.txt
+3E46E5  data  PuzzView_SprIdx  -                # tables/puzzle.txt
+3E46F1  data  PuzzView_Sprs    -                # tables/puzzle.txt
+3E4709  data  PuzzView_Sprs1   -                # tables/puzzle.txt
+3E471C  data  PuzzView_SpPal1  -                # tables/puzzle.txt
+3E4724  data  PuzzView_Set1    -                # tables/puzzle.txt
+3E473E  data  PuzzView_Sprs2   -                # tables/puzzle.txt
+3E4751  data  PuzzView_SpPal2  -                # tables/puzzle.txt
+3E4759  data  PuzzView_Set2    -                # tables/puzzle.txt
+3E4788  data  PuzzView_Sprs3   -                # tables/puzzle.txt
+3E479B  data  PuzzView_SpPal3  -                # tables/puzzle.txt
+3E47A3  data  PuzzView_Set3    -                # tables/puzzle.txt
+3E47BD  data  PuzzView_Sprs4   -                # tables/puzzle.txt
+3E47D5  data  PuzzView_SpPal4  -                # tables/puzzle.txt
+3E47DD  data  PuzzView_Set4    -                # tables/puzzle.txt
+3E4805  data  PuzzView_Sprs5   -                # tables/puzzle.txt
+3E4827  data  PuzzView_SpPal5  -                # tables/puzzle.txt
+3E4831  data  PuzzView_Set5    -                # tables/puzzle.txt
+3E4859  data  PuzzView_Sprs6   -                # tables/puzzle.txt
+3E4867  data  PuzzView_SpPal6  -                # tables/puzzle.txt
+3E486F  data  PuzzView_Set6    -                # tables/puzzle.txt
+3E4889  data  PuzzView_Sprs7   -                # tables/puzzle.txt
+3E489C  data  PuzzView_Set7    -                # tables/puzzle.txt
+3E48CB  data  PuzzView_Sprs8   -                # tables/puzzle.txt
+3E48E3  data  PuzzView_Set8    -                # tables/puzzle.txt
+3E490C  data  ContSel_PalLst   -                # tables/menus.txt
+3E4986  data  ContSel_ActY     -                # tables/menus.txt
+3E498A  data  ContSel_Set      -                # tables/menus.txt
+3E55D6  data  AllClear_PalLst  -                # tables/screens.txt
+3E55EE  data  AllClear_Angles  -                # tables/screens.txt
+3E55F5  data  AllClear_Pals    -                # tables/screens.txt
+3E57E2  data  MusRoom_PalLst   -                # tables/debug.txt
+3E580E  data  MusRoom_PalLst2  -                # tables/debug.txt
+3E5812  data  MusRoom_CurX     -                # tables/debug.txt
+3E581C  data  MusRoom_Fonts    -                # tables/debug.txt
+3E58D9  data  MusRoom_Frames   -                # tables/debug.txt
+3E591B  data  MusRoom_Chars    -                # tables/debug.txt
+3E6102  data  BadEnd_PalFlash  -                # tables/screens.txt
+3E6174  data  UnusedEase       -                # tables/screens.txt
+3E61F6  data  Credits_Place01  -                # tables/screens.txt
+3E6226  data  Credits_Place02  -                # tables/screens.txt
+3E6255  data  Credits_Place03  -                # tables/screens.txt
+3E6281  data  Credits_Place04  -                # tables/screens.txt
+3E62AD  data  Credits_Place05  -                # tables/screens.txt
+3E62E2  data  Credits_Place06  -                # tables/screens.txt
+3E630D  data  Credits_Place07  -                # tables/screens.txt
+3E6342  data  Credits_Place08  -                # tables/screens.txt
+3E6380  data  Credits_Place09  -                # tables/screens.txt
+3E63B1  data  Credits_Place10  -                # tables/screens.txt
+3E63DC  data  Credits_Place11  -                # tables/screens.txt
+3E640E  data  Credits_Place12  -                # tables/screens.txt
+3E6438  data  Credits_Place13  -                # tables/screens.txt
+3E6483  data  Credits_Place14  -                # tables/screens.txt
+3E64E6  data  Credits_Place15  -                # tables/screens.txt
+3E64FF  data  Credits_Place16  -                # tables/screens.txt
+3E6672  data  Credits_Stops    -                # tables/screens.txt
+3E78D8  data  TitleAni_PalLst  -                # tables/screens.txt
+3E78FA  data  TitleAni_PalEnd  -                # tables/screens.txt
+3E7FFA  data  Boss6_SupBits    u8[8]            # tables/bosses.txt; two bits a step; the index is the step (+3Ah) over 4, up to 63 in the code: the 3 in the data that ends it is all that bounds it
+3E8002  data  SupRisePals      -                # tables/bosses.txt
+3E8006  data  SupFlashPals1    -                # tables/bosses.txt
+3E800A  data  SupFlashPals2    -                # tables/bosses.txt
+3E800E  data  CSIntro_PalLst   -                # tables/screens.txt
+3E8026  data  CSIntro_PalCycl  -                # tables/screens.txt
+3F1CAE  data  UnusedSerial     -                # tables/system.txt
+3F1D39  data  SerialCodeEnd    -                # tables/system.txt
+3F1DEC  data  WaveTimer0       -                # tables/system.txt
+3F1DFC  data  WaveTimer1       -                # tables/system.txt
+3F1E0C  data  WaveTimer2       -                # tables/system.txt
+3F1E1C  data  WaveTimer3       -                # tables/system.txt
+3F1E8D  data  WaveStop0        -                # tables/system.txt
+3F1E8F  data  WaveStop1        -                # tables/system.txt
+3F1E91  data  WaveStop2        -                # tables/system.txt
+3F1E93  data  WaveStop3        -                # tables/system.txt
+3F1E95  data  WaveTimerBits    -                # tables/system.txt
+3F2091  data  FlashBlocks1     -                # tables/system.txt
+3F20BD  data  FlashBlocks2     -                # tables/system.txt
+3F2109  data  FlashBlocks3     -                # tables/system.txt
+3E85D5  data  SndDrv_LastNote  -                # tables/sound_driver.txt
+3E85E1  data  SndDrv_CallJmps  -                # tables/sound_driver.txt
+3E85FC  data  SndDrv_NoteVals  -                # tables/sound_driver.txt
+3E862E  data  SndDrv_Unread    -                # tables/sound_driver.txt
+3E866E  data  SndDrv_FirstC0   -                # tables/sound_driver.txt
+3E87F1  data  SndDrv_NoiseVal  -                # tables/sound_driver.txt
+3E8881  data  SndDrv_LoopCall  -                # tables/sound_driver.txt
+3E892F  data  SndDrv_StreamCm  -                # tables/sound_driver.txt
+3E8B68  data  SndDrv_CmdJmps   -                # tables/sound_driver.txt
+3E8C57  data  SndDrv_Patch1    -                # tables/sound_driver.txt
+3E8C7B  data  SndDrv_Patch2    -                # tables/sound_driver.txt
+3E8C7E  data  SndDrv_Patch3    -                # tables/sound_driver.txt
+3E8C81  data  SndDrv_Patch4    -                # tables/sound_driver.txt
+3E8C84  data  SndDrv_Patch5    -                # tables/sound_driver.txt
+FF1284  data  BiosIntLvRegs    -                # tables/bios.txt
+FFFE00  data  BiosCallTable    -                # tables/bios.txt
+FFFF00  data  BiosVectors      -                # tables/bios.txt
+
 # ======== the functions that start at a code label of Valley Bell's (the naming round, 29-11-2026) ========
 # the decompiled C's functions (build/decompiled/entries.txt) at a label he named: his name is the function's
 
@@ -461,10 +1079,12 @@ FF2BBD  func  Bios_ComInit     -                # VECT_COMINIT (10h)
 FF2C0C  func  Bios_ComTxStart  -                # VECT_COMSENDSTART (11h)
 FF2C44  func  Bios_ComRxStart  -                # VECT_COMRECEIVESTART (12h)
 FF2C86  func  Bios_ComMakeDat  -                # VECT_COMCREATEDATA (13h)
+FF2CB4  func  Bios_ComGetDat   -                # VECT_COMGETDATA (14h)
 FF2D27  func  Bios_ComOnRTS    -                # VECT_COMONRTS (15h)
 FF2D33  func  Bios_ComOffRTS   -                # VECT_COMOFFRTS (16h)
 FF2D3A  func  Bios_ComTxStat   -                # VECT_COMSENDSTATUS (17h)
 FF2D4E  func  Bios_ComRxStat   -                # VECT_COMRECEIVESTATUS (18h)
+FF2D6C  func  Bios_ComMakeBuf  -                # VECT_COMCREATEBUFDATA (19h)
 
 # ======== the work RAM (the BIOS's where only its code uses them): names only (the naming round, 29-11-2026) ========
 # the widths are the code's own; the types their code suggests are in docs/notes-names.md
@@ -549,9 +1169,9 @@ FF2D4E  func  Bios_ComRxStat   -                # VECT_COMRECEIVESTATUS (18h)
 006C16  bios  IdleFrameCnt     -                # Bios_VBlankInt, with User_Answer bit 6 set and User_Shutdown bit 6 clear: frames with no button held (cleared by any in BIOS_Joypad); at 36000 (10 minutes) it sets User_Shutdown bit 6
 006C18  bios  BattRdCnt        -                # frames since the last battery reading: Bios_VBlankInt counts it up to 6C1A and starts a reading, Bios_BattADCInt clears it
 006C1A  bios  BattRdPeriod     -                # frames between battery readings: Bios_BattADCInt sets 600 (60 when the voltage is low but not under its limit), Bios_VBlankInt compares 6C18 with it
-006C1C  bios  PwrHoldCnt       -                # Bios_PowerHold: frames the power button (port B1 bit 0 clear) stays held after Bios_PowerInt armed 6C20; at 1Fh it sets User_Shutdown bit 7
+006C1C  bios  PwrHoldCnt       -                # Bios_PowerHold: frames that port B1 bit 0 (the power button) stays clear after Bios_PowerInt armed 6C20; at 1Fh (the 31st) it sets User_Shutdown bit 7, and a set bit puts it back to 0
 006C1E  bios  PwrOnHoldCnt     -                # Bios_PowerInt with the console off: counts the readings of the power button (port B1 bit 0), all finding it held, up to the 40 before Bios_Boot; any other goes to Bios_Sleep. Bios_VBlankInt only clears it
-006C20  bios  PwrHoldFlg       -                # Bios_PowerInt sets it to FFh with the console on (the button was pressed), Bios_PowerHold counts 6C1C while it is set and clears it when the button is let go or the count ends
+006C20  bios  PwrHoldFlg       -                # Bios_PowerInt sets it to FFh with the console on, Bios_PowerHold counts 6C1C while it is set and clears it when port B1 bit 0 is set or the count ends
 006C21  bios  PwrPortLast      -                # last reading of port B1 (bit 0 the power button, bit 1 the sub battery's): sub_FF2B26 swaps it with the new one and takes the older
 006C22  bios  SubBattLowCnt    -                # sub_FF2B26: frames bit 1 of port B1 stays clear; when adding one overflows (at 128) it sets 6F8A bit 7, the flag Bios_BattStart shows its second message for (its text at FF6B36: SUB BATTERY DEAD)
 006C24  bios  IntLv_0AD        -                # copy of the interrupt level register INTE0AD (70h): Bios_InitTimers sets both, Bios_BattRdHigh/Low and Bios_BattADCInt change its A/D half, Bios_IntLvSet through its table at FF1284, Bios_Boot puts it back
@@ -2691,6 +3311,7 @@ FF2163  func  Bios_VBlankInt   -
 FF2282  func  Bios_Z80Int      -
 FF22A5  func  Bios_Timer0Int   -
 FF22B7  func  Bios_Timer2Int   -
+FF22CD  func  Bios_SerRxInt    -
 FF22D6  func  Bios_SerTxInt    -
 FF239D  func  Bios_SetVBlHnd   -
 FF23E0  func  Bios_ResetSound  -
@@ -2710,7 +3331,9 @@ FF26FC  func  Bios_ReadJoypad  -
 FF2772  func  Bios_SysCallInt  -
 FF2B7D  func  Bios_PowerHold   -
 FF2C17  func  Bios_ComTxNext   -
+FF2C4D  func  Bios_ComRxByte   -
 FF2CF9  func  Bios_ComTxInt    -
+FF2D03  func  Bios_ComRxInt    -
 FF2DCE  func  Bios_BattADCInt  -
 FF2E51  func  Bios_BattRdHigh  -
 FF2E5D  func  Bios_BattRdLow   -
@@ -5745,7 +6368,7 @@ comment  SYS_PATCH  Patches the system at start-up: in one system mode clears tw
 comment  INT_LV_SET  Sets an interrupt's level, at most five, in its level register and in the system's copy of it, with interrupts off.
 comment  CalcIntLvlBits  Works out an interrupt level's bits and the mask of the upper or lower half of its level register, by the interrupt's number.
 comment  Bios_ClockGear  The BIOS's clock gear call: sets the CPU clock's gear, at most four, keeping it in the system's RAM, with an extra mode when both of its values are set.
-comment  Bios_Sleep  The BIOS's sleep after a shutdown: turns the ports and timers off, slows the clock, marks the RAM as kept and halts the CPU, again after each wake.
+comment  Bios_Sleep  The BIOS's sleep, with the console off. The host takes it as the power off, so none of its code is in the C.
 comment  Bios_WaitVBlank  Waits for the video chip's next vertical blank to begin, giving up after a long count.
 comment  Bios_ScreenOff  Before powering off: blanks the screen to white with the window closed, clears the planes and sprites, changes the power LED and waits some frames.
 comment  Bios_IntLvSet  Sets an interrupt source's priority level, at most five, in its half of the CPU's interrupt priority registers.
@@ -5757,7 +6380,7 @@ comment  Bios_BCDToBin  Turns a BCD byte into its binary value.
 comment  Bios_BCDChkMax  Turns a BCD byte into binary and compares it with the field's highest value.
 comment  Bios_RTCGet  Reads the clock's date, time and weekday into the caller's buffer, reading each field again when two readings differ.
 comment  Bios_ResetBoot  Unused: sets up the CPU's ports, memory and watchdog, clears the interrupt levels and the user's flags, identifies the flash chips and boots the console.
-comment  Bios_PowerInt  The power button's interrupt: with the console on, arms the button's hold count; when off, checks the battery and the flash and boots once it is held.
+comment  Bios_PowerInt  The power button's interrupt, with the console on: reads the battery, sets the memory areas, asks for the second flash chip and starts the button's count. A low battery or a wrong stack powers the console off; what it does with the console off is not in the C, and stops the program.
 comment  Bios_ShortWait  A short busy wait between two readings of the power button.
 comment  Bios_Boot  Boots the console: reads the cartridge, resets the clock and settings when lost, runs the BIOS's screens (the setup when reset), then jumps to the program.
 comment  Bios_DIPowerOff  Masks the interrupts and goes to the power-off loop, when the battery is too low or the cartridge changed during the boot.
@@ -5777,6 +6400,7 @@ comment  Bios_VBlankInt  The BIOS's vertical blank: shutdown requests, the joypa
 comment  Bios_Z80Int  The Z80's interrupt: once a program runs, jumps to its handler; before, starts timer three at the first one.
 comment  Bios_Timer0Int  Timer zero's interrupt: jumps to the handler the program set in the BIOS's vector table.
 comment  Bios_Timer2Int  Timer two's interrupt: jumps to the handler the program set in the BIOS's vector table.
+comment  Bios_SerRxInt  The serial port's receive interrupt: jumps to the handler in the BIOS's vector table, SerialComm_Int's copy once the link is set up.
 comment  Bios_SerTxInt  The serial port's send interrupt: jumps to the handler in the BIOS's vector table (the BIOS's own sends the next byte).
 comment  Bios_SetVBlHnd  Points every interrupt vector at an empty return, and the vertical blank's at the BIOS handler its argument picks (none, the screen jobs, the BIOS's screens).
 comment  Bios_ResetSound  Restarts the sound: stops timer three, turns off the sound chip and the Z80, loads the BIOS's sound driver into the Z80's memory and turns them on again.
@@ -5796,20 +6420,24 @@ comment  sub_FF26FA  Does nothing: an empty routine the boot calls before the se
 comment  Bios_ReadJoypad  Reads the joypad and gives BIOS_Joypad the reading before it, so the buttons arrive a vertical blank late.
 comment  Bios_SysCallInt  The system call's interrupt: calls the BIOS routine its argument numbers in the system-call table, returning through SysCallRetAddr.
 comment  sub_FF279D  Unused: an empty interrupt return.
-comment  Bios_Shutdown  Powers the console off: silences the sound, clears the screen through the vertical blank's jobs, runs a BIOS screen, saves the settings' check value and halts.
+comment  Bios_Shutdown  Powers the console off. The host does it in its place, so none of what the BIOS does there is in the C.
 comment  sub_FF2B26  Counts the frames a second bit of the power port stays clear and, after about two seconds, flags it and changes the power LED's pattern.
 comment  sub_FF2B5F  When that power port flag is set and its bit is back, clears the flag and puts the power LED back.
-comment  Bios_PowerHold  After the power button's interrupt with the console on, counts the frames it stays held and, after about half a second, sets the shutdown request.
+comment  Bios_PowerHold  After the power button's interrupt with the console on, counts the frames while the button's bit of port B1 stays clear and, at the 31st, sets the shutdown request. A set bit ends the count.
 comment  Bios_ComInit  Sets up the serial port for the link cable: its mode and rate, the BIOS's send and receive interrupts, and empty buffers.
 comment  Bios_ComTxStart  Starts sending the serial send buffer, unless a send is under way.
 comment  Bios_ComTxNext  Sends the next byte of the serial send buffer, or marks the sending done when the buffer is empty.
 comment  Bios_ComRxStart  Lets the serial port receive and turns the link's RTS on.
 comment  Bios_ComMakeDat  Adds a byte to the serial send buffer, failing when it is full.
+comment  Bios_ComRxByte  Stores the received byte in the serial receive buffer, keeps any receive error, and flags the buffer as full past 55 bytes.
+comment  Bios_ComGetDat  Takes a byte from the serial receive buffer, with the link's RTS off meanwhile, and says when there was none.
 comment  Bios_ComTxInt  The BIOS's serial send interrupt: sends the next byte of the send buffer.
+comment  Bios_ComRxInt  The BIOS's own serial receive interrupt: stores the byte and counts it, with the link's RTS off until it is done, or left off while the receive buffer is full.
 comment  Bios_ComOnRTS  Turns the serial link's RTS on, unless the receive side flags otherwise.
 comment  Bios_ComOffRTS  Turns the serial link's RTS off.
 comment  Bios_ComTxStat  Returns how many bytes wait in the serial send buffer, and whether it is full.
 comment  Bios_ComRxStat  Returns how many bytes the serial receive buffer holds, with its error flags, which it clears.
+comment  Bios_ComMakeBuf  Adds a block of bytes to the serial send buffer until it is full, and returns how many are left.
 comment  Bios_BattADCInt  The battery reading's interrupt: keeps the voltage, sets the power LED's pattern by it, and flags it in User_Shutdown when it is too low.
 comment  Bios_BattRdHigh  Starts a battery reading with its interrupt at a high level, for a wait on it.
 comment  Bios_BattRdLow  Starts a battery reading with its interrupt at a low level, from the vertical blank.

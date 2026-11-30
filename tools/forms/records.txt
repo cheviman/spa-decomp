@@ -1,0 +1,814 @@
+# Sonic Pocket Adventure - the small tables and records of the listing, and the BIOS's the game reads: their layouts
+#
+# Addresses, lengths and what each is, from the code that reads it: no game data lives in this file.
+# tools/extract_assets.py reads it (tools/forms/records.py): each table goes to tables/FILE.txt as the rows of its
+# layout, under its name in symbols.txt, and --check builds it back. tools/data_assets.py takes from it what of the
+# dumps is not the game's data.
+#
+# Format:  file FILE                                the tables after it are in tables/FILE.txt
+#          ADDRESS LENGTH LAYOUT [UNREAD]  # what   LENGTH in decimal; LAYOUT one of records.py's, or "text" or
+#                                                   "hitbox" (the label joins that form's runs); UNREAD the bytes
+#                                                   at its end its reader never gets to (the byte that pads it to an
+#                                                   even address, or more), or "unused" when no code points at it:
+#                                                   it has its form, and no place in the game's data
+#          ADDRESS LENGTH none  # why               bytes outside any table, which nothing reads: no form, and no
+#                                                   place in the game's data
+#          ADDRESS LENGTH z80  # why                the Z80 driver, whose code the C has too: what of it is in none of the
+#                                                   tables above has no form, and is zeros in the game's data
+#          ADDRESS LENGTH copied  # where to        code the program copies to the RAM and runs there: no form, and
+#                                                   no place in the game's data (the C calls the function)
+
+file system
+200000   28 header             # the licence text at the cartridge's start, which the BIOS compares before it starts the program (Bios_CmpLicense); the demo's recorder looks at its first byte, 0 to record (DemoKeys_Proc)
+200020    2 ids16              # the cartridge's catalog number (Bios_CartHeader)
+200022    1 numbers8           # the cartridge's version (Bios_CartHeader)
+200023    1 bits8              # the cartridge's system code, 10h a colour game (Bios_CartHeader)
+23783E    4 offsets32          # the SEGA voice's length in bytes, before its samples (WAVE_OUT)
+291641   16 links              # the eighth of a turn each state of the pad's four direction bits points at (GetJoypadDir)
+3E9323    8 driver_commands    # the commands copied after the Z80 driver: a fade out, the tempo up and the tempo back (LoadSoundDriver)
+3F184A    2 numbers8        1  # how many sequence IDs a sound group's buffer holds (LoadSoundGroup, CalcZ80SndCmdID)
+3F1CAE   17 bytes           unused # 12 bytes of fill and 5 more before the link's setup: no pointer, no read
+3F1D39    7 bytes           unused # the 7 bytes after the link's routine: their label only ends the copy SerialCommInit makes
+3F1DEC   16 wave_timer         # a voice on timer 0: what WAVE_OUT writes to stop the timer, set its mode and rate, take its interrupt and start it (WAVE_OUT, by the timer's number)
+3F1DFC   16 wave_timer         # a voice on timer 1, as WaveTimer0
+3F1E0C   16 wave_timer         # a voice on timer 2, as WaveTimer0: the SEGA voice's
+3F1E1C   16 wave_timer         # a voice on timer 3, as WaveTimer0
+3F1E8D    2 wave_stop          # what stops timer 0 when its voice ends (DoDACStream)
+3F1E8F    2 wave_stop          # what stops timer 1 when its voice ends (DoDACStream)
+3F1E91    2 wave_stop          # what stops timer 2 when its voice ends (DoDACStream)
+3F1E93    2 wave_stop          # what stops timer 3 when its voice ends (DoDACStream)
+3F1E95    4 bits8              # each timer's run bit (StopDACStream)
+3F2091   44 offsets32          # where each block of the smallest flash chip starts (FlashGetBlkAddr, by the size the BIOS leaves at 6C58)
+3F20BD   76 offsets32          # where each block of the middle flash chip starts (FlashGetBlkAddr)
+3F2109  140 offsets32          # where each block of the largest flash chip starts, this cartridge's (FlashGetBlkAddr)
+
+file math
+23DF48  496 blend              # what to add to a colour's 4 bits on their way to another's: a row a difference, from -15 to 15, a column a step of the fade (GetBlendDiff)
+291214  640 sine               # the sine of each 256th of a turn and a quarter more, so the cosine too: 256 is 1 (DoSineLookup, and the code that takes a sine by itself)
+2914B6  257 angles             # the arc tangent of n/256 in 256ths of a turn, n from 0 to 256 (CalcAngle)
+291764    8 decimal            # the powers of ten a number is divided by (NumToDecStr)
+3CA861  257 angles             # the arc cosine of n/256 in 256ths of a turn, n from 0 to 256 (CalcArcCos)
+
+file collision
+396EAA   64 shape              # how far the ground is from each of a tile's 8x8 points, the bottom row first: up or down for CollisionData's second shape, across for its first (BGCollChk1 to BGCollChk4)
+396EEA   64 shape              # as ShapeSteps00
+396F2A   64 shape              # as ShapeSteps00
+396F6A   64 shape              # as ShapeSteps00
+396FAA   64 shape              # as ShapeSteps00
+396FEA   64 shape              # as ShapeSteps00
+39702A   64 shape              # as ShapeSteps00
+39706A   64 shape              # as ShapeSteps00
+3970AA   64 shape              # as ShapeSteps00
+3970EA   64 shape              # as ShapeSteps00
+39712A   64 shape              # as ShapeSteps00
+39716A   64 shape              # as ShapeSteps00
+3971AA   64 shape              # as ShapeSteps00
+3971EA   64 shape              # as ShapeSteps00
+39722A   64 shape              # as ShapeSteps00
+39726A   64 shape              # as ShapeSteps00
+3972AA   64 shape              # as ShapeSteps00
+3972EA   64 shape              # as ShapeSteps00
+39732A   64 shape              # as ShapeSteps00
+39736A   64 shape              # as ShapeSteps00
+3973AA   64 shape              # as ShapeSteps00
+3973EA   64 shape              # as ShapeSteps00
+39742A   64 shape              # as ShapeSteps00
+39746A   64 shape              # as ShapeSteps00
+3974AA   64 shape              # as ShapeSteps00
+3974EA   64 shape              # as ShapeSteps00
+39752A   64 shape              # as ShapeSteps00
+39756A   64 shape              # as ShapeSteps00
+3975AA   64 shape              # as ShapeSteps00
+3975EA   64 shape              # as ShapeSteps00
+39762A   64 shape              # as ShapeSteps00
+39766A   64 shape              # as ShapeSteps00
+3976AA   64 shape              # as ShapeSteps00
+3976EA   64 shape              # as ShapeSteps00
+39772A   64 shape              # as ShapeSteps00
+39776A   64 shape              # as ShapeSteps00
+3977AA   64 shape              # as ShapeSteps00
+3977EA   64 shape              # as ShapeSteps00
+39782A   64 shape              # as ShapeSteps00
+39786A   64 shape              # as ShapeSteps00
+3978AA   64 shape              # as ShapeSteps00
+3978EA   64 shape              # as ShapeSteps00
+39792A   64 shape              # as ShapeSteps00
+39796A   64 shape              # as ShapeSteps00
+3979AA   64 shape              # as ShapeSteps00
+3979EA   64 shape              # as ShapeSteps00
+397A2A   64 shape              # as ShapeSteps00
+397A6A   64 shape              # as ShapeSteps00
+397AAA   64 shape              # as ShapeSteps00
+397AEA   64 shape              # as ShapeSteps00
+397B2A   64 shape              # as ShapeSteps00
+397B6A   64 shape              # as ShapeSteps00
+397BAA   64 shape              # as ShapeSteps00
+397BEA   64 shape              # as ShapeSteps00
+397C2A   64 shape              # as ShapeSteps00
+397C6A   64 shape              # as ShapeSteps00
+397CAA   64 shape              # as ShapeSteps00
+397CEA   64 shape              # as ShapeSteps00
+397D2A   64 shape              # as ShapeSteps00
+397D6A   64 shape              # as ShapeSteps00
+397DAA   64 shape              # as ShapeSteps00
+397DEA   64 shape              # as ShapeSteps00
+397E2A   64 shape              # as ShapeSteps00
+397E6A   64 shape              # as ShapeSteps00
+397EAA   64 shape              # as ShapeSteps00
+397EEA   64 shape              # as ShapeSteps00
+397F2A   64 shape              # as ShapeSteps00
+397F6A   64 shape              # as ShapeSteps00
+397FAA   64 shape              # as ShapeSteps00
+397FEA   64 shape              # as ShapeSteps00
+39802A   64 shape              # as ShapeSteps00
+39806A   64 shape              # as ShapeSteps00
+3980AA   64 shape              # as ShapeSteps00
+3980EA   64 shape              # as ShapeSteps00
+39812A   64 shape              # as ShapeSteps00
+39816A   64 shape              # as ShapeSteps00
+3981AA   64 shape              # as ShapeSteps00
+3981EA   64 shape              # as ShapeSteps00
+39822A   64 shape              # as ShapeSteps00
+39826A   64 shape              # as ShapeSteps00
+3982AA   64 shape              # as ShapeSteps00
+3982EA   64 shape              # as ShapeSteps00
+39832A   64 shape           unused # a shape CollisionData does not point at
+39836A   64 shape           unused # a shape CollisionData does not point at
+
+file player
+398D86  256 ids16              # the frames of the walk to the right, by the ground's angle: eight a step of it (Plr_AngledSpr); 8000h is the list's mirrored half
+398E86  256 ids16              # the frames of the walk to the left (Plr_AngledSpr)
+398F86  256 ids16              # the frames of the run to the right (Plr_AngledSpr)
+399086  256 ids16              # the frames of the run to the left (Plr_AngledSpr)
+399186  256 ids16              # the frames of the roll to the right (Plr_AngledSpr)
+399286  256 ids16              # the frames of the roll to the left (Plr_AngledSpr)
+3993BC   18 numbers16          # the spin dash's speed for each charge, 256 a pixel (Plr_SpdshState)
+399720   32 points             # how far the free movement takes the player, a pair a direction (Plr_FreeMovemnt)
+39A075   32 ids16              # the frames round a corkscrew to the right (Plr_CScrewRight)
+39A136   32 ids16              # the frames round a corkscrew to the left (Plr_CScrewLeft)
+39B20F   14 ids16              # the palettes of the seven emeralds round the player (Plr_CSAddEmers)
+39C6FD    8 palette_pairs      # the player's two palettes in the water, a row a character (GetPlrPalette)
+39C705    8 palette_pairs      # the player's two palettes out of the water, a row a character (GetPlrPalette)
+39C74B    8 palette_pairs      # the spin dash's two palettes in the water, a row a character (DoPlrPal_SpDsh)
+39C753    8 palette_pairs      # the spin dash's two palettes out of the water, a row a character (DoPlrPal_SpDsh)
+39C7F4   32 flipped_sprites    # Tails's tails for each eighth of a turn: their frames and how they are flipped (ShowTailsTails)
+39C814    8 sprites16          # the frames of Tails's tails straight up (TailsTailsSpr)
+39C81C    8 sprites16          # the frames of Tails's tails at 45 degrees (TailsTailsSpr)
+39C824    8 sprites16          # the frames of Tails's tails level (TailsTailsSpr)
+39CBE5   32 handlers4          # what each kind of spring does to the player; 0xFFFFFFFF, nothing there (DoSpring)
+39D888    8 sprites16          # the frames of the turning ring beside the count (ShowHUDRingIcon)
+39D97E   16 sprites16          # the other player's walk as Sonic, in a duel (ShowPlr2Shadow)
+39D98E   16 sprites16          # the other player's walk as Tails, in a duel (ShowPlr2Shadow)
+39DBAF   12 sprites16          # the numbers that count down the player's last air, by the seconds left
+3CDF07    8 angles             # the angles the lost rings fly off at (ScatterRings)
+
+file stages
+23B052    2 numbers8           # the level of each demo (LoadDemoPlay)
+23C2C0   48 demo               # the first demo's pad: each state and the frames it is held (DemoKeys_Proc)
+23C2F0   64 demo               # the second demo's pad (DemoKeys_Proc)
+39DF08   36 palettes           # the palettes that make the screen white (MakeScreenWhite)
+39E196    7 numbers8           # how many rings a duel is for, one of them at random (InitDuel_Rings)
+39E8CC   14 palette_cycle      # Neo South Island's first palette cycle: each palette and the frames it stays (StepLvlPalAni; LvlInit_NSI)
+39E8DA   10 palette_cycle      # Neo South Island's second palette cycle (LvlInit_NSI)
+39E8E4   18 palette_cycle      # Secret Plant's palette cycle (LvlInit_SP1, LvlInit_SP2)
+39E8F6   14 palette_cycle      # Secret Plant's second palette cycle (LvlInit_SP2)
+39E904   10 palette_cycle      # Cosmic Casino's first palette cycle (LvlInit_CC)
+39E90E   14 palette_cycle      # Cosmic Casino's second palette cycle (LvlInit_CC)
+39E91C   10 palette_cycle      # the first palette cycle of LvlInit_CCPal
+39E926   14 palette_cycle      # the second palette cycle of LvlInit_CCPal
+39E934   14 palette_cycle      # Aquatic Relix's palette cycle (LvlInit_AR)
+39E942   14 palette_cycle      # Gigantic Angel's first palette cycle (LvlInit_GA)
+39E950   10 palette_cycle      # Aerobase's palette cycle (LvlInit_AB)
+39E95A   14 palette_cycle      # Gigantic Angel's second palette cycle (LvlInit_GA)
+39E968   18 palette_cycle      # the palette cycle of LvlInit_GAPal
+39EC00   16 palettes           # Chaotic Space's palettes, faded in as its play starts (LvlCS_StartPlay)
+39FECC   24 points          unused # a path no pointer reaches
+39FEE4   48 points          unused # a second path no pointer reaches
+3E3FCE    6 ids16              # the palettes Aerobase's timer goes through (AB_CycleTimer)
+
+file bosses
+3A1430   22 boss               # boss 0: its program, its tile map and tiles, its camera's place, its palettes and those it flashes with (BossObj_Wait and the boss loaders, by BossObjPtrList)
+3A1446    8 palettes           # boss 0's palettes
+3A144E    8 palettes           # the palettes boss 0 flashes with
+3A1456   37 shake              # the camera's shake as a boss's blow lands, a distance a frame (DoShakeCamera; Boss0_Fall, Boss0_HammerAct, Boss4_FleeOut)
+3A1FB3   22 boss               # boss 1, as Boss0_Def
+3A201D    8 palettes           # boss 1's palettes
+3A2025    8 palettes           # the palettes boss 1 flashes with
+3A202D    9 signed8         1  # boss 1's sway, a distance a step (Boss1_Update)
+3A25F3    4 palettes           # the first palette of boss 2's glow (Boss2_PalScr)
+3A25F7    4 palettes           # the second palette of boss 2's glow (Boss2_PalScr)
+3A25FB    4 palettes           # the third palette of boss 2's glow (Boss2_PalScr)
+3A25FF   20 palette_script     # boss 2's glow: each palette list and the frames it stays, then a command, a negative byte: FD, back to (Boss2_PalScript)
+3A2613   22 boss               # boss 2, as Boss0_Def
+3A2685   14 palettes           # boss 2's palettes
+3A2693   11 palettes        1  # the palettes boss 2 flashes with
+3A2841    4 moves              # boss 4's first moves; the ones after them follow (Boss4_NextMove)
+3A2845   12 moves              # boss 4's moves by their numbers in Boss4_MoveList, over and over (Boss4_NextMove)
+3A32CE   22 boss               # boss 4, as Boss0_Def; only its program is read, as it has its own loaders
+3A32E4    4 palettes           # boss 4's palettes, and those it flashes with
+3A3478    8 numbers8           # a count of boss 5's, one of eight by its own number (Boss5_Main)
+3A3AED    4 numbers8           # a number of each of boss 5's four bombs (Boss5_BombLet)
+3A3DCA   22 boss               # boss 5, as Boss0_Def
+3A3DE0   12 palettes           # boss 5's palettes
+3A3DEC   12 palettes           # the palettes boss 5 flashes with
+3A3F42   10 shake           1  # the camera's shake as boss 5 comes in (DoShakeCamera; Boss5_Appear, Boss5_FlyIn)
+3A41E9   32 numbers8           # the attacks boss 6 picks from: a row of eight a state, one of them at random (Boss6_PickAtk)
+3A4952   10 palettes           # the palettes of boss 6's wall (Boss6_Wall)
+3A4E26   14 offsets8           # where boss 6's fist is, a pair a pose (Boss6_FistPos, Boss6_HoldPos)
+3A4FCC   10 offsets8           # where boss 6 holds the player, a pair a pose (Boss6_HoldPos)
+3A51D6   18 pointers3          # the script of each turn of boss 6's spin (Boss6_SpinSpr)
+3A54C6   16 offsets8           # where boss 6 holds the emerald, a pair a pose (Boss6_EmrGetPos)
+3A5736   22 boss               # boss 6, as Boss0_Def
+3A574C   20 palettes           # boss 6's palettes
+3A5760   20 palettes           # the palettes boss 6 flashes with
+3A5959    9 shake              # the camera's shake as boss 6 rises (DoShakeCamera; Boss6_Rise)
+3A5962   17 shake              # the worst of boss 6's shakes, its first kind (Boss6_BadShake)
+3A5973   17 shake              # the worst of boss 6's shakes, its second kind (Boss6_BadShake)
+3D1610   22 boss               # boss 3: only its program is read, the rest is a sprite's address and zeros (BossObj_Wait)
+3D1844   37 shake              # the camera's shake as Eggman comes into Knuckles's scene (KnuxCutscn_EgIn)
+3D1E66    5 shake              # the small shake of Knuckles's scene (KnuxCutscn_Shk)
+3D24DA   10 palettes           # boss 7's palettes (b7_Init, b7_Main)
+3D24E4   10 palettes           # the palettes boss 7 flashes with (b7_Main)
+3D2644   18 rocket          6  # where each of boss 7's three rockets starts, from it (b7_RktFire); then three words no code points at
+3D2E7A    8 bits8              # how a rocket's sprite is flipped, by the eighth of a turn it flies at (b7_RktFlip)
+3D2F1A   10 aims               # the frame and the angle of boss 7's gun, one after the other (b7_AimGun)
+3E3676   10 signed16           # how fast each piece of the broken panel flies, 256 a pixel (Boss4_PanelBrk)
+3E3680    8 numbers8           # the shape of a piece of debris, one of eight at random (SetDebrisShape)
+3E7FFA    8 bits8              # which of two palette pairs each step of Super Sonic's rise shows, two bits a step (Boss6_SupRise)
+3E8002    4 palette_pairs      # the first palette pair of Super Sonic's rise; the second is SupFlashPals1 (Boss6_SupRise)
+3E8006    4 palette_pairs      # Super Sonic's palettes, one frame (Boss6_SupFlash, and Boss6_SupRise)
+3E800A    4 palette_pairs      # Super Sonic's palettes, the next frame (Boss6_SupFlash)
+
+file objects
+39F78D    9 ids16           1  # the palettes of the freed animals (BadnikDestroy)
+3CFB68   16 points             # where each piece of the broken wall goes, a pair a piece (Obj1C_Main)
+3D027A    6 hitbox             # a hit box (tools/forms/script.py)
+3D0280    6 hitbox             # a hit box (tools/forms/script.py)
+3D0286    6 hitbox             # a hit box (tools/forms/script.py)
+3D028C    6 hitbox             # a hit box (tools/forms/script.py)
+3D068A   12 signed16           # the prize for three of each symbol: a negative one takes rings (Obj4E_ChkTriple)
+3D0696   12 numbers16          # the prize for two of each symbol (Obj4E_ChkPair)
+3D06A2   32 numbers8           # the symbols on the slots' reels, all the way round (Obj4E_GetSyms, Obj4E_SetRowPal, Obj4E_TurnReel)
+3D06D2   12 ids16              # the palette bits of each symbol's tiles (Obj4E_ReelPal, Obj4E_SetRowPal)
+3D0E2E    6 hitbox             # a hit box (tools/forms/script.py)
+3D0E34    6 hitbox             # a hit box (tools/forms/script.py)
+3D31B0   18 numbers8           # how long each of the Coconuts's climbs is, 12 frames each (Obj1D_NextClimb)
+3DA01D   29 numbers8           # the swinging platform's distance from its centre at each step of a quarter of its swing (Obj3E_Main)
+3DA1BA    7 numbers8           # how far the platform's halves are from its centre, a step of their slide each (Obj55_Main)
+3DA439    9 limits8         1  # the frame each stage of the block's square path ends at, of its 248 (Obj26_PathPos)
+3DAAFE  110 signed16           # how high the arching bullets are at each step, half an arch (Obj2E_Arch)
+3DB058   58 platform           # the platform that comes and goes: how far down its frame is up to, its sprite, a byte read and not used, and whether it holds (Obj29_Main)
+3DB887   13 numbers8           # how far up the door is at each step as it lowers (Obj2C_Main)
+3DD383   16 cells              # the capsule's tiles that are painted over with one palette, as it opens: each block's place, size and palette (Obj10_Main)
+3DD393   36 cells              # the tiles of the other kind of capsule (Obj10_Main)
+3DD3B7   24 animals            # the animals the capsule frees, one of four at random: the script, by its distance from this table, and two palettes, FFFFh none (Obj10_AddAnimal)
+3DD3CF    6 palettes           # the palettes of the capsule's explosions (Obj10_Main)
+3DE47D    3 bumper_sides       # the angles the first kind of bumper is hit from (Obj32_Main)
+3DE480    3 bumper_sides       # the angles the second kind of bumper is hit from (Obj32_Main)
+3DE483    5 bumper_sides       # the angles the third kind of bumper is hit from (Obj32_Main)
+3DE488    3 bumper_sides       # the angles the fourth kind of bumper is hit from (Obj32_Main)
+3DE48B    8 angles             # the angle a bumper sends the player at, by its side and the half of it hit (Obj32_Main)
+3DE62C   24 points             # where the corners of the bumper are, from it (Obj33_CornerAng)
+3DE644   28 bounce_sides       # which side of the bumper is hit: up to each angle, its bounce (Obj33_Bounce)
+3DE660    3 bounce             # a bounce: a face, with its angle and the way it wobbles; or up to the angle of each of two corners, a bounce each, then the one past them (Obj33_Bounce)
+3DE663    9 bounce             # the second side's bounce
+3DE66C    9 bounce             # the third side's bounce
+3DE675    3 bounce             # the fourth side's bounce
+3DE678    9 bounce             # the fifth side's bounce
+3DE681    9 bounce             # the sixth side's bounce
+3DE68A   16 points             # how fast the bumper moves each way as it is hit, 256 a pixel (Obj33_Bounce)
+3DB8C8    8 bytes           unused # two records of four bytes after a hit box, which no code points at
+3DF582   60 signed16        unused # a wave's 30 heights after a hit box, which no code points at
+3DF97D   27 pointers3          # the sprites of the broken pillar's nine pieces (Obj3F_Crumble)
+3E0776    7 numbers8           # how many frames each of the crumbling platform's six pieces waits before it falls (Obj49_DrawPcs)
+3E077D   18 pointers3          # the sprites of the crumbling platform's six pieces (Obj49_DrawPcs)
+3E078F   33 falling            # how far a piece has fallen at each frame, until it flickers out (Obj49_DrawPcs)
+3E0945    3 signed8            # how far down the piston is in each of its places (Obj4F_Main)
+3E0BC2    8 speeds8            # the speed of the arrow each of its four ways, in pixels (Obj53_Wait)
+3E16C6    5 numbers8           # which second text the end of an act of a duel shows, by how it went: the first outcome
+3E16CB    5 numbers8           # which second text it shows, the second outcome
+3E16D0    5 numbers8           # which second text it shows, the third outcome (r19_GetMapIdx)
+3E2B24    4 limits8            # the frame each part of the moving spikes' 77-frame cycle ends at (Obj68_Main)
+3E2B28   12 handlers           # what the moving spikes do in each part of their cycle (Obj68_Main)
+3E311A   12 aims               # how the moving platforms swing, by their kind: their length, then their step (Obj_OscInit)
+3E40EC   24 limits16           # the extending platform: up to each frame of its cycle, its sprite's number and, 100h, that it is solid (Obj79_GetFrame)
+
+file special_stage
+3C8D0C   44 palettes           # the special stages' colours, the first kind (SSPalOfs_Main, by the stage's palette number)
+3C8D38   18 palettes           # the colours of the first kind as the tube changes them (SSPalOfs_1)
+3C8D4A   18 palettes           # the colours of the first kind as the tube changes them again (SSPalOfs_2)
+3C8D5C   44 palettes           # the special stages' colours, the second kind
+3C8D88   18 palettes           # the second kind's first change
+3C8D9A   18 palettes           # the second kind's second change
+3C8DAC   44 palettes           # the special stages' colours, the third kind
+3C8DD8   18 palettes           # the third kind's first change
+3C8DEA   18 palettes           # the third kind's second change
+3C9620   60 tube               # the special stage's straight tube, its first half: the views it goes through, each with its tiles and maps, the back's too, and flipped or not; then where it goes when the next direction is the one given, or goes on (DoSSTubeScript)
+3C965C   42 tube               # the straight tube's second half, which the first runs into
+3C9686  102 tube               # the bend to the right, over and over while it lasts
+3C96EC  102 tube               # the bend to the left: the right's views flipped
+3C9752  116 tube               # from the straight tube into the bend to the right
+3C97C6  116 tube               # from the straight tube into the bend to the left
+3C983A  116 tube               # out of the bend to the right, into the straight tube
+3C98AE  116 tube               # out of the bend to the left, into the straight tube
+3C9922  102 tube               # the bend up, over and over while it lasts
+3C9988  146 tube               # from the straight tube into the bend up, with a change of palettes
+3C9A1A   80 tube               # out of the bend up, into the straight tube
+3C9A6A  102 tube               # the bend down, over and over while it lasts
+3C9AD0  152 tube               # from the straight tube into the bend down, with a change of palettes
+3C9B68   80 tube               # out of the bend down, into the straight tube
+3C9DE5   16 ids16              # the palette of each special stage's emerald (ssobj_SetStart)
+3C9FEA   24 limits16           # how big an object is drawn, by how far it is (ssobj_GetSize)
+3CA2FC   64 flipped_sprites    # the player's shadow, by the angle round the tube: its sprites and how they are flipped; 0, none
+3CACFB    8 angles             # the angles the dropped rings fly off at (SSSonic_DropRng)
+3CAED8   16 numbers8           # how deep an object is seen in a bend to the side, by the sixteenth of a turn it is at; mirrored for the left (ssobj_ChkHidden)
+3CAEE8   16 numbers8           # how deep an object is seen in a bend down, by the sixteenth of a turn it is at (ssobj_ChkHidden)
+3D3D9C   64 message            # the letters of the start's message: bit 7, dropped in later than the rest; the sprite's palette (its low 2 bits); the angle it flies off at; its place; its script (SSMsg_AddLtrs)
+3D3DDC   91 message            # the letters of the goal's message over a number of three digits, as SSMsgStart
+3D3E37   91 message            # the letters of the goal's message over a number of two digits, as SSMsgStart
+3D3E92   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3E9C   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3EA6   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3EB0   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3EBA   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3EC4   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3ECE   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3ED8   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3EE2   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3EEC   10 message            # a digit of the goal's number, as SSMsgStart (the list at 3D3EF6, by the tens)
+3D3F1E   10 message            # the hundreds' 1 of the goal's number, as SSMsgStart (SSMsg_GoalInit)
+3D3F28   10 message            # the hundreds' 2 of the goal's number, as SSMsgStart (SSMsg_GoalInit)
+3D42B6   24 palettes           # the palettes of the special stage's results (SSRes_Init)
+3D42CE    4 palettes           # the palettes the results leave with (SSRes_Exit)
+3D42D2   50 fonts              # the letters of the results (SSRes_Init)
+3D4304   32 text16             # the results' first text, two bytes a letter (SSRes_Slide)
+3D4324   32 text16             # the results' second text (SSRes_Slide)
+3D4344   32 text16             # the results' third text (SSRes_Slide)
+3D4373   11 count_steps        # how fast a bonus counts down: 1 below the first limit, then each step below the next (GetCountStep)
+3D437E   25 bands              # the bands of lines the results slide in by, without the emerald (SetScrlBands)
+3D4397   25 bands              # the bands of lines the results slide in by (SetScrlBands)
+3D4568   12 ids16              # the palette of each of the monitor's icons (Obj0C_Load, Obj0C_IconInit)
+3D4A25    6 letters            # the letters of the special stage select (DrawSSSelMenu)
+3D4A2B   14 fonts              # the letters the special stage select loads (dbm_SSSelInit)
+3D4A39   26 palettes           # the special stage select's palettes (dbm_SSSelInit)
+
+file menus
+23BC86   10 letters8           # the pause menu's letters for "try again", each a small letter's number, 0 the end (LoadPause_Duel)
+23BC90    7 letters8           # the pause menu's letters for "retire" (LoadPause_Duel)
+23BC97    6 letters8           # the pause menu's letters for "pause" (LoadPause_Box)
+3CC4D2   34 palettes        6  # the options' palettes (OptScr_Load)
+3CC50C   14 numbers16          # how far down the cursor is at each line of the options (OptScr_DrawSel)
+3CC51A    4 numbers16          # how far down the cursor is at each line of the options' second list (OptScr_DrawSel)
+3CCB3A   20 fonts           unused # a font list no code points at
+3CCB4E   20 palettes           # the palettes of the room select (GoRoom_Set)
+3CCB62   26 tileset            # the room select's palettes, tiles and maps (GoRoom_Load)
+3CCB90   12 room               # a choice of the room select: its palettes as it blinks and at rest, the room and the option it goes to, and the choice each direction of the pad moves to (DoRoomSelection)
+3CCB9C   12 room               # a choice of the room select
+3CCBA8   12 room               # a choice of the room select
+3CCBB4   12 room               # a choice of the room select
+3CCBC0   12 room               # a choice of the room select
+3CCBCC    4 palettes           # the first choice's palette as it blinks
+3CCBD0    4 palettes           # the first choice's palette at rest
+3CCBD4    4 palettes           # the second choice's palette as it blinks
+3CCBD8    4 palettes           # the second choice's palette at rest
+3CCBDC    4 palettes           # the third choice's palette as it blinks
+3CCBE0    4 palettes           # the third choice's palette at rest
+3CCBE4    4 palettes           # the fourth choice's palette as it blinks
+3CCBE8    4 palettes           # the fourth choice's palette at rest
+3CCBEC    4 palettes           # the fifth choice's palette as it blinks
+3CCBF0    4 palettes           # the fifth choice's palette at rest
+3CCC4C   16 palettes           # the act select's palettes (ActSel_Load)
+3CCCF0    8 fonts              # the letters the act select loads (ActSel_Load)
+3CCD45    6 numbers16          # where across the act select's cursor is: the first column, the second, the last line (ActSel_ShowCur)
+3CCD4B    4 numbers16          # where across the act select's two columns of rank marks are (ActSel_NoRkShow, ActSel_RankShow, ActSel_BrnzShow)
+3CCD4F   28 numbers16          # how far down each act's mark and cursor are (ActSel_NoRkShow, ActSel_RankShow, ActSel_ShowCur)
+3CCD6B   16 numbers16          # how far down the cursor is at each act of the rings' duel; 0, an act it does not have (ActSel_RngsCur)
+3CCD7B    6 numbers8           # the acts of the rings' duel, in order (ActSel_RngsMove)
+3D4BD0   22 palettes           # the palettes of the trial room and of the puzzle room (TrialRoom_Set, PuzzleRoom_Set)
+3D4BE6   26 tileset            # the trial room's palettes, tiles and maps (TrialRoom_Load)
+3D4C00   24 palettes           # the palettes of the ranking room (RankRoom_Set)
+3D4C18   26 tileset            # the ranking room's palettes, tiles and maps (r06_Rank_Load)
+3D4C42   12 room               # a choice of the ranking room, as GoRoom_Sel1
+3D4C4E   12 room               # a choice of the ranking room
+3D4C5A   12 room               # a choice of the ranking room
+3D4C66   12 room               # a choice of the ranking room
+3D4C72    6 palettes           # the first choice's palettes as it blinks
+3D4C78    6 palettes           # the first choice's palettes at rest
+3D4C7E    6 palettes           # the second choice's palettes as it blinks
+3D4C84    6 palettes           # the second choice's palettes at rest
+3D4C8A    4 palettes           # the third choice's palette as it blinks
+3D4C8E    4 palettes           # the third choice's palette at rest
+3D4C92    4 palettes           # the fourth choice's palette as it blinks
+3D4C96    4 palettes           # the fourth choice's palette at rest
+3D4CC6   20 palettes           # the duel room's palettes (DuelRoom_Set, r03_Duel_Select, r03_Duel_PalRst)
+3D4CDA    2 numbers8           # the rooms of the two kinds of duel (r03_Duel_Exit)
+3D4CDC   26 tileset            # the duel room's palettes, tiles and maps (r03_Duel_Load)
+3D5A8A   16 numbers8           # the direction of each state of the pad's four bits: 1 up, 2 right, 3 down, 4 left, 0 none or more than one (KeyMask2Dir)
+3D6214    6 fonts           unused # a font list no code points at
+3D621A   14 palettes           # the palettes of the menu at an act's end (r12_Menu_Load, r18_Menu_Main)
+3D6228    8 numbers16          # how far down the cursor is at each line of the menu at an act's end (r12_Menu_Retry, r12_Menu_GoBack, r12_Menu_End, r18_Menu_Main)
+3D6888    6 bytes           unused # two words and an end (FFFFh), as a palette list or a cycle, that no code points at
+3D7023  177 handlers4       1  # the code of each room (DoRoomJump)
+3E369E   34 palettes           # the title's palettes (TitleMenu_Load)
+3E36C0    6 numbers16          # how far down the cursor is at each line of the title's menu with "continue" (TitleMenu_Curs)
+3E36C6    6 numbers16          # how far down the cursor is at each line of the title's menu without "continue": the second is not there (TitleMenu_Curs)
+3E424F   12 room               # a choice of the trial room, as GoRoom_Sel1
+3E425B   12 room               # a choice of the trial room
+3E4267   12 room               # a choice of the trial room
+3E427F   12 room               # a choice of the puzzle room, as GoRoom_Sel1
+3E428B   12 room               # a choice of the puzzle room
+3E4297   12 room               # a choice of the puzzle room
+3E42A3    8 palettes           # the first choice's palettes as it blinks, in the trial and the puzzle room
+3E42AB    8 palettes           # the first choice's palettes at rest
+3E42B3    6 palettes           # the second choice's palettes as it blinks
+3E42B9    6 palettes           # the second choice's palettes at rest
+3E42BF    4 palettes           # the third choice's palette as it blinks
+3E42C3    4 palettes           # the third choice's palette at rest
+3E42C7   26 tileset            # the puzzle room's palettes, tiles and maps (PuzzleRoom_Load)
+3E490C   38 palettes           # the palettes of the act select of a game continued (ContSel_Set)
+3E4986    4 numbers16          # how far down the cursor is at each act (ContSel_ActCur)
+3E498A   33 tileset            # the palettes, tiles and maps of the act select of a game continued (ContSel_Draw)
+
+file records
+23B514   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B524   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B534   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B544   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B554   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B564   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B574   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B584   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B594   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B5A4   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B5B4   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B5C4   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B5D4   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B5E4   16 best_times         # the trials' times for each rank, an act each: the first of RankTimeList's two (CompareRankTime)
+23B5F4   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B604   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B614   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B624   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B634   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B644   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B654   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B664   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B674   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B684   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B694   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B6A4   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B6B4   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+23B6C4   16 best_times         # the same, RankTimeList's second (CompareRankTime)
+3D71AE   30 palettes           # the palettes of the act details (TimeTr_PTSet)
+3D71CC   22 palettes           # Neo South Island's palettes in the act details
+3D71E2   18 palettes           # Secret Plant's palettes in the act details
+3D71F4   16 palettes           # Cosmic Casino's palettes in the act details
+3D7204   24 palettes           # Aquatic Relix's palettes in the act details
+3D721C   22 palettes           # Aerobase's palettes in the act details (and ContSel_Draw's)
+3D7232   28 palettes           # Gigantic Angel's palettes in the act details
+3D724E   24 palettes           # Chaotic Space's palettes in the act details (and ContSel_Draw's)
+3D7266  188 fonts              # the letters the act details load (r07_Dtl_Load)
+3D73B6   10 numbers16          # where across the mark of each rank is in the act details (r07_Dtl_ShowRnk)
+3D73C0   45 digits          unused # a set of ten digits' maps, its size first, that no code points at
+3D74C1   26 tileset            # the act details' palettes, tiles and maps (r07_Dtl_Load)
+3D7CDB   21 bands              # the bands of lines the trial's clear screen slides in by (SetScrlBands; TrClr_Init)
+3D7CF0   14 palettes           # the palettes of the trial's clear screen (TrClr_Load)
+3D7D49    1 text               # a text (tools/forms/text.py)
+3D7D53  107 fonts           1  # the letters of the trial's clear screen (TrClr_Load)
+3D8288   30 fonts              # the letters of the best times (r0C_Best_Load)
+3D82A6   20 palettes           # the palettes of the best times (r0C_Best_Load)
+3D837E    2 text               # a text (tools/forms/text.py)
+3D8380   27 text               # a text (tools/forms/text.py)
+3D842F   26 numbers16          # how far down each act's mark is in the best times and the goals (BestMarkN_Main and the others, GoalMarkN_Main and the others)
+3D93A4   28 fonts              # the letters of the top five (r0F_Top5_Load)
+3D9445   20 palettes           # the palettes of the top five (r0F_Top5_Load)
+3D9427   10 map_places         # where on the map each of the top five's names starts (r0F_Top5_Names)
+3D9431   10 map_places         # where on the map each of their times starts (r0F_Top5_Times)
+3D943B   10 map_places         # where on the map each of their ranks starts (r0F_Top5_Ranks)
+3D94ED   10 numbers16          # how far down each place's mark is in the top five (Top5MarkN_Main and the others)
+3DB920    2 numbers8           # the text's codes for the first and the second kana page (NameEnt_Main)
+3DB922  170 letters            # the first kana page's characters, 15 a row: the codes of their letters (NameEnt_Main)
+3DB9CC  170 letters            # the second kana page's characters (NameEnt_Main)
+3DBA76   96 letters            # the letters' page, 16 a row (NameEnt_Main)
+3DBAD6  150 letters            # the first kana page's letters with a voicing mark, where they have one, 0 where they do not (NameEnt_Main)
+3DBB6C  150 letters            # the second kana page's letters with a voicing mark (NameEnt_Main)
+3DBC02   12 palettes           # the name entry's palettes (NameEnt_Init)
+3DBC0E  128 fonts              # the letters the name entry loads (NameEnt_Init)
+3DBC8E    9 bands              # the bands of lines of the name entry's screen (SetScrlBands; NameEnt_Init)
+3DBC97   30 numbers16          # where across each column of the kana pages is (NameEnt_DrawCur)
+3DBCB5   12 numbers16          # how far down each row of the kana pages is (NameEnt_DrawCur)
+3DBCC1   32 numbers16          # where across each column of the letters' page is (NameEnt_DrawCur)
+3DBCE1    6 numbers16          # how far down each row of the letters' page is (NameEnt_DrawCur)
+3DBCE7    5 numbers8           # where across each key below the kana pages is (NameEnt_KeyCur)
+3DBCEC    2 numbers8           # where across each key below the letters' page is (NameEnt_KeyCur)
+3DD6F1   33 tileset            # the palettes, tiles and maps of the first question about going to an act of the trials (TrlShct_Main)
+3DD712   33 tileset            # the palettes, tiles and maps of the second question (TrlShct_Main)
+3DD744   18 palettes           # the palettes of both questions
+3DD756    6 yes_no             # the question's answers: where across the cursor goes, and the maps of the answers, two languages of two each (YesNo_SetCurX, YesNo_ShowPick)
+3DD75C    4 numbers8           # where across the cursor of the question is, by language and answer (YesNo_SetCurX)
+3DD760   28 pick_maps          # the maps of the question's answers as they are picked, by language and answer (YesNo_ShowPick)
+3DD77C   20 palettes           # the palettes of the data's reset (DataRst_Init)
+3DD790   16 fonts              # the letters of the data's reset (DataRst_Init)
+3DD7A0   25 text               # a text (tools/forms/text.py)
+3DD7B9   25 text               # a text (tools/forms/text.py)
+3DDC77    6 yes_no             # the reset's question, as TrlShct_YesNo
+3DDC7D    4 numbers8           # where across the cursor of the reset's question is (YesNo_SetCurX)
+3DDC81   29 pick_maps       1  # the maps of the reset's answers as they are picked (YesNo_ShowPick)
+3DE6BE   10 numbers16          # where across the trade's waiting marks are (Top5Upd_Marks)
+3DE6D8   18 palettes           # the palettes of the top five's trade (Top5Upd_Init)
+3DE6EA    8 numbers16       unused # four places across, as an answer's cursor, that no code points at
+3DE6F2   22 fonts              # the letters of the top five's trade (Top5Upd_Init)
+3DE708   33 text               # a text (tools/forms/text.py)
+3DEBC1    6 yes_no             # the trade's question, as TrlShct_YesNo
+3DEBC7    4 numbers8           # where across the cursor of the trade's question is (YesNo_SetCurX)
+3DEBCB   29 pick_maps       1  # the maps of the trade's answers as they are picked (YesNo_ShowPick)
+
+file puzzle
+3D5A64   19 tileset            # the palettes, tiles and map of the puzzle's stock (Puzzle_StockIni)
+3D5A77   19 tileset            # the palettes, tiles and map of the puzzle's board (Puzzle_BoardIni)
+3D5A9A   36 offsets32          # where each slot of the stock, or of a board of nine, is in the map (Puzzle_SlotMap)
+3D5ABE   64 offsets32          # where each slot of a board of sixteen is in the map (Puzzle_SlotMap)
+3D5B36    6 cursor             # a place of the cursor in the puzzle's stock: where it is, and the place each direction of the pad moves to; 254, from the pages to the parts (off_3D5AFE; Puzzle_CurPos, Puzzle_CurMove)
+3D5B3C    6 cursor             # as PuzzCurStock01
+3D5B42    6 cursor             # as PuzzCurStock01
+3D5B48    6 cursor             # as PuzzCurStock01
+3D5B4E    6 cursor             # as PuzzCurStock01
+3D5B54    6 cursor             # as PuzzCurStock01
+3D5B5A    6 cursor             # as PuzzCurStock01
+3D5B60    6 cursor             # as PuzzCurStock01
+3D5B66    6 cursor             # as PuzzCurStock01
+3D5B6C    6 cursor             # as PuzzCurStock01
+3D5B72    6 cursor             # as PuzzCurStock01
+3D5B78    6 cursor             # as PuzzCurStock01
+3D5B7E    6 cursor             # as PuzzCurStock01
+3D5B84    6 cursor             # as PuzzCurStock01
+3D5B8A    6 cursor             # as PuzzCurStock01
+3D5B90    6 cursor             # as PuzzCurStock01
+3D5B96    6 cursor             # as PuzzCurStock01
+3D5B9C    6 cursor             # as PuzzCurStock01
+3D5BA2    6 cursor             # as PuzzCurStock01
+3D5BA8    6 cursor             # as PuzzCurStock01
+3D5BAE    6 cursor             # as PuzzCurStock01
+3D5BE2    6 cursor             # a place of the cursor in the puzzle's boards, as PuzzCurStock01 (off_3D5BB4)
+3D5BE8    6 cursor             # as PuzzCurBoard01
+3D5BEE    6 cursor             # as PuzzCurBoard01
+3D5BF4    6 cursor             # as PuzzCurBoard01
+3D5BFA    6 cursor             # as PuzzCurBoard01
+3D5C00    6 cursor             # as PuzzCurBoard01
+3D5C06    6 cursor             # as PuzzCurBoard01
+3D5C0C    6 cursor             # as PuzzCurBoard01
+3D5C12    6 cursor             # as PuzzCurBoard01
+3D5C18    6 cursor             # as PuzzCurBoard01
+3D5C1E    6 cursor             # as PuzzCurBoard01
+3D5C24    6 cursor             # as PuzzCurBoard01
+3D5C2A    6 cursor             # as PuzzCurBoard01
+3D5C30    6 cursor             # as PuzzCurBoard01
+3D5C36    6 cursor             # as PuzzCurBoard01
+3D5C3C    6 cursor             # as PuzzCurBoard01
+3D5C42    6 cursor             # as PuzzCurBoard01
+3D5C48    6 cursor             # as PuzzCurBoard01
+3D5C4E    6 cursor             # as PuzzCurBoard01
+3D5C54    6 cursor             # as PuzzCurBoard01
+3D5C5A    6 cursor             # as PuzzCurBoard01
+3D5C60    6 cursor             # as PuzzCurBoard01
+3D5C66    6 cursor             # as PuzzCurBoard01
+3D5C81   22 palettes           # the stock's palettes (Puzzle_StockIni)
+3D5C97   20 palettes           # the board's palettes (Puzzle_BoardIni)
+3D5CAB   28 palettes           # the palettes of both of the puzzle's views (Puzzle_BoardIni, Puzzle_StockSet, Puzzle_BoardSet)
+3D5CC7    6 numbers8           # the palette bits of each picture's parts (Puzzle_DrawSlot)
+3D5CCD   24 palette_pairs      # the palettes of the part held, by its picture (PuzHeld_Main)
+3D5CFD    6 palettes           # the palettes of the first picture's board
+3D5D03    6 palettes           # the palettes of the second picture's board
+3D5D09    6 palettes           # the palettes of the third picture's board
+3D5D0F    6 palettes           # the palettes of the fourth picture's board
+3D5D15    6 palettes           # the palettes of the fifth picture's board
+3D5D1B    6 palettes           # the palettes of the sixth picture's board
+3D5D21   66 map_pairs          # the two maps of each stock page's or board's left tabs (Puzzle_DrawTab)
+3D5D63   36 map_pairs          # the two maps of each board's right tabs (Puzzle_DrawTab)
+3D5D87   12 numbers8           # which picture's parts each picture has, one set a language (PuzPartByLang)
+3D6093  385 pointers3       1  # the map of each part, eight sets of sixteen (Puzzle_DrawSlot)
+3E4649   19 tileset            # the palettes, tiles and map of the puzzle pictures' screen (PuzzView_Load)
+3E465C    4 palettes           # the palette behind a picture as it changes (PuzzView_Init2)
+3E4660    4 palettes           # the palette behind a picture as it comes in (PuzzView_FadeIn)
+3E4664    6 palettes           # the first picture's palettes (PuzzView_Pics)
+3E466A    6 palettes           # the second picture's palettes
+3E4670    6 palettes           # the third picture's palettes
+3E4676    6 palettes           # the fourth picture's palettes
+3E467C    6 palettes           # the fifth picture's palettes
+3E4682    6 palettes           # the sixth picture's palettes
+3E4688   12 numbers8           # which of PuzzView_Pics each picture is, six a language (PuzzView_GetPic)
+3E4694   81 picture            # the pictures: their tiles, map and palettes (PuzzView_GetPic)
+3E46E5   12 numbers8           # which of PuzzView_Sprs each picture has, six a language (PuzzView_SprDat)
+3E46F1   24 pointers3          # the pictures' sprites (PuzzView_SprDat)
+3E4709   19 picture_parts      # a picture's palettes, tiles and maps, how many sprites it has, and each one with its palette (PuzzView_SprDat)
+3E471C    8 palettes           # the palettes of PuzzView_Set1
+3E4724   26 tileset            # the palettes, tiles and maps of PuzzView_Sprs1
+3E473E   19 picture_parts      # a picture's set and sprites, as PuzzView_Sprs1
+3E4751    8 palettes           # the palettes of PuzzView_Set2 and PuzzView_Set7
+3E4759   47 tileset            # the palettes, tiles and maps of PuzzView_Sprs2
+3E4788   19 picture_parts      # a picture's set and sprites, as PuzzView_Sprs1
+3E479B    8 palettes           # the palettes of PuzzView_Set3
+3E47A3   26 tileset            # the palettes, tiles and maps of PuzzView_Sprs3
+3E47BD   24 picture_parts      # a picture's set and sprites, as PuzzView_Sprs1
+3E47D5    8 palettes           # the palettes of PuzzView_Set4 and PuzzView_Set8
+3E47DD   40 tileset            # the palettes, tiles and maps of PuzzView_Sprs4
+3E4805   34 picture_parts      # a picture's set and sprites, as PuzzView_Sprs1
+3E4827   10 palettes           # the palettes of PuzzView_Set5
+3E4831   40 tileset            # the palettes, tiles and maps of PuzzView_Sprs5
+3E4859   14 picture_parts      # a picture's set and sprites, as PuzzView_Sprs1
+3E4867    8 palettes           # the palettes of PuzzView_Set6
+3E486F   26 tileset            # the palettes, tiles and maps of PuzzView_Sprs6
+3E4889   19 picture_parts      # a picture's set and sprites, as PuzzView_Sprs1
+3E489C   47 tileset            # the palettes, tiles and maps of PuzzView_Sprs7
+3E48CB   24 picture_parts      # a picture's set and sprites, as PuzzView_Sprs1
+3E48E3   41 tileset         1  # the palettes, tiles and maps of PuzzView_Sprs8
+
+file screens
+23ACCB   20 fonts              # the letters of the messages' screen (LoadMessageBG); PrintTextChars reads its first words as a text too
+23ACDF   14 palettes           # the palettes of the messages' screen (LoadMessageBG)
+23ACED    6 palettes           # the SEGA screen's palettes (LoadSegaScreen)
+3CE98D   40 tileset            # the end of an act's card as Sonic: its palettes, tiles and maps (LoadTCard_PTS)
+3CE9B5   40 tileset            # the end of an act's card as Tails (LoadTCard_PTS)
+3CE9DD   21 bands              # the bands of lines a card slides in by (SetScrlBands; LoadTitleCard)
+3CE9F2   21 bands              # the bands of lines a card slides out by (SetScrlBands; TCardOut_Load)
+3CEA07    8 palettes           # the palettes of the end of an act's card (TCard_SonicPTS, TCard_TailsPTS)
+3CEA0F   36 time_bonus         # the time bonus, and how many of its points each frame counts, for each of TCard_TimeLims and past the last (TCard_GetTimeBn)
+3CEA33   18 limits_end         # the seconds each time bonus is up to, FFFFh after the last (TCard_GetTimeBn)
+3CEA45   11 count_steps        # the steps a bonus could count by: 1 below the first limit, then each one below the next; GetCountStep leaves its callers counting by 1 (TCard_SlideIn)
+3CEA58   14 numbers8           # which of off_3CEA50's animations each level's end shows (TCard_SetAni)
+3CEA82   34 fonts              # the letters of the end of an act's card (TCard_Text)
+3CEAA4   15 text16             # the first line of the end of an act's card, two bytes a letter (TCard_Text)
+3CEAB3   15 text16             # its second line
+3CEAC2   16 text16          1  # its third line
+3CEBB9   21 letters         1  # the tiles of each large digit, six to one (Draw16x24Num)
+3CFAB0    8 palettes           # the title card's palettes (ShowTitleCard)
+3CFAE0   17 numbers8           # what the title card says of each level: act 1 (0), act 2 (1) or neither (2) (TCardAct_Load)
+3CFAF1  103 title_tiles     1  # the map and tiles of each level's title card (GetTCardTileMap, ShowTitleCard)
+3DB4B9   33 tileset            # the continue screen's palettes, tiles and maps (ShowContinueScr)
+3DB4EA   22 palettes           # the continue screen's palettes
+3DB500  164 fonts              # the letters of the continue screen (ShowContinueScr)
+3DDCB4   14 palettes           # the palettes of Tails's plane's scene (TlsPln_SCWait, TlsPln_CSInit, TailsCutscn_Main)
+3DE291    4 palettes           # the palette of the message that 50 rings are needed (Need50_Set)
+3DE295   30 fonts              # the letters of the message that 50 rings are needed (Need50_Slide)
+3DE2CC   20 tileset         1  # the message that 50 rings are needed: its palettes, tiles and map (Need50_Slide)
+3DF9C4   18 palettes           # the palettes of the link's screens (r13_Conn_Load, r2C_Disc_Load, ShowLnkDiscnScr)
+3DF9D6   14 fonts              # the letters of the link's screens (r13_Conn_Load, r2C_Disc_Load, ShowLnkDiscnScr)
+3E1624   28 palettes           # the palettes of the end of an act in a duel (r19_Res_Load)
+3E1640   70 fonts           unused # a font list no code points at
+3E2438   26 palettes           # the palettes of the rings' duel's scene (RngDuel_Load)
+3E24CA   13 bands              # the bands of lines of the rings' duel's scene (SetScrlBands; RngDuel_Rings)
+3E55D6   24 palettes           # the all clear screen's palettes (AllClear_Init)
+3E55EE    7 angles             # the angle each emerald starts circling at (AllClear_Init)
+3E55F5   14 ids16              # the palette of each emerald that circles (AllClear_Init)
+3E608A    4 palettes           # the endings' first palette (BadEnd_Init, GoodEnd_Init)
+3E608E   10 palettes           # the palettes of both endings' first picture (End1_LoadPic, End2_LoadPic)
+3E6098   18 palettes           # the credits' palettes (Credits_Load)
+3E60AA   36 palettes           # the palettes of the credits' congratulations (Credits_CongLd)
+3E60CE   18 palettes           # the palettes of the fall, in the bad ending (BadEnd_FallLoad)
+3E60E0   34 palettes           # the palettes of the explosion, in the bad ending (BadEnd_ExplLoad, BadEnd_Flash, BadEnd_FlashOut)
+3E6102   10 palettes           # the explosion's palettes that change as it flashes (BadEnd_Flash, BadEnd_FlashOut)
+3E610C    6 palettes           # the palettes of the message to get more emeralds (GetMore_Load)
+3E6112    4 palettes           # the first ending's palette of its own (End1_LoadPic)
+3E6116    4 palettes           # the second ending's palette of its own (End2_LoadPic)
+3E611A   20 fonts              # the letters of the credits (Credits_Load)
+3E612E    6 fonts              # the letters of the message to get more emeralds (GetMore_Load)
+3E616C    8 pointers4          # the two maps the credits' second picture blinks with (Credits_Blink)
+3E6174   74 signed16        unused # a curve from 6 down to -3 that no code points at
+3E61F6    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6226    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6255    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6281    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E62AD    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E62E2    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E630D    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6342    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6380    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E63B1    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E63DC    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E640E    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6438    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6483    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E64E6    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E64FF    4 place              # where on the map the credits' text after it starts (Credits_Roll)
+3E6672   40 signed16           # how far up the credits have rolled as each block of names comes, over and over (Credits_Roll)
+3E784D    6 fonts              # the letters of the Japanese message that the cartridge is for the colour console (DispLangErrMsg)
+3E7853    6 fonts              # the letters of the English message (DispLangErrMsg)
+3E7859   43 text_at            # the Japanese message that the cartridge is for the colour console: each line with its place on the map (DispLangErrMsg)
+3E7884   84 text_at            # the English message, as RegionErrMsgJP (DispLangErrMsg)
+3E78D8   34 palettes           # the palettes of the title's animation (TitleAnim_Load)
+3E78FA   20 palettes           # the palettes the title's animation ends with, faded in (TitleAnim_Title)
+3E800E   24 palettes           # the palettes of Chaotic Space's opening scene (CSIntro_Load)
+3E8026    6 ids16              # the palettes Chaotic Space's opening scene goes through (CSIntro_PalCyc)
+
+file debug
+3CDF93   10 fonts              # the letters of the debug menu (ShowDebugOption)
+3CDF9D   26 palettes           # the debug menu's palettes (ShowDebugOption)
+3CEBCE   26 palettes           # the sound test's palettes, the debug menu's one (ShowSoundTest)
+3CEBE8   20 fonts              # the letters of the debug menu's sound test (ShowSoundTest)
+3CF308   35 numbers8           # the sound group each music is in (SoundTest_Main)
+3CF32B   81 numbers8           # the sound group each sound effect is in (SoundTest_Main)
+3CF3BA    8 numbers16          # how far down the cursor is at each line of the debug menu's sound test (SoundTest_Main)
+3CF3C2    4 bits8           1  # where the running object keeps each line's number (SoundTest_Main)
+3CF3C6    3 bits8              # each line's first number (SoundTest_Main)
+3CF3C9    3 bits8              # each line's last number (SoundTest_Main)
+3E31A1    8 fonts              # the letters of the menu that picks a screen (ShowDirectMenu)
+3E31A9   18 palettes           # the palettes of the menu that picks a screen (ShowDirectMenu)
+3E31BB   12 numbers16          # how far down the cursor is at each line of that menu (dbm_DirectCurD)
+3E31C7    6 bits8              # the screen mode of each line (dbm_DirectRun)
+3E57E2   44 palettes           # the palettes of the options' sound test (SndTest_Load)
+3E580E    4 palettes           # one more palette of the options' sound test, sent after the others (SndTest_Load)
+3E5812   10 numbers16          # where across the cursor is at each button of the options' sound test (SndTest_Cursor)
+3E581C   24 fonts              # the letters of the options' sound test (SndTest_Load)
+3E58B8   33 bits8              # the music of each entry of the options' sound test (SndTest_Press)
+3E58D9   66 ids16              # a number each entry keeps as it plays, FFFFh in most (SndTest_Press)
+3E591B   33 numbers8           # the character shown for each entry (SndTest_Char)
+3E593C   33 numbers8           # the sound group of each entry (SndTest_Press)
+
+file sound_driver
+3E85D5    1 numbers8           # a variable's first value: a number the driver compares with the one it got before (02DE, 0634, 0646)
+3E85E1    4 z80_code           # where two of the calls the sound data makes go, in the driver (05B5, by the number at 09FB's place)
+3E85FC   24 numbers16          # the T6W28's value of each of an octave's 12 notes, halved for each octave above (071C)
+3E862E   15 bits8              # 15 bytes of the driver that are no code of the C, that no instruction names and that no reader was found for: kept as numbers
+3E863D    2 numbers16          # the driver's length: LoadSoundDriver copies that many bytes and puts the instruments after them
+3E866E    1 numbers8           # a byte just above the stack (05D4 takes its place as a variable's)
+3E87F1    8 numbers16          # four values the driver picks by a note's low bits and halves as it does the notes' (07B9)
+3E8881    2 z80_code           # the call in the channels' loop, which its five callers write (02BA): its first value
+3E892F   24 stream_commands    # a stream's eight commands: how many bits each one's operand has, and its handler (08B0)
+3E8B68    8 z80_code           # where four kinds of the game's commands go, in the driver (05DB)
+3E8C57    2 bits16             # the first value of an operand the driver writes over: 06A8's LD HL
+3E8C7B    1 bits8              # the first value of the operand of 06CC's LD (HL), which the driver writes over
+3E8C7E    1 bits8              # the same for the next LD (HL)
+3E8C81    1 bits8              # the same for the one after it
+3E8C84    1 bits8              # the same for the last one
+
+file past_the_tables
+39D792    1 bits8              # a byte of the routine here, taken as an object's flags: the first test stage's layout points at the collision shapes, so its objects are theirs, and their numbers go past ObjectPtrList's 122 (LoadObjects)
+39F7E0    8 offsets32          # ObjectPtrList past its end, where its readers take the code there as pointers: the objects 99h and 9Ah of the first test stage (LoadObjects)
+39F7FC    4 offsets32          # the same for its object A0h (LoadObjects, InitializeObj)
+39F81C    4 offsets32          # the same for its object A8h (LoadObjects, InitializeObj)
+39F824    4 offsets32          # the same for its object AAh (LoadObjects, InitializeObj)
+39F860    4 offsets32          # the same for its object B9h (LoadObjects)
+39F868    4 offsets32          # the same for its object BBh (LoadObjects)
+39F87C    4 offsets32          # the same for its object C0h (LoadObjects)
+3A4E24    2 offsets8           # Boss6_FistOfs before its start, for the pose -1 boss 6 has in its fight: the end of the routine there, taken as the fist's place (Boss6_FistPos)
+
+file bios
+FF1284   48 level_registers    # the registers of the interrupts' levels, and the BIOS's copy of each in the RAM, by the number the game gives (Bios_IntLvSet)
+FF279E    4 ids16              # the address the system calls push as their return's: its high word, then its low one (Bios_SysCallInt)
+FF5741    2 numbers16          # two bytes of the logo's: the C of the BIOS's boot has them as a table, which it does not read
+FFE1DA    4 pointers4          # the start address in the BIOS's own header, which it takes with no cartridge: before the hand-over only (Bios_UseBiosHdr)
+FFE242    2 ids16              # its catalog number (Bios_UseBiosHdr, Bios_SameCart)
+FFE244    1 numbers8           # its version (Bios_UseBiosHdr)
+FFFE00  108 handlers4          # the system calls' routines, by their number (Bios_SysCallInt, SYSTEM_CALL)
+FFFF00  132 handlers4          # the interrupts' handlers, by their vectors (the interrupts)
+FFFFFF    1 bits8              # the BIOS's last byte: the C of the BIOS's boot has it as a table, which it does not read
+
+file none
+20009B    5 none  # code the program never gets to: a jump comes before it and nothing points at it
+237705    1 none  # the byte that pads the code before it to an even address
+23B50D    1 none  # the byte that pads the code before it to an even address
+23BFC7    1 none  # the byte that pads the code before it to an even address
+23C463    1 none  # the byte that pads the code before it to an even address
+23C555    1 none  # the byte that pads the code before it to an even address
+23C747    1 none  # the byte that pads the code before it to an even address
+23E4D9    1 none  # the byte that pads the code before it to an even address
+23ED3E    1 none  # a byte between two routines, after a return: nothing points at it
+291213    1 none  # the byte that pads the code before it to an even address
+291605    1 none  # the byte that pads the code before it to an even address
+2917A7    2 none  # two bytes between two routines, after a return: nothing points at them
+39B4C7    1 none  # the byte that pads the code before it to an even address
+39BE0D    1 none  # the byte that pads the code before it to an even address
+39C1C7    1 none  # the byte that pads the code before it to an even address
+39EF69    1 none  # the byte that pads the code before it to an even address
+39F55F    1 none  # the byte that pads the code before it to an even address
+39FA7B    1 none  # the byte that pads the code before it to an even address
+39FD85    1 none  # the byte that pads the code before it to an even address
+3A0B05    1 none  # the byte that pads the code before it to an even address
+3CA189    1 none  # the byte that pads the code before it to an even address
+3CCB39    1 none  # the byte that pads the code before it to an even address
+3CDDA1    1 none  # the byte that pads the code before it to an even address
+3CFD5D    1 none  # the byte that pads the code before it to an even address
+3D0067    1 none  # the byte that pads the code before it to an even address
+3D02FF    1 none  # the byte that pads the code before it to an even address
+3D0FC5    1 none  # the byte that pads the code before it to an even address
+3D109B    1 none  # the byte that pads the code before it to an even address
+3D1101    1 none  # the byte that pads the code before it to an even address
+3D160F    1 none  # the byte that pads the code before it to an even address
+3D2FE3    1 none  # the byte that pads the code before it to an even address
+3D3105    1 none  # the byte that pads the code before it to an even address
+3D3A55    1 none  # the byte that pads the code before it to an even address
+3D3B6D    1 none  # the byte that pads the code before it to an even address
+3D4CC5    1 none  # the byte that pads the code before it to an even address
+3D6887    1 none  # the byte that pads the code before it to an even address
+3D9277    1 none  # the byte that pads the code before it to an even address
+3DF581    1 none  # the byte that pads the hit box before it to an even address
+3E0AD3    1 none  # the byte that pads the code before it to an even address
+3E1AD5    1 none  # the byte that pads the code before it to an even address
+3E291D    1 none  # the byte that pads the code before it to an even address
+
+file copied
+3F1CE0   89 copied  # SerialComm_Int and Serial_RecvData, the link's interrupt: to 6D26, where the serial receive's vector then points (SerialCommInit)
+3F1F79  115 copied  # FlashWriteData and FlashWriteByte: to 6E00, called there (WRITE_FLASH_RAM)
+3F2195   98 copied  # FlashEraseBlk: to 6E00, called there (CLR_FLASH_RAM)
+
+file z80
+3E85AE 2549 z80  # sound/SoundDriver.bin, which LoadSoundDriver copies to the Z80's RAM (tables/sound_driver.txt has its data)

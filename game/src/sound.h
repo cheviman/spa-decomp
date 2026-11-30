@@ -35,6 +35,9 @@ void spa_sound_attach(uint64_t time);
 struct ngp_t6w28;
 void spa_sound_handover(const struct ngp_t6w28 *chip, uint64_t made);
 
+/* The T6W28 as it is, and the samples it has made (from the console's time 0) */
+const struct ngp_t6w28 *spa_sound_t6w28(uint64_t *made);
+
 /* The Z80 up to 'time' */
 void spa_sound_run(uint64_t time);
 

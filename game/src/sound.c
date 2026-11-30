@@ -14,6 +14,7 @@
 #include "sound.h"
 #include "machine.h"
 
+#include "ngp/game.h"
 #include "ngp/machine.h"
 #include "ngp/mix.h"
 #include "ngp/sound_cpu.h"
@@ -92,7 +93,14 @@ static void program_int5(int state)
 	spa_machine_int5(state);
 }
 
-static const ngp_sound_host program_host = { program_psg_write, program_comm_read, program_comm_write, program_int5 };
+/* (the Z80's program only runs inside spa_run: its fault is the other program's, which jumps back there) */
+static void program_fault(const char *what, uint32_t address)
+{
+	ngp_game.fault(what, address);
+}
+
+static const ngp_sound_host program_host = { program_psg_write, program_comm_read, program_comm_write, program_int5,
+	NULL, program_fault };
 
 /* ---- the console's side ---- */
 
@@ -121,6 +129,12 @@ void spa_sound_handover(const ngp_t6w28 *chip, uint64_t made)
 {
 	sound.chip = *chip;
 	sound.made = made;
+}
+
+const ngp_t6w28 *spa_sound_t6w28(uint64_t *made)
+{
+	*made = sound.made;
+	return &sound.chip;
 }
 
 void spa_sound_run(uint64_t time)

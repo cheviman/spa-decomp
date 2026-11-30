@@ -1,5 +1,6 @@
 # Name:        CMakeLists.txt
-# Description: build of Sonic the Hedgehog Pocket Adventure's development tools
+# Description: build of Sonic the Hedgehog Pocket Adventure: the reference tools, the checks of the runtime, and
+#              spa, the decompiled game in a window
 # Version:     0.1.0
 # Created:     26-11-2026
 # Modified:    29-11-2026
@@ -23,29 +24,66 @@ if(MSVC)
 	add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 endif()
 
-# The shared kits: arcade-decomp (tools/core: the decompiler, the CPUs' frontends, MAME's cores) and
-# console-decomp (tools/console: the consoles; this game's is ngp/, its CPU's tlcs900/)
-set(SPA_ARCADE_CORE ${CMAKE_SOURCE_DIR}/tools/core CACHE PATH "arcade-decomp (the tools/core submodule)")
-set(SPA_CONSOLE_KIT ${CMAKE_SOURCE_DIR}/tools/console CACHE PATH "console-decomp (the tools/console submodule)")
-set(NGP_ARCADE_CORE ${SPA_ARCADE_CORE})
-set(NGP_CONSOLE ${SPA_CONSOLE_KIT}/ngp)
+# What is built: the reference tools (the original program on MAME's cores: tools/console/ngp/reference), the
+# checks that need only the runtime (CTest's), and spa (game/)
+option(SPA_REFERENCE_TOOLS "Build the MAME-based reference tools" ON)
+option(SPA_TESTS "Build the checks of the runtime" ON)
+option(SPA_GAME "Build spa, the decompiled game in a window" OFF)
+# (a build of its own, with its own SPA_BIN_DIR: the same executables, for the checks)
+option(SPA_RAM_GUARD "An access of the decompiled C outside the work RAM stops the program" OFF)
+set(NGP_RAM_GUARD ${SPA_RAM_GUARD})
+
+# The shared kits, submodules: arcade-decomp (tools/core: the decompiler, the CPUs' frontends, MAME's cores) and
+# console-decomp (tools/console: the consoles; this game's is ngp/, its CPU's tlcs900/). spa needs the second only
+set(NGP_ARCADE_CORE ${CMAKE_SOURCE_DIR}/tools/core)
+set(NGP_CONSOLE ${CMAKE_SOURCE_DIR}/tools/console/ngp)
+if(NOT EXISTS ${NGP_CONSOLE}/runtime/runtime.cmake)
+	message(FATAL_ERROR "The tools/console submodule is empty (git submodule update --init)")
+endif()
 include(${NGP_CONSOLE}/runtime/runtime.cmake)
 
-# The reader of the player's cartridge and the console's BIOS: for the tools that run the original code, never
-# for the game
-add_library(spa_rom_set STATIC runtime/src/rom_set.c)
-target_include_directories(spa_rom_set PUBLIC runtime/include)
-target_link_libraries(spa_rom_set PUBLIC ngp_cartridge spa_frame_waits)
-
-# The game's frame waits (ngp/frames.h): the game's, which the reference tools take through spa_rom_set
+# The game's frame waits (ngp/frames.h), which the runtime's frame timing reads
 add_library(spa_frame_waits STATIC runtime/src/frame_waits.c)
 target_link_libraries(spa_frame_waits PUBLIC ngp_runtime)
 
-find_package(Python3 COMPONENTS Interpreter)
+# The decompiled C, for ngpref_decompiled and for spa: the program (tools/decompile_program.py writes it from your
+# cartridge) and the Z80's sound program (tools/decompile_sound_program.py), each when its folder has it
+set(SPA_DECOMPILED_DIR ${CMAKE_SOURCE_DIR}/build/decompiled CACHE PATH
+	"The decompiled C (tools/decompile_program.py's --out)")
+set(SPA_DECOMPILED_SOUND_DIR ${CMAKE_SOURCE_DIR}/build/decompiled_sound CACHE PATH
+	"The Z80's decompiled sound program (tools/decompile_sound_program.py writes it)")
+if(EXISTS ${SPA_DECOMPILED_DIR}/table.c AND (SPA_REFERENCE_TOOLS OR SPA_GAME))
+	file(GLOB SPA_DECOMPILED_SOURCES CONFIGURE_DEPENDS ${SPA_DECOMPILED_DIR}/*.c)
+	add_library(spa_decompiled STATIC ${SPA_DECOMPILED_SOURCES})
+	target_link_libraries(spa_decompiled PUBLIC ngp_game)
+	if(MSVC)
+		# (the program's own cuts and signs: a wide value kept in a byte, an unsigned one negated, the two compared)
+		target_compile_options(spa_decompiled PRIVATE /wd4244 /wd4146 /wd4018)
+	endif()
+	if(EXISTS ${SPA_DECOMPILED_SOUND_DIR}/registers.c)
+		file(GLOB SPA_DECOMPILED_SOUND_SOURCES CONFIGURE_DEPENDS ${SPA_DECOMPILED_SOUND_DIR}/*.c)
+		add_library(spa_decompiled_sound STATIC ${SPA_DECOMPILED_SOUND_SOURCES})
+		target_include_directories(spa_decompiled_sound PUBLIC ${SPA_DECOMPILED_SOUND_DIR})
+		target_link_libraries(spa_decompiled_sound PUBLIC ngp_game)
+		target_link_libraries(spa_decompiled PUBLIC spa_decompiled_sound)
+	endif()
+endif()
 
-# The reference tools: the original program on MAME's cores (tools/console/ngp/reference)
-option(SPA_REFERENCE_TOOLS "Build the MAME-based reference tools" ON)
+if(SPA_TESTS)
+	enable_testing()
+	include(${NGP_CONSOLE}/runtime/test/test.cmake)
+endif()
+
 if(SPA_REFERENCE_TOOLS)
+	if(NOT EXISTS ${NGP_ARCADE_CORE}/system32/reference)
+		message(FATAL_ERROR "The tools/core submodule is empty (git submodule update --init)")
+	endif()
+	# The reader of the player's cartridge and the console's BIOS: for the tools that run the original code, never
+	# for the game
+	add_library(spa_rom_set STATIC runtime/src/rom_set.c)
+	target_include_directories(spa_rom_set PUBLIC runtime/include)
+	target_link_libraries(spa_rom_set PUBLIC ngp_cartridge spa_frame_waits)
+	find_package(Python3 COMPONENTS Interpreter)
 	if(NOT Python3_FOUND)
 		message(FATAL_ERROR "The reference tools need Python 3 (MAME's Z80 core is written by a Python script)")
 	endif()
@@ -63,21 +101,9 @@ if(SPA_REFERENCE_TOOLS)
 		endif()
 		set(NGP_TRANSLATED spa_translated)
 	endif()
-	# The decompiled C (tools/decompile_program.py writes it from your cartridge into build/decompiled):
-	# ngpref_decompiled runs it from the hand-over on (--run-decompiled)
-	if(EXISTS ${CMAKE_SOURCE_DIR}/build/decompiled/table.c)
-		file(GLOB SPA_DECOMPILED_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/build/decompiled/*.c)
-		add_library(spa_decompiled STATIC ${SPA_DECOMPILED_SOURCES})
-		target_link_libraries(spa_decompiled PUBLIC ngp_game)
+	# ngpref_decompiled runs the decompiled C from the hand-over on (--run-decompiled)
+	if(TARGET spa_decompiled)
 		set(NGP_DECOMPILED spa_decompiled)
-		# and the Z80's sound program (tools/decompile_sound_program.py writes it into build/decompiled_sound)
-		if(EXISTS ${CMAKE_SOURCE_DIR}/build/decompiled_sound/registers.c)
-			file(GLOB SPA_DECOMPILED_SOUND_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/build/decompiled_sound/*.c)
-			add_library(spa_decompiled_sound STATIC ${SPA_DECOMPILED_SOUND_SOURCES})
-			target_include_directories(spa_decompiled_sound PUBLIC ${CMAKE_SOURCE_DIR}/build/decompiled_sound)
-			target_link_libraries(spa_decompiled_sound PUBLIC ngp_game)
-			target_link_libraries(spa_decompiled PUBLIC spa_decompiled_sound)
-		endif()
 	endif()
 	# The lift's check (tools/lift_check.py writes it from your cartridge into build/lift): the lifted C against
 	# MAME's operation, on random states
@@ -94,7 +120,6 @@ if(SPA_REFERENCE_TOOLS)
 endif()
 
 # spa: the game in a window (SDL 3), from the decompiled C and the runtime alone (game/CMakeLists.txt)
-option(SPA_GAME "Build spa, the decompiled game in a window" OFF)
 if(SPA_GAME)
 	add_subdirectory(game)
 endif()

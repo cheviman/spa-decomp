@@ -2,14 +2,18 @@
 Name:        decompile_program.py
 Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, through arcade-decomp's decompiler
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
-Version:     0.1.0
+Version:     0.8.2
 Created:     29-11-2026
-Modified:    29-11-2026
+Modified:    30-11-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
-The program as tools/recompile.py finds it (the listing's instructions, the BIOS's the traces ran, the two copies
-in RAM; the entries, the jumps ngpref --jumps saw, the register banks ngpref --banks saw) split into functions
+The program: the listing's instructions, and the BIOS's code that the game can reach, found with no trace
+(tools/static_targets.py: from the system calls the game makes and the interrupts, with the game's vectors in RAM,
+by what writes them); the targets of every jump and call through a register, from the code and its tables
+(game_targets); and the register bank of every instruction, from the one the BIOS sets just before it goes to the
+game, the LDFs, and the PUSH SR and POP SR (code_banks). What the runs saw (ngpref --jumps, --trace and --banks) is
+only a check of that. It is split into functions
 (tlcs900/analysis.py), each lifted to IR (tlcs900/function.py), and the decompiler's passes as
 arcade-decomp's decompile_sound.py runs them for a Z80: the stack, the data flow, the registers each function
 keeps, the conditions, then the names, the structures and the C (tlcs900/emit.py). The object loop's call
@@ -18,13 +22,21 @@ context (a global variable of the C). symbols.txt's var lines with no type take 
 writes them with (build/decompiled/symbols_typed.txt), its io lines a byte.
   py tools/decompile_program.py [--check] [--out build/decompiled] (with recompile.py's --trace --jumps --banks)
 --check builds every function's IR and runs the analysis, and reports, writing nothing.
+The analysed program is kept in build/cache/, under a key of everything it comes from (analysis_key: the sources the
+analysis runs, the dumps, the listing's map, the functions' addresses, the traces, jumps and banks), and taken from
+there where nothing of that has changed: a change of the names, the types or the writer alone takes a minute instead
+of ten. --no-cache neither takes it nor keeps it.
 """
 import argparse
+import ast
+import hashlib
+import inspect
+import pickle
 import re
 import sys
 import time
 import types
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,9 +55,11 @@ _profile.rom.canonical_address = lambda address: address
 sys.modules.setdefault("game_profile", _profile)
 
 import recompile  # noqa: E402
+import static_targets  # noqa: E402
+from forms import bounds  # noqa: E402
 from extract_assets import find_rom  # noqa: E402
 from decompiler import conditions, cpu, dataflow, memory, preserved, signatures, stack  # noqa: E402
-from tlcs900 import lift, profile  # noqa: E402
+from tlcs900 import disassembler as dis, lift, profile  # noqa: E402
 from tlcs900.analysis import Program  # noqa: E402
 from tlcs900.function import Builder  # noqa: E402
 
@@ -53,6 +67,214 @@ BUILDER = None
 OBJECT_CALL = 0x23774B        # RunObjList: CALL T,XWA, the object's routine from (XIZ+0)
 # the calls of the code the program copies to 6E00 (tools/recompile.py's OVERLAYS): to the copy's source
 REDIRECTS = {0x3F1F59: 0x3F1F79, 0x3F203B: 0x3F2195}
+# the LDIRs that copy code to the RAM (tools/forms/records.txt's "copied" lines): the link's interrupt (3F1CE0, 89
+# bytes) to 6D26, and the flash's two routines (3F1F79, 115; 3F2195, 98) to 6E00
+CODE_COPIES = (0x3F1CD9, 0x3F1F54, 0x3F2032)
+# the copy that starts by its address in the RAM, not by a call: the serial receive's vector has it (SerialCommInit)
+COPIED_HANDLERS = {0x6D26: 0x3F1CE0}
+# The console going off is the host's: Bios_Shutdown, which the game's frame loop and the vertical blank call, and
+# Bios_Sleep, where the power button's interrupt goes with the battery too low for it (or its SP, or the second flash
+# chip, not as a game has them). The C has nothing after them. The power button's interrupt itself stays: it runs
+# while the game does, and starts the count that turns the console off.
+POWER_OFF = {0xFF27A2: "power_off", 0xFF1074: "power_off"}
+# and what that interrupt goes on to only on a console that was not running a game: the cold start (the watchdog
+# control's bit 4, which the game never clears) and the way out of the sleep (the word at 6C7C is not 5AA5h, as the
+# BIOS's boot leaves it for the game)
+POWER_STOPS = (0xFF204A, 0xFF1980)
+# the BIOS's vertical blank handlers of its own screens (Bios_DoVBJob, Bios_StpVBlank, Bios_LogoVBlank): the runs
+# recorded them before the hand-over and after the power off, where Bios_SetVBlHnd's callers put them in the vector.
+# None of the code the game reaches in between does
+SCREEN_HANDLERS = frozenset({0xFF1F8C, 0xFF4D0D, 0xFF590B})
+# The BIOS's code in the C is what the game can reach from these, with no trace (tools/static_targets.py): the
+# routines of the system calls it makes, by SWI 1 or by its own SYSTEM_CALL (the CALL T,(XIX) inside it), each with
+# its number as a constant, and the handlers of these interrupts. Any other interrupt stops the program, as its vector
+# has no function (docs/notes-rom.md, "What is kept, with no trace", says which ones can come).
+SYSTEM_CALL, SYSTEM_CALL_JUMP = 0x3F1D40, 0x3F1D58
+HANDLED = {0x04: "SWI 1", 0x20: "the power button", 0x2C: "the vertical blank", 0x30: "the Z80",
+           0x40: "timer 0", 0x48: "timer 2 (the voice)", 0x60: "the serial port's receive",
+           0x64: "the serial port's send", 0x70: "the A/D (the battery)"}
+# the two SWI 1 that only a development console's cartridge makes (WriteSRAMBlock, with the header's byte 20001F at
+# FFh): the calls 6 and 0F0h, which stay ngp_swi. This cartridge's byte is checked
+DEBUG_SWIS = frozenset({0x237692, 0x2376A5})
+# the game's vectors in RAM, which the interrupts' handlers go on to; and the long with the routine that the SWI 1's
+# handler goes on to (SysCallPtr)
+RAM_VECTORS = range(0x6FB8, 0x7000, 4)
+SYSTEM_CALL_POINTER = 0x6C49
+# WAVE_OUT's store of the voice's handler (DoDACStream) in the vector of the channel's timer, through the address in
+# the channel's record (DACTmSetupPtrs). The channel, masked at 3F1D64, is still in A where it picks the record:
+# between them there are a compare, the call of StopDACStream, which saves WA, a store, and the two ADDs of A to
+# itself (by 4). Every other part is checked as it is read, and the addresses come from the cartridge's records
+TABLE_WRITES = (static_targets.TableWrite(store=0x3F1DC0, value=0x3F1E2C, load=0x3F1D78, table=0x3F1DDC,
+                                          masked=0x3F1D64, mask=3, offset=9),)
+# The objects' routines (static_targets.object_routines). AddToGlobalLst2 makes the objects that have a place of their
+# own (in XIY): the player, the one after it and the first one, at the addresses its calls give; the others are in
+# the 30 records of 4Ch bytes from 401A on, with 494E for the one that is made with none free
+MAKE_FIXED_OBJECT, OBJECT_RECORDS = 0x2377A5, range(0x401A, 0x499A)
+FIXED_OBJECTS = frozenset({0x499C, 0x6708, 0x6754})
+OBJECT_SIZE = 0x4C
+# the stores of a routine through a register that has an object's address by what runs before them, which Values
+# does not follow
+OBJECT_BASES = {
+	0x237775: "AddToGlobalList's, in the new object: XIY, from the free ones, or who calls AddToGlobalLst2",
+	**dict.fromkeys((0x39CC16, 0x39CC4B, 0x39CC72, 0x39CC8D, 0x39CCB2), "DoSpring's, through its table: XIY, "
+	                "which it loads with the player's address just before that jump (39CBD1)"),
+}
+# the other stores of 32 bits through a register at what it points at, with what each one writes. (A value that is
+# always a number that is no instruction needs a line too: RemoveObject's FFFFFFFF is the only one that does not.)
+OTHER_STORES = {
+	0x23B75A: "the default times, in the save", 0x23B75D: "the default times, in the save",
+	0x23BAA0: "a time trial's time, in the save", 0x23BFD1: "0, in the sprites",
+	0x23C1E3: "0, in the list of sprites", 0x23E1F3: "a palette's colours",
+	**dict.fromkeys((0x23E4E0, 0x23E55A, 0x23E562, 0x23E5B1, 0x23E5BD, 0x23E5CC, 0x23E5E4, 0x23E608, 0x23E621, 0x23E72A,
+	                 0x23E745, 0x23E760, 0x23E7EE), "where a script is, in an object's record of its script (+1Eh)"),
+	0x23E758: "asWriteLong's, at the byte of the object that the script says: none says one under 0Ch (the scripts' "
+	          "data, not the code)",
+	0x23E8CC: "a map's address, in the record of its plane",
+	0x23E9CA: "a routine of the planes' list at 502E (nothing calls this code)",
+	0x23F2F3: "the trial's level and the timer, at +2Eh, for the link",
+	**dict.fromkeys((0x23F403, 0x23F4CD, 0x23F525, 0x23F58C), "a word of the link, at 504A"),
+	**dict.fromkeys((0x291AEB, 0x291AF1, 0x291B00, 0x291B06, 0x291B0E, 0x291B14, 0x291B1C, 0x291B21, 0x291B65, 0x291B77,
+	                 0x291B83, 0x291B89, 0x291BAE, 0x291BC0, 0x291BC9, 0x291BCE), "a block of a plane's map"),
+	**dict.fromkeys((0x3986D4, 0x3986E6, 0x398709, 0x39871B), "0, in a plane's map"),
+	0x39E8AF: "where a list of colours is, at +32h or +3Ch",
+	0x3C9589: "where the special stage's colours are, in their record", 0x3C95A4: "the same, for the other way",
+	**dict.fromkeys((0x3DC28D, 0x3DC316, 0x3DC3E2), "four letters of a name"),
+	0x3F1A74: "0, in the sequences' list",
+	0x3F1DC0: "the voice's handler, in a vector (TABLE_WRITES)",
+	0x3F1EFC: "StopDACStream's RETI, at an address read from byte 8 of the channel's record, not 9 (NOWHERE)",
+}
+# StopDACStream's store: the table of the channels' records, and the byte its address is read from. No memory is
+# there (it is the vector's address, moved up one byte), so it writes nothing; that is checked
+NOWHERE = (0x3F1DDC, 4, 8)
+# the instructions that change XIZ inside a PUSH and a POP of it: between them it is not the running object. (The
+# others are the object loop's, the ones that take an object out, and the POPs.)
+XIZ_CHANGES = (0x23BFF9, 0x23C06E, 0x23C081, 0x23C117, 0x23C16A, 0x23C173, 0x23C1B8, 0x23F214, 0x399D66, 0x3F2264)
+XIZ_OBJECTS = frozenset({0x237706, 0x237721, 0x237734, 0x237743, 0x23774D, 0x2377E4, 0x23781A})
+TableRead = static_targets.TableRead
+OBJECT_READS = (
+	# DoDeath, by the way to die: its calls have 1 to 4 (entry 0 is 0)
+	TableRead(0x39C462, 0x39C45D, 0x39C431, 4, 0, 5, (0x39C45A, "A")),
+	TableRead(0x39E3DF, 0x39E3CE, 0x39DE1A, 14, 4, 17, "LevelTable, by CurLevel: 39E5E2 adds one to it with no check"),
+	TableRead(0x39F232, 0x39F1F9, 0x39F580, 4, 0, 122, "ObjectPtrList, by a byte of the object in the act's layout, or "
+	          "of the one that makes it. The program also reads past its end: that stops", True),
+	TableRead(0x3E1321, 0x3E131B, 0x3E15AC, 4, 0, 2, "off_3E15AC, by the byte +0Ah of the object's definition"),
+)
+# Every other jump and call through a register of the game, by where its target comes from. One in none of these, or
+# in two, stops the generation. The ones through a table, with what bounds the index where the code does (the pause's
+# menu, when it opens and in each frame after it, has the game mode, 0 to 4, or 5 in a special stage; 3 and FFh do not
+# get to the second):
+TABLE_JUMPS = {
+	0x23BDAE: TableRead(0x23BDA9, 0x23BDA1, 0x23BBA0, 4, 0, 6, (0x23BDA1, "A")),
+	0x23BE29: TableRead(0x23BE24, 0x23BE1C, 0x23BB88, 4, 0, 6, (0x23BE1C, "A")),
+	0x39DA36: TableRead(0x39DA31, 0x39DA2C, 0x39DA11, 4, 0, 5, (0x39DA29, "A")),
+	0x3CE52F: TableRead(0x3CE52D, 0x3CE527, 0x3CE563, 4, 0, 5, (0x3CE524, "L")),
+	0x23EFF8: TableRead(0x23EFF6, 0x23EFF0, 0x23EFC7, 4, 0, 8, "a text's control code, from the text"),
+	0x39CBE3: TableRead(0x39CBDE, 0x39CBD6, 0x39CBE5, 4, 0, 8, "a byte of the spring (+3Eh) at 39F838 (it is 2 at "
+	                    "39FD01). Entries 5 and 7 have no target"),
+	0x39DF41: TableRead(0x39DF3C, 0x39DF37, 0x39DF43, 4, 0, 17, "CurLevel: 39E5E2 adds one to it with no check"),
+	0x39F25C: TableRead(0x39F254, 0x39F24E, 0x39F560, 8, 0, 4, "a byte of the object's definition (+0Ch)"),
+	0x39FF24: TableRead(0x39FF1F, 0x39FF1A, 0x39FF38, 4, 0, 4, "a byte of the running object (+0Dh), from its path"),
+	0x39FF36: TableRead(0x39FF31, 0x39FF2C, 0x39FF48, 4, 0, 4, "a byte of the running object (+0Dh), from its path"),
+	0x3A0661: TableRead(0x3A065F, 0x3A0652, 0x3A0663, 4, 0, 8, "a byte of the running object (+10h): the boss", True),
+	0x3A25C6: TableRead(0x3A25C1, 0x3A25BC, 0x3A25C8, 4, 0, 4, "a byte of the boss's list of colours"),
+	0x3A281D: TableRead(0x3A2818, 0x3A2813, 0x3A2829, 4, 0, 6, "a byte of the boss's moves (the code only leaves out "
+	                    "80h and over)"),
+	0x3A41D7: TableRead(0x3A41D2, 0x3A41CD, 0x3A41D9, 4, 0, 4, "a byte of the table 3A41E9, less 1"),
+	0x3C9438: TableRead(0x3C9433, 0x3C942E, 0x3C943A, 4, 0, 5, "a command of a tube's script"),
+	0x3C9BD8: TableRead(0x3C9BD3, 0x3C9BC6, 0x3C9BDA, 4, 0, 13, "a command of a special stage's script"),
+	0x3D6936: TableRead(0x3D6934, 0x3D692D, 0x3D7023, 4, 0, 44, "the room's number (+0Ch) less 1", False, 1),
+	0x3DA33D: TableRead(0x3DA33B, 0x3DA335, 0x3DA442, 4, 0, 9, "how many of Obj26_Stages are not over the place: its last "
+	                    "FFh does not stop FFh"),
+	0x3E2A85: TableRead(0x3E2A83, 0x3E2A7D, 0x3E2B28, 3, 0, 4, "how many of Obj68_Ends are not over the count"),
+	0x3E2C19: TableRead(0x3E2C17, 0x3E2C10, 0x3E2D08, 4, 0, 5, "a byte of the running object (+44h)"),
+	0x3E4331: TableRead(0x3E432F, 0x3E4328, 0x3E463D, 4, 0, 3, "a byte of the running object (+0Ch)"),
+}
+# the ones into a table of jumps: the scripts' commands, and the conditions of asCondJump
+JUMP_TABLES = {
+	0x23E50A: static_targets.JumpTable(0x23E505, 0x23E50F, 3, 15, "a command of a script"),
+	0x23E7DD: static_targets.JumpTable(0x23E7CA, 0x23E7F4, 4, 10, "a byte of a script's asCondJump"),
+}
+# the ones with constants in their register: the planes' drawing as they scroll, the level's music or the invincible
+# one's, and the two ways to print a digit
+CONSTANT_JUMPS = (0x23E945, 0x23E98F, 0x39D18A, 0x3D7C1D)
+# the ones through a variable: timer 0's and a tile of the font's; and the ones through a field of the running
+# object, with every store that puts a routine there: the HUD's two, a generic object's, and a boss's, once it ends
+VARIABLE_JUMPS = {0x3A59D9: 0x68E4, 0x23EDBF: 0x5040}
+FIELD_JUMPS = {
+	0x39DCC5: static_targets.Field(0x38, (0x39DC5A,)), 0x39DCDA: static_targets.Field(0x3C, (0x39DC5D,)),
+	0x39F298: static_targets.Field(0x3E, (0x39F259,)),
+	0x3A0A07: static_targets.Field(0x32, (0x3A11DD, 0x3A1C83, 0x3A257B)),
+}
+FIELD_READS = (
+	TableRead(0x39DC55, 0x39DC4B, 0x39DBBB, 8, 0, 5, (0x39DC48, "A")),
+	TableRead(0x39DC58, 0x39DC4B, 0x39DBBB, 8, 4, 5, (0x39DC48, "A")),
+	TableRead(0x39F257, 0x39F24E, 0x39F560, 8, 4, 4, "a byte of the object's definition (+0Ch)"),
+)
+# asCall's, and how many of them the listing has; and the one that never has a target: VBlankCallback only has
+# another value than 0 by 20022E, which nothing calls (that is checked: it stops the program)
+SCRIPT_CALL, SCRIPT_CALLS = 0x23E5DA, 36
+NO_TARGET = {0x2000E7: (0x4006, 0x20022E)}
+# the addresses of the code that an instruction has as a number, and that are no target found in the game: what they
+# are. Any other one that is not a target stops the generation. (The data's lines of 3 and 4 bytes are checked too.)
+OTHER_ADDRESSES = {
+	0x3F1CE0: "the link's interrupt, which is copied to the RAM (COPIED_HANDLERS)",
+	0x3F1F79: "a flash routine, which is copied to the RAM (REDIRECTS)", 0x3F2195: "a flash routine (the same)",
+	0x3F1E2C: "the voice's handler, in a vector (TABLE_WRITES)", 0x3F1F0A: "StopDACStream's (NOWHERE)",
+}
+# An instruction with an address of the code has to be where a target that was found comes from, a comparison with
+# it, the base of a table of jumps (JUMP_TABLES), one of OTHER_ADDRESSES, or here: one whose value nothing uses
+UNUSED_ADDRESSES = {0x39C455: "DoDeath's, in XBC, which the entry of DeathRoutines takes the place of (39C462)"}
+# and a line of 3 or 4 bytes of the data with one has to be an entry that a TableRead reads (or the start of the
+# record it points at), an asCall, the cartridge's start, a vector of the table that is copied to the RAM (its
+# address), or here: what reads it as something else
+VECTOR_TABLE = 0x20024E
+OTHER_LINES = {0x39F7D6: "LvlObjList's entry for level 10h, Test Stage 2: it is read as the place of the act's layouts, "
+                         "and not as code"}
+# What each jump or call through a register goes to (program.kinds, {kind: {target: the jumps and calls, or the vectors,
+# that it is for}}). It is the caller's word which kind each one is of; the rest is checked (check_kinds). The kinds
+# with no jump here: the interrupts' handlers the BIOS's table starts, the vectors' handlers, the system calls, and
+# "unknown", the ones of UNREACHED that are of no other kind. The C has none of the BIOS's objects ("BIOS object")
+OBJECT_KIND, POKED_KIND = "object routine", "object routine of a scenario"
+JUMP_KINDS = {
+	OBJECT_CALL: OBJECT_KIND, SYSTEM_CALL_JUMP: "system call", SCRIPT_CALL: "script routine",
+	0x3A59D9: "timer 0 callback",
+	**dict.fromkeys((0x23BDAE, 0x23BE29), "pause menu"),
+	**dict.fromkeys((0x23E50A, 0x23E7DD, 0x3C9438, 0x3C9BD8), "script command"),
+	**dict.fromkeys(FIELD_JUMPS, "routine in an object's field"),
+	**dict.fromkeys((0x23E945, 0x23E98F, 0x23EDBF, 0x39D18A, 0x3D7C1D), "routine chosen by the code"),
+	**dict.fromkeys((0x23EFF8, 0x39CBE3, 0x39DA36, 0x39DF41, 0x39F25C, 0x39FF24, 0x39FF36, 0x3A0661, 0x3A25C6, 0x3A281D,
+	                 0x3A41D7, 0x3CE52F, 0x3D6936, 0x3DA33D, 0x3E2A85, 0x3E2C19, 0x3E4331), "table's entry"),
+}
+OTHER_KINDS = ("interrupt handler", "vector handler", "BIOS object", "unknown")
+# Where the BIOS hands over: PUSHW (6C02), PUSHW (6C00), LDF and RET, a jump through the cartridge's entry that it keeps
+# there. Its LDF gives the bank that the game starts in (hand_over_bank). The C has none of what runs before that
+HAND_OVER = 0xFF1C7A
+ENTRY_POINTER = 0x6C00
+# An interrupt comes in whatever bank the program is in, so its code can run in any of them. The C has it in this
+# one. It is the same in any if the handlers keep the registers they use, and take none from what they interrupt,
+# which nothing here checks. The code that the game runs too has the game's bank. Where an interrupt's code goes on
+# to that in another one, it must give it nothing in a register of the bank, and take nothing back: these are the
+# places, each with how it is so
+INTERRUPT_BANK = 0
+OTHER_BANK_CALLS = {
+	0xFF2CFD: "Bios_ComTxInt's, of Bios_ComTxNext (which the game runs in bank 3): it reads no register it has not "
+	          "written, but for the part of XWA that it keeps, and the handler pushes A and XDE before it and pops them after it",
+}
+# the functions that nothing known gets to from the start of the game and the interrupts, each with why; their register
+# bank is not known, and is 0 in the C. The generation works out the reasons again, and stops if they differ
+UNREACHED = ROOT / "tools" / "unreached.txt"
+# The routines that only a scenario puts in an object, with a poke (tests/controls), to get to what it would take too
+# long to play to. They are in the C because of this list alone: the scenarios are only checked against it. One
+# that pokes a routine that is neither here nor the game's stops the generation.
+POKED_ROUTINES = {
+	0x23AFDB: "the SEGA screen's object, at the debug menu's LD XWA, after the test of the development hardware",
+	0x3A1BF5: "the boss of act 2-2, as its last hit leaves it", 0x3A24A8: "the boss of act 3-2, the same",
+	0x3A303E: "the boss of act 5-2, the same", 0x3A3984: "the boss of act 6-2, the same",
+	0x3A4735: "the boss of Last Utopia (the true ending's scenario), the same",
+	0x3DCFD3: "the capsule after a boss, where its button is found pressed",
+}
+# the pokes of the lowest byte alone, with the routine that the object has there
+POKED_LOW = {0x499C: 0x23AFBB}
 # LD XSP,(dword_4016): an object's routine ends (KillObject's way out), its JRL to MainLoop_Cont, the object
 # loop's call's return address: a return from that call (Effect("object_end"))
 OBJECT_ENDS = (0x23780E,)
@@ -75,61 +297,55 @@ def load_program(args):
 	rows = [line.split("\t") for line in (ROOT / "build" / "asm" / "cartridge_map.tsv").read_text(encoding="utf-8")
 	        .splitlines() if not line.startswith("#")]
 	instructions = {int(row[0], 16): int(row[1]) for row in rows if row[2] == "code"}
-	instructions.update(recompile.bios_instructions(bios, args.trace)[0])
+	data = [(int(row[0], 16), int(row[1])) for row in rows if row[2] == "data"]
 
 	def read_long(address):
 		return sum(read_byte(address + offset) << (8 * offset) for offset in range(4))
+
+	recorded = {}
+	for jumps in args.jumps:
+		for line in Path(jumps).read_text(encoding="utf-8").splitlines():
+			if line and not line.startswith("#"):
+				origin, target = (int(word, 16) for word in line.split())
+				recorded.setdefault(origin, []).append(target)
+	whole = bytearray(0x1000000)
+	whole[recompile.CARTRIDGE:recompile.CARTRIDGE + len(image)] = image
+	whole[recompile.BIOS:recompile.BIOS + len(bios)] = bios
+	memory_image = dis.FlatMemory(bytes(whole), 0xFFFFFF)
+	found = bios_code(memory_image, instructions, data)
+	check_runs(found, recorded, recompile.bios_instructions(bios, args.trace)[0])
+	lengths, last = {}, None
+	for row in rows:
+		# (the lines under a label, one after another: all of them data, or all of them code)
+		if tuple(row[2:4]) != last:
+			start, last = int(row[0], 16), tuple(row[2:4])
+		lengths[start] = int(row[0], 16) + int(row[1]) - start
+	game = game_targets(memory_image, instructions, lengths, data, recorded)
+	check_addresses(memory_image, instructions, data, game, found)
+	check_uses(memory_image, instructions, data, game)
+	check_called(game)
+	check_game(game, check_pokes(game.routines, instructions), recorded)
+	instructions.update(found.code)
+	computed = {jump: sorted(targets) for jump, targets in game.jumps.items()}
+	computed[SYSTEM_CALL_JUMP] = sorted(found.system_targets)
+	computed[OBJECT_CALL] = sorted(game.routines.keys() | POKED_ROUTINES.keys())
 
 	entries = {read_long(0x20001C) & 0xFFFFFF: None}
 	entries.update({source: None for source in REDIRECTS.values()})
 	# the interrupts' handlers: the functions the BIOS's vector table at FFFF00 starts (the program's own are
 	# reached from them through the vectors in RAM)
-	handlers = sorted({read_long(0xFFFF00 + 4 * index) & 0xFFFFFF for index in range(64)} & set(instructions))
-	for table in (0xFFFF00, 0xFFFE00):
-		for index in range(64):
-			target = read_long(table + 4 * index) & 0xFFFFFF
-			if target in instructions:
-				entries.setdefault(target, None)
+	handlers = sorted(found.handlers)
+	reached = set(handlers) | found.system_targets | set(found.system_calls.values())
+	for _, targets, _ in found.pushed_returns.values():
+		reached |= {COPIED_HANDLERS.get(target, target) for target in targets}
+	entries.update({target: None for target in reached})
 	for line in (ROOT / "symbols.txt").read_text(encoding="utf-8").splitlines():
 		words = line.split("#", 1)[0].split()
-		if len(words) >= 3 and words[1] == "func" and int(words[0], 16) in instructions:
+		if len(words) >= 3 and words[1] == "func" and int(words[0], 16) in instructions \
+				and int(words[0], 16) not in POWER_STOPS:
 			entries[int(words[0], 16)] = words[2]
-	computed = {}
-	for jumps in args.jumps:
-		for line in Path(jumps).read_text(encoding="utf-8").splitlines():
-			if line and not line.startswith("#"):
-				origin, target = (int(word, 16) for word in line.split())
-				computed.setdefault(origin, []).append(target)
 	waits = [int(word, 16) for word in re.findall(r"0x([0-9A-Fa-f]{6})",
 	                                                (ROOT / "runtime" / "src" / "frame_waits.c").read_text(encoding="utf-8"))]
-	# the system calls: a SWI 1 right after LD RW3,n calls the BIOS's table's routine n (FFFE00 + 4n)
-	from tlcs900 import disassembler as dis
-	space = bytearray(0x1000000)
-	for address, length in instructions.items():
-		for offset in range(length):
-			space[address + offset] = read_byte(address + offset)
-	memory_image = dis.FlatMemory(bytes(space), 0xFFFFFF)
-	order = sorted(instructions)
-	system_calls = {}
-	for position, address in enumerate(order):
-		instruction = dis.decode(memory_image, address)
-		if instruction.mnemonic != "swi" or instruction.operands[0].value != 1:
-			continue
-		# the LD RW3,n before it, back over instructions that go on to the next and leave W3 alone (the
-		# handler multiplies W by 4 in its 8 bits: 0F0h, the debug BIOS's call, is entry C0h)
-		for back in order[max(0, position - 12):position][::-1]:
-			before = dis.decode(memory_image, back)
-			if before.flow != dis.FLOW_NORMAL or (back + before.length) & 0xFFFFFF not in instructions:
-				break
-			if (before.mnemonic == "ld" and (before.operands[0].reg or "").upper() == "RW3"
-			        and before.operands[1].mode == "immediate"):
-				target = read_long(0xFFFE00 + ((4 * before.operands[1].value) & 0xFF)) & 0xFFFFFF
-				if target in instructions:
-					system_calls[address] = target
-					entries.setdefault(target, None)
-				break
-			if any(register in before.text.upper() for register in ("W3", "WA3", "XWA3")):
-				break
 	# the SWI 1 handler's instructions up to its first PUSHW (the way back to its RETI, then the routine)
 	code, at = [], read_long(0xFFFF04) & 0xFFFFFF
 	while True:
@@ -138,29 +354,16 @@ def load_program(args):
 			break
 		code.append(instruction)
 		at += instruction.length
-	# the RETs into a vector pushed just before (PUSHW (A+2), PUSHW (A), then no other stack operation): jumps
-	# through the long at A, to where ngpref --jumps saw them go
-	pushed_returns = {}
-	for position, address in enumerate(order):
-		first = dis.decode(memory_image, address)
-		if first.mnemonic != "pushw" or position + 1 >= len(order):
-			continue
-		second = dis.decode(memory_image, order[position + 1])
-		low, high = pushed_word(second), pushed_word(first)
-		if second.mnemonic != "pushw" or low is None or high != low + 2:
-			continue
-		ret = following_ret(memory_image, instructions, (second.address + second.length) & 0xFFFFFF)
-		if ret is not None:
-			targets = tuple(sorted(set(computed.get(ret, ()))))
-			pushed_returns[ret] = (low, targets, (first.address, second.address))
-			for target in targets:
-				entries.setdefault(target, None)
 	program = Program(read_byte, instructions, entries, computed)
 	program.system_call_code = code
-	program.pushed_returns = pushed_returns
+	program.dump = memory_image
+	program.pushed_returns = found.pushed_returns
 	program.handlers = handlers
 	program.hand_over = read_long(0x20001C) & 0xFFFFFF
-	program.system_calls = system_calls
+	program.system_calls = found.system_calls
+	# the objects' routines, each with where it comes from: the object loop calls these, with the object in XIZ, and
+	# nothing else is here (no handler, callback or menu). POKED_ROUTINES, each with its reason, are apart
+	program.object_routines, program.poked_routines = game.routines, dict(POKED_ROUTINES)
 	ran = recompile.load_banks(args.banks)
 	# the code the program copies into RAM ran from its copy (6E00 on): its source, which the C calls (REDIRECTS),
 	# runs in the banks the copy ran with
@@ -168,8 +371,702 @@ def load_program(args):
 		for offset in range(length):
 			if base + offset in ran:
 				ran.setdefault(source + offset, ran[base + offset])
-	banks = recompile.function_banks(program, ran)
+	banks, sources = code_banks(program, found, ran)
+	check_object_banks(program, banks)
+	unreached = check_unreached(program, found, data, sources, ran)
+	program.kinds = target_kinds(program, found, unreached)
+	check_kinds(program, found, program.kinds)
 	return program, banks, waits
+
+
+Found = namedtuple("Found", "code handlers system_targets system_calls pushed_returns")
+
+
+Game = namedtuple("Game", "routines jumps")
+
+
+def game_targets(image, instructions, lengths, rows, recorded):
+	"""The game's targets that are found with no trace (Game): the objects' routines, each with where it comes from,
+	and {jump or call: {target: where}} for the others. Every address found is a way into its code, so it is
+	worked out again until nothing changes; the recorded ones are ways in too, the last time, and nothing may change.
+	'rows' are the listing's data, as (address, length)."""
+	seen = {target for targets in recorded.values() for target in targets}
+	code, targets, last = None, set(), None
+	while True:
+		code = static_targets.Code(image, instructions, targets, code)
+		values = static_targets.Values(code)
+		check_xiz(code)
+		check_nowhere(image)
+		fixed = set()
+		for call in code.calls[MAKE_FIXED_OBJECT]:
+			constants, loads, unknown = values.of(call, "XIY")
+			if loads or unknown:
+				raise static_targets.Unknown(f"{call:06X}: an object made at an address that is not known")
+			fixed |= set(constants)
+		if fixed != FIXED_OBJECTS or any(address in OBJECT_RECORDS for address in fixed):
+			raise static_targets.Unknown("the objects that have a place of their own: "
+			                             + " ".join(f"{address:04X}" for address in sorted(fixed)))
+		routines, loose = static_targets.object_routines(code, values, fixed, OBJECT_RECORDS, OBJECT_BASES, OBJECT_READS,
+		                                                 OTHER_STORES, XIZ_CHANGES, lengths)
+		check_jumps(code)
+		jumps, indexes = {}, {}
+		for jump, read in TABLE_JUMPS.items():
+			jumps[jump], indexes[jump] = static_targets.table_targets(code, values, read, lengths)
+			check_jump(code, values, jump, read)
+		for jump, table in JUMP_TABLES.items():
+			jumps[jump] = static_targets.jump_table_targets(code, jump, table, lengths)
+		for jump in CONSTANT_JUMPS:
+			jumps[jump] = static_targets.constant_targets(code, values, jump)
+		for jump, variable in VARIABLE_JUMPS.items():
+			jumps[jump] = static_targets.variable_targets(code, values, jump, variable)
+		reads = {read.read: read for read in FIELD_READS}
+		for jump, field in FIELD_JUMPS.items():
+			jumps[jump] = static_targets.field_targets(code, values, jump, field, reads, lengths)
+		check_fields(code, values)
+		jumps[SCRIPT_CALL] = static_targets.script_calls(image, rows, code.instructions)
+		if sum(map(len, jumps[SCRIPT_CALL].values())) != SCRIPT_CALLS:
+			raise static_targets.Unknown(f"{SCRIPT_CALL:06X}: the scripts have "
+			                             f"{sum(map(len, jumps[SCRIPT_CALL].values()))} asCalls, not {SCRIPT_CALLS}")
+		for jump, (variable, only) in NO_TARGET.items():
+			check_no_target(code, values, jump, variable, only)
+		found = (routines, jumps)
+		more = set(routines).union(*jumps.values())
+		if found == last and targets == more | seen:
+			break
+		targets = more | seen if found == last else more
+		last = found
+	direct = {target for target, sources in routines.items() if any("table" not in source for source in sources)}
+	print(f"the game:   {len(routines)} objects' routines, with no trace ({len(direct)} that the code stores or gives to a "
+	      f"new object, {len(set(routines) - direct)} only from a table); fixed objects "
+	      + " ".join(f"{address:04X}" for address in sorted(fixed)))
+	for text in sorted(set(loose)):
+		print(f"            no bound in the code: the table {text}")
+	print(f"            {len(jumps)} other jumps and calls through a register, with "
+	      f"{len(set().union(*jumps.values()))} targets, and {len(NO_TARGET)} with none:")
+	for jump in sorted(jumps):
+		read = TABLE_JUMPS.get(jump) or JUMP_TABLES.get(jump)
+		bound = ("bounded by the code: " + ", ".join(map(str, indexes[jump])) if indexes.get(jump) else
+		         "no bound in the code: " + (read.index if jump in TABLE_JUMPS else read.reason)) if read else \
+			"constants" if jump in CONSTANT_JUMPS else "a variable" if jump in VARIABLE_JUMPS else \
+			"the scripts' asCall" if jump == SCRIPT_CALL else "a field of the running object"
+		print(f"            {jump:06X}: {len(jumps[jump])} targets ({bound})")
+	return Game(routines, jumps)
+
+
+def check_jump(code, values, jump, read):
+	"""Stops unless a jump or a call goes where a TableRead reads, and nowhere else."""
+	_, loads, unknown = values.of(jump, code.instructions[jump].operands[-1].reg)
+	if loads != {read.read} or unknown:
+		raise static_targets.Unknown(f"{jump:06X}: it does not go through the read at {read.read:06X} alone")
+
+
+def check_addresses(image, instructions, rows, game, found):
+	"""Stops if an instruction has the address of another one as a number, or a line of 3 or 4 bytes of the data has it
+	('rows', as (address, length)), and it is no target of game_targets' or of bios_code's (OTHER_ADDRESSES are
+	what else they can be in an instruction). It does not use the lists of stores and jumps: it says if they miss
+	one. Other sizes of the data's lines are left out, as a number there can be an address by chance."""
+	targets = set(game.routines).union(*game.jumps.values())
+	vectors = {target for _, some, _ in found.pushed_returns.values() for target in some}
+	vectors.add(static_targets.read_long(image, 0x20001C) & 0xFFFFFF)
+	code = static_targets.Code(image, instructions)
+	for target in sorted(code.taken.keys() - targets - OTHER_ADDRESSES.keys()):
+		raise static_targets.Unknown(f"{target:06X}: the address of an instruction, at "
+		                             + " ".join(f"{place:06X}" for place in code.taken[target])
+		                             + ", and it is no target that was found")
+	for target in sorted(OTHER_ADDRESSES.keys() - (code.taken.keys() - targets)):
+		raise static_targets.Unknown(f"{target:06X}: in the list of other addresses, and it is not one")
+	lines = 0
+	for address, length in rows:
+		target = static_targets.read_long(image, address)
+		if length == 3:
+			target &= 0xFFFFFF
+		if length not in (3, 4) or target not in instructions:
+			continue
+		lines += 1
+		if target not in targets and target not in vectors:
+			raise static_targets.Unknown(f"{address:06X}: the data has the address {target:06X}, of an instruction, and "
+			                             "it is no target that was found")
+	print(f"            {len(code.taken)} addresses of the code are in its instructions, and all but "
+	      f"{len(OTHER_ADDRESSES)}, which are known, are targets; so are the ones of {lines} lines of the data")
+
+
+def origins(program, found):
+	"""{(where, kind): targets} of every place that calls or jumps to a target: the jumps and calls through a register
+	(JUMP_KINDS), the interrupts (by their vector in the BIOS's table) and the vectors in RAM (by their address)."""
+	places = {(jump, JUMP_KINDS[jump]): set(targets) for jump, targets in program.computed.items()}
+	places[OBJECT_CALL, OBJECT_KIND] = set(program.object_routines)
+	places[OBJECT_CALL, POKED_KIND] = set(program.poked_routines)
+	for address, target in program.system_calls.items():
+		places[address, "system call"] = {target}
+	for vector in HANDLED:
+		places[0xFFFF00 + vector, "interrupt handler"] = {
+			static_targets.read_long(program.dump, 0xFFFF00 + vector) & 0xFFFFFF}
+	for low, targets, _ in found.pushed_returns.values():
+		if low in RAM_VECTORS:
+			places.setdefault((low, "vector handler"), set()).update(
+				COPIED_HANDLERS.get(target, target) for target in targets)
+	return places
+
+
+def target_kinds(program, found, unreached):
+	"""program.kinds: what each target is, with each place that goes to it. One can be of several kinds."""
+	kinds = {kind: {} for kind in (OBJECT_KIND, POKED_KIND, *dict.fromkeys(JUMP_KINDS.values()), *OTHER_KINDS)}
+	for (place, kind), targets in origins(program, found).items():
+		for target in targets:
+			kinds[kind].setdefault(target, set()).add(place)
+	for entry in set(unreached).difference(*kinds.values()):
+		kinds["unknown"][entry] = set()
+	print("the kinds:  " + ", ".join(f"{len(targets)} {kind}" for kind, targets in kinds.items()))
+	several = defaultdict(list)
+	for kind, targets in kinds.items():
+		for target in targets:
+			several[target].append(kind)
+	for target, names in sorted(several.items()):
+		if len(names) > 1:
+			print(f"            {target:06X} {program.names[target]}: " + ", ".join(names))
+	return kinds
+
+
+def check_kinds(program, found, kinds):
+	"""Stops if a target is not in its kind, if it is in one that no place it comes from is of, if the objects' kinds
+	are not the sets of game_targets and POKED_ROUTINES, or if an object's routine is of any other kind
+	(that would give XIZ a type by mistake). It cannot tell if JUMP_KINDS gives a jump another wrong kind."""
+	if set(JUMP_KINDS) != set(program.computed):
+		raise static_targets.Unknown(f"{min(set(JUMP_KINDS) ^ set(program.computed)):06X}: a jump through a register "
+		                             "with no kind, or a kind of no jump")
+	places = origins(program, found)
+	for (place, kind), targets in places.items():
+		for target in targets:
+			if place not in kinds[kind].get(target, ()):
+				raise static_targets.Unknown(f"{target:06X}: from {place:06X}, and it is not a {kind}")
+	for kind, targets in kinds.items():
+		for target, named in targets.items():
+			if kind != "unknown" and not named:
+				raise static_targets.Unknown(f"{target:06X}: a {kind} that nothing goes to")
+			for place in named:
+				if target not in places.get((place, kind), ()):
+					raise static_targets.Unknown(f"{target:06X}: {place:06X} does not go to it as a {kind}")
+	for kind, routines in ((OBJECT_KIND, program.object_routines), (POKED_KIND, program.poked_routines)):
+		for target in sorted(kinds[kind].keys() ^ routines.keys()):
+			raise static_targets.Unknown(f"{target:06X}: in the kind {kind} or in its own set, and not in both")
+	objects = kinds[OBJECT_KIND].keys() | kinds[POKED_KIND].keys()
+	for kind, targets in kinds.items():
+		if kind not in (OBJECT_KIND, POKED_KIND) and objects & targets.keys():
+			raise static_targets.Unknown(f"{min(objects & targets.keys()):06X}: an object's routine, and a {kind}")
+
+
+def reached_functions(program, found, roots):
+	"""The functions that 'roots' call, jump or go on to, and so on: by the code, by the targets of the jumps and calls
+	through a register, the vectors in RAM and the system calls, and by the calls to the code copied to the RAM."""
+	reached, pending = set(), list(roots)
+	while pending:
+		entry = pending.pop()
+		if entry in reached or entry not in program.bodies:
+			continue
+		reached.add(entry)
+		for address, instruction in program.bodies[entry].items():
+			pending += program.targets_of(instruction)
+			pending += [following for following in program.successors(instruction) if following in program.entries]
+			pending += [place[address] for place in (REDIRECTS, program.system_calls) if address in place]
+			if address in found.pushed_returns:
+				pending += [COPIED_HANDLERS.get(target, target) for target in found.pushed_returns[address][1]]
+	return reached
+
+
+def unreached_reasons(program, found, rows, sources, ran):
+	"""{function: why} of the ones that nothing gets to from the start of the game and the interrupts. Whether a run
+	measured a function does not change that, but none of them can be one that a run started ('ran': the banks of the
+	instructions that ran)."""
+	reached = reached_functions(program, found, {program.hand_over, *program.handlers})
+	code = static_targets.Code(program.mem, program.instructions)
+	named = set(code.taken)
+	for address, length in rows:
+		if length in (3, 4):
+			named.add(static_targets.read_long(program.dump, address) & (0xFFFFFF if length == 3 else 0xFFFFFFFF))
+	owners = defaultdict(set)
+	for entry, body in program.bodies.items():
+		for address in body:
+			owners[address].add(entry)
+	nowhere = static_targets.constant(code, 0x3F1EFC, "XDE")       # (StopDACStream's, in OTHER_STORES)
+	reasons = {}
+	for entry in sorted(program.bodies.keys() - reached):
+		callers = set().union(*(owners[address] for address in program.callers[entry])) - {entry}
+		if entry in ran:       # (another one of its instructions can be in code that it shares)
+			raise static_targets.Unknown(f"{entry:06X}: a run ran it, and nothing known gets to it")
+		if callers:
+			reasons[entry] = "from " + " ".join(f"{caller:06X}" for caller in sorted(callers))
+		elif entry == nowhere:
+			reasons[entry] = "nowhere"
+		elif entry in named:
+			raise static_targets.Unknown(f"{entry:06X}: nothing known goes to it, and its address is in the program")
+		else:
+			reasons[entry] = "dead"
+	for entry in sorted(program.bodies):
+		if (entry in reached) != (sources[entry] != "none"):
+			raise static_targets.Unknown(f"{entry:06X}: the calls and jumps "
+			                             + ("get" if entry in reached else "do not get") + " to it, and its register bank is "
+			                             + ("not known" if entry in reached else "known"))
+	return reasons
+
+
+def check_unreached(program, found, rows, sources, ran):
+	"""Compares UNREACHED (a line: ADDRESS REASON, and what comes after # is for who reads it) with the reasons that
+	are worked out, and gives them. The reasons: nowhere (what is stored where there is no
+	memory), from A B (only those call it or go to it, and they are here too), and dead (nothing calls, jumps or goes
+	on to it, and its address is no number in an instruction, nor in the data's lines of 3 and 4 bytes)."""
+	reasons, listed = unreached_reasons(program, found, rows, sources, ran), {}
+	for line in UNREACHED.read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if words:
+			if int(words[0], 16) in listed:
+				raise static_targets.Unknown(f"{words[0]}: twice in {UNREACHED.name}")
+			listed[int(words[0], 16)] = " ".join(words[1:])
+	for entry in sorted(reasons.keys() | listed.keys()):
+		if reasons.get(entry) != listed.get(entry):
+			raise static_targets.Unknown(f"{entry:06X}: {UNREACHED.name} has {listed.get(entry) or 'no line for it'}, and it is "
+			                             + (reasons.get(entry) or "got to"))
+	counts = Counter(reason.split()[0] for reason in reasons.values())
+	print(f"            {len(reasons)} functions that nothing known gets to ({UNREACHED.name}): "
+	      + ", ".join(f"{count} {reason}" for reason, count in sorted(counts.items())))
+	return reasons
+
+
+def check_uses(image, instructions, rows, game):
+	"""Stops if an instruction, or a line of 3 or 4 bytes of the data, has an address of the code for something that
+	is not known: so a store that object_stores does not follow (through another displacement, a block copy, or in
+	parts) can only put a routine in an object if its value is from one of the known places too (or worked out, or
+	copied from another object)."""
+	code = static_targets.Code(image, instructions)
+	places = defaultdict(set)
+	for target, sources in game.routines.items():
+		places[target] |= {int(source, 16) for source in sources if re.fullmatch("[0-9A-F]{6}", source)}
+	for jump, targets in game.jumps.items():
+		if jump in CONSTANT_JUMPS or jump in VARIABLE_JUMPS:
+			for target, sources in targets.items():
+				places[target] |= set(sources)
+		elif jump in FIELD_JUMPS:
+			for target, sources in targets.items():
+				places[target] |= {int(source, 16) for source in sources if re.fullmatch("[0-9A-F]{6}", source)}
+	bases, counts, unused = {table.load for table in JUMP_TABLES.values()}, Counter(), set()
+	for target, takers in sorted(code.taken.items()):
+		for taker in takers:
+			instruction = code.instructions[taker]
+			following = code.instructions.get(taker + instruction.length)
+			if taker in places[target]:
+				counts["where a target comes from"] += 1
+			elif instruction.mnemonic == "cp" or (
+					following is not None and following.mnemonic == "cp" and instruction.mnemonic == "ld"
+					and following.operands[1].mode == "register" and following.operands[1].reg == instruction.operands[0].reg):
+				counts["compared"] += 1
+			elif taker in bases:
+				counts["a table of jumps"] += 1
+			elif target in OTHER_ADDRESSES:
+				counts["of other addresses"] += 1
+			elif taker in UNUSED_ADDRESSES:
+				counts["with no use"] += 1
+				unused.add(taker)
+			else:
+				raise static_targets.Unknown(f"{taker:06X}: {instruction.text} has the address {target:06X} of the code, and "
+				                             "what it is for is not known")
+	read = {0x20001C} | {VECTOR_TABLE + 4 * number for number in range(len(RAM_VECTORS))}
+	read |= {command + 1 for commands in game.jumps[SCRIPT_CALL].values() for command in commands}
+	for table in (*TABLE_JUMPS.values(), *FIELD_READS, *OBJECT_READS):
+		for entry in range(table.entries):
+			at = table.table + table.stride * entry + table.offset
+			read.add(at)
+			if table.through:
+				read.add(static_targets.read_long(image, at) & 0xFFFFFF)
+	lines, others = 0, set()
+	for address, length in rows:
+		target = static_targets.read_long(image, address) & (0xFFFFFF if length == 3 else 0xFFFFFFFF)
+		if length in (3, 4) and target in instructions:
+			lines += 1
+			if address in OTHER_LINES:
+				others.add(address)
+			if address not in read and address not in OTHER_LINES:
+				raise static_targets.Unknown(f"{address:06X}: the data has the address {target:06X} of the code, and what "
+				                             "reads it is not known")
+	for address in sorted((UNUSED_ADDRESSES.keys() - unused) | (OTHER_LINES.keys() - others)):
+		raise static_targets.Unknown(f"{address:06X}: in a list of addresses with another use, and it has none")
+	print("            what each address in an instruction is for: "
+	      + ", ".join(f"{count} {what}" for what, count in counts.most_common())
+	      + f"; {lines - len(others)} lines of the data are read by what is known, and {len(others)} is no code")
+
+
+def check_called(game):
+	"""Stops if the routines that the scripts call are not the ones that tools/data_assets.py lets an asset call."""
+	for target in sorted(game.jumps[SCRIPT_CALL].keys() ^ bounds.CALLED):
+		raise static_targets.Unknown(f"{target:06X}: a routine that the scripts call "
+		                             + ("and tools/forms/bounds.py (CALLED) does not have" if target not in bounds.CALLED
+		                                else "for tools/forms/bounds.py (CALLED), and no script does"))
+
+
+def check_jumps(code):
+	"""Stops if a jump or a call through a register is in none of the lists, or in two, or if a list has another."""
+	lists = (TABLE_JUMPS, JUMP_TABLES, CONSTANT_JUMPS, VARIABLE_JUMPS, FIELD_JUMPS, NO_TARGET,
+	         (SCRIPT_CALL, OBJECT_CALL, SYSTEM_CALL_JUMP))
+	known = Counter(jump for jumps in lists for jump in jumps)
+	found = {address for address, instruction in code.instructions.items()
+	         if instruction.flow in (dis.FLOW_CALL, dis.FLOW_JUMP, dis.FLOW_BRANCH) and instruction.target is None
+	         and instruction.mnemonic in ("jp", "call")}
+	for jump in sorted(found ^ known.keys()):
+		raise static_targets.Unknown(f"{jump:06X}: " + ("a jump through a register, and where it goes is in no list"
+		                             if jump in found else "it is in a list, and is no jump through a register"))
+	for jump, count in sorted(known.items()):
+		if count > 1:
+			raise static_targets.Unknown(f"{jump:06X}: it is in {count} of the lists of jumps")
+
+
+def check_fields(code, values):
+	"""Stops if a store puts an address of the code in a field, as a constant, and it is in no list."""
+	known = {store: field.offset for field in FIELD_JUMPS.values() for store in field.stores}
+	for store, offset in sorted(static_targets.field_constants(code, values).items()):
+		if known.get(store) != offset:
+			raise static_targets.Unknown(f"{store:06X}: {code.instructions[store].text} puts a routine in a field, and "
+			                             "what jumps through it is in no list")
+
+
+def check_no_target(code, values, jump, variable, only):
+	"""Stops unless the variable that a jump goes through has 0, and nothing else but what the store 'only' puts
+	there, which is in code that nothing gets to."""
+	_, loads, unknown = values.of(jump, code.instructions[jump].operands[-1].reg)
+	found, why = values.variable(variable, 32)
+	if unknown or {code.instructions[place].operands[1].value for place in loads} != {variable} or set(found) != {0} \
+			or {place for place, _ in why} != {only} or code.entered(only) or only in code.calls or code.ways.get(only):
+		raise static_targets.Unknown(f"{jump:06X}: the variable {variable:04X} can have a routine, by "
+		                             + " ".join(f"{place:06X}" for place, _ in sorted(why)))
+
+
+def check_xiz(code):
+	"""Stops if an instruction that changes XIZ is in none of the lists."""
+	for address, instruction in sorted(code.instructions.items()):
+		target = instruction.operands[0] if instruction.operands else None
+		if target is None or target.mode != "register" or static_targets.family(target.reg) != ("IZ", "") \
+				or instruction.mnemonic in ("push", "pop", "cp", "bit"):
+			continue
+		if address not in XIZ_OBJECTS and address not in XIZ_CHANGES:
+			raise static_targets.Unknown(f"{address:06X}: {instruction.text} changes XIZ")
+
+
+def check_nowhere(image):
+	"""Stops if StopDACStream's store can write somewhere: the console has nothing in 400000-7FFFFF."""
+	table, entries, offset = NOWHERE
+	for entry in range(entries):
+		record = static_targets.read_long(image, table + 4 * entry) & 0xFFFFFF
+		address = static_targets.read_long(image, record + offset) & 0xFFFFFF
+		if not 0x400000 <= address < 0x7FFFFC:
+			raise static_targets.Unknown(f"{record + offset:06X}: StopDACStream writes at {address:06X}")
+
+
+def check_pokes(routines, instructions):
+	"""Stops if a scenario (tests/controls) pokes a routine in an object that is neither the game's nor in
+	POKED_ROUTINES, or only a part of one, and if one of POKED_ROUTINES is the game's, or no instruction. A poke is of
+	the 4 bytes at an object's start, in the same frame, or of its lowest byte alone (POKED_LOW). It gives {routine: the scenarios
+	that poke it}, only to be printed."""
+	for target in POKED_ROUTINES:
+		if target in routines or target not in instructions:
+			raise static_targets.Unknown(f"{target:06X}: in the list of the routines that only a scenario pokes, and it is "
+			                             + ("one of the game's" if target in routines else "no instruction"))
+	starts = {address for address in OBJECT_RECORDS if (address - OBJECT_RECORDS[0]) % OBJECT_SIZE == 0} | FIXED_OBJECTS
+	found = {target: [] for target in POKED_ROUTINES}
+	for path in sorted((ROOT / "tests" / "controls").glob("*.txt")):
+		frames, frame = defaultdict(dict), 0
+		for line in path.read_text(encoding="utf-8").splitlines():
+			words = line.partition("#")[0].split()      # (ngp/script.h: FRAME, or +N after the event before)
+			if words:
+				frame = frame + int(words[0][1:]) if words[0].startswith("+") else int(words[0])
+			if words[1:2] == ["poke"]:
+				frames[frame][int(words[2], 16)] = int(words[3], 16)
+		for frame, bytes_ in frames.items():
+			for start in starts:
+				put = [bytes_.get(start + offset) for offset in range(4)]
+				if None not in put:
+					target = int.from_bytes(bytes(put), "little") & 0xFFFFFF
+				elif start in POKED_LOW and put[0] is not None and put[1:] == [None] * 3 and POKED_LOW[start] in routines:
+					target = POKED_LOW[start] & 0xFFFF00 | put[0]
+				elif put != [None] * 4:
+					raise static_targets.Unknown(f"{path.name}, frame {frame}: a poke of a part of the routine at {start:04X}")
+				else:
+					continue
+				if target not in routines and target not in found:
+					raise static_targets.Unknown(f"{path.name}, frame {frame}: it pokes the routine {target:06X} at {start:04X}, "
+					                             "which is neither the game's nor in POKED_ROUTINES")
+				if target in found and path.stem not in found[target]:
+					found[target].append(path.stem)
+	return found
+
+
+def check_game(game, poked, recorded):
+	"""The runs are only a check here too: each target they recorded has to be one of those found."""
+	objects = set(recorded.get(OBJECT_CALL, ()))
+	static_targets.check_recorded("the object loop's call", objects, game.routines.keys() | poked)
+	for jump, targets in game.jumps.items():
+		static_targets.check_recorded(f"{jump:06X}", recorded.get(jump, ()), targets)
+	for jump in NO_TARGET:
+		static_targets.check_recorded(f"{jump:06X}", recorded.get(jump, ()), ())
+	print(f"            {len(objects)} of the objects' routines are in the runs' jumps, and "
+	      f"{len(game.routines.keys() - objects)} of those found are not; {len(poked)} only a scenario puts there: "
+	      + ", ".join(f"{target:06X} ({len(names)} scenarios)" for target, names in poked.items()))
+	runs = {jump: set(recorded.get(jump, ())) for jump in game.jumps}
+	print(f"            the other jumps and calls: {sum(map(len, runs.values()))} of their "
+	      f"{sum(map(len, game.jumps.values()))} targets are in the runs'; not all in "
+	      + ", ".join(f"{jump:06X} ({len(seen)} of {len(game.jumps[jump])})" for jump, seen in sorted(runs.items())
+	                  if len(seen) < len(game.jumps[jump])))
+
+
+def check_object_banks(program, banks):
+	"""An object's routine has to return in the register bank it starts in, the object loop's: it stops the generation
+	where it starts in another, or where an LDF may come to a return with no POP SR that takes the bank back (or
+	with no PUSH SR before it)."""
+	if banks.get(OBJECT_CALL) != 0:
+		raise static_targets.Unknown(f"{OBJECT_CALL:06X}: the object loop's call is in the bank {banks.get(OBJECT_CALL)}")
+	for entry in program.object_routines.keys() | program.poked_routines.keys():
+		if entry in banks and banks[entry] != 0:
+			raise static_targets.Unknown(f"{entry:06X}: an object's routine that starts in the bank {banks[entry]}")
+	image, game = program.mem, {at for at in program.instructions if at < recompile.BIOS}
+	code = static_targets.Code(image, game)
+	changes = [at for at in sorted(game) if code.instructions[at].mnemonic in ("ldf", "incf", "decf")]
+	for change in changes:
+		for what, start, following, done in (
+				("return", change, lambda at: static_targets.successors(code.instructions[at]), "pop sr"),
+				("start", change, lambda at: code.ways.get(at, ()), "push sr")):
+			seen, pending = set(), list(following(start))
+			if not pending or what == "start" and (change in code.calls or code.entered(change)):
+				raise static_targets.Unknown(f"{change:06X}: {code.instructions[change].text}, with no {done.upper()}")
+			while pending:
+				at = pending.pop()
+				if at in seen:
+					continue
+				seen.add(at)
+				instruction = code.instructions.get(at)
+				if instruction is not None and instruction.text.lower() == done:
+					continue
+				ahead = list(following(at)) if instruction is not None else []
+				if instruction is None or not ahead or instruction.mnemonic in ("ret", "retd", "reti") \
+						or what == "start" and (at in code.calls or code.entered(at)):
+					raise static_targets.Unknown(f"{change:06X}: {code.instructions[change].text}, and a {what} of the "
+					                             f"function at {at:06X} with no {done.upper()}")
+				pending += ahead
+	print(f"            the objects' routines start in bank 0, the object loop's call's, and each of the {len(changes)} "
+	      "LDFs of the game has its PUSH SR before and its POP SR after it")
+
+
+def pushes(image, instructions):
+	"""{RET: (the address of the long pushed just before it, the two PUSHWs)}: PUSHW (A+2), PUSHW (A), then no other
+	stack operation. It is a jump through the long at A."""
+	found, order = {}, sorted(instructions)
+	for address, following in zip(order, order[1:]):
+		first = dis.decode(image, address)
+		if first.mnemonic != "pushw":
+			continue
+		second = dis.decode(image, following)
+		low, high = pushed_word(second), pushed_word(first)
+		if second.mnemonic != "pushw" or low is None or high != low + 2:
+			continue
+		ret = following_ret(image, instructions, (second.address + second.length) & 0xFFFFFF)
+		if ret is not None:
+			found[ret] = (low, (first.address, second.address))
+	return found
+
+
+def bios_code(image, game, data):
+	"""The BIOS's code that the game can reach after the hand-over, and where its jumps go: from the dumps and the
+	game's instructions, with no trace (Found); 'data' are the game's tables. The vectors' writers are in the code
+	that they reach too, so it is worked out until nothing changes."""
+	def long_at(address):
+		return static_targets.read_long(image, address) & 0xFFFFFF
+
+	if image.r8(0x20001F) == 0xFF:
+		raise static_targets.Unknown("20001F is FFh: the program makes a development console's calls (DEBUG_SWIS)")
+	listing = static_targets.Code(image, game)
+	numbers = static_targets.call_numbers(listing, SYSTEM_CALL)
+	system_targets = {long_at(0xFFFE00 + 4 * number) for number in numbers.values()}
+	handlers = {long_at(0xFFFF00 + vector) for vector in HANDLED}
+	code, last = {}, None
+	while True:
+		every = {**game, **code}
+		listing = static_targets.Code(image, every, last=listing)
+		system_calls = {}
+		for address, instruction in listing.instructions.items():
+			if instruction.mnemonic != "swi" or address in DEBUG_SWIS:
+				continue
+			number = static_targets.call_number(listing, address)
+			if instruction.operands[0].value != 1 or number is None:
+				raise static_targets.Unknown(f"{address:06X}: {instruction.text}, with no number the code gives it")
+			system_calls[address] = long_at(0xFFFE00 + 4 * number)
+		vectors = static_targets.vector_targets(listing, RAM_VECTORS, TABLE_WRITES, data)
+		pushed_returns = {}
+		for ret, (low, addresses) in pushes(image, every).items():
+			targets = vectors.get(low, ())
+			if low == SYSTEM_CALL_POINTER:
+				targets = system_calls.values()
+			pushed_returns[ret] = (low, tuple(sorted(set(targets))), addresses)
+		jumps = {ret: targets for ret, (_, targets, _) in pushed_returns.items()}
+		jumps.update({address: (target,) for address, target in system_calls.items()})
+		starts = [("the game's SWI 1", {system_calls[address] for address in system_calls if address in game}),
+		          ("SYSTEM_CALL", system_targets)]
+		starts += [(what, {long_at(0xFFFF00 + vector)}) for vector, what in HANDLED.items()]
+		reached, added = {}, []
+		for what, targets in starts:
+			count = len(reached)
+			reached.update(static_targets.reach(image, targets, recompile.BIOS, {*POWER_OFF, *POWER_STOPS}, jumps))
+			added.append((what, len(reached) - count))
+		if (reached, pushed_returns, system_calls) == last:
+			break
+		code, last = reached, (reached, pushed_returns, system_calls)
+	print(f"the BIOS:   {len(code)} instructions the game can reach after the hand-over, with no trace: "
+	      + ", ".join(f"{count} from {what}" for what, count in added))
+	print("            the vectors in RAM: " + "; ".join(
+		f"{low:04X} " + " ".join(f"{target:06X}" for target in targets)
+		for low, targets, _ in sorted(pushed_returns.values()) if low in vectors))
+	return Found(code, handlers, system_targets, system_calls, pushed_returns)
+
+
+def check_runs(found, computed, traced):
+	"""The runs are only a check of what was found with no trace: a jump they recorded has to be to one of its
+	targets, and what they ran in the BIOS ('traced', with what that reaches) has to be the same instructions as the
+	code found, where the two meet."""
+	static_targets.check_recorded("SYSTEM_CALL", computed.get(SYSTEM_CALL_JUMP, ()), found.system_targets)
+	for ret, (low, targets, _) in found.pushed_returns.items():
+		static_targets.check_recorded(f"the RET at {ret:06X} (the long at {low:04X})", computed.get(ret, ()),
+		                              {*targets, *(SCREEN_HANDLERS if low == 0x6FCC else ())})
+	inside = {at: address for address, length in found.code.items() for at in range(address, address + length)}
+	for address, length in traced.items():
+		for at in range(address, address + length):
+			if at in inside and (inside[at] != address or found.code[address] != length):
+				raise static_targets.Unknown(f"{address:06X}: an instruction the runs give, and the code found with no "
+				                             f"trace has another one over it, at {inside[at]:06X}")
+	print(f"            {len(found.code.keys() & traced.keys())} of them are in the traces' code too, "
+	      f"{len(found.code.keys() - traced.keys())} are not")
+
+
+def hand_over_bank(image):
+	"""The register bank the BIOS sets just before it goes to the game's entry (HAND_OVER), from its dump."""
+	code, at = [], HAND_OVER
+	for _ in range(4):
+		code.append(dis.decode(image, at))
+		at += code[-1].length
+	pushed = [pushed_word(instruction) for instruction in code[:2]]
+	if (pushed != [ENTRY_POINTER + 2, ENTRY_POINTER] or code[2].mnemonic != "ldf" or code[3].mnemonic != "ret"
+			or code[3].flow != dis.FLOW_RETURN):
+		raise static_targets.Unknown(f"{HAND_OVER:06X}: it is not the BIOS's jump to the game: "
+		                             + "; ".join(instruction.text for instruction in code))
+	return code[2].operands[0].value & 3
+
+
+def walk_banks(program, found, roots):
+	"""({instruction: the register banks it can have}, {(place, what it goes on to or calls): the banks then}) from
+	the 'roots' ((address, bank)). Each state has the bank, the ones PUSH SR saved and POP SR has not taken back, and
+	the one its function was called in, which it has to return in, so that a call leaves the bank as it was. It stops
+	at what it cannot follow. A RETI takes back the bank of what it interrupted, or of the SWI 1's caller."""
+	seen, banks, edges = defaultdict(set), defaultdict(set), defaultdict(set)
+	work = [(address, (bank, (), bank)) for address, bank in roots]
+	while work:
+		at, state = work.pop()
+		if state in seen[at] or at not in program.instructions:
+			continue
+		seen[at].add(state)
+		bank, saved, called_in = state
+		instruction = program.instructions[at]
+		text = instruction.text.lower()
+		banks[at].add(bank)
+		if at in POWER_OFF or at in POWER_STOPS:
+			continue
+		following = []
+		if instruction.mnemonic == "ldf":
+			bank = instruction.operands[0].value & 3
+		elif instruction.mnemonic in ("incf", "decf") or text.startswith(("ld sr", "ldc sr")):
+			raise static_targets.Unknown(f"{at:06X}: {instruction.text} changes the register bank")
+		elif text == "push sr":
+			saved += (bank,)
+		elif text == "pop sr":
+			if not saved:
+				raise static_targets.Unknown(f"{at:06X}: POP SR, with no bank that a PUSH SR saved")
+			bank, saved = saved[-1], saved[:-1]
+		elif at in found.pushed_returns:
+			low, targets, _ = found.pushed_returns[at]
+			# the SWI 1's goes back to its RETI from the routine, as from a call; the others' go on to the handler
+			for target in targets:
+				target = COPIED_HANDLERS.get(target, target)
+				following.append((target, (bank, (), bank) if low == SYSTEM_CALL_POINTER else (bank, saved, called_in)))
+		elif instruction.mnemonic in ("ret", "retd"):
+			if bank != called_in or saved:
+				raise static_targets.Unknown(f"{at:06X}: it returns in the register bank {bank} from a function that was "
+				                             f"called in {called_in}, with {len(saved)} banks saved")
+		elif instruction.mnemonic == "reti" and saved:
+			raise static_targets.Unknown(f"{at:06X}: a RETI with {len(saved)} banks that PUSH SR saved and no POP SR takes back")
+		if at not in found.pushed_returns and instruction.mnemonic not in ("reti",):
+			calls = []
+			if instruction.mnemonic == "swi":
+				calls = [static_targets.read_long(program.dump, 0xFFFF04) & 0xFFFFFF] if at in program.system_calls else []
+			elif instruction.flow == dis.FLOW_CALL:
+				calls = [REDIRECTS[at]] if at in REDIRECTS else program.targets_of(instruction)
+			elif instruction.flow == dis.FLOW_JUMP and instruction.target is None:
+				following += [(target, (bank, saved, called_in)) for target in program.targets_of(instruction)]
+			following += [(target, (bank, (), bank)) for target in calls]
+			following += [(address, (bank, saved, called_in)) for address in program.successors(instruction)]
+		for target, after in following:
+			edges[at, target].add(after[0])
+			work.append((target, after))
+	return dict(banks), dict(edges)
+
+
+def code_banks(program, found, ran):
+	"""({instruction: its register bank}, {function: how it is known}): "game", from the start of the game, with one
+	bank for each instruction; "interrupt", what only an interrupt gets to, in INTERRUPT_BANK; or "none", what
+	nothing gets to, in 0 (UNREACHED). What the runs measured ('ran') has to be one of the banks that can be got to."""
+	game, _ = walk_banks(program, found, [(program.hand_over, hand_over_bank(program.dump))])
+	for address, some in sorted(game.items()):
+		if len(some) != 1:
+			raise static_targets.Unknown(f"{address:06X}: the game runs it in the register banks "
+			                             + " and ".join(map(str, sorted(some))))
+	interrupted = {bank for some in game.values() for bank in some}
+	swi = static_targets.read_long(program.dump, 0xFFFF04) & 0xFFFFFF
+	handlers = [handler for handler in program.handlers if handler != swi]
+	# any of them has to work (it stops at what cannot); the runs can only agree with the ones they started each handler in
+	walk_banks(program, found, [(handler, bank) for handler in handlers for bank in interrupted])
+	came_in = {handler: interrupted if ran.get(handler, INTERRUPT_BANK) is None else {ran.get(handler, INTERRUPT_BANK)}
+	           for handler in handlers}
+	if not set().union(*came_in.values()) <= interrupted:
+		raise static_targets.Unknown("a run started an interrupt's handler in a register bank the game is never in")
+	interrupts, _ = walk_banks(program, found, [(handler, bank) for handler, some in came_in.items() for bank in some])
+	chosen, edges = walk_banks(program, found, [(handler, INTERRUPT_BANK) for handler in handlers])
+	banks = {address: min(some) for address, some in game.items()}
+	for address, some in sorted(chosen.items()):
+		if address not in banks:
+			if len(some) != 1:
+				raise static_targets.Unknown(f"{address:06X}: an interrupt runs it in the register banks "
+				                             + " and ".join(map(str, sorted(some))))
+			banks[address] = min(some)
+	others = set()
+	for (place, target), some in sorted(edges.items()):
+		if place not in game and target in game and some != {banks[target]}:
+			if place not in OTHER_BANK_CALLS:
+				raise static_targets.Unknown(f"{place:06X}: an interrupt goes to {target:06X} in the register bank "
+				                             f"{min(some)}, and the C has it in {banks[target]}")
+			others.add(place)
+	for place in sorted(OTHER_BANK_CALLS.keys() - others):
+		raise static_targets.Unknown(f"{place:06X}: in the list of the calls in another register bank, and it is not one")
+	for address, bank in sorted(ran.items()):
+		if address in program.instructions:
+			possible = game.get(address, set()) | interrupts.get(address, set())
+			if (bank is None and len(possible) < 2) or (bank is not None and bank not in possible):
+				raise static_targets.Unknown(f"{address:06X}: a run ran it in "
+				                             + ("more than one register bank" if bank is None else f"the register bank {bank}")
+				                             + ", and by the code it can be in " + (" ".join(map(str, sorted(possible))) or "none"))
+	sources = {entry: "game" if entry in game else "interrupt" if entry in chosen else "none" for entry in program.bodies}
+	for address in program.instructions:
+		banks.setdefault(address, 0)
+	counts = Counter(sources.values())
+	apart = sum(address in program.instructions and bank != banks[address] for address, bank in ran.items())
+	print(f"the banks:  {len(game)} instructions that the game gets to, each in one bank by the code "
+	      f"({sum(some == {3} for some in game.values())} in bank 3), and "
+	      f"{len(chosen.keys() - game.keys())} that only the interrupts get to, in {INTERRUPT_BANK} or the one they set; "
+	      f"{sum(address in program.instructions for address in ran)} were measured, and they agree, "
+	      f"{apart} of them in another bank than the C's, in an interrupt too")
+	print(f"            {counts['game']} functions from the game, {counts['interrupt']} only from the interrupts, and "
+	      f"{counts['none']} that nothing gets to; {len(others)} calls in another bank")
+	return banks, sources
 
 
 def pushed_word(instruction):
@@ -183,7 +1080,6 @@ def pushed_word(instruction):
 def following_ret(memory_image, instructions, start):
 	"""The RET every path from 'start' comes to with no stack operation, call or jump out on the way (a
 	conditional jump forward is followed both ways), or None."""
-	from tlcs900 import disassembler as dis
 	found, pending, seen = set(), [start], set()
 	while pending:
 		address = pending.pop()
@@ -224,6 +1120,9 @@ def configure():
 	# them on (the routines and the handlers, the ones that call through the slot or wait, and their callers),
 	# registers like the rest in the others (decompile.py's global_users)
 	signatures.SCRATCH_CONTEXT = {register: 0xFFFFFFFF for register in SCRATCH_REGISTERS}
+	# (but no part of XWA: the object loop writes all of it, LD XWA,(XIZ+0) at 237748, before its next call, and an
+	# object's end goes back through MainLoop_Cont; it is still read whole where interrupts come and at the call)
+	signatures.SCRATCH_CONTEXT[0] = 0
 	signatures.CONTEXT = (lift.XIZ, lift.SR_REST, lift.F_ALT_REST, stack.MEMORY_SP) + SCRATCH_REGISTERS
 	signatures.CONSTANT = {}
 	memory.HOST = None
@@ -237,7 +1136,9 @@ def build_functions(program, banks, waits):
 	global BUILDER
 	builder = BUILDER = Builder(program, banks, waits, slots={OBJECT_CALL: 0}, redirects=REDIRECTS,
 	                            system_calls=program.system_calls, object_ends=OBJECT_ENDS,
-	                            system_call_code=program.system_call_code, pushed_returns=program.pushed_returns)
+	                            system_call_code=program.system_call_code, pushed_returns=program.pushed_returns,
+	                            code_copies=CODE_COPIES, host_functions=POWER_OFF, stops=POWER_STOPS,
+	                            copied_handlers=COPIED_HANDLERS)
 	print(f"vectors:    {len(program.pushed_returns)} RETs into a pushed vector: " + ", ".join(
 		f"{ret:06X} via {pointer:04X} to {' '.join(f'{target:06X}' for target in targets) or 'nothing seen'}"
 		for ret, (pointer, targets, _) in sorted(program.pushed_returns.items())))
@@ -343,25 +1244,147 @@ def analyse(program, built, builder=None):
 	signatures.OPEN = {entry for entry in program.orphans if entry in built and entry not in called}
 	flow.declared = {}
 	flow.solve()
-	while sum(len(preserved.analyse(function, flow.call_writes, context=signatures.CONTEXT)) for function in built.values()):
+	# (between these solves only the functions whose saves the pass takes out have changed: the others' summaries
+	# stand, unless one they looked up changes)
+	flow.carry = True
+	while True:
+		kept = {entry for entry, function in built.items()
+		        if preserved.analyse(function, flow.call_writes, context=signatures.CONTEXT)}
+		if not kept:
+			break
+		flow.touched |= kept
 		flow.solve()
+	flow.carry = False
 	changed = sum(conditions.recover(function, flow) for function in built.values())
 	if changed:
 		flow.reset()
 		flow.solve()
 	flow.conditions_recovered = changed
-	from decompile import global_users
-	signatures.GLOBAL_USERS = global_users(built, flow)
 	return flow
+
+
+def module_files(roots):
+	"""The source files of the modules named 'roots' and of every module of these tools they import, at whatever
+	depth. extract_assets.py and what it imports are left out: the analysis takes from it only where the dump is.
+	A name is looked for where Python looks for it, in the same order (two modules have a recompile.py): the roots,
+	which are loaded, must be the files found."""
+	places = (ROOT / "tools", ROOT / "tools" / "core", ROOT / "tools" / "console")
+
+	def resolve(name):
+		for place in places:
+			base = place.joinpath(*name.split("."))
+			for path in (base.with_suffix(".py"), base / "__init__.py"):
+				if path.exists():
+					return path
+		return None
+
+	pending = [resolve(name) for name in roots]
+	if None in pending:
+		raise SystemExit(f"a module of the analysis is not there: {roots[pending.index(None)]}")
+	found = set()
+	while pending:
+		path = pending.pop()
+		if path is None or path in found or path.name == "extract_assets.py":
+			continue
+		found.add(path)
+		place = max((place for place in places if place in path.parents), key=lambda place: len(place.parts))
+		package = path.relative_to(place).parts[:-1]
+		for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+			if isinstance(node, ast.Import):
+				pending += [resolve(alias.name) for alias in node.names]
+			elif isinstance(node, ast.ImportFrom):
+				module = list(package[:len(package) - node.level + 1]) if node.level else []
+				module += node.module.split(".") if node.module else []
+				if module:
+					pending.append(resolve(".".join(module)))
+				pending += [resolve(".".join(module + [alias.name])) for alias in node.names]
+	for name in roots:
+		if Path(sys.modules[name].__file__).resolve() not in found:
+			raise SystemExit(f"{name} is {sys.modules[name].__file__}, not a file of the analysis's key")
+	return sorted(found)
+
+
+def analysis_key(args, program):
+	"""A name for everything the analysed program comes from: the sources of the analysis (and this file's part
+	of it), the dumps, the listing's map, the frame waits, the functions' addresses (not their names, which are put
+	back when it is taken) and the recorded traces, jumps and banks."""
+	digest = hashlib.sha256(sys.version.encode())
+
+	def add(label, data):
+		digest.update(f"{label} {len(data)}\n".encode())
+		digest.update(data)
+
+	for path in module_files(("decompiler.stack", "decompiler.dataflow", "decompiler.preserved",
+	                          "decompiler.conditions", "decompiler.signatures", "decompiler.cpu", "tlcs900.lift",
+	                          "tlcs900.profile", "tlcs900.analysis", "tlcs900.function", "recompile",
+	                          "static_targets")):
+		add(path.relative_to(ROOT).as_posix(), path.read_bytes().replace(b"\r\n", b"\n"))
+	for part in (load_program, game_targets, check_jump, check_jumps, check_fields, check_no_target,
+	             check_addresses, check_uses, check_called, origins, target_kinds, check_kinds, reached_functions,
+	             unreached_reasons, check_unreached,
+	             check_xiz, check_nowhere, check_pokes, check_game,
+	             check_object_banks, hand_over_bank, walk_banks, code_banks, pushes, bios_code, check_runs, pushed_word, following_ret, configure, build_functions, stack_in_memory,
+	             slots_unwritable, hands_stack_over, analyse, code_table, access_widths):
+		add(part.__name__, inspect.getsource(part).encode())
+	add("constants", repr((OBJECT_CALL, sorted(REDIRECTS.items()), CODE_COPIES, sorted(POWER_OFF.items()),
+	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, SCRATCH_REGISTERS,
+	                       sorted(COPIED_HANDLERS.items()), SYSTEM_CALL, SYSTEM_CALL_JUMP, sorted(HANDLED),
+	                       sorted(DEBUG_SWIS), RAM_VECTORS, SYSTEM_CALL_POINTER, TABLE_WRITES)).encode())
+	add("targets", repr((sorted(program.object_routines), sorted(program.poked_routines),
+	                     sorted((jump, sorted(targets)) for jump, targets in program.computed.items()))).encode())
+	for path in (Path(find_rom(args.rom)), Path(recompile.find_bios(args.rom)),
+	             ROOT / "build" / "asm" / "cartridge_map.tsv", ROOT / "runtime" / "src" / "frame_waits.c"):
+		add(path.name, path.read_bytes())
+	add("entries", " ".join(f"{entry:06X}" for entry in sorted(program.entries)).encode())
+	for label, names in (("trace", args.trace), ("jumps", args.jumps), ("banks", args.banks)):
+		for name in sorted(names):
+			add(f"{label} {Path(name).name}", Path(name).read_bytes())
+	return digest.hexdigest()[:24]
+
+
+def analysed(program, args):
+	"""(the functions, the data flow) of the program, from build/cache/ where it was kept, or worked out (and
+	kept, but with --no-cache). What the kept copy leaves out comes from the program itself: the instructions'
+	table and the functions' names. flow.access_widths is access_widths() of the functions as they were lifted,
+	before the passes take accesses out. (A pickle runs code as it loads: these are this tool's own, under build/,
+	never a file from elsewhere.)"""
+	kept = ROOT / "build" / "cache" / f"analysis_{analysis_key(args, program)}.pickle"
+	if not args.no_cache and kept.exists():
+		with kept.open("rb") as file:
+			built, flow, signatures.OPEN = pickle.load(file)
+		if len(built) != len(flow.functions) or any(flow.functions.get(entry) is not function for entry, function in built.items()):
+			raise SystemExit(f"{kept.name}: the data flow's functions are not the ones kept with it")
+		flow.analysis.instructions = program.instructions
+		for entry, function in built.items():
+			function.name = program.names[entry]
+		print(f"analysis:   kept in {kept.relative_to(ROOT).as_posix()}")
+		return built, flow
+	built, failures = build_functions(program, args.function_banks, args.waits)
+	if failures:
+		raise SystemExit(f"{len(failures)} functions do not lift, the first: {failures[0][0]:06X} {failures[0][1]}")
+	widths = dict(access_widths(built))
+	flow = analyse(program, built, BUILDER)
+	flow.access_widths = widths
+	if not args.no_cache:
+		kept.parent.mkdir(parents=True, exist_ok=True)
+		instructions, flow.analysis.instructions = flow.analysis.instructions, None
+		partial = kept.with_suffix(".partial")
+		with partial.open("wb") as file:
+			pickle.dump((built, flow, signatures.OPEN), file, protocol=pickle.HIGHEST_PROTOCOL)
+		partial.replace(kept)
+		flow.analysis.instructions = instructions
+	return built, flow
 
 
 def code_table(program, flow):
 	"""The code the runtime calls by address: the interrupts' handlers the BIOS's vectors start, and the objects'
-	routines (what ngpref --jumps saw the object loop's call reach, and what the data flow saw stored where it
-	reads them)."""
-	table = set(program.handlers) | set(program.computed.get(OBJECT_CALL, ()))
-	for targets in flow.slot_targets.values():
-		table |= set(targets)
+	routines (game_targets), with the ones that only a scenario puts there. What the data flow has for the object
+	loop's call has to be one of them: a callback or a menu in it stops the generation."""
+	routines = program.object_routines.keys() | program.poked_routines.keys()
+	others = set(program.computed[OBJECT_CALL]).union(*flow.slot_targets.values()) - routines
+	if others:
+		raise static_targets.Unknown(f"{min(others):06X}: called as an object's routine, and it is not one")
+	table = set(program.handlers) | routines
 	return {address for address in table if address in flow.functions}
 
 
@@ -391,6 +1414,36 @@ def program_data(address):
 	return 0x200000 <= address < SAVE_AREA[0] or address >= 0xFF0000
 
 
+def data_ends(symbols, listing):
+	"""{address: where its data ends} of data_names()' labels in the cartridge, where 'listing' (tools/listing_map.py's
+	map) shows it: up to the next label of symbols.txt, the first byte that is not data, or the start of a binary
+	file (some have no label), whichever comes first; a label on a binary file has that file. The BIOS has no listing,
+	so nothing says where its labels' data ends."""
+	labels = set()
+	for line in Path(symbols).read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if len(words) >= 3 and words[1] in ("func", "code", "data"):
+			labels.add(int(words[0], 16))
+	wanted = data_names(symbols)
+	ends, label, kind, end = {}, None, None, None
+	for line in Path(listing).read_text(encoding="utf-8").splitlines():
+		if line.startswith("#"):
+			continue
+		start, length, row_kind = line.split("\t")[:3]
+		start, length = int(start, 16), int(length)
+		if start in labels or start != end or row_kind != kind or row_kind == "binclude":
+			label, kind = start if start in wanted else None, row_kind
+		end = start + length
+		if label is not None and kind in ("data", "binclude"):
+			# (a label that symbols.txt has in the middle of a row ends it there)
+			inside = [address for address in range(start + 1, end) if address in labels] if length <= 0x1000 else \
+				[address for address in labels if start < address < end]
+			ends[label] = min(inside, default=end)
+			if inside:
+				label = None
+	return ends
+
+
 def data_names(symbols):
 	"""{address: name} of symbols.txt's data labels without a type in the program's data: the names of the
 	tables the C reads where the code reads them from a label's address."""
@@ -402,11 +1455,10 @@ def data_names(symbols):
 	return found
 
 
-def typed_symbols(built, out):
+def typed_symbols(widths, out):
 	"""symbols.txt with a type on every var line and bios line (the widest access; a byte where the code never
 	reaches it by address) and on every io line (a byte), and its data lines with a type (names.txt's) as table lines: the
 	cartridge's and the BIOS's tables the C reads by name."""
-	widths = access_widths(built)
 	lines = []
 	for line in (ROOT / "symbols.txt").read_text(encoding="utf-8").splitlines():
 		body, _, comment = line.partition("#")
@@ -466,39 +1518,61 @@ def main():
 	parser.add_argument("--banks", nargs="*", default=[])
 	parser.add_argument("--out", default=str(ROOT / "build" / "decompiled"))
 	parser.add_argument("--checks", action="store_true",
-	                    help="a build for the checks: a jump past a switch's targets stops the program")
+	                    help="nothing more: a jump past a switch's targets always stops the program")
 	parser.add_argument("--trace-functions", action="store_true",
 	                    help="a build for the checks: every function starts with ngp_trace_function(its address)")
 	parser.add_argument("--check", action="store_true")
+	parser.add_argument("--no-tested-calls", action="store_true",
+	                    help="leave a call that returns a flag on its own line (to compare the C with and without)")
+	parser.add_argument("--no-return-flag", action="store_true",
+	                    help="give a function's one flag back by pointer with its other results (to compare the C)")
+	parser.add_argument("--no-return-bool", action="store_true",
+	                    help="keep a returned flag as a number, set in its variable before the return (to compare)")
+	parser.add_argument("--no-read-once", action="store_true",
+	                    help="let a range test have a read of the bus twice (to compare the C)")
+	parser.add_argument("--no-tail-globals", action="store_true",
+	                    help="leave a tail call's value out of the global variable it is (to see handed_back find it)")
+	parser.add_argument("--no-cache", action="store_true",
+	                    help="work the analysis out again, and do not keep it in build/cache/")
 	args = parser.parse_args()
-	program, banks, waits = load_program(args)
+	program, args.function_banks, args.waits = load_program(args)
 	configure()
 	from decompiler import emit as core_emit
-	core_emit.CHECKED_JUMPS = args.checks
+	# (always: without its default, a switch on a jump's target goes on with an unknown one, and where one case is
+	# empty it runs another case's function; the C that is played is the one that is checked)
+	core_emit.CHECKED_JUMPS = True
+	core_emit.TAIL_CALL_GLOBALS = not args.no_tail_globals
+	core_emit.RETURN_FLAG = not args.no_return_flag
+	core_emit.RETURN_BOOL = not args.no_return_bool
+	from decompiler import cprint
+	if not args.no_read_once:
+		cprint.READ_ONCE = ("ngp_read",)
+	from decompiler import tested_calls
+	tested_calls.ENABLED = tested_calls.DROP_UNREAD = not args.no_tested_calls
+	core_emit.CHECKED_TABLES = True    # (a table by its name only where the index is proved to be inside it)
 	global TRACE_FUNCTIONS
 	TRACE_FUNCTIONS = args.trace_functions
-	built, failures = build_functions(program, banks, waits)
 	if args.check:
-		return check(program, built, failures)
-	if failures:
-		raise SystemExit(f"{len(failures)} functions do not lift, the first: {failures[0][0]:06X} {failures[0][1]}")
-	return write_c(program, built, Path(args.out))
+		return check(program, *build_functions(program, args.function_banks, args.waits))
+	return write_c(program, args, Path(args.out))
 
 
-def write_c(program, built, out):
+def write_c(program, args, out):
 	"""The C: the data flow's results cleaned (decompile_sound.write_c's passes), the names of symbols.txt on the
 	console's memory map, each function written by tlcs900/emit.py's Writer, into out/."""
 	import disassemble
-	from decompile import IDENTIFIER, call_results, grouped_prototypes, source_files, write_sources
+	from decompile import IDENTIFIER, call_results, global_users, grouped_prototypes, source_files, write_sources
 	from decompiler import cleanup, expressions, knownbits, pointers
 	from tlcs900 import emit
 
 	out.mkdir(parents=True, exist_ok=True)
-	symbols = typed_symbols(built, out / "symbols_typed.txt")
 	start = time.time()
-	flow = analyse(program, built, BUILDER)
+	built, flow = analysed(program, args)
+	signatures.GLOBAL_USERS = global_users(built, flow)
+	symbols = typed_symbols(flow.access_widths, out / "symbols_typed.txt")
 	found = signatures.compute(flow)
 	print(f"analysis:   {time.time() - start:.0f} s")
+	memory.LABEL_ENDS = data_ends(ROOT / "symbols.txt", ROOT / "build" / "asm" / "cartridge_map.tsv")
 	names = dict(program.names)
 	for entry, name in names.items():
 		if not IDENTIFIER.match(name):
@@ -556,6 +1630,9 @@ def write_c(program, built, out):
 	texts, problems = {}, []
 	writers = {entry: emit.Writer(emitter, function, live_after[entry], fields[entry], live_at_start[entry])
 	           for entry, function in built.items()}
+	# (what each call hands back against what the C keeps of it, whatever runs: a fault ends the generation)
+	from decompiler import handed_back
+	handed = handed_back.Check(built, flow, found, emitter)
 	for entry, writer in writers.items():
 		try:
 			texts[entry] = writer.write()
@@ -565,6 +1642,10 @@ def write_c(program, built, out):
 	for entry in texts:
 		if emitter.shared_results.get(emitter.names.get(entry)):
 			texts[entry] = writers[entry].write()
+	handed.run(texts, writers)
+	print("\n".join(handed.report()))
+	if handed.faults:
+		return 1
 	if TRACE_FUNCTIONS:
 		# (a build for the checks: each function says it started, for its order to be compared with the original's)
 		for entry, text in texts.items():
@@ -573,6 +1654,13 @@ def write_c(program, built, out):
 			texts[entry] = "\n".join(lines[:opening + 1] + [f"\tngp_trace_function(0x{entry:06X}u);"] + lines[opening + 1:])
 	(out / "entries.txt").write_text("".join(f"{entry:06X}\n" for entry in sorted(texts)), encoding="ascii")
 	print(f"written:    {len(texts)} functions, {len(problems)} not, {time.time() - start:.0f} s")
+	print("tested calls: " + ", ".join(f"{count} {reason}" for reason, count in
+	                                   sum((Counter(writer.tested_counts) for writer in writers.values()), Counter()).most_common()))
+	reads = list(emitter.table_reads.values())
+	unproved = [read for read in reads if read[3] is not None]
+	print(f"table reads: {len(reads) - len(unproved)} inside their table, {len(unproved)} by address")
+	for function, name, text, why in unproved:
+		print(f"  {function}: {text} ({why})")
 	(out / "problems.txt").write_text("".join(f"{entry:06X} {names[entry]}: {problem}\n" for entry, problem in problems),
 	                                  encoding="utf-8")
 	kinds = Counter(problem.split(":")[0] + ": " + problem.split(":", 2)[-1][:60] for _, problem in problems)
@@ -603,22 +1691,26 @@ def write_c(program, built, out):
 
 def write_table(program, flow, emitter, names, entries, out, named):
 	"""table.c: the registers the whole program shares; the code the runtime calls by address (the interrupts'
-	handlers the BIOS's vectors start, the objects' routines the object loop's call finds in the object), through
-	a wrapper where it takes parameters; the entry, the function the BIOS hands over to, with the registers it
-	hands over (ngp_hand_over[], by the lift's numbers: 0-15 the banks' XWA...XHL, 16-19 XIX, XIY, XIZ, XSP); and
-	the registry of the tables the C reads by name (ngp/game.h's game_tables), which the runtime sets from the
+	handlers the BIOS's vectors start, the objects' routines the object loop's call finds in the object, and the
+	link's interrupt at its copy's address in the RAM), through a wrapper where it takes parameters; the entry, the
+	function the BIOS hands over to, with the registers it hands over (ngp_hand_over[], by the lift's numbers: 0-15
+	the banks' XWA...XHL, 16-19 XIX, XIY, XIZ, XSP); and the registry of the tables the C reads by name (ngp/game.h's game_tables), which the runtime sets from the
 	game's assets."""
 	from decompile import file_header
 	from decompiler.emit import value_name
-	table = sorted(address for address in code_table(program, flow) if address in entries)
-	wrappers, rows = [], []
-	for address in table:
-		wrapper = emitter.wrapper(address)
+	table = {address: address for address in code_table(program, flow) if address in entries}
+	for copy, source in COPIED_HANDLERS.items():
+		if source not in entries:
+			raise SystemExit(f"{source:06X}: no function, and {copy:06X} is its copy")
+		table[copy] = source
+	wrappers, rows = {}, []
+	for address, entry in sorted(table.items()):
+		wrapper = emitter.wrapper(entry)
 		if wrapper is None:
-			rows.append(f"\t{{ 0x{address:06X}u, {names[address]} }},")
+			rows.append(f"\t{{ 0x{address:06X}u, {names[entry]} }},")
 		else:
-			wrappers.append(wrapper)
-			rows.append(f"\t{{ 0x{address:06X}u, call_{address:06X} }},")
+			wrappers[entry] = wrapper
+			rows.append(f"\t{{ 0x{address:06X}u, call_{entry:06X} }},")
 	start = program.hand_over
 	by_value, by_pointer = emitter.by_value(start), emitter.by_pointer(start)
 	if emitter.returned(start) is not None or any(value[0] != "r" for value in by_value + by_pointer):
@@ -636,7 +1728,7 @@ def write_table(program, flow, emitter, names, entries, out, named):
 	         '#include "program.h"', "",
 	         "/* the registers the whole program shares: the runtime sets them from the hand-over */",
 	         f"uint32_t {context};", ""]
-	parts += wrappers
+	parts += wrappers.values()
 	parts += ["/* the registers the objects' routines leave to each other (the scratch context): the runtime keeps them",
 	          "   around an interrupt's handler, as its pushes and pops do */",
 	          "uint32_t *const ngp_game_scratch[] = { " + ", ".join(f"&{emitter.context_name(register)}" for register in SCRATCH_REGISTERS) + " };",

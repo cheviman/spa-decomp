@@ -1,0 +1,18 @@
+# The special stage's PAUSE, from a console set up and off (--nvram build/setup.nv): special_stage.txt to the special
+# stage select (810), and its A (950) on the first one; nothing else is pressed in the tube until Option (1800, and
+# 1900 to close it), and the same again (2000 and 2100). The stage has started by 1740, and its first checkpoint is
+# not before 2368. In the special stage select, Option changes another thing, so none is pressed there
+# must reach: 3C8FF3 23BDB2 23BE2B 23BF54 23BF6C 23BDE7
+600 poke 499C DB
+650 press a
+700 press up
+730 press up
+760 press up
+810 press a
+910 poke 67AF 05
+950 press a
+1800 press option
+1900 press option
+2000 press option
+2100 press option
+2500 end

@@ -1329,7 +1329,9 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
 - **What the noise meter says of the C before that second part**, against `tools/noise_baseline.txt` (the C of round
   22, not saved again): the ROM merge gives `rom_names` -18, `rom_reads` -76, `data_reads` +70 (a new count) and
   `bus_access` +6. The first names and the BIOS's RAM by name, which were made together, give `bus_access` +27,
-  `wide_access` +12 (3 of them 6DA0, one variable of 32 bits now, read by bytes; the other 9 not traced),
+  `wide_access` +12 (all of them 6DA0: with no type it takes its widest access, the 32 bits that clear it and the
+  bytes after it, and each write of a byte there became an `AS8` or an `AT8`: 14 new ones, and the two `AS32` of
+  before gone; a u8 type for 6DA0 and names for the bytes after it are still to be tried),
   `flag_names` +15, `page_links` +10, `partial_writes` +8, `context_registers` +28 and `casts` +14. Not explained
   further yet.
 
@@ -1351,7 +1353,8 @@ now: that C was never written to the end, built or run** (its generation was sto
 
 ### What is next, a piece at a time
 
-Each is one session with its own check:
+(The twenty-fourth round did 1 to 4, 6 and 9. Its own list is in its section.) Each is one session with its
+own check:
 
 1. Write the C with all the names and build it. Check: 0 functions not written, 0 gotos, it builds; the list of the
    named RAM whose declared width changed; whether the ten tails are functions again.
@@ -1366,6 +1369,118 @@ Each is one session with its own check:
 8. README's "Reading the C", when the counts are final.
 9. tools/core moved on to arcade-decomp's `main`. The C here comes from the commit the submodule has, not from that
    `main`. Check: both programs written with it, and the 54 the same.
+
+## What the twenty-fourth round found (the whole game's code, with no trace, 29 and 30-11-2026)
+
+**What is verified**: the C that the repository generates (3117 functions, 0 not written, 0 gotos; the structure test has
+0 problems and finds its 7946 planted faults). `tools/run_scenarios.py` compares it with `ngpref` in state, picture and
+sound: **the 54 scenarios are the same** (486813 frames, checked apart too, byte for byte), and so are 13 new ones. The
+runs had `--timing frames`, `--sound-timing`, `--copied-code` and `--power-off`, with every count of the chips at 0. 11 of
+the new ones are in `tests/controls`, and `tools/run_scenarios.py` was run for all 65, with the C that the committed
+tools generate (it is the same, byte for byte): 65 of 65 (it ran the 11 from there, and kept the 54's runs, as everything
+they come from is the same). The 65 run 39108 of the listing's 49979 instructions (78.25%;
+73.72% with the 54). Of the 11 new scripts, 7 say what they must reach, and reach it (94 places). `pause_story`,
+`pause_trial`, `box_5-2` and `free_movement` do not say it yet.
+
+**What it found, that no scenario had shown**:
+- **The C stopped in normal play.** Its targets came from the recorded jumps, so it had none of what no scenario ran:
+  342 of the 1655 objects' routines (looking up, drowning, an air bubble, the corkscrew, the box...), the pause's menus, 9
+  of timer 0's callbacks and 64 cases of 19 jumps. Now `tools/static_targets.py` takes every target, and
+  `tools/decompile_program.py` every register bank, from the code and its data. The runs only check them. What can't be
+  followed stops the generation. `tools/check_code_targets.py` looks for missing targets in the C's text, with none of
+  that code, and what is left has to be in `tools/code_targets_accepted.txt`, each thing with its reason. The 97
+  functions that nothing known gets to are in `tools/unreached.txt`. What is not proved is in `docs/notes-rom.md`, "Open
+  remainders".
+- **A tail call lost its result** (the shared core; since 28-10-2026), a table was read past its end (InitializeObj's),
+  and 7 switches went on with an unknown target. All are fixed, each with a check that the generation stops on.
+- **The sound model's frame 2405** (`setup`) was the reference's fault, not the C's: what the TLCS-900/H wrote to the T6W28
+  had the clock of the model's Z80, which can be ahead of the console's time (`docs/notes-sdl.md`). With it fixed, the
+  two Z80s start the same functions and turns at the same times in `setup` (148639 pairs) and `neo_south_island` (940629).
+- **`run_scenarios.py` keeps a result only with everything that it comes from.** The script before it did not look at the
+  scripts, the save, the options or the assets, so it could have taken an old result as a new one.
+
+**Open, the most important one first**:
+1. **THE SOUND'S TIMING MODEL DOES NOT TAKE THE ORIGINAL'S DECISION.** When the game loads a song, it sends the Z80 the
+   command C1 and tries 100 times for its answer. With MAME's own timing, and with frame timing and no model, the answer
+   comes (3F19DC and 3F197B, CalcSoundGroup, are in 53 of the 54 traces of rounds 20 and 21). With `--sound-timing` it never
+   comes, so each load that gets there restarts the sound driver (ReloadSndDrv). `neo_south_island`, on one reference, runs
+   the same 7481 instructions with MAME's own timing and with frame timing and no model, and 7446 with the model. **The
+   reference and the C share the model, so the 54 can't show this.** By reading, the cause is that the model takes the
+   console's NMI only when a turn of the driver starts, and runs each turn whole: C1's last look comes at most 1307 clocks
+   after the turn's start, and the turn takes 1310. The short wait of frame timing (792 clocks, MAME's is about 3190) makes
+   it fail every time; a longer wait alone would still fail in the long turns. `spa` uses the same model, by reading.
+   **The music may also be slower**: in `neo_south_island`, a silence that comes 1247 frames after the one before it with
+   MAME's own timing, and 1248 with frame timing and no model, comes 1296 after it with the model (3.8% later). It was found
+   with equal hashes of the samples, not by listening, and its cause is not known. A likely one, not proved: the model
+   keeps one flag for the IRQ, so two ticks asked for in one turn count as one. **Nobody has listened to any of this.**
+   Next: the sound of the three runs (`--sound-wav`), the IRQs asked for against the ones taken, and then the fix. Three are
+   worked out (the NMI's handler run when it is asked for, a wait's try that lasts what it lasts, and a Z80 that stops at
+   any block), and the first one would not fix the ticks. Any of them means all the references again. The check is against
+   MAME's own timing: the instructions that run, the loads and the restarts in order, **and the times of the music**.
+2. **Three values that the C loses** (found by checks that do not use the data flow's rules, and confirmed in the
+   cartridge): 16-bit writes in called functions that become writes of the whole register (3A556A's `LD IY,0`; 7 functions)
+   and the address in the register at a call through it (asJ9_CallCode, CopyFontTile, sub_39F265). No use of them that
+   the game is known to reach was found; that is not a proof. The fixes are two settings of the core. With them and the
+   new check of what each call is given (`handed_in`), **the generation stopped, as it should: 9 faults are left in 5
+   functions** (Plr_CSViewY, Plr_ChkFloorAt, Plr_StandFloor, GetCurLvlBlock, Boss6_DrawBody). The second fix is right. The
+   first one works for 2 of its 7 functions. A likely cause, not proved: `extend_through` runs before `context_passes` in
+   `dataflow.py`'s `solve()`, and was tried after it. **None of this is in the repository's code**: with it there would be no C.
+3. The runtime's chips beside MAME's are now compared when both are done, so no count is false (609 before, in 4
+   scenarios). One planted fault was not found (an input that a second one hides in the same write). A piece that
+   compares at each input is written, not built or run, and **the counts are not a check until it is**.
+4. Scenarios: `drown_4-1` never gets to the bubble, and the corkscrew's first entrance needs its speed poked (its comment
+   has to say so). Their scripts, the trials' and the Japanese ones are not in `tests/controls` yet. The comments of
+   `rooms_puzzle`, `rooms_trial`, `rooms_ranking` and `trial_end` say things that the scripts do not do: no puzzle is
+   finished or viewed, ADVANCED and the RANKING are not opened, and no letter of a name is typed. The link (2971
+   instructions) has no scenario: no program here has a second console.
+5. A read of the cartridge where the assets have nothing gives 0 and goes on (19445 in `test_stage1`, 0 in the other
+   scenarios). An edited save can get there. The stop for it is written, not applied.
+
+6. **`spa` (`game/`) was changed and not built or played since** (the save's file, the messages, the speed of its sound): no
+   program of this round has SDL. It uses the same C, data and sound model.
+
+**The decisions of 30-11-2026**: the power off is the host's (`setup` is compared up to the frame before it); the wait for
+the battery's reading will take time, in a stage of its own; the 16 bytes of the BIOS's palette table in console-decomp's
+`bios.c` will come from the extracted assets (the assets have to keep them first; the old commits have them); 20001F
+is read through `off_20001C`, `u8[4]`; and the faults of the shared core are looked at in the other games after this
+one is closed, with nothing changed in them before that. SDL is built from a copy that is already on the computer
+(`SPA_SDL_SOURCE`): nothing is downloaded.
+
+**How far the C is from the port's bar** (99% of the lines faithful by the core's rule, as the other games count them):
+**71.2%** for the C before the missing targets (41996 of 58986 lines; not measured since). By a stricter rule, in which a
+name taken from a register, a temporary, a stack slot or an address counts too, 16.8% at most. The ceilings, each one on
+top of those before: the objects' type with the fields that have names 82.7%, each kind of object's own fields named
+91.3%, the hardware 92.4%, XIX's and XIY's types 95.4%, the BIOS's objects 95.8%. With no access by address left it would
+be 98.13%, and 99.22% with the results copied back gone too. Apart from that measure, the parameters and the local
+variables have no names (6564 in 1729 functions). The tool that puts them in is written, and they are to be named once
+the C no longer changes. `tools/noise_baseline.txt` has not been saved again.
+
+### Where it was closed (30-11-2026)
+
+What is committed is the state that was verified. The pieces that wait are not in the repository. They are in the working
+copy's `build/r25/`, which git ignores: `STATUS.md` (everything that was done and decided, in order; the last entries
+replace the ones before), `patches/` and `shared_notes/` (each piece frozen, with its notes and tests, and the state
+each session left), `rehearse.py` (applies all that waits, in its order, to a copy of the files), `apply_patches.py`
+and `stage.py` (a whole stage: the C, its checks, the build and the scenarios; it stops at the first failure). **The order in
+which they go in**, one stage at a time, each with its own generation, checks and scenarios:
+
+1. The sound's timing model (1 above): listen and count first. The fix is the user's choice, because it changes how
+   the sound's time works (`shared_notes/runtime-c1-state.md`, then `runtime-54-sound-commands.md`).
+2. The three values: the cause of the 9 faults, then flags-14, 15, 17 and 18 with types-6's change to the core's
+   `renumbered()` (`scripts/settings_s4.py` has the lines of `decompile_program.py`). Check: 0 faults, the six
+   conditions of the XWA mask again on the new analysis, and the scenarios.
+3. Names and the registry (types-10, 11 and 13, with 13b in place of 13-spa; `symbols.txt` made again). Check: only names
+   change, 36 tables are left in the registry instead of 43, and the build and the pieces agree. Then flags-16 (the
+   partial writes) and flags-12 (the flags other statements read), each on its own.
+4. The types (types-1 and the ones after it, in the order of `rehearse.py`). Check: the starts are the program's object
+   routines, and the types that come from callers are read by hand, as the scenarios can't show a wrong field's name.
+   Then each kind of object's own fields, from their evidence.
+5. The runtime: the chips' piece, a read with no data that stops (then the assets' edits, step A), the Z80's code out of
+   the assets, the battery's wait, the palette. Then the data addresses by name (step B), the results copied back, and
+   the variables' names.
+6. The closing: the whole reference and the scenarios again with the last programs, the two Z80s' functions in all of the
+   scenarios (about 4 hours), `spa` built from a clean checkout and played, the noise explained and saved, the C in files by
+   theme, and the README's "Reading the C" with each remainder and its number.
 
 ## The steps, each with its check
 

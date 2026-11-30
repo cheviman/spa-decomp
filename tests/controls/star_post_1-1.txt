@@ -1,0 +1,26 @@
+# A star post really touched, in Neo South Island act 1, from a console set up and off (--nvram build/setup.nv): the
+# debug menu by the poke at 499C, BEGINNING, act 1-1 (A at 720). At 1020 the player is sent to its second star post
+# (number 1, at 4008,480) as in posts_1-1, but as if the last one touched was number 0: 67DB is 00, and not 01. So it
+# counts as a new one. No other scenario touches a post with a higher number
+# must reach: ActivateLmpPost 3D92E6 3D92F8
+600 poke 499C DB
+650 press a
+720 press a
+1020 poke 67AF 05
+1020 poke 67D4 A8
+1020 poke 67D5 0F
+1020 poke 67D6 ED
+1020 poke 67D7 01
+1020 poke 67DB 00
+1020 poke 67DA 00
+1020 poke 671E 20
+1020 poke 671F 00
+1021 poke 671E 20
+1021 poke 671F 00
+1022 poke 671E 20
+1022 poke 671F 00
+1023 poke 671E 20
+1023 poke 671F 00
+1500 hold right
+1560 release right
+1900 end

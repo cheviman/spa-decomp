@@ -2,9 +2,9 @@
 Name:        data.py
 Description: the listing's pointer tables, sound groups, sequence headers and the driver's instrument data as text
              lines, and back
-Version:     0.1.0
+Version:     0.3.0
 Created:     28-11-2026
-Modified:    28-11-2026
+Modified:    29-11-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -25,6 +25,10 @@ _HEX_LONG_RE = re.compile(r"0x[0-9A-Fa-f]{8}")
 _HEX_ANY_RE = re.compile(r"0x[0-9A-Fa-f]+")
 _DEC_RE = re.compile(r"-?[0-9]+")
 _NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# The lines that hold a pointer: its bytes, and what they are of the address it names (a "rel" one, its distance from
+# the section's start).
+_POINTERS = {"ptr": (4, "address"), "sequence": (4, "address"), "tri": (3, "address"), "low": (2, "low"),
+	"rel": (2, "section")}
 _KINDS = ("pointers", "sndgrp", "seq", "insdata")
 
 
@@ -249,6 +253,11 @@ def _pointers_to_text(chunk, sec_addr, sections, names):
 			r = _resolve_plus(v, sections, names)
 			if r is not None:
 				lines.append("\tptr %s" % r)
+			elif i + 6 <= n and _u32(body, i + 2) and _resolve(_u32(body, i + 2), sections, names):
+				# (a word, and then a pointer)
+				lines.extend(_bytes_lines(body[i:i + 2]))
+				lines.append("\tptr %s" % _resolve(_u32(body, i + 2), sections, names))
+				i += 2
 			else:
 				lines.append("\tlong %s" % _fmt_long(v))
 		i += 4
@@ -473,8 +482,9 @@ def _is_header(toks):
 	return True
 
 
-def data_from_text(lines, base, addresses):
-	"""Convert a list of text lines back to bytes, or None on any error."""
+def data_from_text(lines, base, addresses, refs=None):
+	"""Convert a list of text lines back to bytes, or None on any error. refs, a list, takes (address, bytes, how) of
+	each pointer given by a name: how "address", "low" (its low word), or the address a distance is from."""
 	if not isinstance(lines, list):
 		return None
 	if not isinstance(base, int):
@@ -661,6 +671,9 @@ def data_from_text(lines, base, addresses):
 			if len(toks) == 0:
 				continue
 			kw = toks[0]
+			if refs is not None and kw in _POINTERS and not (toks[1] == "0" or _HEX_ANY_RE.fullmatch(toks[1])):
+				width, how = _POINTERS[kw]
+				refs.append((base + len(out) + len(chunk), width, sec_base if how == "section" else how))
 			if kw == "bytes":
 				for t in toks[1:]:
 					v = _parse_byte(t)

@@ -466,6 +466,8 @@ def main():
 	arguments = [argument for argument in arguments if argument != "--trace-functions"]
 	if "--check" not in arguments:
 		arguments += ["--out", str(out), "--timing", str(out / "timing.txt")]
+		# (always: without its default, a switch on a jump's target goes on in silence with an unknown one)
+		arguments += [] if "--checks" in arguments else ["--checks"]
 	sys.argv = [sys.argv[0]] + arguments
 	status = decompile_sound.main()
 	if status or "--check" in arguments:

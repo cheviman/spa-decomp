@@ -1,0 +1,57 @@
+# CONTINUE and its level select, from a console set up and off (--nvram build/setup.nv). At 590 the save's last
+# cleared level (6A62) and last level (6A63) are poked to 0D and 0C, as after the whole game: no scenario plays it
+# all. A on the SEGA screen goes to the title's menu (600); up, up and down put its cursor on CONTINUE, A (810). The
+# level select: right past the end to the first zone, down and up (its acts), right through all the zones, left back
+# through them, B (3400): the title's menu. CONTINUE again with 09 and 08 in the save (up to Sky Chase), both ends, B
+# (4410). Again with 01 and 00 (only the first act cleared): down, and A (5110) starts act 1-2
+# must reach: LoadTitleScr 3E392B 3E3954 23B47A ShowContLvlSel ContSel_Draw ContSel_Main ContSel_ZoneSpr
+# must reach: ContSel_Label ContSel_ActCur ContSel_Blink 3E4C75 3E4CCD 3E4D0A 3E4D9A 3E4E18 23B49F ContSel_Flash
+# may reach: ContSel_Start 3E4E79
+590 poke 6A62 0D
+590 poke 6A63 0C
+600 press a
+720 press up
+750 press up
+780 press down
+810 press a
+1000 press right
+1120 press right
+1240 press down
+1270 press up
+1300 press right
+1420 press right
+1540 press right
+1660 press right
+1780 press right
+1900 press right
+2020 press right
+2140 press right
+2260 press left
+2380 press left
+2500 press left
+2620 press left
+2740 press left
+2860 press left
+2980 press left
+3100 press left
+3220 press left
+3400 press b
+3700 poke 6A62 09
+3700 poke 6A63 08
+3750 press up
+3780 press up
+3810 press down
+3840 press a
+4050 press right
+4170 press right
+4290 press left
+4410 press b
+4700 poke 6A62 01
+4700 poke 6A63 00
+4750 press up
+4780 press up
+4810 press down
+4840 press a
+5050 press down
+5110 press a
+5900 end

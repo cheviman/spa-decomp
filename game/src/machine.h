@@ -31,9 +31,10 @@ extern "C" {
 #define SPA_WIDTH  160
 #define SPA_HEIGHT 152
 
-/* The hand-over: where the BIOS's restart (at FF1800, on a console set up: its NVRAM loaded) starts the cartridge,
-   as ngpref measures it on MAME's BIOS. The frames are numbered as the reference's from there on */
-#define SPA_HANDOVER_FRAME 455u
+/* The frame of the hand-over, where the BIOS starts the cartridge, as ngpref measures it on MAME's BIOS: the
+   restart's (at FF1800, on a console set up: 'nvram' is given to spa_run). The frames are numbered as the reference's
+   from there on. The first boot's, with no NVRAM, is not measured: its time and chips are the restart's */
+uint64_t spa_handover_frame(void);
 
 typedef struct spa_host
 {
@@ -48,8 +49,8 @@ typedef struct spa_host
    what is wrong */
 const char *spa_load(const char *folder);
 
-/* Runs the game from the hand-over until the host calls spa_stop (NULL) or the program leaves its path (what
-   happened). 'nvram' is a set-up console's NGP_NVRAM_SIZE bytes (MAME's ngpc.nv) or NULL for one never set up;
+/* Runs the game from the hand-over until the host calls spa_stop or the console goes off (NULL, and
+   ngp_game_power_off_frame has that frame), or the program leaves its path (what happened). 'nvram' is a set-up console's NGP_NVRAM_SIZE bytes (MAME's ngpc.nv) or NULL for one never set up;
    'flash' the save area's NGP_SAVE_SIZE bytes as a run left them, or NULL for an erased flash (FF, as a cartridge
    that never saved: the dump's own save area is not read); 'controls'
    those held at power on */
@@ -63,6 +64,10 @@ const char *spa_run(const spa_host *host, const uint8_t *nvram, const uint8_t *f
 #define SPA_HANDOVER_STATE_SIZE (0x3000 + 0x1000 + 0x40 + 0x4000 + 8)
 void spa_handover_state(const uint8_t *state);
 
+/* (a check) The next spa_run writes its time and chips at the hand-over in 'path' (ngp/handover_values.h), as ngpref
+   --handover-run does from the BIOS's; NULL writes nothing */
+void spa_handover_run(const char *path);
+
 /* From the host's frame_end: the run ends there */
 void spa_stop(void);
 
@@ -70,7 +75,7 @@ void spa_stop(void);
    pen_color at the frame's end) */
 void spa_picture(uint32_t *rgb);
 
-/* ngpref's hashes of the state (state_hash with --state-skip FIRST LAST, the work RAM's stack, and
+/* ngpref's hashes of the state (state_hash with --copied-code when ngp_code_copies has any, --state-skip FIRST LAST, the work RAM's stack, and
    --sound-state-skip SOUND_FIRST SOUND_LAST, or none when FIRST > LAST) and of the picture (its 160 x 152 RGB
    bytes) */
 uint64_t spa_state_hash(uint32_t first, uint32_t last, uint32_t sound_first, uint32_t sound_last);

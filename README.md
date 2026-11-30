@@ -7,11 +7,12 @@ checked frame by frame against MAME's cores.
 **This repository contains no game data.** You bring your own cartridge dump (and, for the reference tool only,
 the console's BIOS); the tools check them, and everything they take from them stays on your computer.
 
-Work in progress. What is verified and what is not is in `docs/plan.md` ("Where it was closed").
+Work in progress. What is verified and what is not is in `docs/plan.md` ("What the twenty-fourth round found" and
+"Where it was closed").
 
 ## Status
 
-As of 2026-11-29 (the twenty-third round):
+As of 2026-11-30 (the twenty-fourth round):
 
 - [x] Cartridge verification: the World release, CRC32 356f0849 (MAME's `sonic`) or 8bd22145 (the same with its
       save area erased)
@@ -35,11 +36,13 @@ As of 2026-11-29 (the twenty-third round):
 - [x] The BIOS's boot in C (console-decomp's `ngp/bios.h`): put in place of the BIOS at the hand-over
       (`ngpref --boot`), the console it leaves is the BIOS's in every register and byte the program reads, and
       the pictures, the sound and the program's bus are the same in every frame of both scenarios
-- [x] The scenarios (`tests/controls`, 54): the attract, the debug menu, the endings, every zone and act, every
+- [x] The scenarios (`tests/controls`, 65): the attract, the debug menu, the endings, every zone and act, every
       act's star posts and one object of each kind in each act (`tools/object_scenarios.py`), every boss beaten and
       its act ended, the special stage from an act's ring, the rooms (a time trial to its signpost and the ranking,
-      duel, puzzle, options), the true ending by play to its credits: 73.64% of the program's instructions run
-      (`tools/listing_coverage.py`), what never runs (mostly the link's screens) written down in `docs/plan.md`
+      duel, puzzle, options), the true ending by play to its credits, the pause menus, the level select, a name
+      entered, two whole special stages: 39108 of the listing's 49979 instructions run (78.25%,
+      `tools/scenario_coverage.py`). What never runs (mostly the link's screens) is in `tests/coverage/groups.txt`, by
+      how the game gets to it. The comments of four of them say more than they do (`docs/plan.md`)
 - [x] The TLCS-900/H decoder (console-decomp's `tlcs900/disassembler.py`): MAME's text and length at every offset of
       the cartridge, of the BIOS and of an image of every opcode, with each instruction's operands and flow
 - [x] Every byte of the cartridge a line of the disassembly (`tools/listing_map.py`): `symbols.txt` (functions,
@@ -65,8 +68,8 @@ As of 2026-11-29 (the twenty-third round):
       (the objects, the pads, the sprite list), and the four of Redux's names the code and `ngpref --watch` show
       wrong
 - [ ] Every function's name and comment, and the RAM's names, in `symbols.txt` (`docs/notes-names.md`): written,
-      most of them not checked one by one against the listing; 96 functions have no name, and the new RAM names
-      have no types. The C with all of them has not been built or run yet
+      most of them not checked one by one against the listing. The routines that the twenty-fourth round added have
+      no name yet, and the parameters and the local variables have none
 - [x] The program translated to C an instruction at a time (`tools/recompile.py`, console-decomp's
       `tlcs900/translate.py`): every instruction the scenarios run gives the same registers, flags, cycles and
       bus accesses as MAME's core (`ngpref_translated --check-translated`)
@@ -81,17 +84,21 @@ As of 2026-11-29 (the twenty-third round):
 - [x] The lift of every instruction to the decompiler's IR (console-decomp's `tlcs900/lift.py`): each form of the
       program's instructions the same as MAME's operation on random states (`tools/lift_check.py`)
 - [x] The decompiled C (`tools/decompile_program.py`, arcade-decomp's decompiler with console-decomp's
-      `tlcs900/function.py`, `profile.py`, `emit.py`; the runtime's `ngp/game.h` and `game.c`): 3099 functions,
-      0 gotos; run from the hand-over on the runtime's board (`ngpref_decompiled --run-decompiled`), the same
-      state (but the CPU's registers and the stack, which the C keeps in its variables), picture and sound as
-      `ngpref --timing frames` in every frame of the 54 scenarios (the twenty-second round's C; the changes since
-      are not verified in all of them yet: `docs/plan.md`)
+      `tlcs900/function.py`, `profile.py`, `emit.py`; the runtime's `ngp/game.h` and `game.c`): 3117 functions,
+      0 gotos. Every target and register bank comes from the code and its data, with no recorded run
+      (`tools/static_targets.py`; what is not proved is in `docs/notes-rom.md`). Run from the hand-over on the
+      runtime's board with the decompiled sound (`ngpref_decompiled`), it has the same state (but the CPU's registers and
+      the stack, which the C keeps in its variables), picture and sound as `ngpref` in every frame of the 65 scenarios
+      (30-11-2026, `tools/run_scenarios.py`; `setup` up to the frame before its console goes off).
+      **Both sides share the sound's timing model, which does not always do what the original does** (`docs/plan.md`, the
+      twenty-fourth round). Three values that it loses, which no scenario shows, are still to be fixed (the same section)
 - [ ] The decompiled C cleaned: names, types, comments (`tools/noise_report.py` counts what is left)
 - [ ] The C's data from the assets, with no reads of the ROM by address (`tools/data_assets.py`,
-      `docs/notes-rom.md`): done but for 21421 bytes still taken from your dump, and the BIOS's bytes
-- [ ] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): with it, 32 of the
-      54 scenarios are identical to the reference in state, picture and sound; the other 22 have not been run with
-      its latest version
+      `docs/notes-rom.md`): every byte has an editable form. The pieces still need your dump for the sound driver's
+      code, and the tool does not take edited assets yet. A read where the assets have nothing gives 0 (19445 in one
+      scenario, the first test stage; 0 in the others)
+- [x] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): the scenarios above
+      are run with it. In two of them, its functions start at the same times as the reference's Z80's
 - [ ] `spa`, the game on SDL 3 for Windows (`game/`, `docs/notes-sdl.md`): built and run in a working copy before the last merges; not yet built from a
       clean checkout
 
@@ -104,7 +111,12 @@ As of 2026-11-29 (the twenty-third round):
 - `tools/console/`: [console-decomp](https://github.com/cheviman/console-decomp), the TLCS-900/H and the Neo Geo
   Pocket Color (submodule)
 - `runtime/`: the reader of your cartridge and BIOS (`rom_set.c`), for the tools that run the original code
-- `tests/controls/`: the scenarios, controls scripts for `ngpref` (format in console-decomp's `ngp/script.h`)
+- `tests/controls/`: the scenarios, controls scripts for `ngpref` (format in console-decomp's `ngp/script.h`);
+  `tests/scenarios.txt`, their list and order; `tests/coverage/`, what they leave, by how the game gets there
+- `tools/run_scenarios.py`: runs them on the reference and on the C, and compares the two (its checks:
+  `tools/test_run_scenarios.py`, `tools/power_off_rule.py`)
+- `tools/check_structure.py`: the structure test (each function's control flow, before and after it is written);
+  `tools/check_code_targets.py`: the targets that the C lacks; `tools/scenario_coverage.py`: what the scenarios run
 - `tools/ram_refs.py`: the instructions that read and write a RAM address or a record's field, with their widths
 - `tools/recompile.py`: the program translated to C an instruction at a time, with the BIOS's code it uses and the
   code it copies to RAM, into `build/generated/`
@@ -178,11 +190,22 @@ plays the sound): the hashes are the reference's, frame by frame.
     py tools/decompile_program.py --trace build/nsi.trace --jumps build/nsi.jumps --banks build/nsi.banks
     build/bin/ngpref_decompiled --nvram build/setup.nv --script tests/controls/neo_south_island.txt --timing frames --runtime-board --run-decompiled --state-skip 6B4C 6BFF --hashes build/nsi_decompiled.txt
 
-decompile the program (with the jumps, the banks and the BIOS's code the scenarios ran: every scenario's, for the
-whole game) and run the C from the hand-over on the runtime's board: the hashes, without the CPU's registers and the
-stack (`--state-skip`), are the reference's, frame by frame. `--checks` makes a jump to a target no scenario gave
-stop the program, and `--trace-functions` with `NGP_TRACE_FUNCTIONS=FILE` writes each function as it starts, to
+decompile the program (what it can reach, its targets and its banks come from the code; the trace, the jumps and the
+banks given are only checks of that: every scenario's, for the whole game) and run the C from the hand-over on the
+runtime's board: the hashes, without the CPU's registers and the stack (`--state-skip`), are the reference's, frame by
+frame. With `py tools/check_structure.py OUT` in its place (the same options), the structure test runs on each
+function as it is written; `--faults` plants a fault of each kind and looks for it. A jump to a target with no code
+always stops the program, and `--trace-functions` with `NGP_TRACE_FUNCTIONS=FILE` writes each function as it starts, to
 compare with the function entries of `ngpref --log`. `py tools/noise_report.py` counts what is left to clean.
+
+    py tools/run_scenarios.py build/scenarios/c --jobs 2
+    py tools/scenario_coverage.py report build/scenarios/*/*.trace
+
+run every scenario of `tests/scenarios.txt` on the reference and on the C with the decompiled sound, with all the
+options they need, and compare them in state, picture and sound (a run is kept, and used again only while everything
+it comes from is the same). Then say what their traces run, function by function. They need `build/setup.nv`, the
+decompiled sound with its `timing.txt` and the C's data in `assets/pieces/` (for now, with
+`py tools/data_assets.py --from-dump`).
 
 ## Thanks
 

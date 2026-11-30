@@ -1,0 +1,30 @@
+# The seventh entry of the special stage select, which is the shortest (337 steps of 2 frames), passed, from a console
+# set up and off (--nvram build/setup.nv): the debug menu by the poke at 499C, BEGINNING, the level select's cursor up
+# 3 times from 1-1, and A (810): the special stage select; down 6 times and A (1150). MUTEKI (67C0, the debug option
+# that the game has) is poked on at 900: with it, the game passes each checkpoint and the end, whatever the rings. No
+# scenario gets enough of them. Nothing pressed until 3600: one checkpoint, the end, and its results
+# must reach: 3D4AD4 3C903F 3C9057 ssc06_Flower ssc0A_Finish 3C9184 SSClrMsg1_Init SSClrMsg2_Show
+# may reach: SSClrMsg1_Wait SSClrMsg1_Exit SSSonic_GotEmr SSRes_DrawPic1 SSRes_DrawPic2 AddContinue
+# may reach: SSRes_ShowCont
+600 poke 499C DB
+650 press a
+700 press up
+730 press up
+760 press up
+810 press a
+900 poke 67C0 01
+950 press down
+980 press down
+1010 press down
+1040 press down
+1070 press down
+1100 press down
+1150 press a
+3600 press a
+3800 press a
+4000 press a
+4200 press a
+4400 press a
+4600 press a
+4800 press a
+5200 end

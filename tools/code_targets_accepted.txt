@@ -1,0 +1,218 @@
+# Name:        code_targets_accepted.txt
+# Description: what check_code_targets.py finds in the C that is right as it is, each with its reason
+# Version:     0.1.0
+# Created:     30-11-2026
+# Modified:    30-11-2026
+# Author:      Sebastian Toyos
+#
+# Kept by hand: the form is in check_code_targets.py (THE KIND | WHAT | WHERE | THE REASON). A line is added or
+# taken out only once it has been read, never just to make the check pass. The reasons come from the listing
+# (build/asm/Main.lst), the cartridge and the BIOS. They use nothing of decompile_program.py nor of static_targets.py,
+# and the two checks have to stay independent: where they differ, one is wrong, and neither is changed to be the same.
+# The counts are the ones of the C of 30-11-2026 with 3117 functions (s2).
+
+# 1. The numbers
+number (routine) | 3F1E2C | WAVE_OUT | DoDACStream: WAVE_OUT puts it in a timer's vector (3F1DC0), not in an object. Timer 0's and 2's have its case
+number (at an offset) | 3F1F0A | StopDACStream | nullsub_3's RETI: StopDACStream reads the vector's address from byte 8 of the channel's record and not 9 (3F1EF4), so it writes at 6FD406, 6FD806, 6FDC06 or 6FE006, where there is no memory
+number (given to others) | 3D002C | r12_Menu_Main | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | r12_Menu_GoBack | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | sub_3D6425 | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | sub_3D659E | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | sub_3D6651 | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | sub_3D66B0 | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | sub_3D670F | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | sub_3D676D | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D0008 | TrZoneTxt_Main | a sprite's x: LD IX, 8 (3D7A6A), after a pointer to 3Dxxxx in XIX. AddSpriteObject takes 16 bits
+number (given to others) | 3D0898 | sub_3DEB68 | 16 bits of a sprite: LD DE, 898h (3DEBB5), after a pointer to 3Dxxxx in XDE. AddSpriteObject takes 16 bits
+number (given to others) | 3E0511 | r19_Res_Load | two bytes: LD L, 11h and LD H, 5 (3E178C), after a pointer to 3Exxxx in XHL
+number (given to others) | 3E0008 | sub_3E4ED9 | a sprite's x: LD IX, 8 (3E4EF3), after a pointer to 3Exxxx in XIX. AddSpriteObject takes 16 bits
+number (given to others) | 3E000A | sub_3E4F11 | a sprite's x: LD IX, 0Ah (3E4F48, 3E4F72), after a pointer to 3Exxxx in XIX. AddSpriteObject takes 16 bits
+number (given to others) | 3E0809 | TitleAnim_Frame | two bytes: LD L, 9 and LD H, 8 (3E7C4E), after a pointer to 3Exxxx in XHL
+number (other) | 3E0000 | Obj49_DrawPcs | the high half of a table's address, whose low half is added up: byte_3E078F (3E0721)
+number (other) | 3E0000 | Obj66_Fly | the high half of a table's address, whose low half is added up: off_3E2D08 (3E2C10)
+number (other) | 3E0000 | Boss4_PanelBrk | the high half of a table's address, whose low half is added up: word_3E3676 (3E3430)
+number (other) | 3E0000 | SetDebrisShape | the high half of a table's address, whose low half is added up: byte_3E3680 (3E3669)
+number (other) | 3E0000 | AB_CycleTimer | the high half of a table's address, whose low half is added up: word_3E3FCE (3E3FBB)
+number (other) | 3E0000 | PuzzView_Load | the high half of a table's address, whose low half is added up: off_3E463D (3E4328)
+number (other) | 3E0000 | PuzzView_GetPic x2 | the high half of a table's address, whose low half is added up: byte_3E4688 and stru_3E4694 (3E45B9, 3E45C5)
+number (other) | 3F1CE0 | SerialCommInit | SerialComm_Int, which SerialCommInit copies to 6D26 (3F1CCC-3F1CD9): 6D26 is the one that is a target
+
+# 2. The tables
+switch's table | 39F4EA | 39F560 InitializeObj | the second long of a record of 8 bytes (+4), the unload routine: 39F259 puts it at +3Eh, and sub_39F265's switch has it. This switch goes by the first long
+switch's table | 39F52E | 39F560 InitializeObj | the second long of a record of 8 bytes (+4), the unload routine: 39F259 puts it at +3Eh, and sub_39F265's switch has it. This switch goes by the first long
+
+# 2. The switches whose table is not found, with the cases they have to have
+not followed | 3D1E5C 3D2A8D 3D2B70 3D2EEA 3D2EF4 3D2F24 3E05CB 3E3C92 3E3C97 | asJ9_CallCode | the routine after a script's asCall (3 bytes): the listing's 36 asCall name these 9
+not followed | 23EE4E 23EE5D | CopyFontTile | dword_5040: its 3 writes (23ED6D, 23EE3B, 23EE47) put CopyNumTiles or CopyNumTilesInv there
+not followed | 39DA67 39DAE0 39DB22 | DoHUD_Frame | +38h: the first long of the 5 records at 39DBBB (by game mode, 39DC48), put there at 39DC5A
+not followed | 39DCF2 39DDC5 | DoHUD_Frame | +3Ch: the second long of the 5 records at 39DBBB (by game mode, 39DC48), put there at 39DC5D
+not followed | 39F4D4 39F4EA 39F52E | sub_39F265 | +3Eh: the second long of the 4 records at 39F560, put there at 39F259
+not followed | 3A0EDA 3A1912 3A2036 3A269E 3A3486 3A3F4C 3D1869 | BossObj_Wait | LD XDE,(XHL) (3A065F): the first long of each of the 8 records that the table at 3A0663 points at (two of them are the same record)
+not followed | 3A124D 3A1CB4 3A2582 | BossEscapeEnd | +32h: of the constants that the listing puts there, only those of 3A11DD, 3A1C83 and 3A257B are code
+not followed | 23BECC 23BEE9 23BF0E 23BF2B 23BF54 23BF6C 3A59BE 3A59DB 3A5A16 3A5A29 3E8578 | Timer0Int | Timer0Callback: the listing's writes put these there (SetTmr0Callback's 4 calls, 23BEE3-23BF86 and 3A59B9-3A5A37)
+not followed | 3D7C1F 3D7C2A | PrintNum_Digit | XIY: LD XIY, PrintNum_Do16x8 (3D7BFC) or PrintNum_Do8x8 (3D7C6E), and nothing else has them
+not followed | FF1222 FF2BBD FF2C0C FF2C44 FF2C86 FF2CB4 FF2D27 FF2D33 FF2D3A FF2D4E FF2D6C | SYSTEM_CALL | FFFE00's entries for the numbers just before the 14 calls of SYSTEM_CALL (4 and 10h to 19h, each a constant)
+not followed | 2000A0 | Bios_VBlankInt x2 | the vector 6FCC: entry 5 of the table that 200074-200081 copies from 20024E to 6FB8
+not followed | 200243 | Bios_Z80Int | the vector 6FD0: entry 6 of the table at 20024E
+not followed | 3A59D4 3F1E2C | Bios_Timer0Int | the vector 6FD4: entry 7 of the table at 20024E, and WAVE_OUT's DoDACStream for its channel 0 (the game's one call, 23AFAB, has channel 2)
+not followed | 20024D 3F1E2C | Bios_Timer2Int | the vector 6FDC: entry 9 of the table at 20024E, and DoDACStream, which WAVE_OUT puts there for its channel 2
+not followed | 006D26 20024D FF2D03 | Bios_SerRxInt | the vector 6FE4: entry 11 of the table at 20024E, FF2D03 (Bios_ComInit) and 6D26, where SerialCommInit copies SerialComm_Int (3F1CD9-3F1CDB)
+not followed | 20024D FF2CF9 | Bios_SerTxInt | the vector 6FE8: entry 12 of the table at 20024E, and FF2CF9 (Bios_ComInit)
+not followed | FF1034 FF1440 FF27A2 | Bios_SysCallInt | FFFE00's entries for the numbers just before the game's SWI 1: 1 (20005B), 0 (2001FC) and 2 (23B238). The ones with 6 and 0F0h (237692, 2376A5) need 20001F at FFh, and it is 0 here
+
+# 3. The numbers of the data
+data | 3A0005 | Spr_022D_34E0 | part of a sprite (sprites/022D_34E0.spr)
+data | 3A0000 | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3E003A | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A00AA | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A00EA | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A000D | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3D000E | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A00EF | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3DFFDD | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3D003F | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3D083D | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3E03D5 | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A0FD5 | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3D0039 | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A003A | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3DFFFB | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3E003F | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3DFCDE | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A003F | SpriteTiles | pixels of tiles (sprites/Tiles.bin)
+data | 3A0000 | RingTileData | pixels of tiles (art/Ring_Tiles.bin)
+data | 3A0000 | TDat_245A2C | pixels of tiles (art/data_045A2C.til)
+data | 3A003A | TDat_245A2C | pixels of tiles (art/data_045A2C.til)
+data | 3D0015 | TDat_245A2C | pixels of tiles (art/data_045A2C.til)
+data | 3A0000 | TDat_2474EE | pixels of tiles (art/data_0474EE.til)
+data | 3D0015 | TDat_249010 | pixels of tiles (art/data_049010.til)
+data | 3A55EA | TDat_24AA32 | pixels of tiles (art/data_04AA32.til)
+data | 3A003A | TCard_TileData | pixels of tiles (art/data_04C436.til)
+data | 3A003A | TDat_24D052 | pixels of tiles (art/data_04D052.til)
+data | 3A003A | TDat_250462 | pixels of tiles (art/data_050462.til)
+data | 3A003A | TMap_251B4E | part of a tile map (art/data_051B4E.map)
+data | 3D003C | TMap_251B4E | part of a tile map (art/data_051B4E.map)
+data | 3D003C | TMap_252E52 | part of a tile map (art/data_052E52.map)
+data | 3E003D | SegaScr_ScrMap | part of a tile map (art/data_054B06.map)
+data | 3E003D | TMap_25545A | part of a tile map (art/data_05545A.map)
+data | 3E003D | TMap_25592A | part of a tile map (art/data_05592A.map)
+data | 3D00F5 | TDat_258532 | pixels of tiles (art/data_058532.til)
+data | 3D00F5 | TDat_259724 | pixels of tiles (art/data_059724.til)
+data | 3E000A | TDat_25A908 | pixels of tiles (art/data_05A908.til)
+data | 3E003F | TDat_25A908 | pixels of tiles (art/data_05A908.til)
+data | 3A0000 | TDat_25DD00 | pixels of tiles (art/data_05DD00.til)
+data | 3A0FEA | TDat_25DD00 | pixels of tiles (art/data_05DD00.til)
+data | 3DFFC0 | TDat_267812 | pixels of tiles (art/data_067812.til)
+data | 3D0015 | TDat_26DF3E | pixels of tiles (art/data_06DF3E.til)
+data | 3E003D | TMap_26F4F4 | part of a tile map (art/data_06F4F4.map)
+data | 3E003D | TMap_26F878 | part of a tile map (art/data_06F878.map)
+data | 3D003F | TDat_26FF30 | pixels of tiles (art/data_06FF30.til)
+data | 3A0000 | TDat_270868 | pixels of tiles (art/data_070868.til)
+data | 3E003D | TMap_273ACE | part of a tile map (art/data_073ACE.map)
+data | 3E003D | TMap_27437A | part of a tile map (art/data_07437A.map)
+data | 3A001A | Credits_Tile5 | pixels of tiles (art/data_086110.til)
+data | 3A003A | Credits_Tile5 | pixels of tiles (art/data_086110.til)
+data | 3D003C | End21_TMap | part of a tile map (art/data_087726.map)
+data | 3D003C | End22_TMap | part of a tile map (art/data_087A22.map)
+data | 3A0200 | End23_TMap | part of a tile map (art/data_087D1E.map)
+data | 3E003D | End23_TMap | part of a tile map (art/data_087D1E.map)
+data | 3D003C | Credits_ScrMap1 | part of a tile map (art/data_088A46.map)
+data | 3A00EA | TDat_28B1A0 | pixels of tiles (art/data_08B1A0.til)
+data | 3A00EA | TDat_28B462 | pixels of tiles (art/data_08B462.til)
+data | 3A00EA | TDat_28B704 | pixels of tiles (art/data_08B704.til)
+data | 3D1314 | TMap_28E95C | part of a tile map (art/data_08E95C.map)
+data | 3A0000 | LvlNS1_TileData | pixels of tiles (level/1-1_TileData.bin)
+data | 2000A2 | LvlNS1_TileData | pixels of tiles (level/1-1_TileData.bin)
+data | 3A0000 | LvlNS2_TileData | pixels of tiles (level/1-2_TileData.bin)
+data | 3A003A | LvlNS2_BlkPlane2 | part of a level's blocks (level/1-2_BlkPlane2.bin)
+data | 3A0000 | LvlNS2_PalsPlane1 | part of a level's palettes by block (level/1-2_PalsPlane1.bin)
+data | 3A0000 | LvlSP_TileData | pixels of tiles (level/2_TileData.bin)
+data | 3A0000 | LvlCC_TileData | pixels of tiles (level/3_TileData.bin)
+data | 3D00F7 | LvlCC_TileData | pixels of tiles (level/3_TileData.bin)
+data | 3A0030 | LvlCC1_BlkPlane2 | part of a level's blocks (level/3-1_BlkPlane2.bin)
+data | 20005B | LvlCC1_BlkPlane2 | part of a level's blocks (level/3-1_BlkPlane2.bin)
+data | 20005C | LvlCC1_BlkPlane2 | part of a level's blocks (level/3-1_BlkPlane2.bin)
+data | 3E0034 | LvlCC1_BlkPlane2 | part of a level's blocks (level/3-1_BlkPlane2.bin)
+data | 3A0000 | LvlAR_TileData | pixels of tiles (level/4_TileData.bin)
+data | 3D0039 | LvlAR1_BlkPlane2 | part of a level's blocks (level/4-1_BlkPlane2.bin)
+data | 3E003A | LvlAR1_BlkPlane2 | part of a level's blocks (level/4-1_BlkPlane2.bin)
+data | 3A0021 | LvlAR1_BlkPlane2 | part of a level's blocks (level/4-1_BlkPlane2.bin)
+data | 3A2800 | LvlObj_AR1 | two words of the act's objects (level/4-1_Objects.bin)
+data | 3A0119 | LvlObj_AR1 | two words of the act's objects (level/4-1_Objects.bin)
+data | 3A012A | LvlObj_AR1 | two words of the act's objects (level/4-1_Objects.bin)
+data | 3D0129 | LvlObj_AR1 | two words of the act's objects (level/4-1_Objects.bin)
+data | 3A0000 | LvlObj_AR2 | two words of the act's objects (level/4-2_Objects.bin)
+data | 3A0000 | LvlSC_TileData | pixels of tiles (level/5-1_TileData.bin)
+data | 3E003A | LvlSC_BlkPlane2 | part of a level's blocks (level/5-1_BlkPlane2.bin)
+data | 3A0000 | LvlAB_TileData | pixels of tiles (level/5-2_TileData.bin)
+data | 3A0031 | LvlAB_BlkPlane2 | part of a level's blocks (level/5-2_BlkPlane2.bin)
+data | 3A0000 | LvlGA_TileData | pixels of tiles (level/6_TileData.bin)
+data | 3A0005 | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 200065 | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 3A0067 | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 200226 | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 2000AB | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 2000B3 | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 3E0015 | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 200178 | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 3A001D | LvlGA1_BlkPlane2 | part of a level's blocks (level/6-1_BlkPlane2.bin)
+data | 200178 | LvlGA2_BlkPlane2 | part of a level's blocks (level/6-2_BlkPlane2.bin)
+data | 3A0000 | LvlLU_TileData | pixels of tiles (level/7_TileData.bin)
+data | 3E003F | SSTDat_3A7ABC | pixels of tiles (art/special/data_1A7ABC.til)
+data | 3E0000 | SSTDat_3ACFB6 | pixels of tiles (art/special/data_1ACFB6.til)
+data | 3A003F | SSTDat_3B4382 | pixels of tiles (art/special/data_1B4382.til)
+data | 3A003F | SSTDat_3B61C4 | pixels of tiles (art/special/data_1B61C4.til)
+data | 3E0048 | SndGrp_03 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_03 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_03 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_09 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_09 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0048 | SndGrp_0C | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_0C | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_0C | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0048 | SndGrp_16 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_16 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_16 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0048 | SndGrp_17 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_17 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_17 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_18 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_18 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0048 | SndGrp_19 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_1C | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_1C | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0043 | SndGrp_1E | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3D003C | SndGrp_1E | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 3E0048 | SndGrp_21 | part of a sound group, which starts with DW lines: its places are offsets of 16 bits
+data | 200040 | off_20001C | the cartridge's header: EntryPoint, which the BIOS hands over to (ngp_game_entry, and not the code table)
+data | 3CFFFF | HidSonic_Tiles | pixels of tiles (art/HiddenSonic_Tiles.bin)
+data | 3CFFFF | TDat_262E22 | pixels of tiles (art/data_062E22.til)
+
+# 4. The places with no target
+no target | ngp_unknown_call(xwa0, 0x2000E7u); | VBlankInt | dword_4006, which is 0: 200168 puts 0 there, 2000E1 clears it, and only 20022E (SetVBlankCallbk, which nothing calls) puts something else
+no target | ngp_invalid_jump(0xFF204Au); | Bios_PowerInt | the BIOS's cold start, with WDMOD's bit 4 clear: the C only writes 14h and F0h there, which have it. The C stops if it gets here
+no target | ngp_invalid_jump(0xFF1980u); x2 | Bios_PowerInt | the BIOS's way out when PowerState is not 5AA5h, and nothing in the C writes PowerState. The C stops if it gets here
+no target | ngp_invalid_jump(ngp_read32(0x3FFF00u) & 0xFFFFFFu); | Bios_PowerInt | with CCh at 9FFFF7, in the second flash chip, which this cartridge does not have. The C stops if it gets here
+no target | ngp_invalid_jump(ngp_read32(0x3FFF20u) & 0xFFFFFFu); | Bios_PowerInt | with 33h at 9FFFF8, in the second flash chip, which this cartridge does not have. The C stops if it gets here
+
+# How much it looked at
+count | 3117 | functions | what s2 has
+count | 1672 | addresses in the code table | what s2 has
+count | 227 | cases | what s2 has
+count | 49979 | instructions | what s2 has
+count | 1770 | numbers (routine) | what s2 has
+count | 488 | numbers (new object) | what s2 has
+count | 19 | numbers (callback) | what s2 has
+count | 4 | numbers (at an offset) | what s2 has
+count | 0 | numbers (routine (the BIOS's)) | what s2 has
+count | 0 | numbers (new object (the BIOS's)) | what s2 has
+count | 4 | routines in the table at 39C431 | what s2 has
+count | 2 | routines in the table at 3E15AC | what s2 has
+count | 67 | switches | what s2 has
+count | 0 | of them with no stop in their default | what s2 has
+count | 28 | tables of longs | what s2 has
+count | 497 | entries | what s2 has
+count | 17 | tables of jumps | what s2 has
+count | 3 | tables of numbers | what s2 has
+count | 1 | tables of numbers of 3 bytes | what s2 has
+count | 560 | longs of the data that are an instruction's address | what s2 has

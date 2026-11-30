@@ -3,9 +3,9 @@ Name:        data_assets.py
 Description: the program's data as the game's runtime loads it (assets/pieces/): built from the editable assets
              tools/extract_assets.py writes, cut into named pieces at the addresses the program has them at, and
              the check that they are the cartridge's and the BIOS's bytes
-Version:     0.1.0
+Version:     0.6.0
 Created:     29-11-2026
-Modified:    29-11-2026
+Modified:    30-11-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -13,26 +13,58 @@ The decompiled C reads the cartridge's and the BIOS's data by name (its tables: 
 registry) and by the address the program works out or keeps (data_at, and its reads over the console's bus): both
 through the index of the pieces (console-decomp's ngp/data_assets.h), never a dump. This writes those pieces.
 
-The cartridge's bytes come from the forms (tools/extract_assets.py's: each binary file of assets.txt from its PNG,
-text or WAV, the listing's palettes, scripts, texts, tables and tile data from theirs), and where the listing's data
-has no form yet, from the dump (counted). Which bytes are the program's data: the listing's data and binary files
-(build/asm/cartridge_map.tsv's data and binclude rows) below the save area, which is the flash the board keeps
-(3F8000-3FFFFF); in the BIOS, which has no listing, the system calls' table and the vectors (FFFE00-FFFFFF), the
-bytes ngpref --rom-reads saw read as data in the scenarios run (build/runs/*.reads), and the registry's tables;
-and any byte of a code row the reads saw read as data. A piece starts where the data does, at every label of
-symbols.txt, every binary file and every table of the registry, and takes the name there (the table's, the label's,
-the binary file's), else the last named piece's and its offset (SndDrvData_8F), or in the BIOS bios_ADDRESS.
+Every byte comes from a form of tools/extract_assets.py: each binary file of assets.txt from its PNG, text or WAV, the
+listing's palettes, scripts, texts, tables, records and tile data, and the BIOS's tables, from theirs. Of the Z80
+driver (sound/SoundDriver.bin, records.txt's "z80" line) only its data is there, from its tables: the rest, its code
+and its variables, is zeros, and z80_code.txt says where the dump has anything else (the bytes of the Z80's RAM, FIRST
+LAST, with none of the dump's): the C has that code, and the reference's RAM is compared with zeros there.
+Which bytes are the program's data: the listing's data and binary files (build/asm/cartridge_map.tsv's data and
+binclude rows) below the save area, which is the flash the board keeps (3F8000-3FFFFF), but for what
+tools/forms/records.txt says nothing reads; and records.txt's other tables: the BIOS's that the game reads after the
+hand-over, and the few places the program takes as numbers past the end of a table, where its code is. What else
+the scenarios read of the dumps (ngpref --rom-reads: build/runs/*.reads) is no data:
+  - the code the program copies to the RAM (records.txt's "copied" lines), which the C has as functions;
+  - the byte after a stretch of data, which a reader takes and drops (PAST_READERS): a byte of zero is there in its
+    place, after every stretch, as no scenario goes through them all. Not after the numbers past a table's end:
+    nothing but a wrong index reads there, and a zero would hide it;
+  - in the BIOS, what it reads before it hands over to the game, and after the game turns the console off (the
+    reads' files do not say when: docs/notes-rom.md has how it was found, from the C's calls).
+A read of any other byte of the cartridge fails. --from-dump also writes the first and the last, and the Z80's code, as the dumps have
+them, and counts them, for a C that still copies its code and goes on to the BIOS's power off, or for the driver on a
+Z80 core: a step on the way, as the pieces must hold none of the program's code.
+
+A piece starts where the data does, at every label of symbols.txt, every binary file, every table of records.txt and
+every one of the registry, and takes the name there (the registry's, the label's, the binary file's), else the last
+named piece's and its offset (SndDrvData_8F), or data_ADDRESS. A label inside a table of records.txt does not cut it.
+
+A pointer is written by the name of what it points at, where its form names it and it is a piece's place (NAME, or
+NAME+0xNN inside it) or a code place: what the address is comes from the index when the pieces are loaded. The rest
+(the RAM, the registers, code with no label) are numbers.
+  ref NAME...          4 bytes: the address
+  ref24 NAME...        3 bytes: the address
+  ref16 NAME...        2 bytes: the low word of an address in 200000-20FFFF (the sprites', Player_SprList's)
+  dist16 NAME FROM     2 bytes: how far NAME is from FROM, at most FFFFh (the tables of distances from their start)
+A name is NAME or NAME+0xNN. --no-refs writes every byte as hex, for a loader that only knows ref.
+
+A piece whose reader goes on into the next one is said in follows.txt ("SECOND FIRST": SECOND comes right after
+FIRST): what the forms' last lines say (tools/forms/order.py), each sequence's header and its file, the font's tiles
+(one array, by the letter's code), and what tools/forms/follows.txt adds, with why. No other two pieces need to be
+neighbours, but for the byte after a piece that a reader takes and drops.
 
 Written, in --out: pieces.txt (a piece a line: NAME ADDRESS FILE) and FILE.txt by subject (sprites, art, level,
-sound, script, text, data, tiles, listing, bios): each piece's [NAME] and its bytes as hex lines. They are a build of
-the assets for the runtime, not a form to edit: an edited form reaches the game when this runs again.
+sound, script, text, data, tiles, tables, listing, bios): each piece's [NAME], its bytes as hex lines and its pointers
+as above; code.txt (the code places the pointers name: NAME ADDRESS); and follows.txt. They are a build of the assets
+for the runtime, not a form to edit: an edited form reaches the game when this runs again.
 With --check, nothing is written: every byte the forms build is the dump's, and the pieces in --out are what the
-forms build (the BIOS's: its dump's), every table of the registry is a piece of its name at its address, every byte
-of the program's data is in a piece and none of the save area is; it exits 1 on any failure.
-  py tools/data_assets.py [--rom FILE] [--bios FILE] [--forms assets] [--out assets/pieces] [--table FILE]
-                          [--reads FILE...] [--check]
+forms build (the pointers worked out from their names, as the loader does), what follows what is as follows.txt
+says, every table of the registry is a piece of its name at its address, every byte of the program's data has
+a form, none of the save area's is in a piece, and none of a code row is, but the numbers past a table's end; it
+exits 1 on any failure.
+  py tools/data_assets.py [--rom FILE] [--bios FILE] [--forms assets] [--out assets/pieces] [--map FILE]
+                          [--table FILE] [--reads FILE...] [--from-dump] [--no-refs] [--check]
 """
 import argparse
+import bisect
 import glob
 import os
 import re
@@ -41,12 +73,21 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import extract_assets as xa  # noqa: E402
+from forms import bounds  # noqa: E402
+from forms.order import goes_on, read_follows, sections_of  # noqa: E402
 
-BIOS_BASE = 0xFF0000
-BIOS_TABLES = ((0xFFFE00, "BiosCallTable"), (0xFFFF00, "BiosVectors"))    # the system calls', the vectors
+BIOS_BASE = xa.BIOS_BASE
+# The readers that take the byte after their data, whose value does not matter: a 3-byte address read as 4 bytes and
+# cut to 3 (the animation script's jump, and the last script of boss 6's spin), and the look at the letter after a
+# text's end for a voicing mark (JIS X 0201's DE and DF: --check finds that none is there).
+PAST_READERS = {0x23E5C0: "as2_Jump", 0x3A519E: "Boss6_SpinSpr", 0x23EF65: "PrintText", 0x23EF6A: "PrintText"}
+VOICING_MARKS = (0xDE, 0xDF)
 SIZES = {"u8": 1, "s8": 1, "u16": 2, "s16": 2, "u32": 4, "s32": 4}
 REGISTRY = re.compile(r'^\t\{ "(\w+)", 0x([0-9A-F]{6})u, &\w+_data \},$')
 HEX_LINE = 32
+SPRITES_BASE = 0x200000    # where the low words' addresses are
+REF_ITEMS = {("address", 4): "ref", ("address", 3): "ref24", ("low", 2): "ref16"}
+REF_SIZES = {"ref": 4, "ref24": 3, "ref16": 2, "dist16": 2}
 
 
 def read_map(path):
@@ -62,15 +103,17 @@ def read_map(path):
 
 
 def read_reads(paths):
-	"""Every byte address ngpref --rom-reads files list."""
-	found = set()
+	"""{byte address: the PCs that read it} of ngpref --rom-reads files."""
+	found = {}
 	for path in paths:
 		with open(path, encoding="utf-8") as f:
 			for line in f:
 				if line.startswith("#") or not line.strip():
 					continue
-				first, last = (int(value, 16) for value in line.split()[1].split("-"))
-				found.update(range(first, last + 1))
+				pc, span = line.split()
+				first, last = (int(value, 16) for value in span.split("-"))
+				for address in range(first, last + 1):
+					found.setdefault(address, set()).add(int(pc, 16))
 	return found
 
 
@@ -88,19 +131,19 @@ def typed_sizes(path):
 	with open(path, encoding="latin-1") as f:
 		for line in f:
 			words = line.partition("#")[0].split()
-			if len(words) == 4 and words[1] == "data":
+			if len(words) == 4 and words[1] == "data" and xa.SYMBOL_ADDRESS.fullmatch(words[0]):
 				m = re.fullmatch(r"([us](?:8|16|32))(?:\[(\d+)\])?", words[3])
 				if m:
 					sizes[int(words[0], 16)] = SIZES[m.group(1)] * int(m.group(2) or 1)
 	return sizes
 
 
-def build_from_forms(rom, entries, symbols, symbols_path, forms, failures):
-	"""The cartridge's bytes as the forms build them: (built, source), source[offset] the subject of each byte
-	('' where no form put it), as extract_assets.py --check builds them."""
-	built = bytearray(len(rom))
-	source = [""] * len(rom)
-	tile_counts = {}
+def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, failures):
+	"""What the forms build, as extract_assets.py --check builds it: ({address: byte}, {address: its subject}, the
+	pointers the forms name (address, bytes, how), {(first, second)} of the places where a reader goes on from what
+	starts at 'first' into what starts at 'second')."""
+	built, source, refs, follows = {}, {}, [], set()
+	tile_counts, paths = {}, xa.level_paths(entries)
 	tiles_txt = os.path.join(forms, "tiles.txt")
 	if os.path.exists(tiles_txt):
 		for line in xa.read_lines(tiles_txt):
@@ -109,9 +152,8 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, failures):
 				tile_counts[parts[0]] = int(parts[1])
 
 	def put(address, data, subject):
-		offset = address - xa.CARTRIDGE_BASE
-		built[offset:offset + len(data)] = data
-		for at in range(offset, offset + len(data)):
+		for at, byte in enumerate(data, address):
+			built[at] = byte
 			source[at] = subject
 
 	for address, length, path, label in entries:
@@ -120,7 +162,10 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, failures):
 		form = xa.form_of(path)
 		if not xa.form_fits(form, path, expected):
 			form = "raw"
-		data = xa.build_back(form, path, forms, tile_counts)
+		if form == "driver":
+			put(address, bytes(length), path.split("/")[0])
+			continue
+		data = xa.build_back(form, path, forms, tile_counts, paths, address, refs)
 		if isinstance(data, str):
 			failures.append(f"{path}: {data}")
 			continue
@@ -142,19 +187,56 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, failures):
 	sprite_names = {address: path for address, length, path, label in entries if path.endswith(".spr")}
 	sprite_addresses = {path: address for address, path in sprite_names.items()}
 	runs = xa.listing_runs(rom, symbols, xa.read_data_labels(symbols_path), names,
-		[address for address, length, path, label in entries])
+		[address for address, *_ in entries + gaps], records)
 	for family, sections, end in runs:
 		base = sections[0][0]
 		expected = rom[base - xa.CARTRIDGE_BASE:end - xa.CARTRIDGE_BASE]
 		if not xa.run_fits(family, expected, base, sections, label_names, sprite_names):
 			continue
-		data = xa.run_back(family, xa.run_path(forms, family, sections), base, label_addresses, sprite_addresses,
-			len(expected))
+		path = xa.run_path(forms, family, sections)
+		data = xa.run_back(family, path, base, label_addresses, sprite_addresses, len(expected), refs)
 		if isinstance(data, str):
 			failures.append(f"{sections[0][1]}: {data}")
 			continue
 		put(base, data, family)
-	return built, source
+		if family == "script":
+			failures.extend(bounds.check_script(os.path.relpath(path, forms).replace(os.sep, "/"), xa.read_lines(path),
+				label_addresses))
+		ends = [section[0] for section in sections[1:]] + [end]
+		if family == "tiles":
+			follows.update((section[0], after) for section, after in zip(sections, ends[:-1]))
+			continue
+		with open(path, encoding="utf-8" if family == "text" else "latin-1") as f:
+			written = sections_of(f)
+		for section, after, (kind, _, lines) in zip(sections, ends, written):
+			if kind == "seq" or goes_on(kind, lines):
+				follows.add((section[0], after))
+	going_on = []
+	for table, name, data in xa.tables_back(forms, records, names, sprite_addresses, failures, refs, going_on):
+		put(table.address, data, "tables" if table.address < BIOS_BASE else "bios")
+		if table.address in going_on:
+			follows.add((table.address, table.address + table.length))
+	return built, source, refs, follows
+
+
+def worked_out(words, places):
+	"""The bytes of a pointer item of the pieces, from its words and {name: address}, as the loader works them out; or
+	None."""
+	def address(word):
+		name, plus, offset = word.partition("+")
+		return places[name] + int(offset or "0", 16) if name in places else None
+
+	kind, names = words[0], [address(word) for word in words[1:]]
+	if None in names or not names or (kind == "dist16" and len(names) != 2):
+		return None
+	if kind == "dist16":
+		names = [names[0] - names[1]]
+	elif kind == "ref16":
+		names = [name - SPRITES_BASE for name in names]
+	limit = 1 << 8 * REF_SIZES[kind]
+	if not all(0 <= name < limit for name in names):
+		return None
+	return b"".join(name.to_bytes(REF_SIZES[kind], "little") for name in names)
 
 
 def cut(addresses, starts, named, first_name):
@@ -188,7 +270,7 @@ def cut(addresses, starts, named, first_name):
 def main():
 	parser = argparse.ArgumentParser(description="The program's data as the game loads it, from the assets.")
 	parser.add_argument("--rom")
-	parser.add_argument("--bios", default=os.path.join(ROOT, "rom", "ngpcbios.rom"))
+	parser.add_argument("--bios")
 	parser.add_argument("--assets", default=os.path.join(ROOT, "assets.txt"))
 	parser.add_argument("--symbols", default=os.path.join(ROOT, "symbols.txt"))
 	parser.add_argument("--forms", default=os.path.join(ROOT, "assets"))
@@ -196,81 +278,192 @@ def main():
 	parser.add_argument("--table", default=os.path.join(ROOT, "build", "decompiled", "table.c"))
 	parser.add_argument("--reads", nargs="*", default=sorted(glob.glob(os.path.join(ROOT, "build", "runs", "*.reads"))))
 	parser.add_argument("--out", default=os.path.join(ROOT, "assets", "pieces"))
+	parser.add_argument("--from-dump", action="store_true", help="also what a C that still copies its code to the RAM "
+		"and goes on to the BIOS's power off reads, as the dumps have it")
+	parser.add_argument("--no-refs", action="store_true", help="every byte as hex, for a loader that only knows ref")
 	parser.add_argument("--check", action="store_true")
 	args = parser.parse_args()
 
 	rom_path = args.rom or xa.find_rom(os.path.join(ROOT, "rom"))
 	if not rom_path:
 		sys.exit("no cartridge dump in rom/ (Sonic Pocket Adventure, World)")
+	bios_path = args.bios or xa.find_bios(os.path.join(ROOT, "rom"))
+	if not bios_path:
+		sys.exit("no BIOS dump in rom/ (Neo Geo Pocket Color)")
 	with open(rom_path, "rb") as f:
 		rom = f.read()
-	with open(args.bios, "rb") as f:
+	with open(bios_path, "rb") as f:
 		bios = f.read()
 	entries = xa.read_assets(args.assets)
 	symbols = xa.read_cartridge_symbols(args.symbols)
+	records, gaps, copies, drivers = xa.read_records()
 	failures = []
-	built, source = build_from_forms(rom, entries, symbols, args.symbols, args.forms, failures)
-	formed = sum(1 for subject in source if subject)
-	for offset, subject in enumerate(source):
-		if subject and built[offset] != rom[offset]:
-			failures.append(f"{xa.CARTRIDGE_BASE + offset:06X}: the form of {subject} builds {built[offset]:02X}, "
-				f"the dump has {rom[offset]:02X}")
+	built, source, refs, follows = build_from_forms(rom, entries, symbols, args.symbols, args.forms, records, gaps, failures)
+	failures.extend(bounds.check_bytes(built, source))
+
+	def dumped(address):
+		return xa.dump_bytes(rom, bios, address, 1)[0]
+
+	# the Z80's driver: what is in no table of it is zeros, where the dump has its code or a zero
+	z80 = {at for address, length, _ in drivers for at in range(address, address + length)}
+	for table in records:
+		z80.difference_update(range(table.address, table.address + table.length))
+	z80_code = {at for at in z80 if dumped(at)}
+	for address in sorted(set(built) - z80):
+		if built[address] != dumped(address):
+			failures.append(f"{address:06X}: the form of {source[address]} builds {built[address]:02X}, the dump has "
+				f"{dumped(address):02X}")
 
 	# the program's data
 	rows = read_map(args.map)
 	reads = read_reads(args.reads)
 	registry = read_registry(args.table)
 	sizes = typed_sizes(args.symbols)
-	data = set()
-	code_read = 0
+	code, data, unread = set(), set(), set()
+	for address, length, _ in gaps:
+		unread.update(range(address, address + length))
+	for table in records:
+		(unread if table.unused else data).update(range(table.address, table.address + table.length))
 	for start, length, kind in rows:
 		if kind in ("data", "binclude"):
-			data.update(at for at in range(start, start + length) if at < xa.SAVE_AREA)
-	for at in reads:
-		if xa.CARTRIDGE_BASE <= at < xa.SAVE_AREA and at not in data:
-			data.add(at)
-			code_read += 1
-	data.update(range(BIOS_TABLES[0][0], 0x1000000))
-	data.update(at for at in reads if at >= BIOS_BASE)
+			data.update(at for at in range(start, start + length) if at < xa.SAVE_AREA and at not in unread)
+		else:
+			code.update(range(start, start + length))
 	for name, address in registry:
 		data.update(range(address, address + sizes.get(address, 1)))
-	from_dump = 0
-	for at in data:
-		offset = at - xa.CARTRIDGE_BASE
-		if at < BIOS_BASE and not source[offset]:
-			built[offset] = rom[offset]
-			source[offset] = "listing"
-			from_dump += 1
+	past = {at for at in data if at in code}
+	copied = {at for address, length, _ in copies for at in range(address, address + length)}
+	after = {at + 1 for at in data - past if at < xa.SAVE_AREA} - data - {xa.SAVE_AREA}
+	boot = set()
+	for at in sorted(reads):
+		if at in data or at in copied or xa.SAVE_AREA <= at < xa.CARTRIDGE_BASE + xa.ROM_SIZE:
+			continue
+		if at >= BIOS_BASE:
+			boot.add(at)
+		elif xa.CARTRIDGE_BASE <= at < xa.SAVE_AREA and not (at in after and reads[at] <= set(PAST_READERS)):
+			failures.append(f"{at:06X}: a scenario reads it ({', '.join(f'{pc:06X}' for pc in sorted(reads[at]))}), and "
+				"it is no data of the program's")
+	for at in sorted(data - set(built)):
+		failures.append(f"{at:06X}: no form")
+	data &= set(built)
+	for at in sorted(after):
+		if built.get(at - 1) == 0 and dumped(at) in VOICING_MARKS and source[at - 1] == "text":
+			failures.append(f"{at:06X}: a voicing mark after a text")
+	formed = len(data - z80_code)
+	from_dump = set()
+	if args.from_dump:
+		from_dump = ((copied | boot) - data) | z80_code
+		for at in from_dump:
+			built[at] = dumped(at)
+			source.setdefault(at, "bios" if at >= BIOS_BASE else "dump")
+		data |= from_dump
+	after -= from_dump
+	for at in after:
+		built[at] = 0
+	source.update({at: source.get(at - 1, "") for at in sorted(after)})
+	data |= after
 
 	# the pieces
 	tables = {address: name for name, address in registry}
 	labels = {}
 	for address, name in symbols:
 		labels.setdefault(address, name)
+	called = xa.table_names(records, xa.read_all_symbols(args.symbols))
 	files = {address: label for address, length, path, label in entries}
-	starts = set(tables) | set(labels) | set(files) | {address for address, _ in BIOS_TABLES}
-	bios_names = dict(BIOS_TABLES)
+	inside = {at for table in records for at in range(table.address + 1, table.address + table.length)}
+	starts = (set(tables) | ((set(labels) | set(files)) - inside) | set(called)) - after
 
 	def named(address):
-		return tables.get(address) or labels.get(address) or files.get(address) or bios_names.get(address)
+		return tables.get(address) or labels.get(address) or files.get(address) or called.get(address)
 
 	def first_name(address, last_name, last_start):
-		if address >= BIOS_BASE or last_name is None:
-			return f"bios_{address:06X}" if address >= BIOS_BASE else f"data_{address:06X}"
-		return f"{last_name}_{address - last_start:X}"
+		return f"bios_{address:06X}" if address >= BIOS_BASE else f"data_{address:06X}"
 
 	pieces = cut(sorted(data), starts, named, first_name)
 
 	def bytes_of(address, length):
-		if address >= BIOS_BASE:
-			return bios[address - BIOS_BASE:address - BIOS_BASE + length]
-		return bytes(built[address - xa.CARTRIDGE_BASE:address - xa.CARTRIDGE_BASE + length])
+		return bytes(built[at] for at in range(address, address + length))
 
 	def group_of(address):
-		return "bios" if address >= BIOS_BASE else source[address - xa.CARTRIDGE_BASE]
+		return source[address]
 
+	# the pointers: each one's place by name
+	first = [address for address, _, _ in pieces]
+	piece_names = {address: name for address, _, name in pieces}
+	all_names = xa.read_all_symbols(args.symbols)
+	all_names.update(labels)
+	code_places = {}
+
+	def place(address):
+		"""What is at an address, by name: a piece's place or a code place, or None."""
+		k = bisect.bisect_right(first, address) - 1
+		if address in data and address not in after:
+			start = first[k]
+			return piece_names[start] + (f"+0x{address - start:X}" if address > start else "")
+		if address in all_names and (address in code or address >= BIOS_BASE):
+			code_places[all_names[address]] = address
+			return all_names[address]
+		return None
+
+	items, numbers = {}, 0
+	for at, size, how in [] if args.no_refs else refs:
+		value = sum(built[at + k] << 8 * k for k in range(size) if at + k in built)
+		where = first[bisect.bisect_right(first, at) - 1]
+		if at not in data or first[bisect.bisect_right(first, at + size - 1) - 1] != where:
+			if at in data:
+				failures.append(f"{at:06X}: a pointer in two pieces")
+			continue
+		if isinstance(how, int):
+			target, base = place(how + value), place(how)
+			items[at] = (size, f"dist16 {target} {base}") if target and base else None
+		else:
+			target = place(value + SPRITES_BASE if how == "low" else value)
+			items[at] = (size, f"{REF_ITEMS[how, size]} {target}") if target else None
+		if items[at] is None:
+			del items[at]
+			numbers += 1
+	for name in set(code_places) & set(piece_names.values()):
+		failures.append(f"{name}: a code place and a piece")
+
+	# (the driver's pieces are one copy to the Z80's RAM)
+	for address, length, _ in drivers:
+		inner = [start for start, _, _ in pieces if address <= start < address + length]
+		follows.update(zip(inner, inner[1:]))
+
+	# what goes on into what
+	ends = {address + length: name for address, length, name in pieces}
+	going = {}
+	for first_at, second_at, _ in read_follows():
+		follows.add((first_at, second_at))
+	for first_at, second_at in sorted(follows):
+		if first_at in unread:
+			continue
+		if second_at not in piece_names or second_at not in ends or not any(
+				address <= first_at < address + length and address + length == second_at for address, length, _ in pieces):
+			failures.append(f"{first_at:06X}: {second_at:06X} does not come right after it")
+			continue
+		going[piece_names[second_at]] = ends[second_at]
+
+	if not failures:
+		raw = sum(length for _, length, path, _ in entries if xa.form_of(path) == "raw")
+		print(f"{formed} bytes from the forms, {raw} of them raw and {len(past)} numbers past a table's end; "
+			f"{len(after)} of zero after the data; {len(from_dump)} from the dumps. Left out: "
+			f"{len(z80_code - from_dump)} of the Z80's code (zeros), {len(copied - from_dump)} of code copied to the RAM, "
+			f"{len(unread)} nothing reads, and {len(boot - from_dump)} of the BIOS's the scenarios read outside the game")
+	z80_lines = []
+	for at in sorted(z80_code - from_dump):
+		at -= drivers[0][0]
+		if z80_lines and z80_lines[-1][1] == at - 1:
+			z80_lines[-1][1] = at
+		else:
+			z80_lines.append([at, at])
+	z80_lines = [(f"{start:04X}", f"{last:04X}") for start, last in z80_lines]
 	if args.check:
-		check(args, pieces, registry, bytes_of, group_of, rom, bios, failures)
+		print_pointers(items, numbers, code_places, going)
+		if read_pairs(os.path.join(args.out, "z80_code.txt"), failures) != z80_lines:
+			failures.append("z80_code.txt: not where the driver's code is")
+		check(args, pieces, registry, bytes_of, dumped, after | (z80_code - from_dump),
+			(code - past - copied) if args.from_dump else code - past, code_places, going, failures)
 		return
 	if failures:
 		print("\n".join(failures[:20]))
@@ -292,19 +485,51 @@ def main():
 			f.write(f"# {group}: the pieces' bytes (tools/data_assets.py), a section a piece\n")
 			for address, length, name in members:
 				f.write(f"[{name}]\n")
-				data_bytes = bytes_of(address, length)
-				for at in range(0, len(data_bytes), HEX_LINE):
-					f.write("hex " + data_bytes[at:at + HEX_LINE].hex().upper() + "\n")
+				at, end = address, address + length
+				while at < end:
+					if at in items:
+						size, item = items[at]
+						f.write(item + "\n")
+						at += size
+						continue
+					stop = next((k for k in range(at, min(at + HEX_LINE, end)) if k in items), min(at + HEX_LINE, end))
+					f.write("hex " + bytes_of(at, stop - at).hex().upper() + "\n")
+					at = stop
+	with open(os.path.join(args.out, "code.txt"), "w", encoding="utf-8", newline="\n") as f:
+		f.write("# the code places the pieces' pointers name: NAME ADDRESS\n")
+		for name, address in sorted(code_places.items(), key=lambda item: item[1]):
+			f.write(f"{name} {address:06X}\n")
+	with open(os.path.join(args.out, "follows.txt"), "w", encoding="utf-8", newline="\n") as f:
+		f.write("# the pieces a reader goes on into from the one before: SECOND FIRST (SECOND comes right after FIRST)\n")
+		for second, before in going.items():
+			f.write(f"{second} {before}\n")
+	with open(os.path.join(args.out, "z80_code.txt"), "w", encoding="utf-8", newline="\n") as f:
+		f.write("# where the Z80's RAM has the driver's code, which the pieces have as zeros: FIRST LAST\n")
+		for start, last in z80_lines:
+			f.write(f"{start} {last}\n")
+	print_pointers(items, numbers, code_places, going)
 	for group, members in sorted(groups.items()):
 		print(f"{group}: {len(members)} pieces, {sum(length for _, length, _ in members)} bytes")
-	bios_bytes = sum(length for address, length, _ in pieces if address >= BIOS_BASE)
-	print(f"pieces: {len(pieces)}, {sum(length for _, length, _ in pieces)} bytes; {formed} from the forms, "
-		f"{from_dump} from the dump (the listing's data with no form yet: {from_dump - code_read}, code read as data: "
-		f"{code_read}), {bios_bytes} of the BIOS")
+	print(f"pieces: {len(pieces)}, {sum(length for _, length, _ in pieces)} bytes")
 
 
-def check(args, pieces, registry, bytes_of, group_of, rom, bios, failures):
-	"""The pieces in --out against what the forms build and the dumps hold."""
+def print_pointers(items, numbers, code_places, going):
+	kinds = {}
+	for _, item in items.values():
+		kinds[item.split()[0]] = kinds.get(item.split()[0], 0) + 1
+	print("pointers by name: " + ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items())) + f" ({numbers} "
+		f"the forms name are numbers: what they point at is no piece or code place), {len(code_places)} code places; "
+		f"{len(going)} pieces that follow another")
+
+
+def check(args, pieces, registry, bytes_of, dumped, after, code, code_places, going, failures):
+	"""The pieces in --out against what the forms build and the dumps hold ('after' the bytes of zero after the
+	data), with none of the program's 'code'."""
+	places = dict(read_pairs(os.path.join(args.out, "code.txt"), failures, 16))
+	if places != code_places and not args.no_refs:
+		failures.append("code.txt: not the code places the pointers name")
+	if read_pairs(os.path.join(args.out, "follows.txt"), failures) != list(going.items()):
+		failures.append("follows.txt: not what goes on into what")
 	written, sections = {}, {}
 	index = os.path.join(args.out, "pieces.txt")
 	if not os.path.exists(index):
@@ -314,6 +539,7 @@ def check(args, pieces, registry, bytes_of, group_of, rom, bios, failures):
 			words = line.split()
 			if len(words) == 3:
 				written[words[0]] = (int(words[1], 16), words[2])
+				places.setdefault(words[0], int(words[1], 16))
 		for group in sorted({group for _, group in written.values()}):
 			path = os.path.join(args.out, group + ".txt")
 			if not os.path.exists(path):
@@ -329,16 +555,23 @@ def check(args, pieces, registry, bytes_of, group_of, rom, bios, failures):
 						sections[current] += bytes.fromhex(line[4:].strip())
 					except ValueError:
 						failures.append(f"{group}.txt [{current}]: not hex")
+				elif line.split(" ")[0] in REF_SIZES and current is not None:
+					pointed = worked_out(line.split(), places)
+					if pointed is None:
+						failures.append(f"{group}.txt [{current}]: {line}: no such place, or too far")
+					else:
+						sections[current] += pointed
 	covered = 0
 	for address, length, name in pieces:
 		if written.get(name, (None,))[0] != address:
 			failures.append(f"{name}: no piece at {address:06X} in {index}")
 			continue
 		got = bytes(sections.get(name, b""))
-		dump = bios[address - BIOS_BASE:address - BIOS_BASE + length] if address >= BIOS_BASE else \
-			rom[address - xa.CARTRIDGE_BASE:address - xa.CARTRIDGE_BASE + length]
+		dump = bytes(0 if at in after else dumped(at) for at in range(address, address + length))
 		if got != bytes_of(address, length) or got != dump:
 			failures.append(f"{name} at {address:06X}: not what the forms build and the dump holds")
+		if any(at in code and at not in after for at in range(address, address + length)):
+			failures.append(f"{name} at {address:06X}: code of the program")
 		covered += length
 	for name in sorted(set(written) - {name for _, _, name in pieces}):
 		failures.append(f"{name}: a piece the data does not have")
@@ -352,6 +585,16 @@ def check(args, pieces, registry, bytes_of, group_of, rom, bios, failures):
 		print(failure)
 	print(f"checked: {len(pieces)} pieces, {covered} bytes; {len(failures)} failures")
 	sys.exit(1 if failures else 0)
+
+
+def read_pairs(path, failures, base=None):
+	"""The lines of a file of two words (the second a number in 'base', where it is given); none, and a failure, when
+	there is no such file."""
+	if not os.path.exists(path):
+		failures.append(f"{path}: missing")
+		return []
+	pairs = [line.split() for line in xa.read_lines(path) if line.strip() and not line.startswith("#")]
+	return [(first, int(second, base) if base else second) for first, second in pairs]
 
 
 if __name__ == "__main__":

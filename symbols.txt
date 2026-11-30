@@ -2824,6 +2824,7 @@ FF2163  func  Bios_VBlankInt
 FF2282  func  Bios_Z80Int
 FF22A5  func  Bios_Timer0Int
 FF22B7  func  Bios_Timer2Int
+FF22CD  func  Bios_SerRxInt
 FF22D6  func  Bios_SerTxInt
 FF239D  func  Bios_SetVBlHnd
 FF23E0  func  Bios_ResetSound
@@ -2847,12 +2848,16 @@ FF2BBD  func  Bios_ComInit
 FF2C0C  func  Bios_ComTxStart
 FF2C17  func  Bios_ComTxNext
 FF2C44  func  Bios_ComRxStart
+FF2C4D  func  Bios_ComRxByte
 FF2C86  func  Bios_ComMakeDat
+FF2CB4  func  Bios_ComGetDat
 FF2CF9  func  Bios_ComTxInt
+FF2D03  func  Bios_ComRxInt
 FF2D27  func  Bios_ComOnRTS
 FF2D33  func  Bios_ComOffRTS
 FF2D3A  func  Bios_ComTxStat
 FF2D4E  func  Bios_ComRxStat
+FF2D6C  func  Bios_ComMakeBuf
 FF2DCE  func  Bios_BattADCInt
 FF2E51  func  Bios_BattRdHigh
 FF2E5D  func  Bios_BattRdLow
@@ -6638,7 +6643,7 @@ FF95F5  func  Bios_FillPlane2
 
 200000  data  ROMBase
 20001C  data  off_20001C
-200020  data  word_200020
+200020  data  HdrCatalog  # Valley Bell's word_200020
 200022  data  HdrVersion  u8
 200023  data  HdrSystemCode  u8
 200024  data  aSonicPocket
@@ -8538,34 +8543,34 @@ FF95F5  func  Bios_FillPlane2
 23AE23  data  SRamErrMsgEng
 23B052  data  Demo_LevelList
 23B50E  data  asc_23B50E
-23B514  data  dword_23B514
-23B524  data  dword_23B524
-23B534  data  dword_23B534
-23B544  data  dword_23B544
-23B554  data  dword_23B554
-23B564  data  dword_23B564
-23B574  data  dword_23B574
-23B584  data  dword_23B584
-23B594  data  dword_23B594
-23B5A4  data  dword_23B5A4
-23B5B4  data  dword_23B5B4
-23B5C4  data  dword_23B5C4
-23B5D4  data  dword_23B5D4
-23B5E4  data  dword_23B5E4
-23B5F4  data  dword_23B5F4
-23B604  data  dword_23B604
-23B614  data  dword_23B614
-23B624  data  dword_23B624
-23B634  data  dword_23B634
-23B644  data  dword_23B644
-23B654  data  dword_23B654
-23B664  data  dword_23B664
-23B674  data  dword_23B674
-23B684  data  dword_23B684
-23B694  data  dword_23B694
-23B6A4  data  dword_23B6A4
-23B6B4  data  dword_23B6B4
-23B6C4  data  dword_23B6C4
+23B514  data  RankTimesA01  # Valley Bell's dword_23B514
+23B524  data  RankTimesA02  # Valley Bell's dword_23B524
+23B534  data  RankTimesA03  # Valley Bell's dword_23B534
+23B544  data  RankTimesA04  # Valley Bell's dword_23B544
+23B554  data  RankTimesA05  # Valley Bell's dword_23B554
+23B564  data  RankTimesA06  # Valley Bell's dword_23B564
+23B574  data  RankTimesA07  # Valley Bell's dword_23B574
+23B584  data  RankTimesA08  # Valley Bell's dword_23B584
+23B594  data  RankTimesA09  # Valley Bell's dword_23B594
+23B5A4  data  RankTimesA10  # Valley Bell's dword_23B5A4
+23B5B4  data  RankTimesA11  # Valley Bell's dword_23B5B4
+23B5C4  data  RankTimesA12  # Valley Bell's dword_23B5C4
+23B5D4  data  RankTimesA13  # Valley Bell's dword_23B5D4
+23B5E4  data  RankTimesA14  # Valley Bell's dword_23B5E4
+23B5F4  data  RankTimesB01  # Valley Bell's dword_23B5F4
+23B604  data  RankTimesB02  # Valley Bell's dword_23B604
+23B614  data  RankTimesB03  # Valley Bell's dword_23B614
+23B624  data  RankTimesB04  # Valley Bell's dword_23B624
+23B634  data  RankTimesB05  # Valley Bell's dword_23B634
+23B644  data  RankTimesB06  # Valley Bell's dword_23B644
+23B654  data  RankTimesB07  # Valley Bell's dword_23B654
+23B664  data  RankTimesB08  # Valley Bell's dword_23B664
+23B674  data  RankTimesB09  # Valley Bell's dword_23B674
+23B684  data  RankTimesB10  # Valley Bell's dword_23B684
+23B694  data  RankTimesB11  # Valley Bell's dword_23B694
+23B6A4  data  RankTimesB12  # Valley Bell's dword_23B6A4
+23B6B4  data  RankTimesB13  # Valley Bell's dword_23B6B4
+23B6C4  data  RankTimesB14  # Valley Bell's dword_23B6C4
 23B6D4  data  RankTimeList
 23BB88  data  PMenuTbl_Exec
 23BBA0  data  PMenuTbl_Show
@@ -9285,10 +9290,10 @@ FF95F5  func  Bios_FillPlane2
 2908B4  data  TMap_2908B4
 290A70  data  TMap_290A70
 290D6C  data  TMap_290D6C
-291214  data  SineVals
-2914B6  data  SomeLUT_2914B6  # I tried to match it with various functions, but couldn't get the correct function for this LookUp Table It's not Sine (0-90 degree interval) and the closest I got was (x ^ 0.8).
-291641  data  byte_291641
-291764  data  word_291764
+291214  data  SineVals  s16[320]
+2914B6  data  AtanTable  # Valley Bell's SomeLUT_2914B6; I tried to match it with various functions, but couldn't get the correct function for this LookUp Table It's not Sine (0-90 degree interval) and the closest I got was (x ^ 0.8).
+291641  data  PadDirTable  u8[16]  # Valley Bell's byte_291641
+291764  data  DecimalPowers  # Valley Bell's word_291764
 291D4C  data  LvlNS1_TileData  # Neo South Island 1
 29394C  data  LvlNS1_Collision
 293CCC  data  LvlNS1_BlkPlane2
@@ -9386,88 +9391,90 @@ FF95F5  func  Bios_FillPlane2
 396E2A  data  LvlLU_PalsPlane2
 396E4C  data  LvlHdr_LU
 396E6E  data  LvlObj_LU
-396EAA  data  byte_396EAA
-396EEA  data  byte_396EEA
-396F2A  data  byte_396F2A
-396F6A  data  byte_396F6A
-396FAA  data  byte_396FAA
-396FEA  data  byte_396FEA
-39702A  data  byte_39702A
-39706A  data  byte_39706A
-3970AA  data  byte_3970AA
-3970EA  data  byte_3970EA
-39712A  data  byte_39712A
-39716A  data  byte_39716A
-3971AA  data  byte_3971AA
-3971EA  data  byte_3971EA
-39722A  data  byte_39722A
-39726A  data  byte_39726A
-3972AA  data  byte_3972AA
-3972EA  data  byte_3972EA
-39732A  data  byte_39732A
-39736A  data  byte_39736A
-3973AA  data  byte_3973AA
-3973EA  data  byte_3973EA
-39742A  data  byte_39742A
-39746A  data  byte_39746A
-3974AA  data  byte_3974AA
-3974EA  data  byte_3974EA
-39752A  data  byte_39752A
-39756A  data  byte_39756A
-3975AA  data  byte_3975AA
-3975EA  data  byte_3975EA
-39762A  data  byte_39762A
-39766A  data  byte_39766A
-3976AA  data  byte_3976AA
-3976EA  data  byte_3976EA
-39772A  data  byte_39772A
-39776A  data  byte_39776A
-3977AA  data  byte_3977AA
-3977EA  data  byte_3977EA
-39782A  data  byte_39782A
-39786A  data  byte_39786A
-3978AA  data  byte_3978AA
-3978EA  data  byte_3978EA
-39792A  data  byte_39792A
-39796A  data  byte_39796A
-3979AA  data  byte_3979AA
-3979EA  data  byte_3979EA
-397A2A  data  byte_397A2A
-397A6A  data  byte_397A6A
-397AAA  data  byte_397AAA
-397AEA  data  byte_397AEA
-397B2A  data  byte_397B2A
-397B6A  data  byte_397B6A
-397BAA  data  byte_397BAA
-397BEA  data  byte_397BEA
-397C2A  data  byte_397C2A
-397C6A  data  byte_397C6A
-397CAA  data  byte_397CAA
-397CEA  data  byte_397CEA
-397D2A  data  byte_397D2A
-397D6A  data  byte_397D6A
-397DAA  data  byte_397DAA
-397DEA  data  byte_397DEA
-397E2A  data  byte_397E2A
-397E6A  data  byte_397E6A
-397EAA  data  byte_397EAA
-397EEA  data  byte_397EEA
-397F2A  data  byte_397F2A
-397F6A  data  byte_397F6A
-397FAA  data  byte_397FAA
-397FEA  data  byte_397FEA
-39802A  data  byte_39802A
-39806A  data  byte_39806A
-3980AA  data  byte_3980AA
-3980EA  data  byte_3980EA
-39812A  data  byte_39812A
-39816A  data  byte_39816A
-3981AA  data  byte_3981AA
-3981EA  data  byte_3981EA
-39822A  data  byte_39822A
-39826A  data  byte_39826A
-3982AA  data  byte_3982AA
-3982EA  data  byte_3982EA
+396EAA  data  ShapeSteps00  # Valley Bell's byte_396EAA
+396EEA  data  ShapeSteps01  # Valley Bell's byte_396EEA
+396F2A  data  ShapeSteps02  # Valley Bell's byte_396F2A
+396F6A  data  ShapeSteps03  # Valley Bell's byte_396F6A
+396FAA  data  ShapeSteps04  # Valley Bell's byte_396FAA
+396FEA  data  ShapeSteps05  # Valley Bell's byte_396FEA
+39702A  data  ShapeSteps06  # Valley Bell's byte_39702A
+39706A  data  ShapeSteps07  # Valley Bell's byte_39706A
+3970AA  data  ShapeSteps08  # Valley Bell's byte_3970AA
+3970EA  data  ShapeSteps09  # Valley Bell's byte_3970EA
+39712A  data  ShapeSteps10  # Valley Bell's byte_39712A
+39716A  data  ShapeSteps11  # Valley Bell's byte_39716A
+3971AA  data  ShapeSteps12  # Valley Bell's byte_3971AA
+3971EA  data  ShapeSteps13  # Valley Bell's byte_3971EA
+39722A  data  ShapeSteps14  # Valley Bell's byte_39722A
+39726A  data  ShapeSteps15  # Valley Bell's byte_39726A
+3972AA  data  ShapeSteps16  # Valley Bell's byte_3972AA
+3972EA  data  ShapeSteps17  # Valley Bell's byte_3972EA
+39732A  data  ShapeSteps18  # Valley Bell's byte_39732A
+39736A  data  ShapeSteps19  # Valley Bell's byte_39736A
+3973AA  data  ShapeSteps20  # Valley Bell's byte_3973AA
+3973EA  data  ShapeSteps21  # Valley Bell's byte_3973EA
+39742A  data  ShapeSteps22  # Valley Bell's byte_39742A
+39746A  data  ShapeSteps23  # Valley Bell's byte_39746A
+3974AA  data  ShapeSteps24  # Valley Bell's byte_3974AA
+3974EA  data  ShapeSteps25  # Valley Bell's byte_3974EA
+39752A  data  ShapeSteps26  # Valley Bell's byte_39752A
+39756A  data  ShapeSteps27  # Valley Bell's byte_39756A
+3975AA  data  ShapeSteps28  # Valley Bell's byte_3975AA
+3975EA  data  ShapeSteps29  # Valley Bell's byte_3975EA
+39762A  data  ShapeSteps30  # Valley Bell's byte_39762A
+39766A  data  ShapeSteps31  # Valley Bell's byte_39766A
+3976AA  data  ShapeSteps32  # Valley Bell's byte_3976AA
+3976EA  data  ShapeSteps33  # Valley Bell's byte_3976EA
+39772A  data  ShapeSteps34  # Valley Bell's byte_39772A
+39776A  data  ShapeSteps35  # Valley Bell's byte_39776A
+3977AA  data  ShapeSteps36  # Valley Bell's byte_3977AA
+3977EA  data  ShapeSteps37  # Valley Bell's byte_3977EA
+39782A  data  ShapeSteps38  # Valley Bell's byte_39782A
+39786A  data  ShapeSteps39  # Valley Bell's byte_39786A
+3978AA  data  ShapeSteps40  # Valley Bell's byte_3978AA
+3978EA  data  ShapeSteps41  # Valley Bell's byte_3978EA
+39792A  data  ShapeSteps42  # Valley Bell's byte_39792A
+39796A  data  ShapeSteps43  # Valley Bell's byte_39796A
+3979AA  data  ShapeSteps44  # Valley Bell's byte_3979AA
+3979EA  data  ShapeSteps45  # Valley Bell's byte_3979EA
+397A2A  data  ShapeSteps46  # Valley Bell's byte_397A2A
+397A6A  data  ShapeSteps47  # Valley Bell's byte_397A6A
+397AAA  data  ShapeSteps48  # Valley Bell's byte_397AAA
+397AEA  data  ShapeSteps49  # Valley Bell's byte_397AEA
+397B2A  data  ShapeSteps50  # Valley Bell's byte_397B2A
+397B6A  data  ShapeSteps51  # Valley Bell's byte_397B6A
+397BAA  data  ShapeSteps52  # Valley Bell's byte_397BAA
+397BEA  data  ShapeSteps53  # Valley Bell's byte_397BEA
+397C2A  data  ShapeSteps54  # Valley Bell's byte_397C2A
+397C6A  data  ShapeSteps55  # Valley Bell's byte_397C6A
+397CAA  data  ShapeSteps56  # Valley Bell's byte_397CAA
+397CEA  data  ShapeSteps57  # Valley Bell's byte_397CEA
+397D2A  data  ShapeSteps58  # Valley Bell's byte_397D2A
+397D6A  data  ShapeSteps59  # Valley Bell's byte_397D6A
+397DAA  data  ShapeSteps60  # Valley Bell's byte_397DAA
+397DEA  data  ShapeSteps61  # Valley Bell's byte_397DEA
+397E2A  data  ShapeSteps62  # Valley Bell's byte_397E2A
+397E6A  data  ShapeSteps63  # Valley Bell's byte_397E6A
+397EAA  data  ShapeSteps64  # Valley Bell's byte_397EAA
+397EEA  data  ShapeSteps65  # Valley Bell's byte_397EEA
+397F2A  data  ShapeSteps66  # Valley Bell's byte_397F2A
+397F6A  data  ShapeSteps67  # Valley Bell's byte_397F6A
+397FAA  data  ShapeSteps68  # Valley Bell's byte_397FAA
+397FEA  data  ShapeSteps69  # Valley Bell's byte_397FEA
+39802A  data  ShapeSteps70  # Valley Bell's byte_39802A
+39806A  data  ShapeSteps71  # Valley Bell's byte_39806A
+3980AA  data  ShapeSteps72  # Valley Bell's byte_3980AA
+3980EA  data  ShapeSteps73  # Valley Bell's byte_3980EA
+39812A  data  ShapeSteps74  # Valley Bell's byte_39812A
+39816A  data  ShapeSteps75  # Valley Bell's byte_39816A
+3981AA  data  ShapeSteps76  # Valley Bell's byte_3981AA
+3981EA  data  ShapeSteps77  # Valley Bell's byte_3981EA
+39822A  data  ShapeSteps78  # Valley Bell's byte_39822A
+39826A  data  ShapeSteps79  # Valley Bell's byte_39826A
+3982AA  data  ShapeSteps80  # Valley Bell's byte_3982AA
+3982EA  data  ShapeSteps81  # Valley Bell's byte_3982EA
+39832A  data  ShapeSteps82
+39836A  data  ShapeSteps83
 3983AA  data  CollisionData
 398726  data  AniScr_398726
 398737  data  PAniScr_398737
@@ -9528,12 +9535,12 @@ FF95F5  func  Bios_FillPlane2
 398D74  data  PAniScr_398D74
 398D7A  data  PAniScr_398D7A
 398D80  data  PAniScr_398D80
-398D86  data  word_398D86  # These arrays contain the Player Sprite IDs used for walking, running and rolling. Each array contains 128 values - with 8 frames per animation and 16 angle steps. The order of the angles is like running through a loop from left to right.
-398E86  data  word_398E86
-398F86  data  word_398F86
-399086  data  word_399086
-399186  data  word_399186
-399286  data  word_399286
+398D86  data  AngSprWalkR  # Valley Bell's word_398D86; These arrays contain the Player Sprite IDs used for walking, running and rolling. Each array contains 128 values - with 8 frames per animation and 16 angle steps. The order of the angles is like running through a loop from left to right.
+398E86  data  AngSprWalkL  # Valley Bell's word_398E86
+398F86  data  AngSprRunR  # Valley Bell's word_398F86
+399086  data  AngSprRunL  # Valley Bell's word_399086
+399186  data  AngSprRollR  # Valley Bell's word_399186
+399286  data  AngSprRollL  # Valley Bell's word_399286
 399386  data  Plr_AngledAni
 39939E  data  HbBdy_39939E
 3993A4  data  HbBdy_3993A4
@@ -9541,7 +9548,7 @@ FF95F5  func  Bios_FillPlane2
 3993B0  data  HbAtk_3993B0
 3993B6  data  HbBdy_3993B6
 3993BC  data  SpindashSpeed
-399720  data  byte_399720
+399720  data  FreeMoveSteps  # Valley Bell's byte_399720
 399FD4  data  PAniList_CorkR
 39A014  data  PAniScr_39A014
 39A01A  data  AniScr_39A01A
@@ -9559,7 +9566,7 @@ FF95F5  func  Bios_FillPlane2
 39A062  data  AniScr_39A062
 39A068  data  AniScr_39A068
 39A06E  data  AniScr_39A06E
-39A075  data  word_39A075
+39A075  data  CorkSprRight  # Valley Bell's word_39A075
 39A095  data  PAniList_CorkL
 39A0D5  data  PAniScr_39A0D5
 39A0DB  data  AniScr_39A0DB
@@ -9577,7 +9584,7 @@ FF95F5  func  Bios_FillPlane2
 39A123  data  AniScr_39A123
 39A129  data  AniScr_39A129
 39A12F  data  AniScr_39A12F
-39A136  data  word_39A136
+39A136  data  CorkSprLeft  # Valley Bell's word_39A136
 39A839  data  off_39A839
 39AD42  data  AniScr_39AD42
 39AD5A  data  AniScr_39AD5A
@@ -9589,7 +9596,7 @@ FF95F5  func  Bios_FillPlane2
 39AE5A  data  AniScr_39AE5A
 39AEAE  data  HbBdy_39AEAE
 39AEB4  data  HbAtk_39AEB4
-39B20F  data  word_39B20F
+39B20F  data  CSEmeraldPals  # Valley Bell's word_39B20F
 39C1C8  data  AniScr_39C1C8
 39C1E1  data  AniScr_39C1E1
 39C1F6  data  AniScr_39C1F6
@@ -9617,19 +9624,19 @@ FF95F5  func  Bios_FillPlane2
 39DF08  data  PalList_White
 39DF43  data  plbgm_jumptbl
 39E196  data  Duel_RingList
-39E8CC  data  word_39E8CC
-39E8DA  data  word_39E8DA
-39E8E4  data  word_39E8E4
-39E8F6  data  word_39E8F6
-39E904  data  word_39E904
-39E90E  data  word_39E90E
-39E91C  data  word_39E91C
-39E926  data  word_39E926
-39E934  data  word_39E934
-39E942  data  word_39E942
-39E950  data  word_39E950
-39E95A  data  word_39E95A
-39E968  data  word_39E968
+39E8CC  data  PalCyc_NSI1  # Valley Bell's word_39E8CC
+39E8DA  data  PalCyc_NSI2  # Valley Bell's word_39E8DA
+39E8E4  data  PalCyc_SP1  # Valley Bell's word_39E8E4
+39E8F6  data  PalCyc_SP2  # Valley Bell's word_39E8F6
+39E904  data  PalCyc_CC1  # Valley Bell's word_39E904
+39E90E  data  PalCyc_CC2  # Valley Bell's word_39E90E
+39E91C  data  PalCyc_CC3  # Valley Bell's word_39E91C
+39E926  data  PalCyc_CC4  # Valley Bell's word_39E926
+39E934  data  PalCyc_AR  # Valley Bell's word_39E934
+39E942  data  PalCyc_GA1  # Valley Bell's word_39E942
+39E950  data  PalCyc_AB  # Valley Bell's word_39E950
+39E95A  data  PalCyc_GA2  # Valley Bell's word_39E95A
+39E968  data  PalCyc_GA3  # Valley Bell's word_39E968
 39EC00  data  LvlCS_PalLst
 39F560  data  GenericObjPrgs
 39F580  data  ObjectPtrList
@@ -9710,8 +9717,8 @@ FF95F5  func  Bios_FillPlane2
 39FEB2  data  HbAtk_39FEB2
 39FEB8  data  AniScr_39FEB8
 39FEC6  data  HbBdy_39FEC6
-39FECC  data  word_39FECC  # unreferenced
-39FEE4  data  word_39FEE4  # unreferenced
+39FECC  data  UnusedPath1  # Valley Bell's word_39FECC; unreferenced
+39FEE4  data  UnusedPath2  # Valley Bell's word_39FEE4; unreferenced
 39FF38  data  off_39FF38
 39FF48  data  off_39FF48
 3A0306  data  PAniScr_3A0306
@@ -9767,10 +9774,10 @@ FF95F5  func  Bios_FillPlane2
 3A0EB8  data  AniScr_3A0EB8
 3A0EC6  data  AniScr_3A0EC6
 3A0ED0  data  AniScr_3A0ED0
-3A1430  data  stru_3A1430
-3A1446  data  word_3A1446
-3A144E  data  word_3A144E
-3A1456  data  byte_3A1456
+3A1430  data  Boss0_Def  # Valley Bell's stru_3A1430
+3A1446  data  Boss0_PalLst  # Valley Bell's word_3A1446
+3A144E  data  Boss0_PalHit  # Valley Bell's word_3A144E
+3A1456  data  BossShakeBig  # Valley Bell's byte_3A1456
 3A147B  data  HbGen_3A147B
 3A1481  data  AniScr_3A1481
 3A1499  data  AniScr_3A1499
@@ -9782,7 +9789,7 @@ FF95F5  func  Bios_FillPlane2
 3A1900  data  HbAtk_3A1900
 3A1906  data  HbAtk_3A1906
 3A190C  data  HbAtk_3A190C
-3A1FB3  data  stru_3A1FB3
+3A1FB3  data  Boss1_Def  # Valley Bell's stru_3A1FB3
 3A1FC9  data  HbBdy_3A1FC9
 3A1FCF  data  HbAtk_3A1FCF
 3A1FD5  data  AniScr_3A1FD5
@@ -9790,16 +9797,16 @@ FF95F5  func  Bios_FillPlane2
 3A1FFB  data  AniScr_3A1FFB
 3A2011  data  HbBdy_3A2011
 3A2017  data  HbAtk_3A2017
-3A201D  data  word_3A201D
-3A2025  data  word_3A2025
-3A202D  data  byte_3A202D
+3A201D  data  Boss1_PalLst  # Valley Bell's word_3A201D
+3A2025  data  Boss1_PalHit  # Valley Bell's word_3A2025
+3A202D  data  Boss1_Sway  # Valley Bell's byte_3A202D
 3A2094  data  HbBdy_3A2094
 3A25C8  data  off_3A25C8
-3A25F3  data  word_3A25F3
-3A25F7  data  word_3A25F7
-3A25FB  data  word_3A25FB
-3A25FF  data  byte_3A25FF
-3A2613  data  stru_3A2613
+3A25F3  data  Boss2_PalGlow1  # Valley Bell's word_3A25F3
+3A25F7  data  Boss2_PalGlow2  # Valley Bell's word_3A25F7
+3A25FB  data  Boss2_PalGlow3  # Valley Bell's word_3A25FB
+3A25FF  data  Boss2_PalScr  # Valley Bell's byte_3A25FF
+3A2613  data  Boss2_Def  # Valley Bell's stru_3A2613
 3A2629  data  HbBdy_3A2629
 3A262F  data  HbGen_3A262F
 3A2635  data  HbAtk_3A2635
@@ -9809,13 +9816,13 @@ FF95F5  func  Bios_FillPlane2
 3A2660  data  asLoc_3A2660
 3A266B  data  asLoc_3A266B
 3A2676  data  asLoc_3A2676
-3A2685  data  word_3A2685
-3A2693  data  word_3A2693
+3A2685  data  Boss2_PalLst  # Valley Bell's word_3A2685
+3A2693  data  Boss2_PalHit  # Valley Bell's word_3A2693
 3A2829  data  Boss4_MoveList
-3A2841  data  byte_3A2841
-3A2845  data  byte_3A2845
-3A32CE  data  stru_3A32CE
-3A32E4  data  word_3A32E4
+3A2841  data  Boss4_Moves1  # Valley Bell's byte_3A2841
+3A2845  data  Boss4_Moves2  # Valley Bell's byte_3A2845
+3A32CE  data  Boss4_Def  # Valley Bell's stru_3A32CE
+3A32E4  data  Boss4_PalLst  # Valley Bell's word_3A32E4
 3A32E8  data  AniScr_3A32E8
 3A3306  data  AniScr_3A3306
 3A3334  data  HbBdy_3A3334
@@ -9839,12 +9846,12 @@ FF95F5  func  Bios_FillPlane2
 3A345C  data  HbAtk_3A345C
 3A3462  data  AniScr_3A3462
 3A3472  data  HbAtk_3A3472
-3A3478  data  byte_3A3478
+3A3478  data  Boss5_Counts  # Valley Bell's byte_3A3478
 3A3480  data  HbBdy_3A3480
-3A3AED  data  byte_3A3AED
-3A3DCA  data  stru_3A3DCA
-3A3DE0  data  word_3A3DE0
-3A3DEC  data  word_3A3DEC
+3A3AED  data  Boss5_BombSpd  # Valley Bell's byte_3A3AED
+3A3DCA  data  Boss5_Def  # Valley Bell's stru_3A3DCA
+3A3DE0  data  Boss5_PalLst  # Valley Bell's word_3A3DE0
+3A3DEC  data  Boss5_PalHit  # Valley Bell's word_3A3DEC
 3A3DF8  data  HbBdy_3A3DF8
 3A3DFE  data  HbAtk_3A3DFE
 3A3E04  data  AniScr_3A3E04
@@ -9863,13 +9870,13 @@ FF95F5  func  Bios_FillPlane2
 3A3F1E  data  HbAtk_3A3F1E
 3A3F24  data  AniScr_3A3F24
 3A3F3C  data  HbAtk_3A3F3C
-3A3F42  data  byte_3A3F42
+3A3F42  data  Boss5_Shake  # Valley Bell's byte_3A3F42
 3A41D9  data  off_3A41D9
-3A41E9  data  byte_3A41E9
+3A41E9  data  Boss6_AtkTable  # Valley Bell's byte_3A41E9
 3A494C  data  HbBdy_3A494C
-3A4952  data  word_3A4952
-3A4E26  data  byte_3A4E26
-3A4FCC  data  byte_3A4FCC
+3A4952  data  Boss6_WallPal  # Valley Bell's word_3A4952
+3A4E26  data  Boss6_FistOfs  # Valley Bell's byte_3A4E26
+3A4FCC  data  Boss6_HoldOfs  # Valley Bell's byte_3A4FCC
 3A4FD6  data  B6Scr_3A4FD6
 3A4FD9  data  B6Scr_3A4FD9
 3A4FDF  data  B6Scr_3A4FDF
@@ -9881,15 +9888,15 @@ FF95F5  func  Bios_FillPlane2
 3A5016  data  B6Scr_3A5016
 3A501C  data  B6Scr_3A501C
 3A5024  data  B6Scr_3A5024
-3A51D6  data  stru_3A51D6
-3A54C6  data  byte_3A54C6
+3A51D6  data  Boss6_SpinScr  # Valley Bell's stru_3A51D6
+3A54C6  data  Boss6_EmrOfs  # Valley Bell's byte_3A54C6
 3A54D6  data  off_3A54D6
 3A54F2  data  off_3A54F2
 3A565C  data  Boss6sScript
 3A5662  data  b6sloc_3A5662
-3A5736  data  stru_3A5736
-3A574C  data  word_3A574C
-3A5760  data  word_3A5760
+3A5736  data  Boss6_Def  # Valley Bell's stru_3A5736
+3A574C  data  Boss6_PalLst  # Valley Bell's word_3A574C
+3A5760  data  Boss6_PalHit  # Valley Bell's word_3A5760
 3A5774  data  HbBdy_3A5774
 3A577A  data  HbAtk_3A577A
 3A5780  data  HbAtk_3A5780
@@ -9923,9 +9930,9 @@ FF95F5  func  Bios_FillPlane2
 3A5929  data  AniScr_3A5929
 3A594D  data  HbBdy_3A594D
 3A5953  data  PAniScr_3A5953
-3A5959  data  byte_3A5959
-3A5962  data  byte_3A5962
-3A5973  data  byte_3A5973
+3A5959  data  Boss6_Shake1  # Valley Bell's byte_3A5959
+3A5962  data  Boss6_Shake2  # Valley Bell's byte_3A5962
+3A5973  data  Boss6_Shake3  # Valley Bell's byte_3A5973
 3A5A40  data  SSTDat_3A5A40
 3A6082  data  SSTDat_3A6082
 3A6534  data  SSTDat_3A6534
@@ -10082,37 +10089,37 @@ FF95F5  func  Bios_FillPlane2
 3C8490  data  SSTMap_3C8490
 3C878C  data  SSTMap_3C878C
 3C8A88  data  SSTMap_3C8A88
-3C8D0C  data  word_3C8D0C
-3C8D38  data  word_3C8D38
-3C8D4A  data  word_3C8D4A
-3C8D5C  data  word_3C8D5C
-3C8D88  data  word_3C8D88
-3C8D9A  data  word_3C8D9A
-3C8DAC  data  word_3C8DAC
-3C8DD8  data  word_3C8DD8
-3C8DEA  data  word_3C8DEA
+3C8D0C  data  SSPalMain_A  # Valley Bell's word_3C8D0C
+3C8D38  data  SSPal1_A  # Valley Bell's word_3C8D38
+3C8D4A  data  SSPal2_A  # Valley Bell's word_3C8D4A
+3C8D5C  data  SSPalMain_B  # Valley Bell's word_3C8D5C
+3C8D88  data  SSPal1_B  # Valley Bell's word_3C8D88
+3C8D9A  data  SSPal2_B  # Valley Bell's word_3C8D9A
+3C8DAC  data  SSPalMain_C  # Valley Bell's word_3C8DAC
+3C8DD8  data  SSPal1_C  # Valley Bell's word_3C8DD8
+3C8DEA  data  SSPal2_C  # Valley Bell's word_3C8DEA
 3C8DFC  data  SSPalOfs_Main
 3C8E1C  data  SSPalOfs_1
 3C8E3C  data  SSPalOfs_2
 3C943A  data  SSTubeCmdTable
-3C9620  data  byte_3C9620
-3C965C  data  byte_3C965C
-3C9686  data  byte_3C9686
-3C96EC  data  byte_3C96EC
-3C9752  data  byte_3C9752
-3C97C6  data  byte_3C97C6
-3C983A  data  byte_3C983A
-3C98AE  data  byte_3C98AE
-3C9922  data  byte_3C9922
-3C9988  data  byte_3C9988
-3C9A1A  data  byte_3C9A1A
-3C9A6A  data  byte_3C9A6A
-3C9AD0  data  byte_3C9AD0
-3C9B68  data  byte_3C9B68
+3C9620  data  Tube_Straight1  # Valley Bell's byte_3C9620
+3C965C  data  Tube_Straight2  # Valley Bell's byte_3C965C
+3C9686  data  Tube_RightLoop  # Valley Bell's byte_3C9686
+3C96EC  data  Tube_LeftLoop  # Valley Bell's byte_3C96EC
+3C9752  data  Tube_RightIn  # Valley Bell's byte_3C9752
+3C97C6  data  Tube_LeftIn  # Valley Bell's byte_3C97C6
+3C983A  data  Tube_RightOut  # Valley Bell's byte_3C983A
+3C98AE  data  Tube_LeftOut  # Valley Bell's byte_3C98AE
+3C9922  data  Tube_UpLoop  # Valley Bell's byte_3C9922
+3C9988  data  Tube_UpIn  # Valley Bell's byte_3C9988
+3C9A1A  data  Tube_UpOut  # Valley Bell's byte_3C9A1A
+3C9A6A  data  Tube_DownLoop  # Valley Bell's byte_3C9A6A
+3C9AD0  data  Tube_DownIn  # Valley Bell's byte_3C9AD0
+3C9B68  data  Tube_DownOut  # Valley Bell's byte_3C9B68
 3C9BDA  data  SSCmdTable
 3C9DBD  data  BigRingNumOfs
 3C9DE5  data  SSEmeraldPals
-3C9FEA  data  word_3C9FEA
+3C9FEA  data  SSObjSizes  # Valley Bell's word_3C9FEA
 3CA18A  data  AniScr_3CA18A
 3CA1F2  data  AniScr_3CA1F2
 3CA224  data  asLoc_3CA224
@@ -10126,7 +10133,7 @@ FF95F5  func  Bios_FillPlane2
 3CA350  data  Plr_ShadowDiag
 3CA364  data  AniScr_3CA364
 3CA381  data  AniScr_3CA381
-3CA861  data  SqrVals  # Not 100% square root - might be a different function
+3CA861  data  AcosTable  # Valley Bell's SqrVals; Not 100% square root - might be a different function
 3CA997  data  AniScr_3CA997
 3CAB03  data  AniScr_3CAB03
 3CAB1B  data  AniScr_3CAB1B
@@ -10134,9 +10141,9 @@ FF95F5  func  Bios_FillPlane2
 3CAB6F  data  AniScr_3CAB6F
 3CAB9B  data  AniScr_3CAB9B
 3CABC1  data  asLoc_3CABC1
-3CACFB  data  byte_3CACFB
-3CAED8  data  byte_3CAED8
-3CAEE8  data  byte_3CAEE8
+3CACFB  data  SSRingAngles  # Valley Bell's byte_3CACFB
+3CAED8  data  SSHideSide  # Valley Bell's byte_3CAED8
+3CAEE8  data  SSHideDown  # Valley Bell's byte_3CAEE8
 3CAF5E  data  SpcStagePtrs
 3CAF7E  data  ssSub_3CAF7E
 3CAFC8  data  ssSub_3CAFC8
@@ -10173,38 +10180,39 @@ FF95F5  func  Bios_FillPlane2
 3CC4D2  data  OptScr_PalList
 3CC4F4  data  OptScr_LifeTMs
 3CC50C  data  OptScr_SelPos
-3CC51A  data  word_3CC51A
-3CCB4E  data  word_3CCB4E
-3CCB62  data  stru_3CCB62
+3CC51A  data  OptScr_SubPos  # Valley Bell's word_3CC51A
+3CCB3A  data  UnusedFonts1
+3CCB4E  data  GoRoom_PalLst  # Valley Bell's word_3CCB4E
+3CCB62  data  GoRoom_Set  # Valley Bell's stru_3CCB62
 3CCB7C  data  off_3CCB7C
-3CCB90  data  stru_3CCB90
-3CCB9C  data  stru_3CCB9C
-3CCBA8  data  stru_3CCBA8
-3CCBB4  data  stru_3CCBB4
-3CCBC0  data  stru_3CCBC0
-3CCBCC  data  word_3CCBCC
-3CCBD0  data  word_3CCBD0
-3CCBD4  data  word_3CCBD4
-3CCBD8  data  word_3CCBD8
-3CCBDC  data  word_3CCBDC
-3CCBE0  data  word_3CCBE0
-3CCBE4  data  word_3CCBE4
-3CCBE8  data  word_3CCBE8
-3CCBEC  data  word_3CCBEC
-3CCBF0  data  word_3CCBF0
+3CCB90  data  GoRoom_Sel1  # Valley Bell's stru_3CCB90
+3CCB9C  data  GoRoom_Sel2  # Valley Bell's stru_3CCB9C
+3CCBA8  data  GoRoom_Sel3  # Valley Bell's stru_3CCBA8
+3CCBB4  data  GoRoom_Sel4  # Valley Bell's stru_3CCBB4
+3CCBC0  data  GoRoom_Sel5  # Valley Bell's stru_3CCBC0
+3CCBCC  data  GoRoom_Blink1  # Valley Bell's word_3CCBCC
+3CCBD0  data  GoRoom_Rest1  # Valley Bell's word_3CCBD0
+3CCBD4  data  GoRoom_Blink2  # Valley Bell's word_3CCBD4
+3CCBD8  data  GoRoom_Rest2  # Valley Bell's word_3CCBD8
+3CCBDC  data  GoRoom_Blink3  # Valley Bell's word_3CCBDC
+3CCBE0  data  GoRoom_Rest3  # Valley Bell's word_3CCBE0
+3CCBE4  data  GoRoom_Blink4  # Valley Bell's word_3CCBE4
+3CCBE8  data  GoRoom_Rest4  # Valley Bell's word_3CCBE8
+3CCBEC  data  GoRoom_Blink5  # Valley Bell's word_3CCBEC
+3CCBF0  data  GoRoom_Rest5  # Valley Bell's word_3CCBF0
 3CCC44  data  AniScr_3CCC44
-3CCC4C  data  word_3CCC4C
+3CCC4C  data  ActSel_PalLst  # Valley Bell's word_3CCC4C
 3CCC5C  data  off_3CCC5C
 3CCC7C  data  off_3CCC7C
 3CCC9C  data  off_3CCC9C
 3CCCBC  data  off_3CCCBC
-3CCCF0  data  word_3CCCF0
+3CCCF0  data  ActSel_Fonts  # Valley Bell's word_3CCCF0
 3CCCF8  data  DuelRingsZones
-3CCD45  data  word_3CCD45
-3CCD4B  data  word_3CCD4B
-3CCD4F  data  word_3CCD4F
-3CCD6B  data  word_3CCD6B
-3CCD7B  data  byte_3CCD7B
+3CCD45  data  ActSel_CurX  # Valley Bell's word_3CCD45
+3CCD4B  data  ActSel_MarkX  # Valley Bell's word_3CCD4B
+3CCD4F  data  ActSel_MarkY  # Valley Bell's word_3CCD4F
+3CCD6B  data  ActSel_RingsY  # Valley Bell's word_3CCD6B
+3CCD7B  data  ActSel_RngActs  # Valley Bell's byte_3CCD7B
 3CDF07  data  LostRingAngles
 3CDF0F  data  AniScr_3CDF0F
 3CDF29  data  HbBdy_3CDF29
@@ -10218,8 +10226,8 @@ FF95F5  func  Bios_FillPlane2
 3CDF7B  data  aOn
 3CDF7F  data  AniScr_3CDF7F
 3CDF93  data  Font_ChrList
-3CDF9D  data  word_3CDF9D
-3CE563  data  off_3CE563
+3CDF9D  data  DbgMenu_PalLst  # Valley Bell's word_3CDF9D
+3CE563  data  off_3CE563  u32[5]
 3CE577  data  obj0F_Signpost
 3CE581  data  AniScr_3CE581
 3CE58F  data  AniScr_3CE58F
@@ -10228,22 +10236,22 @@ FF95F5  func  Bios_FillPlane2
 3CE603  data  HbBdy_3CE603
 3CE98D  data  TCard_SonicPTS
 3CE9B5  data  TCard_TailsPTS
-3CE9DD  data  byte_3CE9DD
-3CE9F2  data  byte_3CE9F2
-3CEA07  data  word_3CEA07
-3CEA0F  data  dword_3CEA0F
-3CEA33  data  word_3CEA33
-3CEA45  data  byte_3CEA45
+3CE9DD  data  TCard_BandsIn  # Valley Bell's byte_3CE9DD
+3CE9F2  data  TCard_BandsOut  # Valley Bell's byte_3CE9F2
+3CEA07  data  TCardEnd_PalLst  # Valley Bell's word_3CEA07
+3CEA0F  data  TCard_TimeBonus  # Valley Bell's dword_3CEA0F
+3CEA33  data  TCard_TimeLims  # Valley Bell's word_3CEA33
+3CEA45  data  TCard_CountStep  # Valley Bell's byte_3CEA45
 3CEA50  data  off_3CEA50
-3CEA58  data  byte_3CEA58
+3CEA58  data  TCard_LvlAni  # Valley Bell's byte_3CEA58
 3CEA66  data  AniScr_3CEA66
 3CEA70  data  AniScr_3CEA70
 3CEA7A  data  AniScr_3CEA7A
 3CEA7E  data  AniScr_3CEA7E
-3CEA82  data  word_3CEA82
-3CEAA4  data  byte_3CEAA4
-3CEAB3  data  byte_3CEAB3
-3CEAC2  data  byte_3CEAC2
+3CEA82  data  TCard_Fonts  # Valley Bell's word_3CEA82
+3CEAA4  data  TCard_Text1  # Valley Bell's byte_3CEAA4
+3CEAB3  data  TCard_Text2  # Valley Bell's byte_3CEAB3
+3CEAC2  data  TCard_Text3  # Valley Bell's byte_3CEAC2
 3CEBB9  data  TimeTr_NumL
 3CEBCE  data  SndTst_PalLst
 3CEBE8  data  SndTst_FontIDs
@@ -10400,8 +10408,8 @@ FF95F5  func  Bios_FillPlane2
 3CF099  data  aSonc0030
 3CF0A2  data  aSonc0031
 3CF0AB  data  aSonc0032
-3CF0B4  data  SndTst_MusName
-3CF140  data  SndTst_SFXName
+3CF0B4  data  SndTst_MusName  u32[35]
+3CF140  data  SndTst_SFXName  u32[81]
 3CF284  data  SndTst_BnkName
 3CF308  data  SndTst_MusGpLst
 3CF32B  data  SndTst_SFXGpLst
@@ -10409,7 +10417,7 @@ FF95F5  func  Bios_FillPlane2
 3CF38E  data  aBPlayStop
 3CF39F  data  aOptionExit
 3CF3AA  data  off_3CF3AA
-3CF3BA  data  word_3CF3BA
+3CF3BA  data  SndTst_CursorY  # Valley Bell's word_3CF3BA
 3CF3C2  data  SndTst_EntryOfs
 3CF3C6  data  SndTst_IDStart
 3CF3C9  data  SndTst_IDEnd
@@ -10418,7 +10426,7 @@ FF95F5  func  Bios_FillPlane2
 3CFAC4  data  AniScr_3CFAC4
 3CFAD0  data  AniScr_3CFAD0
 3CFAD4  data  AniScr_3CFAD4
-3CFAE0  data  byte_3CFAE0
+3CFAE0  data  TCardAct_Kind  u8[17]  # Valley Bell's byte_3CFAE0
 3CFAF1  data  TCard_TileList
 3CFB58  data  obj1C_BrkWall
 3CFB62  data  HbBdy_3CFB62
@@ -10436,23 +10444,23 @@ FF95F5  func  Bios_FillPlane2
 3D0076  data  AniScr_3D0076
 3D0095  data  HbBdy_3D0095
 3D0270  data  obj4D_ConvBelt
-3D027A  data  word_3D027A
-3D0280  data  word_3D0280
-3D0286  data  word_3D0286
-3D028C  data  word_3D028C
+3D027A  data  HbGen_3D027A  # Valley Bell's word_3D027A
+3D0280  data  HbGen_3D0280  # Valley Bell's word_3D0280
+3D0286  data  HbGen_3D0286  # Valley Bell's word_3D0286
+3D028C  data  HbGen_3D028C  # Valley Bell's word_3D028C
 3D0292  data  CnvBelt_HBoxes
 3D0300  data  obj4E_CCPoints
 3D030A  data  HbBdy_3D030A
 3D0310  data  AniScr_3D0310
 3D032A  data  SlotMachTiles
-3D068A  data  word_3D068A
-3D0696  data  word_3D0696
-3D06A2  data  byte_3D06A2
+3D068A  data  SlotTriples  # Valley Bell's word_3D068A
+3D0696  data  SlotPairs  # Valley Bell's word_3D0696
+3D06A2  data  SlotReels  # Valley Bell's byte_3D06A2
 3D06C2  data  off_3D06C2
-3D06D2  data  word_3D06D2
+3D06D2  data  SlotSymbolPals  # Valley Bell's word_3D06D2
 3D0E24  data  obj61_Corkscrw
-3D0E2E  data  word_3D0E2E
-3D0E34  data  word_3D0E34
+3D0E2E  data  HbGen_3D0E2E  # Valley Bell's word_3D0E2E
+3D0E34  data  HbGen_3D0E34  # Valley Bell's word_3D0E34
 3D0E3A  data  Corkscr_FrmLst
 3D0FC6  data  obj71_ABSpBoost
 3D0FD0  data  HbBdy_3D0FD0
@@ -10472,7 +10480,7 @@ FF95F5  func  Bios_FillPlane2
 3D135F  data  AniScr_3D135F
 3D1369  data  AniScr_3D1369
 3D1412  data  AniScr_3D1412
-3D1610  data  stru_3D1610
+3D1610  data  Boss3_Def  # Valley Bell's stru_3D1610
 3D1626  data  AniScr_3D1626
 3D165E  data  AniScr_3D165E
 3D1674  data  AniScr_3D1674
@@ -10491,7 +10499,7 @@ FF95F5  func  Bios_FillPlane2
 3D1832  data  HbGen_3D1832
 3D1838  data  HbAtk_3D1838
 3D183E  data  HbBdy_3D183E
-3D1844  data  byte_3D1844
+3D1844  data  KnuxShakeBig  # Valley Bell's byte_3D1844
 3D19E9  data  AniScr_3D19E9
 3D19FD  data  asLoc_3D19FD
 3D1A15  data  AniScr_3D1A15
@@ -10504,9 +10512,9 @@ FF95F5  func  Bios_FillPlane2
 3D1A7A  data  asLoc_3D1A7A
 3D1A92  data  AniScr_3D1A92
 3D1AA6  data  AniScr_3D1AA6  # unused
-3D1E66  data  byte_3D1E66
-3D24DA  data  word_3D24DA
-3D24E4  data  word_3D24E4
+3D1E66  data  KnuxShakeSmall  # Valley Bell's byte_3D1E66
+3D24DA  data  Boss7_PalLst  # Valley Bell's word_3D24DA
+3D24E4  data  Boss7_PalHit  # Valley Bell's word_3D24E4
 3D24EE  data  AniScr_3D24EE
 3D2520  data  AniScr_3D2520
 3D253C  data  AniScr_3D253C
@@ -10524,12 +10532,12 @@ FF95F5  func  Bios_FillPlane2
 3D2618  data  stru_3D2618
 3D261E  data  stru_3D261E
 3D2624  data  off_3D2624
-3D2644  data  word_3D2644
+3D2644  data  Boss7_RktOfs  # Valley Bell's word_3D2644
 3D2ADC  data  off_3D2ADC
-3D2E7A  data  byte_3D2E7A
+3D2E7A  data  Boss7_RktFlip  # Valley Bell's byte_3D2E7A
 3D2E82  data  off_3D2E82
 3D2EA2  data  off_3D2EA2
-3D2F1A  data  byte_3D2F1A
+3D2F1A  data  Boss7_GunAims  # Valley Bell's byte_3D2F1A
 3D2FE4  data  AniScr_3D2FE4
 3D3098  data  obj13_DuelWall
 3D30A2  data  stru_3D30A2
@@ -10540,7 +10548,7 @@ FF95F5  func  Bios_FillPlane2
 3D3189  data  AniScr_3D3189
 3D3195  data  asLoc_3D3195
 3D31AA  data  HbGen_3D31AA
-3D31B0  data  byte_3D31B0
+3D31B0  data  Obj1D_Climbs  # Valley Bell's byte_3D31B0
 3D33D6  data  obj1D_Coconuts
 3D33E0  data  AniScr_3D33E0
 3D33F8  data  AniScr_3D33F8
@@ -10584,37 +10592,37 @@ FF95F5  func  Bios_FillPlane2
 3D3D90  data  AniScr_3D3D90
 3D3D94  data  AniScr_3D3D94
 3D3D98  data  AniScr_3D3D98
-3D3D9C  data  stru_3D3D9C
-3D3DDC  data  stru_3D3DDC
-3D3E37  data  stru_3D3E37
-3D3E92  data  stru_3D3E92
-3D3E9C  data  stru_3D3E9C
-3D3EA6  data  stru_3D3EA6
-3D3EB0  data  stru_3D3EB0
-3D3EBA  data  stru_3D3EBA
-3D3EC4  data  stru_3D3EC4
-3D3ECE  data  stru_3D3ECE
-3D3ED8  data  stru_3D3ED8
-3D3EE2  data  stru_3D3EE2
-3D3EEC  data  stru_3D3EEC
+3D3D9C  data  SSMsgStart  # Valley Bell's stru_3D3D9C
+3D3DDC  data  SSMsgGoal3  # Valley Bell's stru_3D3DDC
+3D3E37  data  SSMsgGoal2  # Valley Bell's stru_3D3E37
+3D3E92  data  SSMsgTens0  # Valley Bell's stru_3D3E92
+3D3E9C  data  SSMsgTens1  # Valley Bell's stru_3D3E9C
+3D3EA6  data  SSMsgTens2  # Valley Bell's stru_3D3EA6
+3D3EB0  data  SSMsgTens3  # Valley Bell's stru_3D3EB0
+3D3EBA  data  SSMsgTens4  # Valley Bell's stru_3D3EBA
+3D3EC4  data  SSMsgTens5  # Valley Bell's stru_3D3EC4
+3D3ECE  data  SSMsgTens6  # Valley Bell's stru_3D3ECE
+3D3ED8  data  SSMsgTens7  # Valley Bell's stru_3D3ED8
+3D3EE2  data  SSMsgTens8  # Valley Bell's stru_3D3EE2
+3D3EEC  data  SSMsgTens9  # Valley Bell's stru_3D3EEC
 3D3EF6  data  off_3D3EF6
-3D3F1E  data  stru_3D3F1E
-3D3F28  data  stru_3D3F28
-3D42B6  data  word_3D42B6
-3D42CE  data  word_3D42CE
-3D42D2  data  word_3D42D2
-3D4304  data  byte_3D4304
-3D4324  data  byte_3D4324
-3D4344  data  byte_3D4344
+3D3F1E  data  SSMsgHundred1  # Valley Bell's stru_3D3F1E
+3D3F28  data  SSMsgHundred2  # Valley Bell's stru_3D3F28
+3D42B6  data  SSRes_PalLst  # Valley Bell's word_3D42B6
+3D42CE  data  SSRes_PalExit  # Valley Bell's word_3D42CE
+3D42D2  data  SSRes_Fonts  # Valley Bell's word_3D42D2
+3D4304  data  SSRes_Text1  # Valley Bell's byte_3D4304
+3D4324  data  SSRes_Text2  # Valley Bell's byte_3D4324
+3D4344  data  SSRes_Text3  # Valley Bell's byte_3D4344
 3D4364  data  aContinue1
-3D4373  data  byte_3D4373
-3D437E  data  byte_3D437E
-3D4397  data  byte_3D4397
+3D4373  data  SSRes_CountStp  # Valley Bell's byte_3D4373
+3D437E  data  SSRes_BandsOut  # Valley Bell's byte_3D437E
+3D4397  data  SSRes_BandsIn  # Valley Bell's byte_3D4397
 3D448E  data  AniScr_3D448E
 3D4496  data  AniScr_3D4496
 3D455F  data  AniScr_3D455F
 3D4563  data  AniScr_3D4563
-3D4568  data  word_3D4568
+3D4568  data  Obj0C_IconPals  # Valley Bell's word_3D4568
 3D4574  data  off_3D4574
 3D4588  data  off_3D4588
 3D4847  data  obj0C_Item
@@ -10641,111 +10649,113 @@ FF95F5  func  Bios_FillPlane2
 3D4A08  data  aTest_1
 3D4A13  data  aTest_2
 3D4A1E  data  aExit_0
-3D4A25  data  word_3D4A25
-3D4A2B  data  word_3D4A2B
-3D4A39  data  word_3D4A39
-3D4BD0  data  word_3D4BD0
-3D4BE6  data  stru_3D4BE6
-3D4C00  data  word_3D4C00
-3D4C18  data  stru_3D4C18
+3D4A25  data  SSSel_Letters  # Valley Bell's word_3D4A25
+3D4A2B  data  SSSel_Fonts  # Valley Bell's word_3D4A2B
+3D4A39  data  SSSel_PalLst  # Valley Bell's word_3D4A39
+3D4BD0  data  Room_PalLst1  # Valley Bell's word_3D4BD0
+3D4BE6  data  TrialRoom_Set  # Valley Bell's stru_3D4BE6
+3D4C00  data  RankRoom_PalLst  # Valley Bell's word_3D4C00
+3D4C18  data  RankRoom_Set  # Valley Bell's stru_3D4C18
 3D4C32  data  off_3D4C32
-3D4C42  data  stru_3D4C42
-3D4C4E  data  stru_3D4C4E
-3D4C5A  data  stru_3D4C5A
-3D4C66  data  stru_3D4C66
-3D4C72  data  word_3D4C72
-3D4C78  data  word_3D4C78
-3D4C7E  data  word_3D4C7E
-3D4C84  data  word_3D4C84
-3D4C8A  data  word_3D4C8A
-3D4C8E  data  word_3D4C8E
-3D4C92  data  word_3D4C92
-3D4C96  data  word_3D4C96
-3D4CC6  data  word_3D4CC6
-3D4CDA  data  byte_3D4CDA
-3D4CDC  data  stru_3D4CDC
+3D4C42  data  RankRoom_Sel1  # Valley Bell's stru_3D4C42
+3D4C4E  data  RankRoom_Sel2  # Valley Bell's stru_3D4C4E
+3D4C5A  data  RankRoom_Sel3  # Valley Bell's stru_3D4C5A
+3D4C66  data  RankRoom_Sel4  # Valley Bell's stru_3D4C66
+3D4C72  data  RankRoom_Blink1  # Valley Bell's word_3D4C72
+3D4C78  data  RankRoom_Rest1  # Valley Bell's word_3D4C78
+3D4C7E  data  RankRoom_Blink2  # Valley Bell's word_3D4C7E
+3D4C84  data  RankRoom_Rest2  # Valley Bell's word_3D4C84
+3D4C8A  data  RankRoom_Blink3  # Valley Bell's word_3D4C8A
+3D4C8E  data  RankRoom_Rest3  # Valley Bell's word_3D4C8E
+3D4C92  data  RankRoom_Blink4  # Valley Bell's word_3D4C92
+3D4C96  data  RankRoom_Rest4  # Valley Bell's word_3D4C96
+3D4CC6  data  DuelRoom_PalLst  # Valley Bell's word_3D4CC6
+3D4CDA  data  DuelRoom_Rooms  # Valley Bell's byte_3D4CDA
+3D4CDC  data  DuelRoom_Set  # Valley Bell's stru_3D4CDC
 3D4FE0  data  obj22_SICorks
 3D4FEA  data  AniScr_3D4FEA
 3D4FEC  data  HbBdy_3D4FEC
-3D5A64  data  stru_3D5A64
-3D5A77  data  stru_3D5A77
+3D5A64  data  Puzzle_StockSet  # Valley Bell's stru_3D5A64
+3D5A77  data  Puzzle_BoardSet  # Valley Bell's stru_3D5A77
 3D5A8A  data  KeyDirMask
-3D5A9A  data  dword_3D5A9A
-3D5ABE  data  dword_3D5ABE
+3D5A9A  data  Puzzle_SlotMap1  # Valley Bell's dword_3D5A9A
+3D5ABE  data  Puzzle_SlotMap2  # Valley Bell's dword_3D5ABE
 3D5AFE  data  off_3D5AFE
-3D5B36  data  byte_3D5B36
-3D5B3C  data  byte_3D5B3C
-3D5B42  data  byte_3D5B42
-3D5B48  data  byte_3D5B48
-3D5B4E  data  byte_3D5B4E
-3D5B54  data  byte_3D5B54
-3D5B5A  data  byte_3D5B5A
-3D5B60  data  byte_3D5B60
-3D5B66  data  byte_3D5B66
-3D5B6C  data  byte_3D5B6C
-3D5B72  data  byte_3D5B72
-3D5B78  data  byte_3D5B78
-3D5B7E  data  byte_3D5B7E
-3D5B84  data  byte_3D5B84
-3D5B8A  data  byte_3D5B8A
-3D5B90  data  byte_3D5B90
-3D5B96  data  byte_3D5B96
-3D5B9C  data  byte_3D5B9C
-3D5BA2  data  byte_3D5BA2
-3D5BA8  data  byte_3D5BA8
-3D5BAE  data  byte_3D5BAE
+3D5B36  data  PuzzCurStock01  # Valley Bell's byte_3D5B36
+3D5B3C  data  PuzzCurStock02  # Valley Bell's byte_3D5B3C
+3D5B42  data  PuzzCurStock03  # Valley Bell's byte_3D5B42
+3D5B48  data  PuzzCurStock04  # Valley Bell's byte_3D5B48
+3D5B4E  data  PuzzCurStock05  # Valley Bell's byte_3D5B4E
+3D5B54  data  PuzzCurStock06  # Valley Bell's byte_3D5B54
+3D5B5A  data  PuzzCurStock07  # Valley Bell's byte_3D5B5A
+3D5B60  data  PuzzCurStock08  # Valley Bell's byte_3D5B60
+3D5B66  data  PuzzCurStock09  # Valley Bell's byte_3D5B66
+3D5B6C  data  PuzzCurStock10  # Valley Bell's byte_3D5B6C
+3D5B72  data  PuzzCurStock11  # Valley Bell's byte_3D5B72
+3D5B78  data  PuzzCurStock12  # Valley Bell's byte_3D5B78
+3D5B7E  data  PuzzCurStock13  # Valley Bell's byte_3D5B7E
+3D5B84  data  PuzzCurStock14  # Valley Bell's byte_3D5B84
+3D5B8A  data  PuzzCurStock15  # Valley Bell's byte_3D5B8A
+3D5B90  data  PuzzCurStock16  # Valley Bell's byte_3D5B90
+3D5B96  data  PuzzCurStock17  # Valley Bell's byte_3D5B96
+3D5B9C  data  PuzzCurStock18  # Valley Bell's byte_3D5B9C
+3D5BA2  data  PuzzCurStock19  # Valley Bell's byte_3D5BA2
+3D5BA8  data  PuzzCurStock20  # Valley Bell's byte_3D5BA8
+3D5BAE  data  PuzzCurStock21  # Valley Bell's byte_3D5BAE
 3D5BB4  data  off_3D5BB4
-3D5BE2  data  byte_3D5BE2
-3D5BE8  data  byte_3D5BE8
-3D5BEE  data  byte_3D5BEE
-3D5BF4  data  byte_3D5BF4
-3D5BFA  data  byte_3D5BFA
-3D5C00  data  byte_3D5C00
-3D5C06  data  byte_3D5C06
-3D5C0C  data  byte_3D5C0C
-3D5C12  data  byte_3D5C12
-3D5C18  data  byte_3D5C18
-3D5C1E  data  byte_3D5C1E
-3D5C24  data  byte_3D5C24
-3D5C2A  data  byte_3D5C2A
-3D5C30  data  byte_3D5C30
-3D5C36  data  byte_3D5C36
-3D5C3C  data  byte_3D5C3C
-3D5C42  data  byte_3D5C42
-3D5C48  data  byte_3D5C48
-3D5C4E  data  byte_3D5C4E
-3D5C54  data  byte_3D5C54
-3D5C5A  data  byte_3D5C5A
-3D5C60  data  byte_3D5C60
-3D5C66  data  byte_3D5C66
+3D5BE2  data  PuzzCurBoard01  # Valley Bell's byte_3D5BE2
+3D5BE8  data  PuzzCurBoard02  # Valley Bell's byte_3D5BE8
+3D5BEE  data  PuzzCurBoard03  # Valley Bell's byte_3D5BEE
+3D5BF4  data  PuzzCurBoard04  # Valley Bell's byte_3D5BF4
+3D5BFA  data  PuzzCurBoard05  # Valley Bell's byte_3D5BFA
+3D5C00  data  PuzzCurBoard06  # Valley Bell's byte_3D5C00
+3D5C06  data  PuzzCurBoard07  # Valley Bell's byte_3D5C06
+3D5C0C  data  PuzzCurBoard08  # Valley Bell's byte_3D5C0C
+3D5C12  data  PuzzCurBoard09  # Valley Bell's byte_3D5C12
+3D5C18  data  PuzzCurBoard10  # Valley Bell's byte_3D5C18
+3D5C1E  data  PuzzCurBoard11  # Valley Bell's byte_3D5C1E
+3D5C24  data  PuzzCurBoard12  # Valley Bell's byte_3D5C24
+3D5C2A  data  PuzzCurBoard13  # Valley Bell's byte_3D5C2A
+3D5C30  data  PuzzCurBoard14  # Valley Bell's byte_3D5C30
+3D5C36  data  PuzzCurBoard15  # Valley Bell's byte_3D5C36
+3D5C3C  data  PuzzCurBoard16  # Valley Bell's byte_3D5C3C
+3D5C42  data  PuzzCurBoard17  # Valley Bell's byte_3D5C42
+3D5C48  data  PuzzCurBoard18  # Valley Bell's byte_3D5C48
+3D5C4E  data  PuzzCurBoard19  # Valley Bell's byte_3D5C4E
+3D5C54  data  PuzzCurBoard20  # Valley Bell's byte_3D5C54
+3D5C5A  data  PuzzCurBoard21  # Valley Bell's byte_3D5C5A
+3D5C60  data  PuzzCurBoard22  # Valley Bell's byte_3D5C60
+3D5C66  data  PuzzCurBoard23  # Valley Bell's byte_3D5C66
 3D5C6C  data  AniScr_3D5C6C
 3D5C7D  data  AniScr_3D5C7D
-3D5C81  data  word_3D5C81
-3D5C97  data  word_3D5C97
-3D5CAB  data  word_3D5CAB
-3D5CC7  data  byte_3D5CC7
-3D5CCD  data  word_3D5CCD
-3D5CE5  data  off_3D5CE5
-3D5CFD  data  word_3D5CFD
-3D5D03  data  word_3D5D03
-3D5D09  data  word_3D5D09
-3D5D0F  data  word_3D5D0F
-3D5D15  data  word_3D5D15
-3D5D1B  data  word_3D5D1B
-3D5D21  data  stru_3D5D21
-3D5D63  data  stru_3D5D63
-3D5D87  data  byte_3D5D87
+3D5C81  data  Puzzle_StockPal  # Valley Bell's word_3D5C81
+3D5C97  data  Puzzle_BoardPal  # Valley Bell's word_3D5C97
+3D5CAB  data  Puzzle_PalLst  # Valley Bell's word_3D5CAB
+3D5CC7  data  Puzzle_SlotPal  u8[6]  # Valley Bell's byte_3D5CC7
+3D5CCD  data  Puzzle_HeldPal  u16[12]  # Valley Bell's word_3D5CCD
+3D5CE5  data  off_3D5CE5  u32[6]
+3D5CFD  data  Puzzle_Pic1Pal  # Valley Bell's word_3D5CFD
+3D5D03  data  Puzzle_Pic2Pal  # Valley Bell's word_3D5D03
+3D5D09  data  Puzzle_Pic3Pal  # Valley Bell's word_3D5D09
+3D5D0F  data  Puzzle_Pic4Pal  # Valley Bell's word_3D5D0F
+3D5D15  data  Puzzle_Pic5Pal  # Valley Bell's word_3D5D15
+3D5D1B  data  Puzzle_Pic6Pal  # Valley Bell's word_3D5D1B
+3D5D21  data  Puzzle_TabsL  # Valley Bell's stru_3D5D21
+3D5D63  data  Puzzle_TabsR  # Valley Bell's stru_3D5D63
+3D5D87  data  Puzzle_PicLang  # Valley Bell's byte_3D5D87
 3D5D93  data  PuzParts_Ofs1
 3D5F13  data  PuzParts_Ofs2
 3D6093  data  PuzParts_TMaps
-3D621A  data  word_3D621A
-3D6228  data  word_3D6228
+3D6214  data  UnusedFonts2
+3D621A  data  ActMenu_PalLst  # Valley Bell's word_3D621A
+3D6228  data  ActMenu_CurY  # Valley Bell's word_3D6228
+3D6888  data  UnusedWords1
 3D7023  data  RoomJumpTbl
 3D714D  data  obj0D_Puzzle
 3D7157  data  AniScr_3D7157
 3D7163  data  asLoc_3D7163
 3D71A7  data  HbBdy_3D71A7
-3D71AE  data  word_3D71AE
+3D71AE  data  TimeTr_PalLst  # Valley Bell's word_3D71AE
 3D71CC  data  ZSel_NSI_PalLst
 3D71E2  data  ZSel_SP_PalLst
 3D71F4  data  ZSel_CC_PalLst
@@ -10759,7 +10769,8 @@ FF95F5  func  Bios_FillPlane2
 3D7362  data  off_3D7362
 3D7382  data  off_3D7382
 3D73A2  data  dword_3D73A2
-3D73B6  data  word_3D73B6
+3D73B6  data  RankMark_X  # Valley Bell's word_3D73B6
+3D73C0  data  UnusedDigits
 3D73ED  data  off_3D73ED
 3D7425  data  ZSel_TDAddrs
 3D7445  data  ZSel_TMAddrs1
@@ -10767,18 +10778,18 @@ FF95F5  func  Bios_FillPlane2
 3D7481  data  ZSel_TMAddrs2a
 3D74A1  data  ZSel_PLAddrs
 3D74C1  data  TimeTr_PTSet
-3D7CDB  data  byte_3D7CDB
-3D7CF0  data  word_3D7CF0
+3D7CDB  data  TrClr_Bands  # Valley Bell's byte_3D7CDB
+3D7CF0  data  TrClr_PalLst  # Valley Bell's word_3D7CF0
 3D7CFE  data  aRank
 3D7D04  data  aRankUp
-3D7D0D  data  RankList2
+3D7D0D  data  RankList2  u32[5]
 3D7D21  data  aPlatinum_0
 3D7D2B  data  aGold_0
 3D7D35  data  aSilver_0
 3D7D3F  data  aBronze_0
-3D7D49  data  unk_3D7D49
+3D7D49  data  RankTxt_None  # Valley Bell's unk_3D7D49
 3D7D4A  data  aNoRank_0
-3D7D53  data  word_3D7D53
+3D7D53  data  TrClr_Fonts  # Valley Bell's word_3D7D53
 3D81E5  data  obj1E_SpinyH
 3D81EF  data  obj1F_SpinyV
 3D81F9  data  AniScr_3D81F9
@@ -10791,8 +10802,8 @@ FF95F5  func  Bios_FillPlane2
 3D8275  data  HbAtk_3D8275
 3D827B  data  HbBdy_3D827B
 3D8281  data  HbAtk_3D8281
-3D8288  data  word_3D8288
-3D82A6  data  word_3D82A6
+3D8288  data  BestTime_Fonts  # Valley Bell's word_3D8288
+3D82A6  data  BestTime_PalLst  # Valley Bell's word_3D82A6
 3D82BA  data  a11_0
 3D82BE  data  a12_0
 3D82C2  data  a21_0
@@ -10821,17 +10832,17 @@ FF95F5  func  Bios_FillPlane2
 3D8359  data  a62
 3D835D  data  aFin
 3D8361  data  aExt
-3D837E  data  byte_3D837E
-3D8380  data  byte_3D8380
+3D837E  data  BestTime_Min  # Valley Bell's byte_3D837E
+3D8380  data  BestTime_Secs  # Valley Bell's byte_3D8380
 3D839B  data  off_3D839B
 3D83BB  data  off_3D83BB
 3D83DB  data  off_3D83DB
 3D83FB  data  off_3D83FB
-3D842F  data  word_3D842F
+3D842F  data  BestTime_MarkY  # Valley Bell's word_3D842F
 3D9383  data  obj0E_LampPost
 3D938D  data  AniScr_3D938D
 3D939D  data  HbBdy_3D939D
-3D93A4  data  word_3D93A4
+3D93A4  data  Top5_Fonts  # Valley Bell's word_3D93A4
 3D93C0  data  asc_3D93C0
 3D93D2  data  asc_3D93D2
 3D93D4  data  asc_3D93D4
@@ -10844,12 +10855,12 @@ FF95F5  func  Bios_FillPlane2
 3D9427  data  off_3D9427
 3D9431  data  off_3D9431
 3D943B  data  off_3D943B
-3D9445  data  word_3D9445
+3D9445  data  Top5_PalLst  # Valley Bell's word_3D9445
 3D9459  data  off_3D9459
 3D9479  data  off_3D9479
 3D9499  data  off_3D9499
 3D94B9  data  off_3D94B9
-3D94ED  data  word_3D94ED
+3D94ED  data  Top5_MarkY  # Valley Bell's word_3D94ED
 3D9FB7  data  obj23_SPPlfrm
 3D9FC5  data  obj24_SPPlfrm
 3D9FD3  data  obj25_SPPlfrm
@@ -10859,20 +10870,20 @@ FF95F5  func  Bios_FillPlane2
 3DA001  data  AniScr_3DA001
 3DA011  data  HbBdy_3DA011
 3DA017  data  HbBdy_3DA017
-3DA01D  data  byte_3DA01D
+3DA01D  data  Obj3E_Swing  # Valley Bell's byte_3DA01D
 3DA03A  data  obj2F_CCBlock
 3DA048  data  obj30_CCBlock
 3DA056  data  AniScr_3DA056
 3DA066  data  HbBdy_3DA066
-3DA1BA  data  byte_3DA1BA
+3DA1BA  data  Obj55_Slide  # Valley Bell's byte_3DA1BA
 3DA1C1  data  obj58_GAPlfrm
 3DA1CF  data  obj59_GAPlfrm
 3DA1DD  data  obj54_GAPlfrm
 3DA1E7  data  obj55_GAPlfrm
 3DA1F1  data  AniScr_3DA1F1
 3DA201  data  HbBdy_3DA201
-3DA439  data  byte_3DA439
-3DA442  data  off_3DA442
+3DA439  data  Obj26_Stages  u8[9]  # Valley Bell's byte_3DA439
+3DA442  data  off_3DA442  u32[9]
 3DA466  data  obj26_SPBlockL
 3DA470  data  AniScr_3DA470
 3DA480  data  HbBdy_3DA480
@@ -10896,7 +10907,7 @@ FF95F5  func  Bios_FillPlane2
 3DAABF  data  HbBdy_3DAABF
 3DAAC6  data  o2D_HitboxList
 3DAAE2  data  o2E_HitboxList
-3DAAFE  data  word_3DAAFE
+3DAAFE  data  Obj2E_ArchY  # Valley Bell's word_3DAAFE
 3DAF08  data  obj2D_Bullets
 3DAF12  data  obj2E_Bullet
 3DAF1C  data  HbAtk_3DAF1C
@@ -10923,10 +10934,10 @@ FF95F5  func  Bios_FillPlane2
 3DB212  data  AniScr_3DB212
 3DB21E  data  asLoc_3DB21E
 3DB22A  data  HbBdy_3DB22A
-3DB4B9  data  stru_3DB4B9
+3DB4B9  data  ContScr_Set  # Valley Bell's stru_3DB4B9
 3DB4DA  data  off_3DB4DA
-3DB4EA  data  word_3DB4EA
-3DB500  data  word_3DB500
+3DB4EA  data  ContScr_PalLst  # Valley Bell's word_3DB4EA
+3DB500  data  ContScr_Fonts  # Valley Bell's word_3DB500
 3DB5A4  data  AniScr_3DB5A4
 3DB5BC  data  AniScr_3DB5BC
 3DB5E4  data  AniScr_3DB5E4
@@ -10937,34 +10948,35 @@ FF95F5  func  Bios_FillPlane2
 3DB678  data  asLoc_3DB678
 3DB6CC  data  AniScr_3DB6CC
 3DB6EA  data  asLoc_3DB6EA
-3DB887  data  byte_3DB887
+3DB887  data  Obj2C_Lower  # Valley Bell's byte_3DB887
 3DB894  data  obj2B_SPDoor
 3DB89E  data  obj2C_SPDoor
 3DB8A8  data  AniScr_3DB8A8
 3DB8B4  data  asLoc_3DB8B4
 3DB8C2  data  HbBdy_3DB8C2
+3DB8C8  data  UnusedRecords
 3DB8D0  data  asc_3DB8D0
-3DB920  data  byte_3DB920
-3DB922  data  word_3DB922
-3DB9CC  data  word_3DB9CC
-3DBA76  data  word_3DBA76
-3DBAD6  data  word_3DBAD6
-3DBB6C  data  word_3DBB6C
-3DBC02  data  word_3DBC02
-3DBC0E  data  word_3DBC0E
-3DBC8E  data  byte_3DBC8E
-3DBC97  data  word_3DBC97
-3DBCB5  data  word_3DBCB5
-3DBCC1  data  word_3DBCC1
-3DBCE1  data  word_3DBCE1
-3DBCE7  data  byte_3DBCE7
-3DBCEC  data  byte_3DBCEC
+3DB920  data  NameEnt_KanaCtl  # Valley Bell's byte_3DB920
+3DB922  data  NameEnt_Kana1  # Valley Bell's word_3DB922
+3DB9CC  data  NameEnt_Kana2  # Valley Bell's word_3DB9CC
+3DBA76  data  NameEnt_Alpha  # Valley Bell's word_3DBA76
+3DBAD6  data  NameEnt_Marks1  # Valley Bell's word_3DBAD6
+3DBB6C  data  NameEnt_Marks2  # Valley Bell's word_3DBB6C
+3DBC02  data  NameEnt_PalLst  # Valley Bell's word_3DBC02
+3DBC0E  data  NameEnt_Fonts  # Valley Bell's word_3DBC0E
+3DBC8E  data  NameEnt_Bands  # Valley Bell's byte_3DBC8E
+3DBC97  data  NameEnt_KanaX  # Valley Bell's word_3DBC97
+3DBCB5  data  NameEnt_KanaY  # Valley Bell's word_3DBCB5
+3DBCC1  data  NameEnt_AlphaX  # Valley Bell's word_3DBCC1
+3DBCE1  data  NameEnt_AlphaY  # Valley Bell's word_3DBCE1
+3DBCE7  data  NameEnt_KeyX1  # Valley Bell's byte_3DBCE7
+3DBCEC  data  NameEnt_KeyX2  # Valley Bell's byte_3DBCEC
 3DCF02  data  AniScr_3DCF02
 3DD379  data  obj10_Capsule
-3DD383  data  byte_3DD383
-3DD393  data  byte_3DD393
-3DD3B7  data  word_3DD3B7
-3DD3CF  data  word_3DD3CF
+3DD383  data  Obj10_Cells1  # Valley Bell's byte_3DD383
+3DD393  data  Obj10_Cells2  # Valley Bell's byte_3DD393
+3DD3B7  data  Obj10_Animals  # Valley Bell's word_3DD3B7
+3DD3CF  data  Obj10_PalLst  # Valley Bell's word_3DD3CF
 3DD3D5  data  AniScr_3DD3D5
 3DD407  data  AniScr_3DD407
 3DD433  data  AniScr_3DD433
@@ -10977,17 +10989,17 @@ FF95F5  func  Bios_FillPlane2
 3DD475  data  AniScr_3DD475
 3DD479  data  asLoc_3DD479
 3DD485  data  HbBdy_3DD485
-3DD6F1  data  stru_3DD6F1
-3DD712  data  stru_3DD712
+3DD6F1  data  TrlShct_Set1  # Valley Bell's stru_3DD6F1
+3DD712  data  TrlShct_Set2  # Valley Bell's stru_3DD712
 3DD733  data  AniScr_3DD733
-3DD744  data  word_3DD744
-3DD756  data  stru_3DD756
-3DD75C  data  byte_3DD75C
-3DD760  data  stru_3DD760
-3DD77C  data  word_3DD77C
-3DD790  data  word_3DD790
-3DD7A0  data  byte_3DD7A0
-3DD7B9  data  byte_3DD7B9
+3DD744  data  TrlShct_PalLst  # Valley Bell's word_3DD744
+3DD756  data  TrlShct_YesNo  # Valley Bell's stru_3DD756
+3DD75C  data  TrlShct_CurX  # Valley Bell's byte_3DD75C
+3DD760  data  TrlShct_Picks  # Valley Bell's stru_3DD760
+3DD77C  data  DataRst_PalLst  # Valley Bell's word_3DD77C
+3DD790  data  DataRst_Fonts  # Valley Bell's word_3DD790
+3DD7A0  data  DataRst_TxtTrl  # Valley Bell's byte_3DD7A0
+3DD7B9  data  DataRst_TxtPuz  # Valley Bell's byte_3DD7B9
 3DD7D2  data  aResetData
 3DDB71  data  AniScr_3DDB71
 3DDBAD  data  AniScr_3DDBAD
@@ -10997,49 +11009,50 @@ FF95F5  func  Bios_FillPlane2
 3DDC39  data  asLoc_3DDC39
 3DDC4B  data  AniScr_3DDC4B
 3DDC6B  data  asLoc_3DDC6B
-3DDC77  data  stru_3DDC77
-3DDC7D  data  byte_3DDC7D
-3DDC81  data  stru_3DDC81
+3DDC77  data  DataRst_YesNo  # Valley Bell's stru_3DDC77
+3DDC7D  data  DataRst_CurX  # Valley Bell's byte_3DDC7D
+3DDC81  data  DataRst_Picks  # Valley Bell's stru_3DDC81
 3DDC9E  data  HbBdy_3DDC9E
 3DDCA4  data  Propl_TMapList
-3DDCB4  data  word_3DDCB4
+3DDCB4  data  TlsPlane_PalLst  # Valley Bell's word_3DDCB4
 3DE181  data  obj31_CCElevat
 3DE18B  data  AniScr_3DE18B
 3DE191  data  asLoc_3DE191
 3DE1AF  data  HbBdy_3DE1AF
-3DE291  data  word_3DE291
-3DE295  data  word_3DE295
+3DE291  data  Need50_PalLst  # Valley Bell's word_3DE291
+3DE295  data  Need50_Fonts  # Valley Bell's word_3DE295
 3DE2B3  data  aYouMustGet
 3DE2C1  data  a50Rings_
-3DE2CC  data  stru_3DE2CC
+3DE2CC  data  Need50_Set  # Valley Bell's stru_3DE2CC
 3DE463  data  obj32_CCTriBump
-3DE46D  data  off_3DE46D
-3DE47D  data  byte_3DE47D
-3DE480  data  byte_3DE480
-3DE483  data  byte_3DE483
-3DE488  data  byte_3DE488
-3DE48B  data  o31_BumpAngles
+3DE46D  data  off_3DE46D  u32[4]
+3DE47D  data  Obj32_Sides0  # Valley Bell's byte_3DE47D
+3DE480  data  Obj32_Sides1  # Valley Bell's byte_3DE480
+3DE483  data  Obj32_Sides2  # Valley Bell's byte_3DE483
+3DE488  data  Obj32_Sides3  # Valley Bell's byte_3DE488
+3DE48B  data  Obj32_Angles  u8[8]  # Valley Bell's o31_BumpAngles
 3DE493  data  HbAtk_3DE493
 3DE499  data  HbBdy_3DE499
 3DE49F  data  HbAtk_3DE49F
 3DE4A5  data  HbBdy_3DE4A5
-3DE62C  data  word_3DE62C
-3DE644  data  stru_3DE644
-3DE660  data  byte_3DE660
-3DE663  data  byte_3DE663
-3DE66C  data  byte_3DE66C
-3DE675  data  byte_3DE675
-3DE678  data  byte_3DE678
-3DE681  data  byte_3DE681
-3DE68A  data  word_3DE68A
+3DE62C  data  Obj33_Corners  # Valley Bell's word_3DE62C
+3DE644  data  Obj33_Sides  # Valley Bell's stru_3DE644
+3DE660  data  Obj33_Bounce0  # Valley Bell's byte_3DE660
+3DE663  data  Obj33_Bounce1  # Valley Bell's byte_3DE663
+3DE66C  data  Obj33_Bounce2  # Valley Bell's byte_3DE66C
+3DE675  data  Obj33_Bounce3  # Valley Bell's byte_3DE675
+3DE678  data  Obj33_Bounce4  # Valley Bell's byte_3DE678
+3DE681  data  Obj33_Bounce5  # Valley Bell's byte_3DE681
+3DE68A  data  Obj33_Wobbles  s16[8]  # Valley Bell's word_3DE68A
 3DE69A  data  obj33_CCSqBump
 3DE6A4  data  AniScr_3DE6A4
 3DE6B4  data  HbBdy_3DE6B4
-3DE6BE  data  word_3DE6BE
+3DE6BE  data  Top5Upd_MarkX  # Valley Bell's word_3DE6BE
 3DE6C8  data  off_3DE6C8
-3DE6D8  data  word_3DE6D8
-3DE6F2  data  word_3DE6F2
-3DE708  data  byte_3DE708
+3DE6D8  data  Top5Upd_PalLst  # Valley Bell's word_3DE6D8
+3DE6EA  data  UnusedCurX
+3DE6F2  data  Top5Upd_Fonts  # Valley Bell's word_3DE6F2
+3DE708  data  Top5Upd_Text  # Valley Bell's byte_3DE708
 3DE729  data  aJustAMomentJP
 3DE744  data  aCompleteJP
 3DE767  data  aEndLinkJP
@@ -11051,9 +11064,9 @@ FF95F5  func  Bios_FillPlane2
 3DE7FA  data  aEndLinkEN
 3DE813  data  aRankDataEN
 3DE830  data  aRetryLinkEN
-3DEBC1  data  stru_3DEBC1
-3DEBC7  data  byte_3DEBC7
-3DEBCB  data  stru_3DEBCB
+3DEBC1  data  Top5Upd_YesNo  # Valley Bell's stru_3DEBC1
+3DEBC7  data  Top5Upd_CurX  # Valley Bell's byte_3DEBC7
+3DEBCB  data  Top5Upd_Picks  # Valley Bell's stru_3DEBCB
 3DECB6  data  obj34_CCRndBump
 3DECC0  data  AniScr_3DECC0
 3DECCC  data  asLoc_3DECCC
@@ -11085,20 +11098,21 @@ FF95F5  func  Bios_FillPlane2
 3DF563  data  AniScr_3DF563
 3DF56F  data  asLoc_3DF56F
 3DF57B  data  HbGen_3DF57B
+3DF582  data  UnusedWave
 3DF755  data  obj3C_Bubble
 3DF75F  data  AniScr_3DF75F
 3DF777  data  AniScr_3DF777
 3DF793  data  asLoc_3DF793
 3DF7A1  data  AniScr_3DF7A1
 3DF7B5  data  HbBdy_3DF7B5
-3DF97D  data  stru_3DF97D
+3DF97D  data  Obj3F_PieceSprs  # Valley Bell's stru_3DF97D
 3DF998  data  obj3F_ARPillar
 3DF9A2  data  AniScr_3DF9A2
 3DF9B2  data  HbBdy_3DF9B2
 3DF9B8  data  HbBdy_3DF9B8
 3DF9BE  data  HbBdy_3DF9BE
-3DF9C4  data  word_3DF9C4
-3DF9D6  data  word_3DF9D6
+3DF9C4  data  Link_PalLst  # Valley Bell's word_3DF9C4
+3DF9D6  data  Link_Fonts  # Valley Bell's word_3DF9D6
 3DF9E4  data  aJustAMoment2JP
 3DFA13  data  aLinkReadyJP
 3DFA42  data  aLinkDisconnJP
@@ -11122,9 +11136,9 @@ FF95F5  func  Bios_FillPlane2
 3E0609  data  AniScr_3E0609
 3E063F  data  AniScr_3E063F
 3E0657  data  HbAtk_3E0657
-3E0776  data  byte_3E0776
-3E077D  data  stru_3E077D
-3E078F  data  byte_3E078F
+3E0776  data  Obj49_Delays  # Valley Bell's byte_3E0776
+3E077D  data  Obj49_Sprites  # Valley Bell's stru_3E077D
+3E078F  data  Obj49_Falls  # Valley Bell's byte_3E078F
 3E07B0  data  obj49_ARPlfrm
 3E07BA  data  AniScr_3E07BA
 3E07CA  data  HbBdy_3E07CA
@@ -11132,7 +11146,7 @@ FF95F5  func  Bios_FillPlane2
 3E0876  data  AniScr_3E0876
 3E088E  data  AniScr_3E088E
 3E08A6  data  HbBdy_3E08A6
-3E0945  data  byte_3E0945
+3E0945  data  Obj4F_OfsY  s8[3]  # Valley Bell's byte_3E0945
 3E0948  data  obj4F_Piston
 3E0952  data  AniScr_3E0952
 3E095E  data  asLoc_3E095E
@@ -11144,7 +11158,7 @@ FF95F5  func  Bios_FillPlane2
 3E0A60  data  HbAtk_3E0A60
 3E0A66  data  HbAtk_3E0A66
 3E0AC2  data  obj50_GASideSpr
-3E0BC2  data  byte_3E0BC2
+3E0BC2  data  Obj53_Ways  u16[4]  # Valley Bell's byte_3E0BC2
 3E0BCA  data  obj53_GAArrow
 3E0BD4  data  AniScr_3E0BD4
 3E0BEF  data  stru_3E0BEF
@@ -11191,12 +11205,13 @@ FF95F5  func  Bios_FillPlane2
 3E1612  data  HbBdy_3E1612
 3E1618  data  HbBdy_3E1618
 3E161E  data  HbBdy_3E161E
-3E1624  data  word_3E1624
+3E1624  data  DuelRes_PalLst  # Valley Bell's word_3E1624
+3E1640  data  UnusedFonts3
 3E1686  data  off_3E1686
 3E1692  data  dword_3E1692
-3E16C6  data  byte_3E16C6
-3E16CB  data  byte_3E16CB
-3E16D0  data  byte_3E16D0
+3E16C6  data  ResMapWin  # Valley Bell's byte_3E16C6
+3E16CB  data  ResMapLose  # Valley Bell's byte_3E16CB
+3E16D0  data  ResMapDraw  # Valley Bell's byte_3E16D0
 3E16D5  data  off_3E16D5
 3E16E1  data  off_3E16E1
 3E19A0  data  AniScr_3E19A0
@@ -11225,16 +11240,16 @@ FF95F5  func  Bios_FillPlane2
 3E241F  data  asLoc_3E241F
 3E242B  data  HbGen_3E242B
 3E2431  data  HbAtk_3E2431
-3E2438  data  word_3E2438
+3E2438  data  RngDuel_PalLst  # Valley Bell's word_3E2438
 3E2452  data  off_3E2452
 3E247A  data  off_3E247A
 3E24A2  data  off_3E24A2
-3E24CA  data  byte_3E24CA
+3E24CA  data  RngDuel_Bands  # Valley Bell's byte_3E24CA
 3E291E  data  RingSprFrmList
 3E29D4  data  obj67_SCRing
 3E29DE  data  HbBdy_3E29DE
-3E2B24  data  byte_3E2B24
-3E2B28  data  stru_3E2B28
+3E2B24  data  Obj68_Ends  u8[4]  # Valley Bell's byte_3E2B24
+3E2B28  data  Obj68_Parts  # Valley Bell's stru_3E2B28
 3E2B34  data  obj68_MovSpikes
 3E2B3E  data  AniScr_3E2B3E
 3E2B86  data  HbBdy_3E2B86
@@ -11251,7 +11266,7 @@ FF95F5  func  Bios_FillPlane2
 3E2F8B  data  obj69_ABPlfrmP
 3E2F95  data  AniScr_3E2F95  # unused
 3E2FD1  data  HbBdy_3E2FD1
-3E311A  data  word_3E311A
+3E311A  data  Obj_OscSizes  u8[12]  # Valley Bell's word_3E311A
 3E3126  data  obj6E_SPPlfrm
 3E3132  data  obj6F_SPPlfrm
 3E313E  data  obj70_CCBlock
@@ -11263,17 +11278,17 @@ FF95F5  func  Bios_FillPlane2
 3E3182  data  aTitle_logo
 3E318F  data  aContinue
 3E319A  data  aExit_1
-3E31A1  data  word_3E31A1
-3E31A9  data  word_3E31A9
-3E31BB  data  word_3E31BB
-3E31C7  data  byte_3E31C7
-3E3676  data  word_3E3676
-3E3680  data  byte_3E3680
+3E31A1  data  DbgScr_Fonts  # Valley Bell's word_3E31A1
+3E31A9  data  DbgScr_PalLst  # Valley Bell's word_3E31A9
+3E31BB  data  DbgScr_CursorY  # Valley Bell's word_3E31BB
+3E31C7  data  DbgScr_Modes  # Valley Bell's byte_3E31C7
+3E3676  data  PanelBreakSpd  # Valley Bell's word_3E3676
+3E3680  data  DebrisShapes  # Valley Bell's byte_3E3680
 3E3688  data  AniScr_3E3688
 3E368C  data  AniScr_3E368C
 3E369E  data  TitleScr_PalLst
-3E36C0  data  word_3E36C0
-3E36C6  data  word_3E36C6
+3E36C0  data  TitleMenu_Y3  # Valley Bell's word_3E36C0
+3E36C6  data  TitleMenu_Y2  # Valley Bell's word_3E36C6
 3E3B22  data  AniScr_3E3B22
 3E3B2A  data  AniScr_3E3B2A
 3E3B5E  data  AniScr_3E3B5E
@@ -11292,74 +11307,74 @@ FF95F5  func  Bios_FillPlane2
 3E3EBD  data  AniScr_3E3EBD
 3E3EC9  data  asLoc_3E3EC9
 3E3ED1  data  HbBdy_3E3ED1
-3E3FCE  data  word_3E3FCE
+3E3FCE  data  ABTimerPals  # Valley Bell's word_3E3FCE
 3E3FD4  data  obj78_ABRocket
 3E4035  data  obj77_Propeller
 3E403F  data  AniScr_3E403F
 3E404B  data  asLoc_3E404B
 3E405B  data  HbAtk_3E405B
-3E40EC  data  word_3E40EC
+3E40EC  data  Obj79_Frames  # Valley Bell's word_3E40EC
 3E4104  data  obj79_ABPlfrm
 3E410E  data  AniScr_3E410E
 3E4137  data  HbBdy_3E4137
 3E4243  data  off_3E4243
-3E424F  data  stru_3E424F
-3E425B  data  stru_3E425B
-3E4267  data  stru_3E4267
+3E424F  data  TrialRoom_Sel1  # Valley Bell's stru_3E424F
+3E425B  data  TrialRoom_Sel2  # Valley Bell's stru_3E425B
+3E4267  data  TrialRoom_Sel3  # Valley Bell's stru_3E4267
 3E4273  data  off_3E4273
-3E427F  data  stru_3E427F
-3E428B  data  stru_3E428B
-3E4297  data  stru_3E4297
-3E42A3  data  word_3E42A3
-3E42AB  data  word_3E42AB
-3E42B3  data  word_3E42B3
-3E42B9  data  word_3E42B9
-3E42BF  data  word_3E42BF
-3E42C3  data  word_3E42C3
-3E42C7  data  stru_3E42C7
+3E427F  data  PuzzRoom_Sel1  # Valley Bell's stru_3E427F
+3E428B  data  PuzzRoom_Sel2  # Valley Bell's stru_3E428B
+3E4297  data  PuzzRoom_Sel3  # Valley Bell's stru_3E4297
+3E42A3  data  Room_Blink1  # Valley Bell's word_3E42A3
+3E42AB  data  Room_Rest1  # Valley Bell's word_3E42AB
+3E42B3  data  Room_Blink2  # Valley Bell's word_3E42B3
+3E42B9  data  Room_Rest2  # Valley Bell's word_3E42B9
+3E42BF  data  Room_Blink3  # Valley Bell's word_3E42BF
+3E42C3  data  Room_Rest3  # Valley Bell's word_3E42C3
+3E42C7  data  PuzzleRoom_Set  # Valley Bell's stru_3E42C7
 3E42E1  data  AniScr_3E42E1
 3E42EB  data  AniScr_3E42EB
 3E463D  data  off_3E463D
-3E4649  data  stru_3E4649
-3E465C  data  word_3E465C
-3E4660  data  word_3E4660
-3E4664  data  word_3E4664
-3E466A  data  word_3E466A
-3E4670  data  word_3E4670
-3E4676  data  word_3E4676
-3E467C  data  word_3E467C
-3E4682  data  word_3E4682
-3E4688  data  byte_3E4688
-3E4694  data  stru_3E4694
-3E46E5  data  byte_3E46E5
-3E46F1  data  stru_3E46F1
-3E4709  data  stru_3E4709
-3E471C  data  word_3E471C
-3E4724  data  stru_3E4724
-3E473E  data  stru_3E473E
-3E4751  data  word_3E4751
-3E4759  data  stru_3E4759
-3E4788  data  stru_3E4788
-3E479B  data  word_3E479B
-3E47A3  data  stru_3E47A3
-3E47BD  data  stru_3E47BD
-3E47D5  data  word_3E47D5
-3E47DD  data  stru_3E47DD
-3E4805  data  stru_3E4805
-3E4827  data  word_3E4827
-3E4831  data  stru_3E4831
-3E4859  data  stru_3E4859
-3E4867  data  word_3E4867
-3E486F  data  stru_3E486F
-3E4889  data  stru_3E4889
-3E489C  data  stru_3E489C
-3E48CB  data  stru_3E48CB
-3E48E3  data  stru_3E48E3
-3E490C  data  word_3E490C
+3E4649  data  PuzzView_Set  # Valley Bell's stru_3E4649
+3E465C  data  PuzzView_PalBlk  # Valley Bell's word_3E465C
+3E4660  data  PuzzView_PalWht  # Valley Bell's word_3E4660
+3E4664  data  PuzzView_Pal1  # Valley Bell's word_3E4664
+3E466A  data  PuzzView_Pal2  # Valley Bell's word_3E466A
+3E4670  data  PuzzView_Pal3  # Valley Bell's word_3E4670
+3E4676  data  PuzzView_Pal4  # Valley Bell's word_3E4676
+3E467C  data  PuzzView_Pal5  # Valley Bell's word_3E467C
+3E4682  data  PuzzView_Pal6  # Valley Bell's word_3E4682
+3E4688  data  PuzzView_PicIdx  # Valley Bell's byte_3E4688
+3E4694  data  PuzzView_Pics  # Valley Bell's stru_3E4694
+3E46E5  data  PuzzView_SprIdx  # Valley Bell's byte_3E46E5
+3E46F1  data  PuzzView_Sprs  # Valley Bell's stru_3E46F1
+3E4709  data  PuzzView_Sprs1  # Valley Bell's stru_3E4709
+3E471C  data  PuzzView_SpPal1  # Valley Bell's word_3E471C
+3E4724  data  PuzzView_Set1  # Valley Bell's stru_3E4724
+3E473E  data  PuzzView_Sprs2  # Valley Bell's stru_3E473E
+3E4751  data  PuzzView_SpPal2  # Valley Bell's word_3E4751
+3E4759  data  PuzzView_Set2  # Valley Bell's stru_3E4759
+3E4788  data  PuzzView_Sprs3  # Valley Bell's stru_3E4788
+3E479B  data  PuzzView_SpPal3  # Valley Bell's word_3E479B
+3E47A3  data  PuzzView_Set3  # Valley Bell's stru_3E47A3
+3E47BD  data  PuzzView_Sprs4  # Valley Bell's stru_3E47BD
+3E47D5  data  PuzzView_SpPal4  # Valley Bell's word_3E47D5
+3E47DD  data  PuzzView_Set4  # Valley Bell's stru_3E47DD
+3E4805  data  PuzzView_Sprs5  # Valley Bell's stru_3E4805
+3E4827  data  PuzzView_SpPal5  # Valley Bell's word_3E4827
+3E4831  data  PuzzView_Set5  # Valley Bell's stru_3E4831
+3E4859  data  PuzzView_Sprs6  # Valley Bell's stru_3E4859
+3E4867  data  PuzzView_SpPal6  # Valley Bell's word_3E4867
+3E486F  data  PuzzView_Set6  # Valley Bell's stru_3E486F
+3E4889  data  PuzzView_Sprs7  # Valley Bell's stru_3E4889
+3E489C  data  PuzzView_Set7  # Valley Bell's stru_3E489C
+3E48CB  data  PuzzView_Sprs8  # Valley Bell's stru_3E48CB
+3E48E3  data  PuzzView_Set8  # Valley Bell's stru_3E48E3
+3E490C  data  ContSel_PalLst  # Valley Bell's word_3E490C
 3E4932  data  off_3E4932
 3E496A  data  off_3E496A
-3E4986  data  word_3E4986
-3E498A  data  stru_3E498A
+3E4986  data  ContSel_ActY  # Valley Bell's word_3E4986
+3E498A  data  ContSel_Set  # Valley Bell's stru_3E498A
 3E5503  data  AniScr_3E5503
 3E550D  data  AniScr_3E550D
 3E5517  data  asLoc_3E5517
@@ -11369,17 +11384,17 @@ FF95F5  func  Bios_FillPlane2
 3E55AD  data  AniScr_3E55AD
 3E55C5  data  AniScr_3E55C5
 3E55CF  data  HbBdy_3E55CF
-3E55D6  data  word_3E55D6
-3E55EE  data  byte_3E55EE
-3E55F5  data  word_3E55F5
-3E57E2  data  word_3E57E2
-3E580E  data  word_3E580E
-3E5812  data  word_3E5812
-3E581C  data  word_3E581C
+3E55D6  data  AllClear_PalLst  # Valley Bell's word_3E55D6
+3E55EE  data  AllClear_Angles  # Valley Bell's byte_3E55EE
+3E55F5  data  AllClear_Pals  # Valley Bell's word_3E55F5
+3E57E2  data  MusRoom_PalLst  # Valley Bell's word_3E57E2
+3E580E  data  MusRoom_PalLst2  # Valley Bell's word_3E580E
+3E5812  data  MusRoom_CurX  # Valley Bell's word_3E5812
+3E581C  data  MusRoom_Fonts  # Valley Bell's word_3E581C
 3E5834  data  SndTestTitles
 3E58B8  data  SndTestSongs
-3E58D9  data  word_3E58D9
-3E591B  data  byte_3E591B
+3E58D9  data  MusRoom_Frames  # Valley Bell's word_3E58D9
+3E591B  data  MusRoom_Chars  # Valley Bell's byte_3E591B
 3E593C  data  SndTestGroups
 3E595D  data  a01Title
 3E5969  data  a02Select
@@ -11422,7 +11437,7 @@ FF95F5  func  Bios_FillPlane2
 3E60AA  data  PalLst_Credit2
 3E60CE  data  End14_PalLst1
 3E60E0  data  End14_PalLst2
-3E6102  data  word_3E6102
+3E6102  data  BadEnd_PalFlash  # Valley Bell's word_3E6102
 3E610C  data  GetMoreEmPal
 3E6112  data  End1_PalLst2
 3E6116  data  End2_PalLst2
@@ -11434,80 +11449,81 @@ FF95F5  func  Bios_FillPlane2
 3E6158  data  End2_TMapLst
 3E6164  data  Credits_SMLst1
 3E616C  data  Credits_SMLst2
+3E6174  data  UnusedEase
 3E61BE  data  GetMoreEmText
 3E61DB  data  Credits_StaffTxt
 3E61E6  data  aSega
 3E61EB  data  aStaff
-3E61F6  data  dword_3E61F6
+3E61F6  data  Credits_Place01  # Valley Bell's dword_3E61F6
 3E61FA  data  aSuper
 3E6200  data  aViser
 3E620B  data  aY_naka
 3E6216  data  aSonicteam
-3E6226  data  dword_3E6226
+3E6226  data  Credits_Place02  # Valley Bell's dword_3E6226
 3E622A  data  aSnkStaff
 3E6238  data  aMainPlanner
 3E6248  data  aY_higashi
-3E6255  data  dword_3E6255
+3E6255  data  Credits_Place03  # Valley Bell's dword_3E6255
 3E6259  data  aCo
 3E625D  data  aPlanner
 3E6268  data  aY_arita
 3E6272  data  aPlanner_0
 3E627B  data  aAp_
-3E6281  data  dword_3E6281
+3E6281  data  Credits_Place04  # Valley Bell's dword_3E6281
 3E6285  data  aMain
 3E628C  data  aGraphic
 3E6297  data  aJ_yoshii
 3E62A3  data  aGraphic_0
-3E62AD  data  dword_3E62AD
+3E62AD  data  Credits_Place05  # Valley Bell's dword_3E62AD
 3E62B1  data  aKinte
 3E62B8  data  aRikabe
 3E62C0  data  aBonbon
 3E62C8  data  aHonda56
 3E62D2  data  aMikima2
 3E62DC  data  aYuko
-3E62E2  data  dword_3E62E2
+3E62E2  data  Credits_Place06  # Valley Bell's dword_3E62E2
 3E62E6  data  aPonta
 3E62EE  data  aTokusue
 3E62F9  data  aMain_0
 3E62FE  data  aProgramer
 3E6309  data  aY_
-3E630D  data  dword_3E630D
+3E630D  data  Credits_Place07  # Valley Bell's dword_3E630D
 3E6311  data  aNakatsuka
 3E631D  data  aCo_0
 3E6321  data  aProgramer_0
 3E632C  data  aMsxMnb
 3E6336  data  aProgramer_1
-3E6342  data  dword_3E6342
+3E6342  data  Credits_Place08  # Valley Bell's dword_3E6342
 3E6346  data  aNaoki_k
 3E6350  data  aUechan
 3E6357  data  aDayo
 3E6362  data  aTakeshi_n
 3E636E  data  aSound
 3E6374  data  aChief
-3E6380  data  dword_3E6380
+3E6380  data  Credits_Place09  # Valley Bell's dword_3E6380
 3E6384  data  aHiya
 3E638C  data  aSound_0
 3E6393  data  aMaitaro
 3E639E  data  aDevelop
 3E63A6  data  aMent
-3E63B1  data  dword_3E63B1
+3E63B1  data  Credits_Place10  # Valley Bell's dword_3E63B1
 3E63B5  data  aM_i
 3E63BB  data  aT_hata
 3E63C3  data  aEgKing
 3E63CD  data  aDebug
 3E63D4  data  aM_sawa
-3E63DC  data  dword_3E63DC
+3E63DC  data  Credits_Place11  # Valley Bell's dword_3E63DC
 3E63E0  data  aEbi
 3E63E8  data  aToku
 3E63EF  data  aDebugteam
 3E63FC  data  aManual
 3E6403  data  aMaking
-3E640E  data  dword_3E640E
+3E640E  data  Credits_Place12  # Valley Bell's dword_3E640E
 3E6412  data  aHide_k
 3E641B  data  aAya_m
 3E6424  data  aDirector
 3E642E  data  aLandsat
-3E6438  data  dword_3E6438
+3E6438  data  Credits_Place13  # Valley Bell's dword_3E6438
 3E643C  data  aSpecial
 3E6446  data  aThanksTo
 3E6451  data  aSnk
@@ -11516,7 +11532,7 @@ FF95F5  func  Bios_FillPlane2
 3E6467  data  aMent_0
 3E6471  data  aDept_
 3E6478  data  aDivision
-3E6483  data  dword_3E6483
+3E6483  data  Credits_Place14  # Valley Bell's dword_3E6483
 3E6487  data  a1
 3E6495  data  aProduce
 3E649E  data  aM_kawai
@@ -11528,14 +11544,14 @@ FF95F5  func  Bios_FillPlane2
 3E64CD  data  aExecutive
 3E64D7  data  aProducer
 3E64E2  data  aT_
-3E64E6  data  dword_3E64E6
+3E64E6  data  Credits_Place15  # Valley Bell's dword_3E64E6
 3E64EA  data  aNishiyama
-3E64FF  data  dword_3E64FF
+3E64FF  data  Credits_Place16  # Valley Bell's dword_3E64FF
 3E6503  data  asc_3E6503
 3E6567  data  asc_3E6567
 3E65D6  data  Credits_TxtPtrs
 3E6626  data  off_3E6626
-3E6672  data  word_3E6672
+3E6672  data  Credits_Stops  # Valley Bell's word_3E6672
 3E7661  data  AniScr_3E7661
 3E7673  data  AniScr_3E7673
 3E76E7  data  AniScr_3E76E7
@@ -11559,8 +11575,8 @@ FF95F5  func  Bios_FillPlane2
 3E7853  data  Font_AZ_IDs
 3E7859  data  RegionErrMsgJP
 3E7884  data  RegionErrMsgEN
-3E78D8  data  word_3E78D8
-3E78FA  data  word_3E78FA
+3E78D8  data  TitleAni_PalLst  # Valley Bell's word_3E78D8
+3E78FA  data  TitleAni_PalEnd  # Valley Bell's word_3E78FA
 3E790E  data  off_3E790E
 3E7926  data  off_3E7926
 3E793E  data  off_3E793E
@@ -11570,19 +11586,33 @@ FF95F5  func  Bios_FillPlane2
 3E7DCF  data  AniScr_3E7DCF
 3E7E18  data  AniScr_3E7E18
 3E7FDA  data  AniScr_3E7FDA
-3E7FFA  data  byte_3E7FFA
-3E8002  data  word_3E8002
-3E8006  data  word_3E8006
-3E800A  data  word_3E800A
-3E800E  data  word_3E800E
-3E8026  data  word_3E8026
+3E7FFA  data  Boss6_SupBits  u8[8]  # Valley Bell's byte_3E7FFA
+3E8002  data  SupRisePals  # Valley Bell's word_3E8002
+3E8006  data  SupFlashPals1  # Valley Bell's word_3E8006
+3E800A  data  SupFlashPals2  # Valley Bell's word_3E800A
+3E800E  data  CSIntro_PalLst  # Valley Bell's word_3E800E
+3E8026  data  CSIntro_PalCycl  # Valley Bell's word_3E8026
 3E802C  data  off_3E802C
 3E834A  data  AniScr_3E834A
 3E8354  data  AniScr_3E8354
 3E84AC  data  obj51_CrushDown
 3E84B8  data  obj52_CrushUp
 3E85AE  data  SndDrvData
+3E85D5  data  SndDrv_LastNote
+3E85E1  data  SndDrv_CallJmps
+3E85FC  data  SndDrv_NoteVals
+3E862E  data  SndDrv_Unread
 3E863D  data  SndDrvSize  u16
+3E866E  data  SndDrv_FirstC0
+3E87F1  data  SndDrv_NoiseVal
+3E8881  data  SndDrv_LoopCall
+3E892F  data  SndDrv_StreamCm
+3E8B68  data  SndDrv_CmdJmps
+3E8C57  data  SndDrv_Patch1
+3E8C7B  data  SndDrv_Patch2
+3E8C7E  data  SndDrv_Patch3
+3E8C81  data  SndDrv_Patch4
+3E8C84  data  SndDrv_Patch5
 3E8FA3  data  SndDrv_InsData
 3E9323  data  SndDrv_CmdData
 3E932B  data  SoundGroupList
@@ -11748,32 +11778,35 @@ FF95F5  func  Bios_FillPlane2
 3F1829  data  Seq_SE_00D8
 3F1839  data  Seq_SE_00D9
 3F184A  data  SeqBufSize
-3F1CAE  data  dword_3F1CAE
-3F1D39  data  byte_3F1D39
+3F1CAE  data  UnusedSerial  # Valley Bell's dword_3F1CAE
+3F1D39  data  SerialCodeEnd  # Valley Bell's byte_3F1D39
 3F1DDC  data  DACTmSetupPtrs
-3F1DEC  data  byte_3F1DEC
-3F1DFC  data  byte_3F1DFC
-3F1E0C  data  byte_3F1E0C
-3F1E1C  data  byte_3F1E1C
+3F1DEC  data  WaveTimer0  # Valley Bell's byte_3F1DEC
+3F1DFC  data  WaveTimer1  # Valley Bell's byte_3F1DFC
+3F1E0C  data  WaveTimer2  # Valley Bell's byte_3F1E0C
+3F1E1C  data  WaveTimer3  # Valley Bell's byte_3F1E1C
 3F1E7D  data  DACTmStopPtrs
-3F1E8D  data  byte_3F1E8D
-3F1E8F  data  byte_3F1E8F
-3F1E91  data  byte_3F1E91
-3F1E93  data  byte_3F1E93
-3F1E95  data  byte_3F1E95
+3F1E8D  data  WaveStop0  # Valley Bell's byte_3F1E8D
+3F1E8F  data  WaveStop1  # Valley Bell's byte_3F1E8F
+3F1E91  data  WaveStop2  # Valley Bell's byte_3F1E91
+3F1E93  data  WaveStop3  # Valley Bell's byte_3F1E93
+3F1E95  data  WaveTimerBits  # Valley Bell's byte_3F1E95
 3F2085  data  off_3F2085
-3F2091  data  word_3F2091
-3F20BD  data  word_3F20BD
-3F2109  data  word_3F2109
+3F2091  data  FlashBlocks1  # Valley Bell's word_3F2091
+3F20BD  data  FlashBlocks2  # Valley Bell's word_3F20BD
+3F2109  data  FlashBlocks3  # Valley Bell's word_3F2109
 3F2298  data  off_3F2298
 3F8000  data  word_3F8000
 3FA000  data  word_3FA000
 3FC000  data  systemReserved
+FF1284  data  BiosIntLvRegs
 FF279E  data  SysCallRetAddr  u16[2]
 FF5741  data  word_FF5741  u16
 FFE1DA  data  BiosHdrStart  u32
 FFE242  data  BiosHdrCatalog  u16
 FFE244  data  BiosHdrVersion  u8
+FFFE00  data  BiosCallTable
+FFFF00  data  BiosVectors
 FFFFFF  data  byte_FFFFFF  u8
 
 # ======== I/O registers ========
@@ -15245,7 +15278,7 @@ comment  SYS_PATCH  Patches the system at start-up: in one system mode clears tw
 comment  INT_LV_SET  Sets an interrupt's level, at most five, in its level register and in the system's copy of it, with interrupts off.
 comment  CalcIntLvlBits  Works out an interrupt level's bits and the mask of the upper or lower half of its level register, by the interrupt's number.
 comment  Bios_ClockGear  The BIOS's clock gear call: sets the CPU clock's gear, at most four, keeping it in the system's RAM, with an extra mode when both of its values are set.
-comment  Bios_Sleep  The BIOS's sleep after a shutdown: turns the ports and timers off, slows the clock, marks the RAM as kept and halts the CPU, again after each wake.
+comment  Bios_Sleep  The BIOS's sleep, with the console off. The host takes it as the power off, so none of its code is in the C.
 comment  Bios_WaitVBlank  Waits for the video chip's next vertical blank to begin, giving up after a long count.
 comment  Bios_ScreenOff  Before powering off: blanks the screen to white with the window closed, clears the planes and sprites, changes the power LED and waits some frames.
 comment  Bios_IntLvSet  Sets an interrupt source's priority level, at most five, in its half of the CPU's interrupt priority registers.
@@ -15257,7 +15290,7 @@ comment  Bios_BCDToBin  Turns a BCD byte into its binary value.
 comment  Bios_BCDChkMax  Turns a BCD byte into binary and compares it with the field's highest value.
 comment  Bios_RTCGet  Reads the clock's date, time and weekday into the caller's buffer, reading each field again when two readings differ.
 comment  Bios_ResetBoot  Unused: sets up the CPU's ports, memory and watchdog, clears the interrupt levels and the user's flags, identifies the flash chips and boots the console.
-comment  Bios_PowerInt  The power button's interrupt: with the console on, arms the button's hold count; when off, checks the battery and the flash and boots once it is held.
+comment  Bios_PowerInt  The power button's interrupt, with the console on: reads the battery, sets the memory areas, asks for the second flash chip and starts the button's count. A low battery or a wrong stack powers the console off; what it does with the console off is not in the C, and stops the program.
 comment  Bios_ShortWait  A short busy wait between two readings of the power button.
 comment  Bios_Boot  Boots the console: reads the cartridge, resets the clock and settings when lost, runs the BIOS's screens (the setup when reset), then jumps to the program.
 comment  Bios_DIPowerOff  Masks the interrupts and goes to the power-off loop, when the battery is too low or the cartridge changed during the boot.
@@ -15277,6 +15310,7 @@ comment  Bios_VBlankInt  The BIOS's vertical blank: shutdown requests, the joypa
 comment  Bios_Z80Int  The Z80's interrupt: once a program runs, jumps to its handler; before, starts timer three at the first one.
 comment  Bios_Timer0Int  Timer zero's interrupt: jumps to the handler the program set in the BIOS's vector table.
 comment  Bios_Timer2Int  Timer two's interrupt: jumps to the handler the program set in the BIOS's vector table.
+comment  Bios_SerRxInt  The serial port's receive interrupt: jumps to the handler in the BIOS's vector table, SerialComm_Int's copy once the link is set up.
 comment  Bios_SerTxInt  The serial port's send interrupt: jumps to the handler in the BIOS's vector table (the BIOS's own sends the next byte).
 comment  Bios_SetVBlHnd  Points every interrupt vector at an empty return, and the vertical blank's at the BIOS handler its argument picks (none, the screen jobs, the BIOS's screens).
 comment  Bios_ResetSound  Restarts the sound: stops timer three, turns off the sound chip and the Z80, loads the BIOS's sound driver into the Z80's memory and turns them on again.
@@ -15296,20 +15330,24 @@ comment  sub_FF26FA  Does nothing: an empty routine the boot calls before the se
 comment  Bios_ReadJoypad  Reads the joypad and gives BIOS_Joypad the reading before it, so the buttons arrive a vertical blank late.
 comment  Bios_SysCallInt  The system call's interrupt: calls the BIOS routine its argument numbers in the system-call table, returning through SysCallRetAddr.
 comment  sub_FF279D  Unused: an empty interrupt return.
-comment  Bios_Shutdown  Powers the console off: silences the sound, clears the screen through the vertical blank's jobs, runs a BIOS screen, saves the settings' check value and halts.
+comment  Bios_Shutdown  Powers the console off. The host does it in its place, so none of what the BIOS does there is in the C.
 comment  sub_FF2B26  Counts the frames a second bit of the power port stays clear and, after about two seconds, flags it and changes the power LED's pattern.
 comment  sub_FF2B5F  When that power port flag is set and its bit is back, clears the flag and puts the power LED back.
-comment  Bios_PowerHold  After the power button's interrupt with the console on, counts the frames it stays held and, after about half a second, sets the shutdown request.
+comment  Bios_PowerHold  After the power button's interrupt with the console on, counts the frames while the button's bit of port B1 stays clear and, at the 31st, sets the shutdown request. A set bit ends the count.
 comment  Bios_ComInit  Sets up the serial port for the link cable: its mode and rate, the BIOS's send and receive interrupts, and empty buffers.
 comment  Bios_ComTxStart  Starts sending the serial send buffer, unless a send is under way.
 comment  Bios_ComTxNext  Sends the next byte of the serial send buffer, or marks the sending done when the buffer is empty.
 comment  Bios_ComRxStart  Lets the serial port receive and turns the link's RTS on.
 comment  Bios_ComMakeDat  Adds a byte to the serial send buffer, failing when it is full.
+comment  Bios_ComRxByte  Stores the received byte in the serial receive buffer, keeps any receive error, and flags the buffer as full past 55 bytes.
+comment  Bios_ComGetDat  Takes a byte from the serial receive buffer, with the link's RTS off meanwhile, and says when there was none.
 comment  Bios_ComTxInt  The BIOS's serial send interrupt: sends the next byte of the send buffer.
+comment  Bios_ComRxInt  The BIOS's own serial receive interrupt: stores the byte and counts it, with the link's RTS off until it is done, or left off while the receive buffer is full.
 comment  Bios_ComOnRTS  Turns the serial link's RTS on, unless the receive side flags otherwise.
 comment  Bios_ComOffRTS  Turns the serial link's RTS off.
 comment  Bios_ComTxStat  Returns how many bytes wait in the serial send buffer, and whether it is full.
 comment  Bios_ComRxStat  Returns how many bytes the serial receive buffer holds, with its error flags, which it clears.
+comment  Bios_ComMakeBuf  Adds a block of bytes to the serial send buffer until it is full, and returns how many are left.
 comment  Bios_BattADCInt  The battery reading's interrupt: keeps the voltage, sets the power LED's pattern by it, and flags it in User_Shutdown when it is too low.
 comment  Bios_BattRdHigh  Starts a battery reading with its interrupt at a high level, for a wait on it.
 comment  Bios_BattRdLow  Starts a battery reading with its interrupt at a low level, from the vertical blank.

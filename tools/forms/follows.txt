@@ -1,0 +1,13 @@
+# Sonic Pocket Adventure - the pieces a reader goes on into from the one before, which the forms do not say
+#
+# Addresses only: no game data lives in this file. tools/data_assets.py reads it (tools/forms/order.py), with what the
+# forms' own last lines say. Each was checked in the code that reads them.
+#
+# Format:  FIRST SECOND  # why          the addresses where the two start: SECOND comes right after FIRST
+
+23783E 237842  # the SEGA voice's length and its samples: WAVE_OUT reads the length and keeps the place after it
+35624E 35704E  # LoadLevelTiles copies 447 tiles, a tile for each word of the level's collision before FFFFh, and the tiles of level 5-1 are 224: it goes on into the collision...
+35704E 3573CE  # ...and 2672 bytes into its second plane's blocks, and all of it is copied to the K2GE
+393C88 395088  # the same for level 7, whose tiles are 320: into its collision...
+395088 395408  # ...its second plane's blocks...
+395408 3957F8  # ...and 128 bytes into its first plane's

@@ -1,0 +1,9 @@
+# The scenarios that tools/run_scenarios.py runs, in order (the first ones are short, or the ones that have differed
+# most). Each one has its script in tests/controls, and each script there has to be here.
+setup special_ring special_stage trial_end true_ending zone4 objects_6-2 posts_4-1 posts_4-2 posts_5-2
+posts_6-1 posts_6-2 rooms_duel rooms_options rooms_puzzle rooms_ranking test_stage1 zone1 zone2 zone3 zone5
+zone6 attract boss_1-2 boss_2-2 boss_3-2 boss_4-2 boss_5-2 boss_5-2_end boss_6-2 boss_lu chaotic_space
+debug_menu direction last_utopia neo_south_island objects_1-1 objects_1-2 objects_2-1 objects_2-2 objects_3-1
+objects_3-2 objects_4-1 objects_4-2 objects_5-1 objects_5-2 objects_6-1 posts_1-1 posts_1-2 posts_2-1
+posts_2-2 posts_3-1 posts_3-2 rooms_trial pause_story pause_trial pause_special box_5-2 free_movement
+level_select name_entry options_extra special_stage_1 special_stage_7 star_post_1-1

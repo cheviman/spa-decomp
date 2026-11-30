@@ -1,0 +1,14 @@
+# From a console set up and off (--nvram build/setup.nv): START, act 1-1 (neo_south_island.txt, without its
+# jumps). Option stops the game and opens the story's PAUSE, and Option closes it, twice (2200-2500); then Sonic looks
+# up (2600) and down (2900)
+1400 press a
+1500 press a
+2200 press option
+2300 press option
+2400 press option
+2500 press option
+2600 hold up
+2800 release up
+2900 hold down
+3000 release down
+3100 end

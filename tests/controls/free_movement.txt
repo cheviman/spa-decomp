@@ -1,0 +1,47 @@
+# Free movement (Plr_FreeMovemnt, 3996C5), the debug mode's, from a console set up and off (--nvram
+# build/setup.nv): neo_south_island.txt to act 1-1, without its jumps. It opens with A and B held in a jump, but only
+# on the development hardware (20001F at FF, in the cartridge, which a script cannot poke: Plr_CheckJump). So the
+# player's routine (6708, four bytes in one frame) is poked to 3996C5 (2000), and this does not test how it opens.
+# He is moved in the eight directions, all over the ground (2040-2134), and A ends it (2160); again (2400), up, and
+# B ends it (2480). He falls to the ground after each one
+1400 press a
+1500 press a
+2000 poke 6708 C5
+2000 poke 6709 96
+2000 poke 670A 39
+2000 poke 670B 00
+2040 hold up
+2048 release up
+2060 hold right
+2064 release right
+2070 hold right
+2070 hold up
+2074 release right
+2074 release up
+2080 hold up
+2084 release up
+2090 hold left
+2090 hold up
+2094 release left
+2094 release up
+2100 hold left
+2104 release left
+2110 hold left
+2110 hold down
+2114 release left
+2114 release down
+2120 hold down
+2124 release down
+2130 hold right
+2130 hold down
+2134 release right
+2134 release down
+2160 press a
+2400 poke 6708 C5
+2400 poke 6709 96
+2400 poke 670A 39
+2400 poke 670B 00
+2440 hold up
+2446 release up
+2480 press b
+2800 end

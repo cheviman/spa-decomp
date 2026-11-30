@@ -2,9 +2,9 @@
 Name:        recompile.py
 Description: Sonic Pocket Adventure's program translated to C an instruction at a time (console-decomp's
              tlcs900/translate.py): build/generated/translated*.c, from the user's own cartridge and BIOS
-Version:     0.2.0
+Version:     0.4.0
 Created:     28-11-2026
-Modified:    28-11-2026
+Modified:    29-11-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -103,20 +103,64 @@ def load_banks(paths):
 	return {address: found.pop() if len(found) == 1 else None for address, found in banks.items()}
 
 
-def function_banks(program, ran):
+def function_banks(program, ran, sources=None):
 	"""The bank of every instruction: the one it ran with, else that of the instruction before it in its
-	function's body that ran (by address), else the first that ran in the function, else 0."""
-	banks = {}
-	for body in program.bodies.values():
+	function's body that ran (by address), else the one the function starts in. A function whose own first
+	instruction did not run (others that did can be code that it shares with another function) starts in
+	the bank of what calls it or goes on to it (the code and the recorded jumps and calls through a register), when
+	all that is known of it agrees, and the bank its own LDFs set from there; else 0. 'sources', a dictionary, takes
+	how each function's bank is known: "measured", "called" (inferred so), "differ" (what calls it does not agree,
+	or runs in more than one bank) or "none" (nothing that calls it is known, or only such functions do)."""
+	banks, unknown = {}, {}
+	sources = {} if sources is None else sources
+	for entry, body in program.bodies.items():
 		order = sorted(body)
-		known = [ran[address] for address in order if ran.get(address) is not None]
-		current = known[0] if known else 0
+		if entry not in ran:
+			unknown[entry] = order
+			continue
+		sources[entry] = "measured"
+		current = next((ran[address] for address in [entry] + order if ran.get(address) is not None), 0)
 		for address in order:
 			if address in ran and ran[address] is None:
 				banks.setdefault(address, None)
 				continue
 			current = ran.get(address, current)
 			banks.setdefault(address, current)
+
+	def settle(entry, bank, how):
+		sources[entry] = how
+		for address in unknown.pop(entry):
+			instruction = program.instructions[address]
+			if address in ran:
+				banks.setdefault(address, ran[address])
+				continue
+			banks.setdefault(address, bank)
+			if instruction.mnemonic == "ldf":
+				bank = instruction.operands[0].value & 3
+
+	owner = {}
+	for entry, body in program.bodies.items():
+		for address in body:
+			owner.setdefault(address, set()).add(entry)
+	while unknown:
+		# the ones that what is known calls in one bank; when there are no more, one with nothing known that calls it
+		# (bank 0), or the first that what calls it does not agree on, and on from there
+		found = {}
+		for entry in sorted(unknown):
+			callers = [address for address in program.callers.get(entry, ()) if address in banks]
+			if callers:
+				found[entry] = callers, {program.instructions[address].operands[0].value & 3
+				                         if program.instructions[address].mnemonic == "ldf" else banks[address]
+				                         for address in callers}
+		agreed = {entry: (callers, given) for entry, (callers, given) in found.items()
+		          if len(given) == 1 and None not in given}
+		for entry, (callers, given) in agreed.items():
+			sure = all(sources[caller] in ("measured", "called") for address in callers
+			           for caller in owner[address] if caller in sources)
+			settle(entry, given.pop(), "called" if sure else "none")
+		if not agreed:
+			entry = min(unknown.keys() - found.keys(), default=min(unknown))
+			settle(entry, 0, "differ" if entry in found else "none")
 	return banks
 
 

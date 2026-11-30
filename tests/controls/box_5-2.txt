@@ -1,0 +1,98 @@
+# Grabbing a box in the wind of Aerobase (act 5-2, level 09), from a console set up and off (--nvram
+# build/setup.nv): the debug menu by the poke at 499C, BEGINNING, act 5-2 picked as in objects_5-2.txt (A at 990).
+# Three times, the lives poked to 5, the star post put 60 pixels after a box, in the wind (object 73), and the
+# player's Y under 64 for 4 frames, the level's pit: a life lost, and he starts again there. The wind takes him to
+# the left, to the box (object 74). The first time (1290), the box at 3680,879 with nothing pressed, until it
+# breaks; the second one (2090), the one at 3040,879, with A to let go; the third one (2890), the one at
+# 3520,911, going up and down
+600 poke 499C DB
+650 press a
+700 press down
+730 press down
+760 press down
+790 press down
+820 press down
+850 press down
+880 press down
+910 press down
+940 press down
+990 press a
+1290 poke 67AF 05
+1290 poke 67D4 9C
+1290 poke 67D5 0E
+1290 poke 67D6 7C
+1290 poke 67D7 03
+1290 poke 67DB 10
+1290 poke 67DA 00
+1290 poke 671E 20
+1290 poke 671F 00
+1291 poke 671E 20
+1291 poke 671F 00
+1292 poke 671E 20
+1292 poke 671F 00
+1293 poke 671E 20
+1293 poke 671F 00
+2090 poke 67AF 05
+2090 poke 67D4 1C
+2090 poke 67D5 0C
+2090 poke 67D6 7C
+2090 poke 67D7 03
+2090 poke 67DB 10
+2090 poke 67DA 00
+2090 poke 671E 20
+2090 poke 671F 00
+2091 poke 671E 20
+2091 poke 671F 00
+2092 poke 671E 20
+2092 poke 671F 00
+2093 poke 671E 20
+2093 poke 671F 00
+2410 press a
+2430 press a
+2450 press a
+2470 press a
+2490 press a
+2510 press a
+2530 press a
+2550 press a
+2570 press a
+2890 poke 67AF 05
+2890 poke 67D4 FC
+2890 poke 67D5 0D
+2890 poke 67D6 9C
+2890 poke 67D7 03
+2890 poke 67DB 10
+2890 poke 67DA 00
+2890 poke 671E 20
+2890 poke 671F 00
+2891 poke 671E 20
+2891 poke 671F 00
+2892 poke 671E 20
+2892 poke 671F 00
+2893 poke 671E 20
+2893 poke 671F 00
+3170 hold up
+3178 release up
+3180 hold down
+3188 release down
+3190 hold up
+3198 release up
+3200 hold down
+3208 release down
+3210 hold up
+3218 release up
+3220 hold down
+3228 release down
+3230 hold up
+3238 release up
+3240 hold down
+3248 release down
+3250 hold up
+3258 release up
+3260 hold down
+3268 release down
+3270 hold up
+3278 release up
+3280 hold down
+3288 release down
+3700 end
