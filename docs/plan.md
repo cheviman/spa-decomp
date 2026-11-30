@@ -1423,8 +1423,11 @@ they come from is the same). The 65 run 39108 of the listing's 49979 instruction
    the game is known to reach was found; that is not a proof. The fixes are two settings of the core. With them and the
    new check of what each call is given (`handed_in`), **the generation stopped, as it should: 9 faults are left in 5
    functions** (Plr_CSViewY, Plr_ChkFloorAt, Plr_StandFloor, GetCurLvlBlock, Boss6_DrawBody). The second fix is right. The
-   first one works for 2 of its 7 functions. A likely cause, not proved: `extend_through` runs before `context_passes` in
-   `dataflow.py`'s `solve()`, and was tried after it. **None of this is in the repository's code**: with it there would be no C.
+   first one works for 2 of its 7 functions. **The cause is found** (measured on that analysis, in the generation's own
+   order): `outputs()`, which runs after the solve, writes `through` again and loses what the first fix had added
+   (13213 parts). A new piece, flags-20, keeps it, and goes round again until nothing changes: 0 faults in the 3117
+   functions. **No C has been made with it, so none of this is in the repository's code** (without flags-20 the
+   generation stops). Also found, and not followed: `exit_live` is not at its last value, with or without these fixes.
 3. The runtime's chips beside MAME's are now compared when both are done, so no count is false (609 before, in 4
    scenarios). One planted fault was not found (an input that a second one hides in the same write). A piece that
    compares at each input is written, not built or run, and **the counts are not a check until it is**.
@@ -1466,9 +1469,10 @@ which they go in**, one stage at a time, each with its own generation, checks an
 
 1. The sound's timing model (1 above): listen and count first. The fix is the user's choice, because it changes how
    the sound's time works (`shared_notes/runtime-c1-state.md`, then `runtime-54-sound-commands.md`).
-2. The three values: the cause of the 9 faults, then flags-14, 15, 17 and 18 with types-6's change to the core's
-   `renumbered()` (`scripts/settings_s4.py` has the lines of `decompile_program.py`). Check: 0 faults, the six
-   conditions of the XWA mask again on the new analysis, and the scenarios.
+2. The three values: flags-14, 15, 17, 18 and 20 with types-6's change to the core's `renumbered()`, all together
+   (`scripts/settings_s4.py` has the lines of `decompile_program.py`; `shared_notes/flags-state.md`). Check: 0 faults,
+   the planted one found (`settings_s4.py --plant-settled`), conditions 1, 4, 5 and 6 of the XWA mask on the new
+   analysis, and the scenarios.
 3. Names and the registry (types-10, 11 and 13, with 13b in place of 13-spa; `symbols.txt` made again). Check: only names
    change, 36 tables are left in the registry instead of 43, and the build and the pieces agree. Then flags-16 (the
    partial writes) and flags-12 (the flags other statements read), each on its own.
