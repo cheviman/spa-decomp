@@ -68,8 +68,9 @@ As of 2026-12-01 (the twenty-fourth round):
       (the objects, the pads, the sprite list), and the four of Redux's names the code and `ngpref --watch` show
       wrong
 - [ ] Every function's name and comment, and the RAM's names, in `symbols.txt` (`docs/notes-names.md`): written,
-      most of them not checked one by one against the listing. The routines that the twenty-fourth round added have
-      no name yet, and the parameters and the local variables have none
+      most of them not checked one by one against the listing. 207 of the routines that the twenty-fourth round
+      added were named on 1-12-2026 from their code, not checked in the game. The parameters and the local
+      variables have no names
 - [x] The program translated to C an instruction at a time (`tools/recompile.py`, console-decomp's
       `tlcs900/translate.py`): every instruction the scenarios run gives the same registers, flags, cycles and
       bus accesses as MAME's core (`ngpref_translated --check-translated`)
@@ -150,7 +151,7 @@ C++20 compiler and Python 3:
 The first run sets the console up as a new one is (its BIOS asks once) and keeps its NVRAM; the second plays to
 Neo South Island and writes frame 1700 as `build/frame_1700.bmp`. `ngpref --help` lists the rest.
 
-    py tools/extract_assets.py
+    py tools/extract_assets.py            (again after symbols.txt changes: the pointer tables name functions)
     py tools/extract_assets.py --check
 
 cut the cartridge's binary files into `assets/` (tile sets as PNG; maps, sprites, palettes, block layouts,

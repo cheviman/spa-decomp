@@ -164,6 +164,7 @@ field  SprEntry 0A Attr    u16                  # WA with W AND 0Fh
 
 # ======== the cartridge's and the BIOS's data the C reads by name (its tables: ROM independence, 29-11-2026) ========
 
+20001C  data  -                u8[4]            # the game's start address (EntryPoint), which the BIOS reads as 32 bits (Bios_CartHeader, FF31FC, before the C starts). The game only reads its top byte, 20001F ([3]): its 21 reads compare it with FFh, for a development console (then Option on the Sega screen gives the debug menu, 23AFCD, and the link's calls go back at once, 23C556, 23C572 and 23C583). It is not FFh in this cartridge. No row of its own at 20001F: it would cut the pointer's form in the assets
 200022  data  HdrVersion       u8               # the header's version byte: the BIOS copies it to 6C06 (sub_FF31EA)
 200023  data  HdrSystemCode    u8               # the header's system code (10h: a colour game): the BIOS copies it to 6F90 (sub_FF31EA)
 271DB4  data  -                u8[2]            # TMap_271DB4: its first two bytes, which sub_3A3F7B reads one at a time into the high and low byte of a word
@@ -3552,7 +3553,7 @@ comment  SegaScr_Wait  The Sega screen's wait: A or B goes to the title screen, 
 comment  SegaScr_Wait2  Goes to the debug menu, or when the Sega screen's wait runs out, starts the fade to black.
 comment  SegaScr_FadeOut  Waits for the Sega screen's fade to black to end, then loads the title animation.
 comment  sub_23B011  Unused: spawns a child object and waits for it, going on to the title animation or, on A or B, to the title screen.
-comment  sub_23B026  Waits for its child to finish to load the title animation, or for A or B to load the title screen, then removes its children.
+comment  Gbl_WaitScreens  Waits for a signal to load the title animation, or for A or B to load the title screen, and clears the timer 0 callback, the child objects and the window as it goes.
 comment  LoadDemoPlay  Starts a demo: spawns the game on the demo's level with a fixed random seed and its recorded keys, alternating the two demos, for 21 seconds.
 comment  DemoPlay_Wait  During a demo: A or B goes to the title screen, and when its time runs out it goes back to the Sega screen, with the title music loaded.
 comment  LoadMessageBG  Loads the background of the debug and message screens: clears the planes, sets the palettes, tiles, font and the cameras.
@@ -3751,18 +3752,18 @@ comment  SetDefaultWindow  Sets the window to the whole screen.
 comment  SetEmptyWindow  Sets the window to an empty one in the screen's corner, hiding the screen.
 comment  sub_23E898  Unused: sets up the record of a large tile map drawn into the first or second plane as it scrolls, and places that plane's scroll.
 comment  ClearMapQueue  Empties the queue of the planes' scrolling tile maps that the VBlank interrupt draws, for the new frame.
-comment  DrawScrollMap  Draws the columns and rows of a queued tile map that its plane's scroll has brought onto the screen since the last frame.
-comment  DrawMapColumns  Draws a tile map's columns that came in at the left or right edge as its plane scrolled sideways, eight pixels at a time.
-comment  DrawMapRows  Draws a tile map's rows that came in at the bottom or top edge as its plane scrolled up or down, eight pixels at a time.
+comment  DrawScrollMap  Unused: draws the columns and rows of a queued tile map that its plane's scroll has brought onto the screen since the last frame (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColumns  Unused: draws a tile map's columns that came in at the left or right edge as its plane scrolled sideways, eight pixels at a time (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapRows  Unused: draws a tile map's rows that came in at the bottom or top edge as its plane scrolled up or down, eight pixels at a time (nothing calls AddToMapQueue, so no map is ever queued).
 comment  DoMapQueue  In the VBlank interrupt, draws the newly shown parts of every tile map in the queue of the planes' scrolling tile maps.
 comment  sub_23E9B6  Unused: does nothing and returns.
 comment  AddToMapQueue  Unused: adds a tile map to the queue of the planes' scrolling tile maps, which holds two.
-comment  DrawMapRowBtm  Draws the row of the tile map at the bottom edge of its plane's view.
-comment  DrawMapRow  Draws a row of twenty-one tiles of a tile map into its plane, skipping those outside the map.
-comment  DrawMapRowTop  Draws the row of the tile map at the top edge of its plane's view.
-comment  DrawMapColRight  Draws the column of the tile map at the right edge of its plane's view.
-comment  DrawMapColumn  Draws a column of twenty-one tiles of a tile map into its plane, from the view's top down, skipping those outside the map.
-comment  DrawMapColLeft  Draws the column of the tile map at the left edge of its plane's view.
+comment  DrawMapRowBtm  Unused: draws the row of the tile map at the bottom edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapRow  Unused: draws a row of twenty-one tiles of a tile map into its plane, skipping those outside the map (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapRowTop  Unused: draws the row of the tile map at the top edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColRight  Unused: draws the column of the tile map at the right edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColumn  Unused: draws a column of twenty-one tiles of a tile map into its plane, from the view's top down, skipping those outside the map (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColLeft  Unused: draws the column of the tile map at the left edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
 comment  DrawMapScreen  Unused: draws the whole view of a tile map into its plane at the plane's scroll position.
 comment  CopyTileMap  Copies a block of a tile map into a plane's tile map line by line, mirrored sideways when asked.
 comment  CopyTileMapBlk2  Copies a tile map block whose size is in its header into a plane's tile map.
@@ -3787,7 +3788,7 @@ comment  Txt_KanaSet1  The text's control code that prints the kana that follow 
 comment  Txt_KanaSet2  The text's control code that prints the kana that follow from the font's second set of kana.
 comment  Txt_1ByteChars  The text's control code that makes the characters that follow one byte each.
 comment  Txt_2ByteChars  The text's control code that makes the characters that follow two bytes each.
-comment  sub_23F038  The text's control code that stores the next byte of the text in a global value.
+comment  Txt_StoreByte  The text's control code that stores the next byte of the text in a global value.
 comment  Txt_SetFlags  The text's control code that sets the flags and palette of the letters that follow from the next byte.
 comment  PrintHexNum4  Prints a number as four hexadecimal digits into a tile map.
 comment  DrawLargeNumber  Draws a large number's tiles, a block of lines of consecutive font letters, into a tile map.
@@ -6351,7 +6352,7 @@ comment  RefreshZ80Timer  Sets timer 3, which ticks the Z80's sound driver, to t
 comment  LoadSoundDriver  Copies the sound driver's program into the Z80's RAM, notes where its data starts, then copies the driver's command data after the data's tables.
 comment  WaitForZ80Tick  Waits until the Z80's sound driver has ticked once, its timer value changing.
 comment  SerialCommInit  Starts the serial port through the system call and copies the serial interrupt routine into the system's RAM as its interrupt vector.
-comment  SerialComm_Int  The serial interrupt, copied to the system's RAM: receives a byte, keeping the link's busy flag set while the receive buffer is full.
+comment  SerialComm_Int  The serial interrupt, copied to the system's RAM: receives a byte with COMMState's bit 0 set, which then goes back to what it was, or stays set if the receive buffer is flagged as full.
 comment  Serial_RecvData  Stores the received byte in the 64-byte receive ring buffer, keeps any receive error, and flags the buffer as full past 55 bytes.
 comment  SYSTEM_CALL  Calls the BIOS routine of the given number through the BIOS's vector table, with interrupts off for number four.
 comment  WAVE_OUT  Plays a sample through the DAC on one of the four timers at eight kilohertz: stops one still playing, turns the sound chip off and starts the timer's streaming interrupt.
@@ -6430,14 +6431,14 @@ comment  Bios_ComTxNext  Sends the next byte of the serial send buffer, or marks
 comment  Bios_ComRxStart  Lets the serial port receive and turns the link's RTS on.
 comment  Bios_ComMakeDat  Adds a byte to the serial send buffer, failing when it is full.
 comment  Bios_ComRxByte  Stores the received byte in the serial receive buffer, keeps any receive error, and flags the buffer as full past 55 bytes.
-comment  Bios_ComGetDat  Takes a byte from the serial receive buffer, with the link's RTS off meanwhile, and says when there was none.
+comment  Bios_ComGetDat  Takes a byte from the serial receive buffer with INTES0 changed meanwhile, says when there was none, and leaves the link's RTS on.
 comment  Bios_ComTxInt  The BIOS's serial send interrupt: sends the next byte of the send buffer.
-comment  Bios_ComRxInt  The BIOS's own serial receive interrupt: stores the byte and counts it, with the link's RTS off until it is done, or left off while the receive buffer is full.
+comment  Bios_ComRxInt  The BIOS's own serial receive interrupt: stores the byte and counts it, with the link's RTS off until it is done, and left off if the receive buffer is flagged as full.
 comment  Bios_ComOnRTS  Turns the serial link's RTS on, unless the receive side flags otherwise.
 comment  Bios_ComOffRTS  Turns the serial link's RTS off.
 comment  Bios_ComTxStat  Returns how many bytes wait in the serial send buffer, and whether it is full.
 comment  Bios_ComRxStat  Returns how many bytes the serial receive buffer holds, with its error flags, which it clears.
-comment  Bios_ComMakeBuf  Adds a block of bytes to the serial send buffer until it is full, and returns how many are left.
+comment  Bios_ComMakeBuf  Adds a block of bytes (a count of 0 is 256) to the serial send buffer until it is full, and returns how many are left.
 comment  Bios_BattADCInt  The battery reading's interrupt: keeps the voltage, sets the power LED's pattern by it, and flags it in User_Shutdown when it is too low.
 comment  Bios_BattRdHigh  Starts a battery reading with its interrupt at a high level, for a wait on it.
 comment  Bios_BattRdLow  Starts a battery reading with its interrupt at a low level, from the vertical blank.
@@ -6615,3 +6616,436 @@ comment  Bios_FontToTile  The shared end of Bios_SysFontSet and Bios_LoadFont: w
 comment  Bios_LogoBack  Fills the second scroll plane with the finished logo's backdrop pattern.
 comment  Bios_StpBack  Fills the second scroll plane with the setup screen's backdrop pattern.
 comment  Bios_FillPlane2  Fills the second scroll plane with a repeated pattern eight tiles wide and four rows high, taken from the table its argument gives.
+
+# ======== the routines the code names by their address (assets-15's targets; named 30-11-2026), and where ========
+# "neutral": a name of what the code shows it does, where the code doesn't show what it is for
+
+23AE71  func  SRAMErr_Idle     -    # at 23AE6A
+23AE9A  func  Gbl_WaitSignal   -    # at 23AE93; neutral
+23AEF3  func  Gbl_MonoErrWait  -    # at 23AEEC
+23B026  func  Gbl_WaitScreens  -    # at 23B01E; neutral
+23B40B  func  ts_RoomWait      -    # at 23B404
+23B48E  func  ts_ContResult    -    # at 23B487
+23F34A  func  r13_LinkDelay    -    # at 23F343; neutral
+3996E2  func  Plr_FreeMoving   -    # at 3996DB
+399ABC  func  Plr_LookUpHold   -    # at 399AB5
+39A1A1  func  Plr_CScrewRLoop  -    # at 39A19A
+39A252  func  Plr_CScrewLLoop  -    # at 39A24B
+39A484  func  Plr_HoldBox      -    # at 39A47D
+39A905  func  Plr_BubbleWait   -    # at 39A8FE; neutral
+39AA34  func  Death_DrownSink  -    # at 39AA2D
+39B47B  func  Death_SuperDrop  -    # at 39B474
+39CFD7  func  PowerUp_InvLoop  -    # at 39CFD0; neutral
+39D1BD  func  DrownJingle_Chk  -    # at 39D1B6
+39D1EA  func  DrownJingle_End  -    # at 39D1E3
+39E1E2  func  Game_DuelRings   -    # at 39E1DB; neutral
+39E206  func  Game_DuelWait    -    # at 39E1FF; neutral
+39E214  func  Game_DuelStart   -    # at 39E20C
+39E553  func  Game_ActResult   -    # at 39E54C
+39E5DC  func  Game_NextLvl     -    # at 39E5D5
+39E608  func  Game_SaveBadEnd  -    # at 39E601
+39E632  func  Game_WaitToEnd   -    # at 39E62B
+39E672  func  Game_ContAnswer  -    # at 39E66B
+39EB49  func  LvlCS_TextSlide  -    # at 39EB42
+39EEAB  func  LvlCS_WaitToEnd  -    # at 39EEA4
+39EEC4  func  LvlCS_DeathTime  -    # at 39EEBD
+39EEDD  func  LvlCS_WaitText   -    # at 39EED6
+39F265  func  GenericObjLoop   -    # at 39F25E
+39F3C0  func  BadnikWaitFar    -    # at 39F3B9; neutral
+3A0998  func  BossEscapeHold   -    # at 3A0991
+3A2B82  func  Boss4_DashRun    -    # at 3A2B7B
+3A2C35  func  Boss4_Dash2Run   -    # at 3A2C2E
+3A2D24  func  Boss4_TurnRun    -    # at 3A2D1D
+3A2D3D  func  Boss4_TurnSkid   -    # at 3A2D36
+3A2D85  func  Boss4_TurnWait   -    # at 3A2D7E
+3A2DAA  func  Boss4_TurnDash2  -    # at 3A2DA3
+3A2DBB  func  Boss4_TurnRun2   -    # at 3A2DB4
+3A2DD4  func  Boss4_TurnStop   -    # at 3A2DCD
+3A2E10  func  Boss4_TurnEnd    -    # at 3A2E09
+3A3125  func  Boss4_ClearEnd   -    # at 3A311E
+3A3878  func  Boss5_DiveWait   -    # at 3A3871
+3A3884  func  Boss5_DiveDown   -    # at 3A387D
+3A38A4  func  Boss5_DiveLow    -    # at 3A389D
+3A38B5  func  Boss5_DiveUp     -    # at 3A38AE
+3A4868  func  Boss6_WaitTold   -    # at 3A4861
+3A4895  func  Boss6_WaitLand   -    # at 3A488E
+3A48AE  func  Boss6_StartClr   -    # at 3A48A7
+3A48E2  func  Boss6_ClearEnd   -    # at 3A48DB
+3A49DA  func  Boss6_BadExpSnd  -    # at 3A49D3
+3A49F5  func  Boss6_BadDebris  -    # at 3A49EE
+3A4A0F  func  Boss6_BadShkEnd  -    # at 3A4A08; neutral
+3A4A5C  func  Boss6_BadFlick   -    # at 3A4A55
+3A4A6F  func  Boss6_BadDrift   -    # at 3A4A68
+3A4AFC  func  Boss6_DuckAnim   -    # at 3A4AF5
+3A5242  func  Boss6_EmrPlace   -    # at 3A523B
+3A53F7  func  Boss6_EmrBounce  -    # at 3A53F0
+3A547D  func  Boss6_EmrGone    -    # at 3A5476
+3C9074  func  SpcStg_NextGoal  -    # at 3C906D
+3C90B7  func  SpcStg_RingWait  -    # at 3C90B0
+3C90CC  func  SpcStg_FailSet   -    # at 3C90C5
+3C919D  func  SpcStg_ClrMsg1   -    # at 3C9196
+3C91BF  func  SpcStg_ClrSpawn  -    # at 3C91B8
+3C91E9  func  SpcStg_EmrMusic  -    # at 3C91E2
+3C921D  func  SpcStg_ClrMsg2   -    # at 3C9216
+3C923B  func  SpcStg_GetEmr    -    # at 3C9234
+3C9F86  func  ssobj_Loop       -    # at 3C9F7F; neutral
+3CA13D  func  ssobj_EndAnim    -    # at 3CA136; neutral
+3CA17F  func  ssobj_EndAnim2   -    # at 3CA178; neutral
+3CA428  func  SSSonic_RunPad   -    # at 3CA421
+3CA4CF  func  SSSonic_SlipSet  -    # at 3CA417
+3CA4EC  func  SSSonic_Slip     -    # at 3CA4E5
+3CA594  func  SSSonic_HitWait  -    # at 3CA58D
+3CA5B3  func  SSSonic_EmrMove  -    # at 3CA5AC
+3CA5C3  func  SSSonic_EmrAnim  -    # at 3CA5BC
+3CA5F0  func  SSSonic_EmrHold  -    # at 3CA5E9
+3CACB8  func  SSLostRing_Fly   -    # at 3CACB1
+3CC63B  func  OptScr_GoMain    -    # at 3CC8BE
+3CC67A  func  OptScr_PlaySS    -    # at 3CC673
+3CC8F3  func  OptScr_WaitEnd   -    # at 3CC8EC; neutral
+3CC932  func  OptScr_WaitEnd2  -    # at 3CC92B; neutral
+3CCAA2  func  MenuFlash_SnRun  -    # at 3CCA9B
+3CCAD6  func  MenuFlash_SpRun  -    # at 3CCACF
+3CCB06  func  OptScr_Return    -    # at 3CCAFF
+3CD119  func  ActSel_DuelLoad  -    # at 3CCE2B
+3CD2BC  func  ActSel_RushRun   -    # at 3CD2B5
+3CD374  func  ActSel_RngsLoad  -    # at 3CD11F
+3CD439  func  ActSel_RngsRun   -    # at 3CD432
+3CD916  func  ActSel_DuelWait  -    # at 3CD90F
+3CE29B  func  DbgOpt_RunAnim   -    # at 3CE294; neutral
+3CF962  func  TitleCard_Gone   -    # at 3CF95B
+3CFE49  func  Obj4A_SetStill   -    # at 3CFE42
+3CFF81  func  Obj4A_SetCatch   -    # at 3CFF79
+3CFF88  func  Obj4A_Catch      -    # at 3CFF81
+3D1302  func  ABBox_Delay      -    # at 3D12FB
+3D2154  func  Knux_MoveCount   -    # at 3D214D; neutral
+3D2334  func  Knux_JumpRise    -    # at 3D232D
+3D23C1  func  Knux_DefendLoop  -    # at 3D23BA
+3D2802  func  b7_FlyMove       -    # at 3D27FB
+3D33D5  func  StateDoNothing   -    # at 3D33CE; neutral
+3D44CF  func  SSClrMsg1_Fly    -    # at 3D44C8
+3D4549  func  SSClrMsg2_Wait   -    # at 3D4542
+3D4AA9  func  dbm_SSSelGo      -    # at 3D4AA2
+3D4D69  func  r03_Duel_Loop    -    # at 3D4D62
+3D4EB9  func  r03_Duel_SprRun  -    # at 3D4EB2
+3D4FC0  func  r03_Duel_Leave   -    # at 3D4FB9
+3D537A  func  Puzzle_ExitWait  -    # at 3D5373
+3D539A  func  Puzzle_ExitFade  -    # at 3D5393
+3D547F  func  Puzzle_BtnWait   -    # at 3D5478
+3D549C  func  Puzzle_BtnFade   -    # at 3D5495
+3D54AD  func  Puzzle_BtnLeave  -    # at 3D54A6
+3D54DB  func  Puzzle_SaveWait  -    # at 3D54D4
+3D6425  func  r12_Menu_Leave   -    # at 3D641E
+3D659E  func  r18_Menu_Run     -    # at 3D6597
+3D6651  func  r18_Menu_Retry   -    # at 3D664A
+3D66B0  func  r18_Menu_ActSel  -    # at 3D66A9
+3D670F  func  r18_Menu_DuelRm  -    # at 3D6708
+3D676D  func  r18_Menu_Discon  -    # at 3D6766
+3D6E35  func  RunScreens_Wait  -    # at 3D6E2E
+3D6FA1  func  OptScr_SSNext    -    # at 3D6F9A
+3D8A1B  func  r0C_Best_Leave   -    # at 3D8A14
+3D92F8  func  Obj0E_Turn       -    # at 3D92F1
+3D988D  func  r0F_Top5_Leave   -    # at 3D9886
+3DB106  func  Obj11_Flicker    -    # at 3DB0FF
+3DB3CA  func  ContScr_Running  -    # at 3DB3C3
+3DC2AF  func  NameEnt_Leave    -    # at 3DC2A8; neutral
+3DC338  func  NameEnt_Leave2   -    # at 3DC331; neutral
+3DC750  func  NameEnt_RunPg0   -    # at 3DC749
+3DC86C  func  NameEnt_RunPg1   -    # at 3DC865
+3DC988  func  NameEnt_RunABC   -    # at 3DC981
+3DCAA4  func  NameEnt_RunDel   -    # at 3DCA9D
+3DCBC0  func  NameEnt_RunEnd   -    # at 3DCBB9
+3DD546  func  TrlShct_Answer   -    # at 3DD53F
+3DD568  func  TrlShct_Leave    -    # at 3DD561
+3DD622  func  YesNo_NoWait     -    # at 3DD61B
+3DD957  func  DataRst_Leave    -    # at 3DD950
+3DDA4E  func  DataRst_MsgEnd   -    # at 3DDA47
+3DE088  func  Obj31_Restart    -    # at 3DE120
+3DE204  func  Need50_SlideIn   -    # at 3DE1FD
+3DE26D  func  Need50_MsgWait   -    # at 3DE266
+3DE286  func  Need50_Idle      -    # at 3DE27F
+3DE955  func  Top5Upd_Answer   -    # at 3DE94E
+3DE980  func  Top5Upd_Leave    -    # at 3DE979
+3DE9FA  func  Top5Upd_Wait     -    # at 3DE9F3
+3DEA61  func  Top5Upd_DoneA    -    # at 3DEA5A
+3DEAB6  func  Top5Upd_FailA    -    # at 3DEAAF
+3DEB0B  func  Top5Upd_EndIdle  -    # at 3DEB04
+3DEB53  func  Top5Upd_RetIdle  -    # at 3DEB4C
+3DEB68  func  Top5Upd_MarkRun  -    # at 3DEB61
+3DF53F  func  Obj3B_FlyOn      -    # at 3DF538
+3DF743  func  Obj3C_PopAnim    -    # at 3DF73C
+3DF956  func  Obj3F_PiecesRun  -    # at 3DF94F
+3DFD0B  func  r13_Conn_Idle    -    # at 3DFD04
+3DFD6D  func  r13_Conn_Leave   -    # at 3DFD66
+3DFE38  func  r2C_Disc_Idle    -    # at 3DFE31
+3DFFAF  func  r13_SonHop1Anim  -    # at 3DFFA8
+3DFFE4  func  r13_SonHop2Anim  -    # at 3DFFDD
+3E0002  func  r13_SonDn1Draw   -    # at 3DFFFB
+3E004A  func  r13_SonDn2Draw   -    # at 3E0043
+3E1897  func  r19_Res_Scroll   -    # at 3E1890
+3E18E3  func  r19_Res_Linking  -    # at 3E18DC
+3E1924  func  r19_Res_Leave    -    # at 3E191D
+3E1975  func  r19_ResSonAnim   -    # at 3E196E
+3E1ABB  func  ActClr_DuelEnd   -    # at 3E1AB4
+3E1AD4  func  ActClr_DuelIdle  -    # at 3E1ACD
+3E25C6  func  RngDuel_RingArc  -    # at 3E25BF
+3E283B  func  RngDuel_WaitEnd  -    # at 3E2834
+3E286F  func  RngDuel_Circle   -    # at 3E2868
+3E28CF  func  RngDuel_Leave    -    # at 3E28C8
+3E28FA  func  RngDuel_SndLoop  -    # at 3E28F3
+3E359B  func  Boss6_DebrisTmr  -    # at 3E3594
+3E3616  func  Boss6_DebrisFly  -    # at 3E360F
+3E3AD2  func  TitleHand1Draw   -    # at 3E3ACB
+3E3AFA  func  TitleHand2Draw   -    # at 3E3AF3
+3E434A  func  PuzzView_Pick    -    # at 3E4343, 3E43F9
+3E439F  func  PuzzView_Leave   -    # at 3E4398
+3E443E  func  PuzzView_FadeWt  -    # at 3E4437
+3E444B  func  PuzzView_Keys    -    # at 3E4444, 3E44A8
+3E4473  func  PuzzView_ToBld   -    # at 3E446C
+3E449F  func  PuzzView_ShowWt  -    # at 3E4498
+3E44C2  func  PuzzView_SprRun  -    # at 3E44BB
+3E4C2D  func  ContSel_WaitIn   -    # at 3E4C26
+3E4C3A  func  ContSel_Run      -    # at 3E4C33
+3E4E39  func  ContSel_Cancel   -    # at 3E4E32
+3E4E65  func  ContSel_Leave    -    # at 3E4E5E
+3E4ED9  func  ContSel_ZoneRun  -    # at 3E4ED2
+3E4F11  func  ContSel_LblRun   -    # at 3E4F0A
+3E4F98  func  ContSel_CurRun   -    # at 3E4F91
+3E5015  func  ContSel_BlnkRun  -    # at 3E500E
+3E540B  func  Boss6_EggShake   -    # at 3E5404
+3E5603  func  AllClear_Load    -    # at 3D6B00
+3E5721  func  AllClear_PressA  -    # at 3E571A
+3E573F  func  AllClear_Leave   -    # at 3E5738
+3E576C  func  AllClear_SprRun  -    # at 3E5765
+3E5794  func  AllClear_EmrRun  -    # at 3E578D
+3E5C24  func  SndTest_GoKeys   -    # at 3E5EAD
+3E5C2B  func  SndTest_Keys     -    # at 3E5C24
+3E5EC7  func  SndTest_SprRun   -    # at 3E5EC0
+3E5EED  func  SndTest_CurRun   -    # at 3E5EE6
+3E5F4F  func  SndTest_CharRun  -    # at 3E5F48; neutral
+3E7A80  func  TitleAnim_GoPan  -    # at 3E7A79
+
+# ======== what the C says above the functions of the section before this one (30-11-2026) ========
+
+comment  SRAMErr_Idle  Does nothing each frame, so the save memory error screen stays.
+comment  Gbl_WaitSignal  The global object waits for a signal, resets the debug options, the game mode and the player's character, and loads the Sega screen, or on a mono console shows the error screen.
+comment  Gbl_MonoErrWait  On the mono console's error screen, waits for A, B and up pressed together, then loads the Sega screen.
+comment  ts_RoomWait  Waits for its signal, set to 0 when the go to room screen's object was spawned, then loads the title screen again.
+comment  ts_ContResult  Waits while its signal is FFh, then loads the title screen again for 99 or goes on to ts_Start for any other.
+comment  r13_LinkDelay  Counts down, then goes on to r13_LinkEnd with the result 0Bh.
+comment  Plr_FreeMoving  The free movement each frame: moves the player by the d-pad's direction, until A or B makes it stop.
+comment  Plr_LookUpHold  Looking up each frame: pans the view, walks with left or right, stops when up is let go, and can jump.
+comment  Plr_CScrewRLoop  In the corkscrew to the right, each frame: slows down unless right is held, skids with left, rolls with down, jumps with A or B, and falls when slower than 700h.
+comment  Plr_CScrewLLoop  In the corkscrew to the left, each frame: slows down unless left is held, skids with right, rolls with down, jumps with A or B, and falls when slower than 700h.
+comment  Plr_HoldBox  Holding a box each frame: moves up or down within eight pixels of its height, and lets go with A or B or when the box is gone.
+comment  Plr_BubbleWait  After an air bubble, waits until DoPlrMainAction's carry is set, then clears its speeds and leaves the ground.
+comment  Death_DrownSink  Drowning each frame: sinks faster up to a top speed, until Death_ChkBelow finds it below the screen.
+comment  Death_SuperDrop  Falls faster each frame until its height on the screen is past A0h, then loses a life and is thrown up dying with the death sound.
+comment  PowerUp_InvLoop  While player flag 6 is clear and flag 5 is set, draws itself at the player's place every other frame; then starts again at PowerUp_Init.
+comment  DrownJingle_Chk  Waits until the player is dying or has at least 360 frames of air; in the water it first stops the music, plays the air bubble sound and waits twenty frames.
+comment  DrownJingle_End  Counts down, then restores the music and goes away.
+comment  Game_DuelRings  Waits for a signal, then spawns RngDuel_Init's object with a tenth of word_67D0, and waits for its signal.
+comment  Game_DuelWait  Waits for a signal, then starts the duel on the next frame.
+comment  Game_DuelStart  Sets up the duel mode and the game's counters, then starts the level.
+comment  Game_ActResult  Waits for a signal, then ends the duels and trials; in the story, replays the act, offers a continue, or goes on to the special stage, the next level or an ending.
+comment  Game_NextLvl  Waits for a signal, then starts the next level.
+comment  Game_SaveBadEnd  Waits for a signal, marks the bad ending as seen and saves the game, then ends it (after the save error message on a failure).
+comment  Game_WaitToEnd  Waits for a signal, then ends the game.
+comment  Game_ContAnswer  Waits for the continue screen's answer: 2 ends the game, any other takes a continue, refills the lives and restarts the level.
+comment  LvlCS_TextSlide  Chaotic Space's death text: slides until Game_SlideTxt's carry is set, then waits.
+comment  LvlCS_WaitToEnd  Waits for a signal, then ends the game.
+comment  LvlCS_DeathTime  Counts down, then spawns the death text's object and waits for its signal.
+comment  LvlCS_WaitText  Waits for a signal, then starts the screen's fade.
+comment  GenericObjLoop  A level object each frame: goes away off screen, takes the player's touch and attacks (which destroy a badnik), can hurt the player, runs its type's routine, and draws itself on the screen.
+comment  BadnikWaitFar  Waits until IsInBlockRange's carry is set for nine blocks, then runs SomeObjDestruct and goes away.
+comment  BossEscapeHold  Sets a wait of twenty frames and goes on to BossEscapeWait.
+comment  Boss4_DashRun  The dash each frame: moves until ChkObjInCamX's carry is set near the camera's edge, then starts braking.
+comment  Boss4_Dash2Run  The dash back each frame: moves until ChkObjInCamX's carry is set near the camera's edge, then starts braking.
+comment  Boss4_TurnRun  The turning dash each frame: moves until ChkObjInCamX's carry is set near the camera's edge, then starts skidding.
+comment  Boss4_TurnSkid  The turning dash's skid: changes its X speed by 40h a frame until it is zero, then spawns an effect and waits fifteen frames.
+comment  Boss4_TurnWait  Counts down, then sets an X speed of 600h by its facing, with the dash sound.
+comment  Boss4_TurnDash2  The dash after the skid: moves for twelve frames before it looks for the camera's edge.
+comment  Boss4_TurnRun2  The dash after the skid: moves until ChkObjInCamX's carry is set near the camera's edge, then starts braking.
+comment  Boss4_TurnStop  Changes its X speed by 40h a frame until it is zero, then sets another animation and waits three frames.
+comment  Boss4_TurnEnd  Counts down, then goes to Boss4_Pause.
+comment  Boss4_ClearEnd  In game mode 0, removes the HUD and spawns TCardOut_Load's object, then waits for its signal.
+comment  Boss5_DiveWait  The dive: counts down before it starts going down.
+comment  Boss5_DiveDown  The dive: falls faster each frame until 20h above the height in +40h, then waits twenty frames.
+comment  Boss5_DiveLow  The dive: counts down at its lowest point, then starts going up.
+comment  Boss5_DiveUp  The dive: climbs to 6Eh above the height in +40h, then sets its X speed by its facing and goes back to Boss5_Main.
+comment  Boss6_WaitTold  Waits until its signal is 0Ah, clears it and goes on to Boss6_ActEnd.
+comment  Boss6_WaitLand  Waits until the player is not in the air, makes it wait, and calls DoActClear at its place.
+comment  Boss6_StartClr  Waits for a signal, then starts the act clear and waits thirty frames for the clear pose.
+comment  Boss6_ClearEnd  In game mode 0, removes the HUD and spawns TCardOut_Load's object, then waits for its signal.
+comment  Boss6_BadExpSnd  The bad ending: counts down, then plays the explosions' sound.
+comment  Boss6_BadDebris  The bad ending: shakes the camera while it counts down, then spawns Boss6_BadEndDbr's object.
+comment  Boss6_BadShkEnd  The bad ending: shakes the camera while it counts down, then calls sub_39D482 and goes on to Boss6_BadEndFd.
+comment  Boss6_BadFlick  The bad ending: steps the screen's fade from 0 to 0Fh over and over as the camera drifts and shakes, then ends the act after a count.
+comment  Boss6_BadDrift  The bad ending: keeps the camera drifting and shaking, with no end of its own.
+comment  Boss6_DuckAnim  Sonic ducking in the bad ending: runs its animation script each frame.
+comment  Boss6_EmrPlace  Puts the Chaos Emerald 36 pixels above its creator and two to the left, and waits a second.
+comment  Boss6_EmrBounce  The loose emerald each frame: the player can take it after it lands once; it falls, turns back at the camera's edges and bounces with three quarters of its speed.
+comment  Boss6_EmrGone  The emerald goes away.
+comment  SpcStg_NextGoal  Waits for a signal, then sets the next ring goal and shows it, or goes on to the stage's end when there is none.
+comment  SpcStg_RingWait  Counts down, then goes on to the stage's end with enough rings, or to its failure without them.
+comment  SpcStg_FailSet  Turns pausing off, sets bit 0 of byte_6910 and goes to SpcStg_Fail.
+comment  SpcStg_ClrMsg1  Counts down, then spawns SSClrMsg1_Init's object and waits for a signal.
+comment  SpcStg_ClrSpawn  Waits for a signal, then spawns SpcStg_Object with 2 in its +44h and C0h in its +43h, fades the sound out and waits a second.
+comment  SpcStg_EmrMusic  Counts down, then loads the Chaos Emerald's sound group, plays its music and waits twenty frames.
+comment  SpcStg_ClrMsg2  Counts down, then spawns SSClrMsg2_Show's object and waits for a signal.
+comment  SpcStg_GetEmr  Waits for a signal, marks the stage's emerald as collected (only when +3Bh is 0 and the stage is below 6), then fades out.
+comment  ssobj_Loop  A special stage object's next frames: goes straight to the part of its code that sets its sprite's order key.
+comment  ssobj_EndAnim  Runs its animation script until the carry is set, then goes away with its children.
+comment  ssobj_EndAnim2  Runs its animation script until the carry is set, then goes away with its children.
+comment  SSSonic_RunPad  Special Stage Sonic running each frame: left and right change his speed round the tube up to 600h; with neither he goes to SSSonic_Idle, and slower than 100h from angle 18h to 68h he is put in the air.
+comment  SSSonic_SlipSet  Clears Special Stage Sonic's X and Y speeds, then puts him in the air from angle 18h to 68h, or starts his slipping.
+comment  SSSonic_Slip  Special Stage Sonic slips round the tube by his angle's cosine, until bit 3 of byte_6910 sends him to the bottom.
+comment  SSSonic_HitWait  After Special Stage Sonic drops ten rings, counts down, then clears the two flags of byte_6910 and goes to SSSonic_Idle.
+comment  SSSonic_EmrMove  Special Stage Sonic starts moving round the tube by -100h for ten frames.
+comment  SSSonic_EmrAnim  Counts down, then stops Special Stage Sonic and gives him the Got Emerald animation and its palette.
+comment  SSSonic_EmrHold  With the emerald, Special Stage Sonic is only drawn.
+comment  SSLostRing_Fly  The dropped ring each frame: falls faster and flickers, and goes away after its count or off the screen.
+comment  OptScr_GoMain  Goes on to OptScr_Main.
+comment  OptScr_PlaySS  Waits for a signal, removes the child objects, spawns OptScr_SSPlay's object and loads the options screen again.
+comment  OptScr_WaitEnd  Waits for a signal, then goes away with its children.
+comment  OptScr_WaitEnd2  Waits for a signal, then goes away with its children.
+comment  MenuFlash_SnRun  The sound test line each frame: switches between two looks every two frames.
+comment  MenuFlash_SpRun  The special stage line each frame: switches between two looks every two frames.
+comment  OptScr_Return  Waits for a signal, then plays the options music and starts the options screen again.
+comment  ActSel_DuelLoad  The duel's act select: in mode 3 draws its map and changes the acts past DuelLastAct; in any other goes on to ActSel_RngsLoad.
+comment  ActSel_RushRun  Duel Rush act select each frame: scrolls the background, moves the cursor, and picks an open act with A or goes back with B, over the link.
+comment  ActSel_RngsLoad  The Duel Rings act select: prints the zones and changes the ones past DuelLastAct.
+comment  ActSel_RngsRun  Duel Rings act select each frame: scrolls the background, moves the cursor, and picks an open act with A or goes back with B, over the link.
+comment  ActSel_DuelWait  Keeps the mode's cursor drawn until a signal, then sets its parent's signal to 17h and gives it the act and the mode, and goes away.
+comment  DbgOpt_RunAnim  Runs its animation script each frame.
+comment  TitleCard_Gone  Waits until its signal is 1, gives its parent the signal 2 and goes away with its children.
+comment  Obj4A_SetStill  Sets the animation in +32h and goes on to Obj4A_WaitPlr.
+comment  Obj4A_SetCatch  Goes on to Obj4A_Catch.
+comment  Obj4A_Catch  Waits for the player, with a negative Y speed, to touch it on its path, then takes the player's place and speed along its angle and launches again.
+comment  ABBox_Delay  Counts down, then flies away to the left with its flying animation.
+comment  Knux_MoveCount  Knuckles moves by his X speed, stopping at an edge, until he counts down, then stands.
+comment  Knux_JumpRise  Knuckles slows down as he rises; at the top he turns to the player and starts gliding.
+comment  Knux_DefendLoop  Knuckles defends until Knux_DoFrame's carry is set, then turns around and picks his next move.
+comment  b7_FlyMove  The boss moves by its X speed up to the place in +3Ah, then stops there and goes back to b7_Main.
+comment  StateDoNothing  Does nothing each frame.
+comment  SSClrMsg1_Fly  The first clear sign moves by its speeds until it is left of X 50h, then stays there for thirty frames.
+comment  SSClrMsg2_Wait  The second clear sign runs its animation and counts down, then sets its parent's signal to 1 and goes away.
+comment  dbm_SSSelGo  Goes to dbm_SSSelMain on the next frame.
+comment  r03_Duel_Loop  The duel menu each frame once its signal is 1: blinks the choice, left and right change it, A picks it over the link, and after its count it leaves.
+comment  r03_Duel_SprRun  The duel menu's sprite object draws its two sprites each frame.
+comment  r03_Duel_Leave  Waits for a signal, sets its parent's signal to the choice's value in DuelRoom_Rooms, and goes away with its children.
+comment  Puzzle_ExitWait  Leaving the puzzle: counts down with the screen still animated, then starts the fade to black.
+comment  Puzzle_ExitFade  Leaving the puzzle: animates the screen until a signal, then sets its parent's signal to 1Dh and saves the puzzle.
+comment  Puzzle_BtnWait  Counts down, then starts a fade to white.
+comment  Puzzle_BtnFade  Waits for a signal, then waits six more frames.
+comment  Puzzle_BtnLeave  Counts down, then sets its parent's signal to 1Eh and saves the puzzle.
+comment  Puzzle_SaveWait  Waits until its signal is 1, then goes away with its children.
+comment  r12_Menu_Leave  Blinks the cursor until its signal is 1, then sets its parent's signal to 2, gives it the game mode less one, and goes on to r12_Menu_End.
+comment  r18_Menu_Run  The duel act menu each frame once its signal is 1: up and down move over its four choices, and A picks one over the link.
+comment  r18_Menu_Retry  Blinks the cursor until its signal is 1, then sets its parent's signal to 17h (r17_Duel_StartAct).
+comment  r18_Menu_ActSel  Blinks the cursor until its signal is 1, then sets its parent's signal to 5 (r05_ActSel_Trial).
+comment  r18_Menu_DuelRm  Blinks the cursor until its signal is 1, then sets its parent's signal to 3 (r03_DuelRoom) and gives it the game mode less three.
+comment  r18_Menu_Discon  Blinks the cursor until a signal, then sets its parent's signal to 2Ch (r2C_LinkDisconnect) and goes away with its children.
+comment  RunScreens_Wait  Waits for a signal: for FFh sets its parent's signal to FFh and goes away with its children, for any other goes on to DbgScr_Start.
+comment  OptScr_SSNext  Waits for a signal: for FFh, or when the next special stage needs an emerald not held, sets its parent's signal to 1 and goes away; else starts that stage, or after six goes on to AllClear_Load.
+comment  r0C_Best_Leave  Waits for a signal, sets its parent's signal to 0Dh and gives it its +3Dh, and goes away with its children.
+comment  Obj0E_Turn  The lamp post's lamp turns and blinks until its angle is 40h, then the post is passed.
+comment  r0F_Top5_Leave  Waits for a signal, sets its parent's signal to 2Ah and gives it its +3Fh, and goes away with its children.
+comment  Obj11_Flicker  The ring shown: flickers by the bits of +3Eh while it counts down, and goes away after it or when DoSSRingWarp's carry is set, with the ring's sparkles.
+comment  ContScr_Running  The continue screen's character moves until its X is past C8h, then the screen fades out.
+comment  NameEnt_Leave  Waits for a signal, sets its parent's signal to 2, stops the scroll bands, saves the configuration and goes away with its children.
+comment  NameEnt_Leave2  Waits for a signal, sets its parent's signal to 2, stops the scroll bands, saves the configuration and goes away with its children.
+comment  NameEnt_RunPg0  The first kana page's key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Bh, its own key, with two looks by +44h.
+comment  NameEnt_RunPg1  The second kana page's key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Ch, its own key, with two looks by +44h.
+comment  NameEnt_RunABC  The letters' key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Dh, its own key, with two looks by +44h.
+comment  NameEnt_RunDel  The delete key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Eh, its own key, with two looks by +44h.
+comment  NameEnt_RunEnd  The end key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Fh, its own key, with two looks by +44h.
+comment  TrlShct_Answer  Waits for its signal and keeps it in +3Eh, then starts the fade to black.
+comment  TrlShct_Leave  Waits for a signal, sets its parent's signal to 8 if +3Eh is 1 and to 28h otherwise, and goes away with its children.
+comment  YesNo_NoWait  Runs the cursor's animation and counts down, then goes on to YesNo_Choose.
+comment  DataRst_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
+comment  DataRst_MsgEnd  Waits for a signal, sets its parent's signal to 1 if +3Dh is 0, or to 1Dh otherwise, and goes away with its children.
+comment  Obj31_Restart  The elevator: sets how far it goes and its hit box, and goes on to Obj31_Wait.
+comment  Need50_SlideIn  The banner each frame: moves it with its tile map and the camera, until the low byte of its X is below 70h.
+comment  Need50_MsgWait  Counts down, then sets its parent's signal to 1, ends the act clear and stays.
+comment  Need50_Idle  Does nothing each frame.
+comment  Top5Upd_Answer  Waits for its signal: 2 starts the fade to black, any other goes to Top5Upd_Link.
+comment  Top5Upd_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
+comment  Top5Upd_Wait  Counts up in +38h until its signal is 1, for Top5Upd_Done, or 2, for Top5Upd_Fail.
+comment  Top5Upd_DoneA  Waits for A, then shows the end's message.
+comment  Top5Upd_FailA  Waits for A, then shows the retry's message.
+comment  Top5Upd_EndIdle  Does nothing each frame, so the end's message stays.
+comment  Top5Upd_RetIdle  Does nothing each frame, so the retry's message stays.
+comment  Top5Upd_MarkRun  Goes away once its parent's signal is not 0; until then draws as many marks as its parent's +0Dh, by its parent's count.
+comment  Obj3B_FlyOn  Keeps moving by its speeds, with the badnik's frame.
+comment  Obj3C_PopAnim  Runs the pop's animation and counts down, then goes away with its children.
+comment  Obj3F_PiecesRun  Each frame, adds its Y speed, 60h more for each piece, to the nine pieces' values from +38h (only up to 200h), then takes 80h off the speed.
+comment  r13_Conn_Idle  Does nothing each frame.
+comment  r13_Conn_Leave  Counts down, then sets its parent's signal to 3 and goes away with its children.
+comment  r2C_Disc_Idle  Does nothing each frame, so the link disconnection screen stays.
+comment  r13_SonHop1Anim  Runs its animation script each frame.
+comment  r13_SonHop2Anim  Runs its animation script each frame.
+comment  r13_SonDn1Draw  Draws the first layer's two sprites of Sonic lying down each frame.
+comment  r13_SonDn2Draw  Draws the second layer's sprite of Sonic lying down each frame.
+comment  r19_Res_Scroll  Scrolls the background; once its signal is 1, A plays the select sound and spawns r19_LinkInit's object.
+comment  r19_Res_Linking  Scrolls the background until its signal is 1, then starts the fade to black.
+comment  r19_Res_Leave  Waits until its signal is 1, sets its parent's signal to 18h and goes away with its children.
+comment  r19_ResSonAnim  Runs its animation script each frame.
+comment  ActClr_DuelEnd  Counts down, then sets its parent's signal to 1, ends the act clear and stays.
+comment  ActClr_DuelIdle  Does nothing each frame.
+comment  RngDuel_RingArc  Counts down, then draws eight rings on each of four arcs, eight pixels further in each frame; at 140h it shows its count's map and stops the arcs.
+comment  RngDuel_WaitEnd  Counts down, then goes to RngDuel_Burst.
+comment  RngDuel_Circle  Counts down, then draws eight rings in a circle eight pixels wider each frame, until it is 54h wide, and starts the fade to white.
+comment  RngDuel_Leave  Waits for a signal, clears both scroll maps, sets its parent's signal to 1 and goes away with its children.
+comment  RngDuel_SndLoop  Counts down, then plays the ring sound every four frames.
+comment  Boss6_DebrisTmr  Counts down, then spawns two pieces of debris and an explosion, and goes back to Boss6_BadEndDbr.
+comment  Boss6_DebrisFly  Moves with its animation, and goes away when the animation's carry is set or it is past -20h in X or Y.
+comment  TitleHand1Draw  Draws the first layer of Sonic's hand each frame.
+comment  TitleHand2Draw  Draws the second layer of Sonic's hand each frame.
+comment  PuzzView_Pick  The gallery each frame: the d-pad steps through the pictures, and Option or B leaves.
+comment  PuzzView_Leave  Waits for a signal, sets its parent's signal to 1Dh and its +0Dh to 1, and goes away with its children.
+comment  PuzzView_FadeWt  Waits for a signal, then goes on to PuzzView_Keys.
+comment  PuzzView_Keys  Option leaves the view; B or the d-pad's direction 4 empties the window and waits four frames.
+comment  PuzzView_ToBld  Counts down, then sets its parent's signal to 20h (r20_Puzzle_Build2) and goes away with its children.
+comment  PuzzView_ShowWt  Counts down, then shows the default window and goes to PuzzView_Keys.
+comment  PuzzView_SprRun  Draws its sprite each frame.
+comment  ContSel_WaitIn  Waits until its signal is 1, then goes on to ContSel_Run.
+comment  ContSel_Run  The continue level select each frame: once a level is chosen flashes it, else the pad moves over the acts and zones.
+comment  ContSel_Cancel  Waits until its signal is 1, sets its parent's signal to 99 and goes away with its children.
+comment  ContSel_Leave  Flashes the choice until its signal is 1, then sets its parent's signal to the chosen level and goes away with its children.
+comment  ContSel_ZoneRun  Draws the sprite of its parent's chosen level each frame.
+comment  ContSel_LblRun  Draws the label's sprites each frame, by its parent's chosen level.
+comment  ContSel_CurRun  Draws the cursor beside its parent's chosen act, and changes its palette every five frames, or every frame once a level is chosen.
+comment  ContSel_BlnkRun  Changes the look of the chosen act's line every five frames, until its parent's +40h is not 0, when it goes away.
+comment  Boss6_EggShake  Eggman moves by his speeds from the place in +38h and +3Ah, shown from a pixel less to two more at random, with explosions by a count; off the screen he sets his parent's signal to 1 and goes away with his children.
+comment  AllClear_Load  Empties the window, then goes to AllClear_Init on the next frame.
+comment  AllClear_PressA  Waits for A, then starts the fade to black.
+comment  AllClear_Leave  Waits for a signal, plays sound 226h, sets its parent's signal to 1 and goes away with its children.
+comment  AllClear_SprRun  Draws its sprite each frame.
+comment  AllClear_EmrRun  Draws the emerald on its ellipse each frame, with another order key for half of the turn, and adds 2 to its angle.
+comment  SndTest_GoKeys  Goes on to SndTest_Keys.
+comment  SndTest_Keys  The sound test each frame: counts down to set its palettes again, left and right move over the five buttons, and A presses one.
+comment  SndTest_SprRun  Draws its sprite each frame.
+comment  SndTest_CurRun  Draws the cursor under its parent's chosen button each frame.
+comment  SndTest_CharRun  Runs its animation script, starts AniScr_3E603F again by a count taken from its parent's values, and changes it as its parent's +3Bh says.
+comment  TitleAnim_GoPan  Spawns TitleAnim_Pan's object and goes on to TitleAnim_Scrl.
+
+# ======== the targets of assets-16's jumps with no name or row (30-11-2026): the table each is in ========
+
+23F038  func  Txt_StoreByte    -                # DoTextCtrlCode's table (23EFC7), code 6; neutral: only 23F0A3 reads its byte (5048), and it is dead (tools/unreached.txt)
+3A0194  func  PathMove_Fixed   -                # PathMove_Exec's table (39FF48), type 2, which PathMove_InitFx starts; PathMove_Delay (type 3) goes on to it too
+3D6B54  func  -                -                # RoomJumpTbl (3D7023), 42: the listing's name
+3D6DB1  func  -                -                # RoomJumpTbl (3D7023), 27: the listing's name
+
+# ======== the serial link's receive side (30-11-2026): the routines that use each ========
+
+006D01  bios  SerialRecvCnt    -                # bytes in SerialRecvBuf: Bios_ComRxByte and Serial_RecvData add one, Bios_ComGetDat takes one, Bios_ComRxStat returns it
+006D03  bios  SerialRecvPos    -                # place in SerialRecvBuf (its low 6 bits) of the next byte to take: Bios_ComGetDat reads there and adds one; Bios_ComRxByte and Serial_RecvData write at it plus SerialRecvCnt
+006D05  bios  SerialRecvFlg    -                # after each byte received (Bios_ComRxByte, Serial_RecvData), FFh if there are more than 55, or 0: while FFh, both receive interrupts leave RTS off and Bios_ComOnRTS does nothing; Bios_ComRxStat returns its bit 1
+006D06  bios  SerialRecvStat   -                # SC0CR's bits 2 to 4 (1Ch) when a byte comes with any of them set (Bios_ComRxByte, Serial_RecvData); Bios_ComRxStat returns it and clears it
+006D08  bios  SerialRxIntCnt   -                # Bios_ComRxInt adds one to it in BCD (DAA) for each byte received; nothing else was found that uses it
+
+# ======== what the C says above the functions of assets-16 (30-11-2026) ========
+
+comment  PathMove_Fixed  Moves the player along the path's points at the speed in +18h; at the end, type 3 sends them off at 800h or stops them, by +0Dh's bit 6, and any other sends them off with the speed booster's sound; sets the carry then.
+comment  r2B_Top5_Adv  Room 43: starts r0F_Top5_Browse's object, and gives it +3Fh and +39h.
+comment  r1C_TitleMain  Room 28: starts the title logo's object.

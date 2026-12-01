@@ -1532,9 +1532,24 @@ which they go in**, one stage at a time, each with its own generation, checks an
    from here on is compared with `ref_26`.
 2. The lost values: done on 1-12-2026 (2 above; flags-14, 15, 17, 18 and 20, with types-6's change to the core's
    `renumbered()`; the stage is `s4b`).
-3. Names and the registry (types-10, 11 and 13, with 13b in place of 13-spa; `symbols.txt` made again). Check: only names
-   change, 36 tables are left in the registry instead of 43, and the build and the pieces agree. Then flags-16 (the
-   partial writes) and flags-12 (the flags other statements read), each on its own.
+3. Names and the registry: done on 1-12-2026 (types-10, 11 and 13, with 13b; the stage is `s5`). 207 routines of the
+   objects' and the tables' targets have names (203 from types-10, where 20 are neutral, and 4 from types-11). They come
+   from their code: most have never run in a scenario, and none was checked in the game. `listing_map.py` gives the old
+   `symbols.txt`, map and `assets.txt` exactly with the old names. With the new ones, only the new rows and comments change.
+   - The C against the one before: 3099 functions are the same but for names and comments. The other 18 also have
+     20001F's 23 reads as `off_20001C[3]` (its type is `u8[4]`, the user's choice: it is how the C reads it, not four
+     separate things). The 7 tables that no function uses are gone from the registry (36 left of 43). The comparison
+     finds 9 of 9 planted changes. 34 table reads are proved, and 12 are by address.
+   - An index after a + is in parentheses when it needs them (`ADDED_IN_PARENTHESES`, off by default: the other games
+     have the fault while it is off). No function of this game changes by it.
+   - The map queue's nine functions are "Unused" in their comments: only AddToMapQueue adds to the queue, and
+     nothing calls it. `code_targets_accepted.txt` has the same 194 things, 10 of them with their functions' new names.
+   - **Anyone with older extracted assets has to extract them again** (`tools/extract_assets.py`): two pointer tables
+     name functions that have other names now, and `data_assets.py` stops on them. The new extraction is the same but for
+     those two lines, and its `--check` against the dump has 0 failures. In the pieces only those two names change.
+   - 65 of 65 scenarios against `ref_26` (`setup` up to 2404).
+
+   **Next: flags-16 (the partial writes), and then flags-12 (the flags other statements read), each on its own.**
 4. The types (types-1 and the ones after it, in the order of `rehearse.py`). Check: the starts are the program's object
    routines, and the types that come from callers are read by hand, as the scenarios can't show a wrong field's name.
    Then each kind of object's own fields, from their evidence.

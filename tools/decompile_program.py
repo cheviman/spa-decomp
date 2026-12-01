@@ -1613,6 +1613,7 @@ def write_c(program, args, out):
 	from decompiler import emit as core_emit, handed_in
 	original = handed_in.Original(built, flow, fixed_read(program), SETTLED)
 	memory.LABEL_ENDS = data_ends(ROOT / "symbols.txt", ROOT / "build" / "asm" / "cartridge_map.tsv")
+	memory.ADDED_IN_PARENTHESES = True
 	names = dict(program.names)
 	for entry, name in names.items():
 		if not IDENTIFIER.match(name):
@@ -1731,12 +1732,14 @@ def write_c(program, args, out):
 	prototypes = grouped_prototypes(files, emitter.prototype)
 	emitter.layouts.drop_unread(texts.values())
 	context = ", ".join(emitter.context_name(index) for index in signatures.CONTEXT)
+	unused = drop_unused_tables(named, texts.values())
 	(out / "program.h").write_text("#ifndef SPA_PROGRAM_H\n#define SPA_PROGRAM_H\n\n#include \"ngp/game.h\"\n\n"
 	                               + f"/* the registers the whole program shares (table.c) */\nextern uint32_t {context};\n\n"
 	                               + "\n".join(named.declarations()) + "\n\n" + "\n".join(emitter.layouts.declarations())
 	                               + "\n\n" + "\n".join(prototypes) + "\n\n#endif\n", encoding="ascii")
 	write_sources(out, files, texts, "program.h")
 	write_table(program, flow, emitter, names, entries, out, named)
+	check_unused_tables(out, unused)
 	left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
 	gotos = sum(text.count("goto ") for text in texts.values())
 	print(f"functions:  {len(entries)} in {out}")
@@ -1744,6 +1747,30 @@ def write_c(program, args, out):
 	print(f"branches:   {flow.conditions_recovered} now compare values instead of flags")
 	print(f"gotos:      {gotos}")
 	return 0
+
+
+def words_of(text):
+	"""The words of a C text, but its comments'."""
+	return set(re.findall(r"\w+", re.sub(r"/\*.*?\*/", " ", text, flags=re.S)))
+
+
+def drop_unused_tables(named, texts):
+	"""Forgets the tables that no function of 'texts' uses by name or by address (NAME, NAME_ADDRESS), so that the game
+	does not load them, and gives their names. A row of names.txt with a type makes a table whether the C reads it or
+	not. The texts have to be final."""
+	words = set().union(*map(words_of, texts))
+	unused = [address for address, item in named.tables.items() if not {item.name, f"{item.name}_ADDRESS"} & words]
+	return sorted(named.tables.pop(address).name for address in unused)
+
+
+def check_unused_tables(out, unused):
+	"""Stops if a file of the C has a table that was left out (drop_unused_tables): it looks at what was written."""
+	for path in sorted(out.glob("*.c")) + sorted(out.glob("*.h")):
+		words = words_of(path.read_text(encoding="ascii"))
+		for name in unused:
+			if words & {name, f"{name}_ADDRESS", f"{name}_data"}:
+				raise SystemExit(f"{path.name}: it has the table {name}, which was left out as no function uses it")
+	print(f"tables:     {len(unused)} that no function uses, left out" + (": " + ", ".join(unused) if unused else ""))
 
 
 def write_table(program, flow, emitter, names, entries, out, named):

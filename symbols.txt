@@ -47,7 +47,10 @@
 237826  func  GetRemObjSlots
 23782B  func  ChkParentKilled  # Valley Bell's sub_23782B
 23AE3B  func  ShowSRAMErrMsg
+23AE71  func  SRAMErr_Idle  # Valley Bell's locret_23AE71
 23AE72  func  Gbl_InitRout2
+23AE9A  func  Gbl_WaitSignal  # Valley Bell's loc_23AE9A
+23AEF3  func  Gbl_MonoErrWait  # Valley Bell's loc_23AEF3
 23AEFC  func  LoadMonoPalette
 23AF16  func  LoadSegaScreen
 23AF7D  func  FadeToTitle
@@ -55,6 +58,7 @@
 23AFBB  func  SegaScr_Wait  # Valley Bell's loc_23AFBB
 23AFDB  func  SegaScr_Wait2
 23AFFF  func  SegaScr_FadeOut  # Valley Bell's loc_23AFFF
+23B026  func  Gbl_WaitScreens  # Valley Bell's loc_23B026
 23B054  func  LoadDemoPlay  # Valley Bell's loc_23B054
 23B0A0  func  DemoPlay_Wait  # Valley Bell's loc_23B0A0
 23B0D6  func  LoadMessageBG
@@ -76,9 +80,11 @@
 23B35F  func  dbm_LvlSelInit  # Valley Bell's loc_23B35F
 23B372  func  dbm_LvlSelMenu  # Valley Bell's loc_23B372
 23B3E5  func  dbm_RoomWait  # Valley Bell's loc_23B3E5
+23B40B  func  ts_RoomWait  # Valley Bell's loc_23B40B
 23B42C  func  ts_StartGame  # Valley Bell's sub_23B42C
 23B454  func  ts_GameWait  # Valley Bell's loc_23B454
 23B474  func  sub_23B474
+23B48E  func  ts_ContResult  # Valley Bell's loc_23B48E
 23B4B3  func  dbm_LvlSelStart  # Valley Bell's loc_23B4B3
 23B4E2  func  dbm_LvlSelPlay  # Valley Bell's loc_23B4E2
 23B744  func  SRInit_YourBest
@@ -285,6 +291,7 @@
 23F020  func  Txt_KanaSet2  # Valley Bell's loc_23F020
 23F02C  func  Txt_1ByteChars  # Valley Bell's loc_23F02C
 23F032  func  Txt_2ByteChars  # Valley Bell's loc_23F032
+23F038  func  Txt_StoreByte  # Valley Bell's loc_23F038
 23F040  func  Txt_SetFlags  # Valley Bell's loc_23F040
 23F044  func  PrintHexNum4
 23F06B  func  DrawLargeNumber
@@ -310,6 +317,7 @@
 23F2E2  func  r13_LinkSend  # Valley Bell's loc_23F2E2
 23F303  func  r13_LinkRecv  # Valley Bell's loc_23F303
 23F330  func  r13_LinkEnd  # Valley Bell's loc_23F330
+23F34A  func  r13_LinkDelay  # Valley Bell's loc_23F34A
 23F353  func  Comm_InitChoice  # Valley Bell's sub_23F353
 23F369  func  Comm_SyncChoice  # Valley Bell's sub_23F369
 23F3AC  func  GetPlr2Pos  # Valley Bell's sub_23F3AC
@@ -400,6 +408,7 @@
 3995E7  func  Plr_ChkBalance  # Valley Bell's sub_3995E7
 399697  func  Plr_CheckJump
 3996C5  func  Plr_FreeMovemnt
+3996E2  func  Plr_FreeMoving  # Valley Bell's loc_3996E2
 399740  func  Plr_InitRout  # Valley Bell's loc_399740
 3997A3  func  Plr_WaitReady  # Valley Bell's loc_3997A3
 3997D7  func  Plr_GA2Wait  # Valley Bell's loc_3997D7
@@ -420,6 +429,7 @@
 399A2B  func  Plr_IdleState  # Valley Bell's loc_399A2B
 399A85  func  Plr_LookPan  # Valley Bell's sub_399A85
 399A99  func  Plr_LookUp
+399ABC  func  Plr_LookUpHold  # Valley Bell's loc_399ABC
 399AF3  func  Plr_LookDown
 399B19  func  Plr_CrouchState  # Valley Bell's loc_399B19
 399B5E  func  Plr_SpdshCharge
@@ -449,10 +459,12 @@
 39A156  func  Plr_CScrewSetX
 39A17E  func  Plr_CScrewAni  # Valley Bell's sub_39A17E
 39A18E  func  Plr_CScrewRight
+39A1A1  func  Plr_CScrewRLoop  # Valley Bell's loc_39A1A1
 39A20B  func  Plr_CScrewSkid  # Valley Bell's loc_39A20B
 39A216  func  Plr_CScrewFall
 39A231  func  Plr_CScrewJump  # Valley Bell's loc_39A231
 39A23F  func  Plr_CScrewLeft
+39A252  func  Plr_CScrewLLoop  # Valley Bell's loc_39A252
 39A2C2  func  Plr_ChrgSpGrab  # Valley Bell's loc_39A2C2
 39A2E0  func  Plr_ChrgSpHeld  # Valley Bell's loc_39A2E0
 39A2E4  func  Plr_FlipperGrab  # Valley Bell's loc_39A2E4
@@ -467,6 +479,7 @@
 39A40B  func  Plr_WindStart  # Valley Bell's loc_39A40B
 39A422  func  Plr_WindBlown  # Valley Bell's loc_39A422
 39A45B  func  Plr_GrabBox  # Valley Bell's loc_39A45B
+39A484  func  Plr_HoldBox  # Valley Bell's loc_39A484
 39A4EE  func  Plr_PlnStand  # Valley Bell's loc_39A4EE
 39A507  func  Plr_PlnMoveToX  # Valley Bell's loc_39A507
 39A52E  func  Plr_PlnJumpOff  # Valley Bell's loc_39A52E
@@ -503,6 +516,7 @@
 39A8AB  func  PlrPathMovement
 39A8B6  func  Plr_PathMoving  # Valley Bell's loc_39A8B6
 39A8EB  func  GetAirBubble
+39A905  func  Plr_BubbleWait  # Valley Bell's loc_39A905
 39A924  func  Plr_ActClear  # Valley Bell's loc_39A924
 39A985  func  Plr_ActClrIdle  # Valley Bell's loc_39A985
 39A98A  func  Plr_SpringJump  # Valley Bell's loc_39A98A
@@ -512,6 +526,7 @@
 39A9EA  func  Death_FallState  # Valley Bell's loc_39A9EA
 39AA11  func  Death_WaitState  # Valley Bell's loc_39AA11
 39AA16  func  Death_Drown
+39AA34  func  Death_DrownSink  # Valley Bell's loc_39AA34
 39AA54  func  Plr_Hurt
 39AA86  func  Plr_Jumping
 39AABA  func  Plr_SetInAir
@@ -570,6 +585,7 @@
 39B412  func  Plr_CSDrawAni  # Valley Bell's loc_39B412
 39B43E  func  Plr_NormalPal  # Valley Bell's sub_39B43E
 39B45B  func  Death_SuperOut
+39B47B  func  Death_SuperDrop  # Valley Bell's loc_39B47B
 39B4B9  func  Death_SuperFall  # Valley Bell's loc_39B4B9
 39B4C8  func  Obj_LoadCollRad  # Valley Bell's sub_39B4C8
 39B4DB  func  CalcPlrMoveSpd
@@ -695,6 +711,7 @@
 39CEC7  func  PowerUp_Invinc  # Valley Bell's loc_39CEC7
 39CF3B  func  PowerUp_3Stars  # Valley Bell's sub_39CF3B
 39CF5F  func  PowerUp_Star  # Valley Bell's sub_39CF5F
+39CFD7  func  PowerUp_InvLoop  # Valley Bell's loc_39CFD7
 39D00B  func  ExecMonitorItem
 39D052  func  IsPlrAttacking
 39D06A  func  Obj0C_BumpUp  # Valley Bell's sub_39D06A
@@ -715,6 +732,8 @@
 39D156  func  ClrPlrPowerUps  # Valley Bell's sub_39D156
 39D16B  func  RestoreBGM
 39D1A6  func  DoDrownJingle  # Valley Bell's sub_39D1A6
+39D1BD  func  DrownJingle_Chk  # Valley Bell's loc_39D1BD
+39D1EA  func  DrownJingle_End  # Valley Bell's loc_39D1EA
 39D1F6  func  AllowBGMRestore  # Valley Bell's sub_39D1F6
 39D1FC  func  ResetGameCntrs  # Valley Bell's sub_39D1FC
 39D206  func  ClearScore  # Valley Bell's sub_39D206
@@ -835,6 +854,9 @@
 39E19D  func  MakeScreenWhite
 39E1AB  func  Game_InitRout  # Valley Bell's sub_39E1AB
 39E1C1  func  Game_InitMode  # Valley Bell's sub_39E1C1
+39E1E2  func  Game_DuelRings  # Valley Bell's loc_39E1E2
+39E206  func  Game_DuelWait  # Valley Bell's loc_39E206
+39E214  func  Game_DuelStart  # Valley Bell's loc_39E214
 39E221  func  Game_StartLvl  # Valley Bell's loc_39E221
 39E260  func  Game_LoadLvl  # Valley Bell's loc_39E260
 39E2CC  func  Game_TitleCard  # Valley Bell's sub_39E2CC
@@ -849,9 +871,14 @@
 39E4CA  func  Game_StartFade  # Valley Bell's loc_39E4CA
 39E4DF  func  Game_FadeOut  # Valley Bell's loc_39E4DF
 39E534  func  Game_AfterAct  # Valley Bell's loc_39E534
+39E553  func  Game_ActResult  # Valley Bell's loc_39E553
 39E5B4  func  Game_AfterSS  # Valley Bell's loc_39E5B4
+39E5DC  func  Game_NextLvl  # Valley Bell's loc_39E5DC
+39E608  func  Game_SaveBadEnd  # Valley Bell's loc_39E608
+39E632  func  Game_WaitToEnd  # Valley Bell's loc_39E632
 39E64E  func  Game_WaitLUEnd  # Valley Bell's loc_39E64E
 39E656  func  Game_Continue  # Valley Bell's loc_39E656
+39E672  func  Game_ContAnswer  # Valley Bell's loc_39E672
 39E68E  func  Game_End  # Valley Bell's loc_39E68E
 39E6AA  func  Game_ActClear  # Valley Bell's loc_39E6AA
 39E6AE  func  Game_ClearPose  # Valley Bell's loc_39E6AE
@@ -891,6 +918,7 @@
 39EB05  func  ChkDuelRings  # Valley Bell's sub_39EB05
 39EB35  func  GetDuelRingGoal  # Valley Bell's sub_39EB35
 39EB3A  func  LvlCS_DeathText  # Valley Bell's sub_39EB3A
+39EB49  func  LvlCS_TextSlide  # Valley Bell's loc_39EB49
 39EB56  func  LvlCS_DeathWait  # Valley Bell's loc_39EB56
 39EB7C  func  LvlCS_DeathShow  # Valley Bell's loc_39EB7C
 39EB91  func  Game_DelayBGM  # Valley Bell's sub_39EB91
@@ -911,6 +939,9 @@
 39EE53  func  LvlCS_WhiteWait  # Valley Bell's loc_39EE53
 39EE68  func  LvlCS_GoodEnd  # Valley Bell's loc_39EE68
 39EE81  func  LvlCS_SaveEnd  # Valley Bell's loc_39EE81
+39EEAB  func  LvlCS_WaitToEnd  # Valley Bell's loc_39EEAB
+39EEC4  func  LvlCS_DeathTime  # Valley Bell's loc_39EEC4
+39EEDD  func  LvlCS_WaitText  # Valley Bell's loc_39EEDD
 39EEF8  func  LvlCS_DeathFade  # Valley Bell's sub_39EEF8
 39EF28  func  CSRingCntdown
 39EF3A  func  CSRingCnt_Main  # Valley Bell's loc_39EF3A
@@ -924,10 +955,12 @@
 39F1A7  func  GetCurLvlBlock
 39F1B5  func  PixPos2LvlBlock
 39F1C4  func  InitializeObj
+39F265  func  GenericObjLoop  # Valley Bell's loc_39F265
 39F2AC  func  BadnikDestroy
 39F336  func  BadnikExplode  # Valley Bell's loc_39F336
 39F380  func  BadnikFlicky  # Valley Bell's loc_39F380
 39F3B1  func  BadnikRemove  # Valley Bell's loc_39F3B1
+39F3C0  func  BadnikWaitFar  # Valley Bell's loc_39F3C0
 39F3CE  func  Obj_OffScrnKill
 39F3D8  func  Obj_OffScrnLeft  # Valley Bell's sub_39F3D8
 39F3F1  func  DeactivateObj
@@ -962,6 +995,7 @@
 3A0047  func  PathMove_InitRl  # Valley Bell's loc_3A0047
 3A0087  func  PathMove_Roll  # Valley Bell's loc_3A0087
 3A0170  func  PathMove_InitFx  # Valley Bell's loc_3A0170
+3A0194  func  PathMove_Fixed  # Valley Bell's loc_3A0194
 3A022A  func  PathMove_InitDl  # Valley Bell's loc_3A022A
 3A0253  func  PathMove_Delay  # Valley Bell's loc_3A0253
 3A02C8  func  GetPathData
@@ -994,6 +1028,7 @@
 3A0844  func  Boss_Eggface
 3A088D  func  Eggface_Main  # Valley Bell's loc_3A088D
 3A093A  func  BossEscapeInit  # Valley Bell's loc_3A093A
+3A0998  func  BossEscapeHold  # Valley Bell's loc_3A0998
 3A09A3  func  BossEscapeWait  # Valley Bell's loc_3A09A3
 3A09C9  func  BossEscapeGo  # Valley Bell's loc_3A09C9
 3A09E2  func  BossEscapeFly  # Valley Bell's loc_3A09E2
@@ -1096,16 +1131,25 @@
 3A2B1D  func  Boss4_DashPrep  # Valley Bell's loc_3A2B1D
 3A2B4C  func  Boss4_DashGo  # Valley Bell's loc_3A2B4C
 3A2B71  func  Boss4_Dash  # Valley Bell's loc_3A2B71
+3A2B82  func  Boss4_DashRun  # Valley Bell's loc_3A2B82
 3A2BA4  func  Boss4_DashBrake  # Valley Bell's loc_3A2BA4
 3A2BCA  func  Boss4_DashStop  # Valley Bell's loc_3A2BCA
 3A2BFF  func  Boss4_DashGo2  # Valley Bell's loc_3A2BFF
 3A2C24  func  Boss4_Dash2  # Valley Bell's loc_3A2C24
+3A2C35  func  Boss4_Dash2Run  # Valley Bell's loc_3A2C35
 3A2C57  func  Boss4_DashBrak2  # Valley Bell's loc_3A2C57
 3A2C7D  func  Boss4_DashStop2  # Valley Bell's loc_3A2C7D
 3A2CAF  func  Boss4_DashEnd  # Valley Bell's loc_3A2CAF
 3A2CBF  func  Boss4_TurnPrep  # Valley Bell's loc_3A2CBF
 3A2CEE  func  Boss4_TurnGo  # Valley Bell's loc_3A2CEE
 3A2D13  func  Boss4_TurnDash  # Valley Bell's loc_3A2D13
+3A2D24  func  Boss4_TurnRun  # Valley Bell's loc_3A2D24
+3A2D3D  func  Boss4_TurnSkid  # Valley Bell's loc_3A2D3D
+3A2D85  func  Boss4_TurnWait  # Valley Bell's loc_3A2D85
+3A2DAA  func  Boss4_TurnDash2  # Valley Bell's loc_3A2DAA
+3A2DBB  func  Boss4_TurnRun2  # Valley Bell's loc_3A2DBB
+3A2DD4  func  Boss4_TurnStop  # Valley Bell's loc_3A2DD4
+3A2E10  func  Boss4_TurnEnd  # Valley Bell's loc_3A2E10
 3A2E20  func  Boss4_ShotJump  # Valley Bell's loc_3A2E20
 3A2E24  func  Boss4_ChrgJump  # Valley Bell's loc_3A2E24
 3A2E42  func  Boss4_SJumpSnd  # Valley Bell's loc_3A2E42
@@ -1126,6 +1170,7 @@
 3A3099  func  Boss4_DefBurst  # Valley Bell's loc_3A3099
 3A30E8  func  Boss4_ActClear  # Valley Bell's loc_3A30E8
 3A310F  func  Boss4_ClearPose  # Valley Bell's loc_3A310F
+3A3125  func  Boss4_ClearEnd  # Valley Bell's loc_3A3125
 3A3146  func  Boss4_WaitTally  # Valley Bell's loc_3A3146
 3A3165  func  Boss4_Flee  # Valley Bell's loc_3A3165
 3A318D  func  Boss4_FleeRun  # Valley Bell's loc_3A318D
@@ -1151,6 +1196,10 @@
 3A36DD  func  Boss5_Main  # Valley Bell's loc_3A36DD
 3A37F9  func  Boss5_Shot  # Valley Bell's sub_3A37F9
 3A3853  func  Boss5_Dive
+3A3878  func  Boss5_DiveWait  # Valley Bell's loc_3A3878
+3A3884  func  Boss5_DiveDown  # Valley Bell's loc_3A3884
+3A38A4  func  Boss5_DiveLow  # Valley Bell's loc_3A38A4
+3A38B5  func  Boss5_DiveUp  # Valley Bell's loc_3A38B5
 3A38FF  func  Boss5_Update  # Valley Bell's loc_3A38FF
 3A3931  func  Boss5_ChkHit  # Valley Bell's sub_3A3931
 3A3984  func  Boss5_Defeated  # Valley Bell's loc_3A3984
@@ -1227,17 +1276,27 @@
 3A47AB  func  Boss6_DefWait2  # Valley Bell's loc_3A47AB
 3A47BA  func  Boss6_DefUpdate  # Valley Bell's loc_3A47BA
 3A482E  func  Boss6_AfterDef  # Valley Bell's loc_3A482E
+3A4868  func  Boss6_WaitTold  # Valley Bell's loc_3A4868
 3A4884  func  Boss6_WaitPlrX  # Valley Bell's loc_3A4884
 3A488E  func  Boss6_ActEnd  # Valley Bell's loc_3A488E
+3A4895  func  Boss6_WaitLand  # Valley Bell's loc_3A4895
+3A48AE  func  Boss6_StartClr  # Valley Bell's loc_3A48AE
 3A48CD  func  Boss6_ClearPose  # Valley Bell's loc_3A48CD
+3A48E2  func  Boss6_ClearEnd  # Valley Bell's loc_3A48E2
 3A4902  func  Boss6_AfterRslt  # Valley Bell's loc_3A4902
 3A4915  func  Boss6_WallLoad  # Valley Bell's loc_3A4915
 3A4934  func  Boss6_Wall  # Valley Bell's loc_3A4934
 3A4999  func  Boss6_BadEndMap  # Valley Bell's loc_3A4999
 3A49CF  func  Boss6_BadEndExp  # Valley Bell's loc_3A49CF
+3A49DA  func  Boss6_BadExpSnd  # Valley Bell's loc_3A49DA
+3A49F5  func  Boss6_BadDebris  # Valley Bell's loc_3A49F5
+3A4A0F  func  Boss6_BadShkEnd  # Valley Bell's loc_3A4A0F
 3A4A24  func  Boss6_BadEndFd  # Valley Bell's loc_3A4A24
+3A4A5C  func  Boss6_BadFlick  # Valley Bell's loc_3A4A5C
+3A4A6F  func  Boss6_BadDrift  # Valley Bell's loc_3A4A6F
 3A4AA3  func  Boss6_BadShake  # Valley Bell's sub_3A4AA3
 3A4AC1  func  Boss6_SonicDuck  # Valley Bell's sub_3A4AC1
+3A4AFC  func  Boss6_DuckAnim  # Valley Bell's loc_3A4AFC
 3A4B0C  func  Boss6_PreSuper  # Valley Bell's loc_3A4B0C
 3A4B1D  func  Boss6_SuperLoad  # Valley Bell's loc_3A4B1D
 3A4B3B  func  Boss6_WaitSuper  # Valley Bell's loc_3A4B3B
@@ -1264,6 +1323,7 @@
 3A5137  func  Boss6_SpinSprLd  # Valley Bell's sub_3A5137
 3A517C  func  Boss6_SpinSpr  # Valley Bell's loc_3A517C
 3A51E8  func  Boss6_EmrLoad  # Valley Bell's loc_3A51E8
+3A5242  func  Boss6_EmrPlace  # Valley Bell's loc_3A5242
 3A526D  func  Boss6_EmrWait  # Valley Bell's loc_3A526D
 3A5283  func  Boss6_EmrUp  # Valley Bell's loc_3A5283
 3A52A2  func  Boss6_EmrRight  # Valley Bell's loc_3A52A2
@@ -1273,6 +1333,8 @@
 3A5341  func  Boss6_EmrHit  # Valley Bell's loc_3A5341
 3A5371  func  Boss6_EmrFollow  # Valley Bell's loc_3A5371
 3A537A  func  Boss6_EmrMain  # Valley Bell's loc_3A537A
+3A53F7  func  Boss6_EmrBounce  # Valley Bell's loc_3A53F7
+3A547D  func  Boss6_EmrGone  # Valley Bell's loc_3A547D
 3A5481  func  Boss6_EmrGetPos  # Valley Bell's sub_3A5481
 3A550E  func  Boss6_LoadTiles  # Valley Bell's loc_3A550E
 3A5541  func  Boss6_DrawBody  # Valley Bell's sub_3A5541
@@ -1299,12 +1361,20 @@
 3C8FF9  func  SpcStg_ShowGoal  # Valley Bell's loc_3C8FF9
 3C9019  func  SpcStg_WaitGoal  # Valley Bell's loc_3C9019
 3C9027  func  SpcStg_Main  # Valley Bell's loc_3C9027
+3C9074  func  SpcStg_NextGoal  # Valley Bell's loc_3C9074
+3C90B7  func  SpcStg_RingWait  # Valley Bell's loc_3C90B7
+3C90CC  func  SpcStg_FailSet  # Valley Bell's loc_3C90CC
 3C90DC  func  SpcStg_Fail  # Valley Bell's loc_3C90DC
 3C90FD  func  SpcStg_FailSlow  # Valley Bell's loc_3C90FD
 3C9123  func  SpcStg_FailStop  # Valley Bell's loc_3C9123
 3C914E  func  SpcStg_FailWt1  # Valley Bell's loc_3C914E
 3C9165  func  SpcStg_FailWt2  # Valley Bell's loc_3C9165
 3C917B  func  SpcStg_Ending  # Valley Bell's loc_3C917B
+3C919D  func  SpcStg_ClrMsg1  # Valley Bell's loc_3C919D
+3C91BF  func  SpcStg_ClrSpawn  # Valley Bell's loc_3C91BF
+3C91E9  func  SpcStg_EmrMusic  # Valley Bell's loc_3C91E9
+3C921D  func  SpcStg_ClrMsg2  # Valley Bell's loc_3C921D
+3C923B  func  SpcStg_GetEmr  # Valley Bell's loc_3C923B
 3C9259  func  SpcStg_FadeOut  # Valley Bell's loc_3C9259
 3C927C  func  SpcStg_WaitOut  # Valley Bell's loc_3C927C
 3C928F  func  SpcStg_Clean  # Valley Bell's loc_3C928F
@@ -1351,17 +1421,27 @@
 3C9E2F  func  ssobj_SetStart  # Valley Bell's loc_3C9E2F
 3C9ECE  func  ssobjXX_Bomb  # Animation Script: SSBomb
 3C9F06  func  ssobj_Main  # Valley Bell's loc_3C9F06
+3C9F86  func  ssobj_Loop  # Valley Bell's loc_3C9F86
 3C9F88  func  ssobj_Approach  # Valley Bell's sub_3C9F88
 3C9F94  func  ssobj_ChkSonic  # Valley Bell's sub_3C9F94
 3C9FD7  func  ssobj_GetSize  # Valley Bell's sub_3C9FD7
 3CA105  func  ssobj_Sparkle  # Valley Bell's loc_3CA105
 3CA10B  func  ssobj_Remove  # Valley Bell's loc_3CA10B
+3CA13D  func  ssobj_EndAnim  # Valley Bell's loc_3CA13D
+3CA17F  func  ssobj_EndAnim2  # Valley Bell's loc_3CA17F
 3CA392  func  SpcStgSonic
 3CA3DA  func  SSSonic_Idle  # Valley Bell's loc_3CA3DA
 3CA3E5  func  SSSonic_Stand  # Valley Bell's loc_3CA3E5
 3CA421  func  SSSonic_Run  # Valley Bell's loc_3CA421
+3CA428  func  SSSonic_RunPad  # Valley Bell's loc_3CA428
+3CA4CF  func  SSSonic_SlipSet  # Valley Bell's loc_3CA4CF
+3CA4EC  func  SSSonic_Slip  # Valley Bell's loc_3CA4EC
 3CA523  func  SSSonic_ToBottm  # Valley Bell's loc_3CA523
+3CA594  func  SSSonic_HitWait  # Valley Bell's loc_3CA594
 3CA5AC  func  SSSonic_GotEmr  # Valley Bell's loc_3CA5AC
+3CA5B3  func  SSSonic_EmrMove  # Valley Bell's loc_3CA5B3
+3CA5C3  func  SSSonic_EmrAnim  # Valley Bell's loc_3CA5C3
+3CA5F0  func  SSSonic_EmrHold  # Valley Bell's loc_3CA5F0
 3CA607  func  SSSonic_Air  # Valley Bell's loc_3CA607
 3CA6D5  func  SSSonic_Draw  # Valley Bell's loc_3CA6D5
 3CA720  func  SSSonic_Turn  # Valley Bell's sub_3CA720
@@ -1377,6 +1457,7 @@
 3CA962  func  CalcArcCos  # Valley Bell's sub_3CA962
 3CABFC  func  SSSonic_DropRng  # Valley Bell's sub_3CABFC
 3CAC85  func  SSLostRing  # Valley Bell's sub_3CAC85
+3CACB8  func  SSLostRing_Fly  # Valley Bell's loc_3CACB8
 3CAD03  func  SSGetScrPos  # Valley Bell's sub_3CAD03
 3CAD0D  func  j_DoSineLookup
 3CAD12  func  SSTubeBend  # Valley Bell's sub_3CAD12
@@ -1388,7 +1469,11 @@
 3CC51E  func  OptScr_Init  # Valley Bell's loc_3CC51E
 3CC52A  func  OptScr_Load  # Valley Bell's loc_3CC52A
 3CC637  func  OptScr_WinOn  # Valley Bell's loc_3CC637
+3CC63B  func  OptScr_GoMain  # Valley Bell's loc_3CC63B
 3CC642  func  OptScr_Main  # Valley Bell's loc_3CC642
+3CC67A  func  OptScr_PlaySS  # Valley Bell's loc_3CC67A
+3CC8F3  func  OptScr_WaitEnd  # Valley Bell's loc_3CC8F3
+3CC932  func  OptScr_WaitEnd2  # Valley Bell's loc_3CC932
 3CC93E  func  OptScr_SetCam
 3CC972  func  ShowVal_Diffclt
 3CC9AA  func  ShowVal_TmOver
@@ -1397,7 +1482,10 @@
 3CCA3A  func  OptScr_ShowSel
 3CCA4A  func  OptScr_DrawSel  # Valley Bell's loc_3CCA4A
 3CCA97  func  MenuFlash_SnTst
+3CCAA2  func  MenuFlash_SnRun  # Valley Bell's loc_3CCAA2
 3CCACB  func  MenuFlash_SpcSt
+3CCAD6  func  MenuFlash_SpRun  # Valley Bell's loc_3CCAD6
+3CCB06  func  OptScr_Return  # Valley Bell's loc_3CCB06
 3CCB24  func  GetPuzzleOpts
 3CCBF4  func  GoRoom_Init  # Valley Bell's loc_3CCBF4
 3CCC04  func  GoRoom_Load  # Valley Bell's loc_3CCC04
@@ -1406,8 +1494,12 @@
 3CCFEF  func  ActSel_WinOn  # Valley Bell's loc_3CCFEF
 3CCFFA  func  ActSel_Trial  # Valley Bell's loc_3CCFFA
 3CD0A4  func  ActSel_GoBack  # Valley Bell's loc_3CD0A4
+3CD119  func  ActSel_DuelLoad  # Valley Bell's loc_3CD119
 3CD2B1  func  ActSel_DuelRush  # Valley Bell's loc_3CD2B1
+3CD2BC  func  ActSel_RushRun  # Valley Bell's loc_3CD2BC
+3CD374  func  ActSel_RngsLoad  # Valley Bell's loc_3CD374
 3CD42E  func  ActSel_DuelRngs  # Valley Bell's loc_3CD42E
+3CD439  func  ActSel_RngsRun  # Valley Bell's loc_3CD439
 3CD4F1  func  ActSel_NoRkInit  # Valley Bell's loc_3CD4F1
 3CD515  func  ActSel_NoRkShow  # Valley Bell's loc_3CD515
 3CD61D  func  ActSel_RankInit  # Valley Bell's loc_3CD61D
@@ -1417,6 +1509,7 @@
 3CD8C9  func  ActSel_FadeOut  # Valley Bell's loc_3CD8C9
 3CD8E1  func  ActSel_GoDetail  # Valley Bell's loc_3CD8E1
 3CD8FE  func  ActSel_DuelStrt  # Valley Bell's loc_3CD8FE
+3CD916  func  ActSel_DuelWait  # Valley Bell's loc_3CD916
 3CD948  func  ActSel_SetCam  # Valley Bell's sub_3CD948
 3CD97C  func  ActSel_MoveCur  # Valley Bell's sub_3CD97C
 3CDABD  func  ActSel_RushMove  # Valley Bell's sub_3CDABD
@@ -1439,6 +1532,7 @@
 3CDFB7  func  ShowDebugOption
 3CE03B  func  DbgOpt_Main  # Valley Bell's loc_3CE03B
 3CE16B  func  DbgOpt_ShowMenu  # Valley Bell's sub_3CE16B
+3CE29B  func  DbgOpt_RunAnim  # Valley Bell's loc_3CE29B
 3CE2A0  func  SwapPalRedBlue  # Valley Bell's sub_3CE2A0
 3CE2D7  func  DbgOpt_ShowVals  # Valley Bell's sub_3CE2D7
 3CE40E  func  Obj0F_Load
@@ -1498,6 +1592,7 @@
 3CF8B3  func  TitleCard_Hold  # Valley Bell's loc_3CF8B3
 3CF8CF  func  TitleCard_Hold2  # Valley Bell's loc_3CF8CF
 3CF8E7  func  TitleCard_Out  # Valley Bell's sub_3CF8E7
+3CF962  func  TitleCard_Gone  # Valley Bell's loc_3CF962
 3CF975  func  TitleCard_Anim  # Valley Bell's sub_3CF975
 3CF979  func  TitleCard_Cam  # Valley Bell's sub_3CF979
 3CF989  func  TCardAct_Load  # Valley Bell's sub_3CF989
@@ -1520,10 +1615,13 @@
 3CFD7D  func  Obj4B_Main  # Valley Bell's loc_3CFD7D
 3CFDCE  func  InitChargeSprng
 3CFE21  func  Obj4A_Load
+3CFE49  func  Obj4A_SetStill  # Valley Bell's loc_3CFE49
 3CFE57  func  Obj4A_WaitPlr  # Valley Bell's loc_3CFE57
 3CFE84  func  Obj4A_Hold  # Valley Bell's loc_3CFE84
 3CFEA7  func  Obj4A_Charge  # Valley Bell's loc_3CFEA7
 3CFF16  func  Obj4A_Launch  # Valley Bell's loc_3CFF16
+3CFF81  func  Obj4A_SetCatch  # Valley Bell's loc_3CFF81
+3CFF88  func  Obj4A_Catch  # Valley Bell's loc_3CFF88
 3CFFEE  func  Obj4A_SlowDown  # Valley Bell's sub_3CFFEE
 3CFFFF  func  Obj4A_GetPull  # Valley Bell's sub_3CFFFF
 3D0020  func  Obj4A_Draw  # Valley Bell's sub_3D0020
@@ -1580,6 +1678,7 @@
 3D11F5  func  Obj74_Main  # Valley Bell's loc_3D11F5
 3D121C  func  Obj74_Break  # Valley Bell's loc_3D121C
 3D12E0  func  ABBox_Flying
+3D1302  func  ABBox_Delay  # Valley Bell's loc_3D1302
 3D1325  func  ABBox_FlyAway  # Valley Bell's loc_3D1325
 3D141F  func  Obj7A_Load
 3D146F  func  Obj7A_Main  # Valley Bell's loc_3D146F
@@ -1654,6 +1753,7 @@
 3D2095  func  Knux_StandMain  # Valley Bell's loc_3D2095
 3D20C6  func  Knux_ChooseAtk  # Valley Bell's loc_3D20C6
 3D211B  func  Knux_Next  # Valley Bell's loc_3D211B
+3D2154  func  Knux_MoveCount  # Valley Bell's loc_3D2154
 3D2172  func  Knux_Hurt  # Valley Bell's loc_3D2172
 3D21A6  func  Knux_HurtFall  # Valley Bell's loc_3D21A6
 3D21CD  func  Knux_PrePunch  # Valley Bell's loc_3D21CD
@@ -1668,9 +1768,11 @@
 3D22F2  func  Knux_KOWait  # Valley Bell's loc_3D22F2
 3D230C  func  Knux_KODone  # Valley Bell's loc_3D230C
 3D2310  func  Knux_Jump  # Valley Bell's loc_3D2310
+3D2334  func  Knux_JumpRise  # Valley Bell's loc_3D2334
 3D2369  func  Knux_Glide  # Valley Bell's loc_3D2369
 3D2394  func  Knux_Drop  # Valley Bell's loc_3D2394
 3D23B1  func  Knux_Defend  # Valley Bell's loc_3D23B1
+3D23C1  func  Knux_DefendLoop  # Valley Bell's loc_3D23C1
 3D23CF  func  Knux_SpinChrg  # Valley Bell's loc_3D23CF
 3D23FC  func  Knux_SpinRel  # Valley Bell's loc_3D23FC
 3D2436  func  Knux_Spin  # Valley Bell's loc_3D2436
@@ -1688,6 +1790,7 @@
 3D275B  func  b7_Main  # Valley Bell's loc_3D275B
 3D27A0  func  b7_Bob  # Valley Bell's sub_3D27A0
 3D27E7  func  b7_FlyAhead  # Valley Bell's sub_3D27E7
+3D2802  func  b7_FlyMove  # Valley Bell's loc_3D2802
 3D2830  func  b7_Beaten  # Valley Bell's loc_3D2830
 3D285A  func  b7_EndStart  # Valley Bell's sub_3D285A
 3D287D  func  b7_EndInit  # Valley Bell's sub_3D287D
@@ -1749,6 +1852,7 @@
 3D31C2  func  Obj1D_Load
 3D31F8  func  Obj1D_Main  # Valley Bell's loc_3D31F8
 3D3331  func  Obj1D_NextClimb  # Valley Bell's sub_3D3331
+3D33D5  func  StateDoNothing  # Valley Bell's locret_3D33D5
 3D3432  func  Obj21_Load
 3D3462  func  Obj21_Turn  # Valley Bell's loc_3D3462
 3D347C  func  Obj21_TurnWait  # Valley Bell's loc_3D347C
@@ -1804,9 +1908,11 @@
 3D4462  func  SSChkpt_End  # Valley Bell's loc_3D4462
 3D4474  func  SSChkpt_Draw  # Valley Bell's sub_3D4474
 3D449E  func  SSClrMsg1_Init  # Valley Bell's loc_3D449E
+3D44CF  func  SSClrMsg1_Fly  # Valley Bell's loc_3D44CF
 3D44F0  func  SSClrMsg1_Wait  # Valley Bell's sub_3D44F0
 3D4501  func  SSClrMsg1_Exit  # Valley Bell's sub_3D4501
 3D451D  func  SSClrMsg2_Show  # Valley Bell's loc_3D451D
+3D4549  func  SSClrMsg2_Wait  # Valley Bell's loc_3D4549
 3D459C  func  Obj0C_Load
 3D45EF  func  Obj0C_Main  # Valley Bell's loc_3D45EF
 3D471D  func  Obj0C_IconInit  # Valley Bell's loc_3D471D
@@ -1815,6 +1921,7 @@
 3D4825  func  Obj0C_Shell  # Valley Bell's loc_3D4825
 3D4A53  func  dbm_SSSel  # Valley Bell's loc_3D4A53
 3D4A57  func  dbm_SSSelInit  # Valley Bell's loc_3D4A57
+3D4AA9  func  dbm_SSSelGo  # Valley Bell's loc_3D4AA9
 3D4AB1  func  dbm_SSSelMain  # Valley Bell's loc_3D4AB1
 3D4B54  func  DrawSSSelMenu  # Valley Bell's sub_3D4B54
 3D4C9A  func  r06_Rank_Init  # Valley Bell's loc_3D4C9A
@@ -1822,15 +1929,18 @@
 3D4CF6  func  r03_Duel_Init  # Valley Bell's loc_3D4CF6
 3D4D06  func  r03_Duel_Load  # Valley Bell's loc_3D4D06
 3D4D5E  func  r03_Duel_Select  # Valley Bell's loc_3D4D5E
+3D4D69  func  r03_Duel_Loop  # Valley Bell's loc_3D4D69
 3D4E3F  func  r03_Duel_CamRst  # Valley Bell's sub_3D4E3F
 3D4E70  func  r03_DuelSpr1  # Valley Bell's sub_3D4E70
 3D4E88  func  r03_DuelSpr2  # Valley Bell's sub_3D4E88
 3D4EA0  func  r03_Duel_Sprs  # Valley Bell's loc_3D4EA0
+3D4EB9  func  r03_Duel_SprRun  # Valley Bell's loc_3D4EB9
 3D4EC0  func  r03_Duel_PalRst  # Valley Bell's sub_3D4EC0
 3D4ECA  func  r03_Duel_HiLite  # Valley Bell's sub_3D4ECA
 3D4F13  func  r03_Duel_Blink  # Valley Bell's sub_3D4F13
 3D4F9E  func  r03_Duel_CntDn  # Valley Bell's sub_3D4F9E
 3D4FA8  func  r03_Duel_Exit  # Valley Bell's loc_3D4FA8
+3D4FC0  func  r03_Duel_Leave  # Valley Bell's loc_3D4FC0
 3D4FF2  func  Obj22_Load
 3D500C  func  Obj22_Main  # Valley Bell's loc_3D500C
 3D508A  func  ShowPuzzleGame
@@ -1845,12 +1955,18 @@
 3D5354  func  Puzzle_ExitBtnS  # Valley Bell's loc_3D5354
 3D535E  func  Puzzle_DrawBtn  # Valley Bell's loc_3D535E
 3D5368  func  Puzzle_Exit  # Valley Bell's loc_3D5368
+3D537A  func  Puzzle_ExitWait  # Valley Bell's loc_3D537A
+3D539A  func  Puzzle_ExitFade  # Valley Bell's loc_3D539A
 3D53BC  func  Puzzle_Anim  # Valley Bell's sub_3D53BC
 3D53C5  func  Puzzle_CurDelay  # Valley Bell's sub_3D53C5
 3D53DB  func  Puzzle_Slide  # Valley Bell's loc_3D53DB
 3D540A  func  Puzzle_SlideEnd  # Valley Bell's loc_3D540A
 3D5420  func  Puzzle_BoardIni  # Valley Bell's loc_3D5420
+3D547F  func  Puzzle_BtnWait  # Valley Bell's loc_3D547F
+3D549C  func  Puzzle_BtnFade  # Valley Bell's loc_3D549C
+3D54AD  func  Puzzle_BtnLeave  # Valley Bell's loc_3D54AD
 3D54BF  func  Puzzle_Save  # Valley Bell's loc_3D54BF
+3D54DB  func  Puzzle_SaveWait  # Valley Bell's loc_3D54DB
 3D550B  func  Puzzle_KeepCur  # Valley Bell's sub_3D550B
 3D5517  func  GetBoardPic  # Valley Bell's sub_3D5517
 3D5524  func  PuzHeld_Init  # Valley Bell's loc_3D5524
@@ -1895,10 +2011,16 @@
 3D6376  func  r12_Menu_GoAct  # Valley Bell's loc_3D6376
 3D6385  func  r12_Menu_Back  # Valley Bell's loc_3D6385
 3D63AD  func  r12_Menu_GoBack  # Valley Bell's loc_3D63AD
+3D6425  func  r12_Menu_Leave  # Valley Bell's loc_3D6425
 3D6465  func  r12_Menu_End  # Valley Bell's loc_3D6465
 3D64B6  func  r18_Menu_Init  # Valley Bell's loc_3D64B6
 3D64DF  func  r18_Menu_Main  # Valley Bell's loc_3D64DF
+3D659E  func  r18_Menu_Run  # Valley Bell's loc_3D659E
 3D6620  func  r18_Menu_Select  # Valley Bell's sub_3D6620
+3D6651  func  r18_Menu_Retry  # Valley Bell's loc_3D6651
+3D66B0  func  r18_Menu_ActSel  # Valley Bell's loc_3D66B0
+3D670F  func  r18_Menu_DuelRm  # Valley Bell's loc_3D670F
+3D676D  func  r18_Menu_Discon  # Valley Bell's loc_3D676D
 3D67A9  func  ActMenuSpr_Init  # Valley Bell's loc_3D67A9
 3D67E2  func  ActMenuSpr_Move  # Valley Bell's loc_3D67E2
 3D6805  func  ActMenuSpr2Init  # Valley Bell's loc_3D6805
@@ -1921,6 +2043,7 @@
 3D6AFC  func  r0B_AllClear
 3D6B0E  func  r0C_Best_Trial
 3D6B30  func  r28_Best_Adv
+3D6B54  func  r2B_Top5_Adv
 3D6B6E  func  r0D_TrialBest_ShortCut
 3D6B78  func  r2A_Trial_AdvTop5_ShortCut
 3D6B80  func  TrialShortcut  # Valley Bell's loc_3D6B80
@@ -1948,14 +2071,17 @@
 3D6D7F  func  r1F_Trial_EndAct
 3D6D92  func  DbgScr_Main  # Valley Bell's loc_3D6D92
 3D6DAB  func  DbgScr_Start  # Valley Bell's loc_3D6DAB
+3D6DB1  func  r1C_TitleMain
 3D6E13  func  DbgScr_ContEnd  # Valley Bell's loc_3D6E13
 3D6E2A  func  RunScreens  # Valley Bell's loc_3D6E2A
+3D6E35  func  RunScreens_Wait  # Valley Bell's loc_3D6E35
 3D6E6E  func  DoBadEnding
 3D6E96  func  BadEnd_Main  # Valley Bell's loc_3D6E96
 3D6EFF  func  DoGoodEnding
 3D6F27  func  GoodEnd_Main  # Valley Bell's loc_3D6F27
 3D6F79  func  DoDelayedBGM
 3D6F92  func  OptScr_SSPlay  # Valley Bell's loc_3D6F92
+3D6FA1  func  OptScr_SSNext  # Valley Bell's loc_3D6FA1
 3D7000  func  GetLastTrialAct  # Valley Bell's sub_3D7000
 3D70D4  func  Obj0D_Load
 3D7104  func  Obj0D_Main  # Valley Bell's loc_3D7104
@@ -2006,6 +2132,7 @@
 3D8494  func  r0C_Best_Load  # Valley Bell's loc_3D8494
 3D86D9  func  r0C_Best_Show  # Valley Bell's loc_3D86D9
 3D86E4  func  r0C_Best_Main  # Valley Bell's loc_3D86E4
+3D8A1B  func  r0C_Best_Leave  # Valley Bell's loc_3D8A1B
 3D8A5D  func  r0C_Best_ChkB  # Valley Bell's loc_3D8A5D
 3D8A84  func  r0C_Best_Exit  # Valley Bell's loc_3D8A84
 3D8A99  func  r0C_Best_SetCam  # Valley Bell's sub_3D8A99
@@ -2029,6 +2156,7 @@
 3D924D  func  r0C_Best_GetRnk  # Valley Bell's sub_3D924D
 3D9278  func  Obj0E_Load
 3D92C4  func  Obj0E_Main  # Valley Bell's loc_3D92C4
+3D92F8  func  Obj0E_Turn  # Valley Bell's loc_3D92F8
 3D9310  func  Obj0E_Passed  # Valley Bell's loc_3D9310
 3D9315  func  Obj0E_Draw  # Valley Bell's loc_3D9315
 3D9323  func  obj0D_Blink
@@ -2039,6 +2167,7 @@
 3D970D  func  r0F_Top5_Show  # Valley Bell's loc_3D970D
 3D9718  func  r0F_Top5_Main  # Valley Bell's loc_3D9718
 3D9791  func  r0F_Top5_Exit  # Valley Bell's loc_3D9791
+3D988D  func  r0F_Top5_Leave  # Valley Bell's loc_3D988D
 3D98CE  func  r0F_Top5_SetCam  # Valley Bell's sub_3D98CE
 3D9902  func  r0F_Top5_ZnAct  # Valley Bell's loc_3D9902
 3D99DB  func  r0F_Top5_Names  # Valley Bell's sub_3D99DB
@@ -2131,6 +2260,7 @@
 3DB0B8  func  Obj11_ChkRings  # Valley Bell's loc_3DB0B8
 3DB0CD  func  Obj11_WaitClear  # Valley Bell's loc_3DB0CD
 3DB0E4  func  Obj11_Show  # Valley Bell's loc_3DB0E4
+3DB106  func  Obj11_Flicker  # Valley Bell's loc_3DB106
 3DB10B  func  Obj11_Remove  # Valley Bell's loc_3DB10B
 3DB13A  func  Obj11_ChkOffScr  # Valley Bell's loc_3DB13A
 3DB153  func  DoSSRingWarp
@@ -2141,6 +2271,7 @@
 3DB312  func  ContScr_FadeIn  # Valley Bell's loc_3DB312
 3DB323  func  ContScr_Count  # Valley Bell's loc_3DB323
 3DB3BF  func  ContScr_RunOff  # Valley Bell's loc_3DB3BF
+3DB3CA  func  ContScr_Running  # Valley Bell's loc_3DB3CA
 3DB406  func  ContScr_TimeOut  # Valley Bell's loc_3DB406
 3DB416  func  ContScr_FadeOut  # Valley Bell's loc_3DB416
 3DB42E  func  ContScr_End  # Valley Bell's loc_3DB42E
@@ -2164,13 +2295,20 @@
 3DBDF3  func  NameEnt_DrawPg  # Valley Bell's loc_3DBDF3
 3DBEC9  func  NameEnt_WinOn  # Valley Bell's loc_3DBEC9
 3DBED4  func  NameEnt_Main  # Valley Bell's loc_3DBED4
+3DC2AF  func  NameEnt_Leave  # Valley Bell's loc_3DC2AF
+3DC338  func  NameEnt_Leave2  # Valley Bell's loc_3DC338
 3DC404  func  NameEnt_Done  # Valley Bell's loc_3DC404
 3DC68F  func  NameEnt_Cancel  # Valley Bell's loc_3DC68F
 3DC73B  func  NameEnt_KeyPg0  # Valley Bell's loc_3DC73B
+3DC750  func  NameEnt_RunPg0  # Valley Bell's loc_3DC750
 3DC857  func  NameEnt_KeyPg1  # Valley Bell's loc_3DC857
+3DC86C  func  NameEnt_RunPg1  # Valley Bell's loc_3DC86C
 3DC973  func  NameEnt_KeyABC  # Valley Bell's loc_3DC973
+3DC988  func  NameEnt_RunABC  # Valley Bell's loc_3DC988
 3DCA8F  func  NameEnt_KeyDel  # Valley Bell's loc_3DCA8F
+3DCAA4  func  NameEnt_RunDel  # Valley Bell's loc_3DCAA4
 3DCBAB  func  NameEnt_KeyEnd  # Valley Bell's loc_3DCBAB
+3DCBC0  func  NameEnt_RunEnd  # Valley Bell's loc_3DCBC0
 3DCCC7  func  NameEnt_InitEnd  # Valley Bell's loc_3DCCC7
 3DCCDC  func  NameEnt_KeyEnd2  # Valley Bell's loc_3DCCDC
 3DCD63  func  NameEnt_InitDel  # Valley Bell's loc_3DCD63
@@ -2197,10 +2335,13 @@
 3DD360  func  Obj10_PartMove  # Valley Bell's sub_3DD360
 3DD36E  func  Obj10_ChkOffScr  # Valley Bell's sub_3DD36E
 3DD48C  func  TrlShct_Main  # Valley Bell's loc_3DD48C
+3DD546  func  TrlShct_Answer  # Valley Bell's loc_3DD546
+3DD568  func  TrlShct_Leave  # Valley Bell's loc_3DD568
 3DD58A  func  YesNo_Init  # Valley Bell's loc_3DD58A
 3DD5C8  func  YesNo_FadeIn  # Valley Bell's loc_3DD5C8
 3DD5DA  func  YesNo_Main  # Valley Bell's loc_3DD5DA
 3DD614  func  YesNo_PickNo  # Valley Bell's loc_3DD614
+3DD622  func  YesNo_NoWait  # Valley Bell's loc_3DD622
 3DD62B  func  YesNo_Choose  # Valley Bell's loc_3DD62B
 3DD653  func  YesNo_ShowPick  # Valley Bell's loc_3DD653
 3DD694  func  YesNo_Wait  # Valley Bell's loc_3DD694
@@ -2209,10 +2350,12 @@
 3DD6CA  func  AddYesNoMenu  # Valley Bell's sub_3DD6CA
 3DD7DF  func  DataRst_Init  # Valley Bell's loc_3DD7DF
 3DD914  func  DataRst_Main  # Valley Bell's loc_3DD914
+3DD957  func  DataRst_Leave  # Valley Bell's loc_3DD957
 3DD972  func  DataRst_Wait  # Valley Bell's loc_3DD972
 3DD997  func  DataRst_No  # Valley Bell's loc_3DD997
 3DD9BE  func  DataRst_Done  # Valley Bell's loc_3DD9BE
 3DDA04  func  DataRst_ShowMsg  # Valley Bell's loc_3DDA04
+3DDA4E  func  DataRst_MsgEnd  # Valley Bell's loc_3DDA4E
 3DDA75  func  DataRst_InitCh1  # Valley Bell's loc_3DDA75
 3DDAA5  func  DataRst_Chr1  # Valley Bell's loc_3DDAA5
 3DDABE  func  DataRst_InitCh2  # Valley Bell's loc_3DDABE
@@ -2248,6 +2391,7 @@
 3DDFEC  func  TailsCutscn_Main
 3DE022  func  TailsCut_Fly  # Valley Bell's loc_3DE022
 3DE056  func  Obj31_Load
+3DE088  func  Obj31_Restart  # Valley Bell's loc_3DE088
 3DE09A  func  Obj31_Wait  # Valley Bell's loc_3DE09A
 3DE0CA  func  Obj31_Move  # Valley Bell's loc_3DE0CA
 3DE0DC  func  Obj31_WaitOff  # Valley Bell's loc_3DE0DC
@@ -2259,7 +2403,10 @@
 3DE167  func  Obj31_Draw  # Valley Bell's sub_3DE167
 3DE1B6  func  Need50_Init  # Valley Bell's loc_3DE1B6
 3DE1E1  func  Need50_Slide  # Valley Bell's loc_3DE1E1
+3DE204  func  Need50_SlideIn  # Valley Bell's loc_3DE204
 3DE246  func  Need50_Msg  # Valley Bell's loc_3DE246
+3DE26D  func  Need50_MsgWait  # Valley Bell's loc_3DE26D
+3DE286  func  Need50_Idle  # Valley Bell's locret_3DE286
 3DE287  func  Need50_ChkX  # Valley Bell's sub_3DE287
 3DE2E0  func  Obj32_Load
 3DE31C  func  Obj32_Main  # Valley Bell's loc_3DE31C
@@ -2272,12 +2419,20 @@
 3DE5FC  func  Obj33_CornerAng  # Valley Bell's sub_3DE5FC
 3DE61F  func  Obj33_Wobble  # Valley Bell's sub_3DE61F
 3DE84B  func  Top5Upd_Init  # Valley Bell's loc_3DE84B
+3DE955  func  Top5Upd_Answer  # Valley Bell's loc_3DE955
+3DE980  func  Top5Upd_Leave  # Valley Bell's loc_3DE980
 3DE994  func  Top5Upd_Link  # Valley Bell's loc_3DE994
+3DE9FA  func  Top5Upd_Wait  # Valley Bell's loc_3DE9FA
 3DEA1A  func  Top5Upd_Done  # Valley Bell's loc_3DEA1A
+3DEA61  func  Top5Upd_DoneA  # Valley Bell's loc_3DEA61
 3DEA6F  func  Top5Upd_Fail  # Valley Bell's loc_3DEA6F
+3DEAB6  func  Top5Upd_FailA  # Valley Bell's loc_3DEAB6
 3DEAC4  func  Top5Upd_EndMsg  # Valley Bell's loc_3DEAC4
+3DEB0B  func  Top5Upd_EndIdle  # Valley Bell's locret_3DEB0B
 3DEB0C  func  Top5Upd_Retry  # Valley Bell's loc_3DEB0C
+3DEB53  func  Top5Upd_RetIdle  # Valley Bell's locret_3DEB53
 3DEB54  func  Top5Upd_Marks  # Valley Bell's loc_3DEB54
+3DEB68  func  Top5Upd_MarkRun  # Valley Bell's loc_3DEB68
 3DEBE8  func  Obj34_Load
 3DEC09  func  Obj34_Main  # Valley Bell's loc_3DEC09
 3DEC1B  func  Obj34_Draw  # Valley Bell's loc_3DEC1B
@@ -2309,12 +2464,14 @@
 3DF48C  func  Obj3B_Aim  # Valley Bell's loc_3DF48C
 3DF4B3  func  Obj3B_Swoop  # Valley Bell's loc_3DF4B3
 3DF517  func  Obj3B_Rest  # Valley Bell's loc_3DF517
+3DF53F  func  Obj3B_FlyOn  # Valley Bell's loc_3DF53F
 3DF547  func  Obj3B_FacePlr  # Valley Bell's sub_3DF547
 3DF5BE  func  Obj3C_Load
 3DF5D1  func  Obj3C_Main  # Valley Bell's loc_3DF5D1
 3DF631  func  Obj3C_InitBub  # Valley Bell's loc_3DF631
 3DF680  func  Obj3C_Bubble  # Valley Bell's loc_3DF680
 3DF72F  func  Obj3C_Pop  # Valley Bell's loc_3DF72F
+3DF743  func  Obj3C_PopAnim  # Valley Bell's loc_3DF743
 3DF7BC  func  Obj3F_Load
 3DF7D9  func  Obj3F_WaitPlr  # Valley Bell's loc_3DF7D9
 3DF803  func  Obj3F_Rise  # Valley Bell's loc_3DF803
@@ -2323,14 +2480,18 @@
 3DF860  func  Obj3F_ChkOffScr  # Valley Bell's loc_3DF860
 3DF8A3  func  Obj3F_Crumble  # Valley Bell's loc_3DF8A3
 3DF935  func  Obj3F_Pieces  # Valley Bell's loc_3DF935
+3DF956  func  Obj3F_PiecesRun  # Valley Bell's loc_3DF956
 3DFB9C  func  r13_Conn_Init  # Valley Bell's loc_3DFB9C
 3DFBA8  func  r13_Conn_Load  # Valley Bell's loc_3DFBA8
 3DFC7C  func  r13_Conn_Show  # Valley Bell's loc_3DFC7C
 3DFC87  func  r13_Conn_Start  # Valley Bell's loc_3DFC87
 3DFCA1  func  r13_Conn_Result  # Valley Bell's loc_3DFCA1
+3DFD0B  func  r13_Conn_Idle  # Valley Bell's locret_3DFD0B
+3DFD6D  func  r13_Conn_Leave  # Valley Bell's loc_3DFD6D
 3DFD80  func  r2C_Disc_Init  # Valley Bell's loc_3DFD80
 3DFD8C  func  r2C_Disc_Load  # Valley Bell's loc_3DFD8C
 3DFE2D  func  r2C_Disc_Show  # Valley Bell's loc_3DFE2D
+3DFE38  func  r2C_Disc_Idle  # Valley Bell's locret_3DFE38
 3DFE39  func  ShowLnkDiscnScr
 3DFED3  func  r13_SonWait1  # Valley Bell's sub_3DFED3
 3DFEF9  func  r13_SonWaitAni1  # Valley Bell's loc_3DFEF9
@@ -2341,9 +2502,13 @@
 3DFF54  func  ActMenuSonic2  # Valley Bell's loc_3DFF54
 3DFF7A  func  ActMenuSonAni2  # Valley Bell's loc_3DFF7A
 3DFF7F  func  r13_SonHop1  # Valley Bell's loc_3DFF7F
+3DFFAF  func  r13_SonHop1Anim  # Valley Bell's loc_3DFFAF
 3DFFB4  func  r13_SonHop2  # Valley Bell's loc_3DFFB4
+3DFFE4  func  r13_SonHop2Anim  # Valley Bell's loc_3DFFE4
 3DFFE9  func  r13_SonDown1  # Valley Bell's loc_3DFFE9
+3E0002  func  r13_SonDn1Draw  # Valley Bell's loc_3E0002
 3E0031  func  r13_SonDown2  # Valley Bell's loc_3E0031
+3E004A  func  r13_SonDn2Draw  # Valley Bell's loc_3E004A
 3E03A0  func  Obj41_Load
 3E03AB  func  Obj41_WaitPlr  # Valley Bell's loc_3E03AB
 3E043F  func  Obj41_BrickInit  # Valley Bell's loc_3E043F
@@ -2412,9 +2577,15 @@
 3E1597  func  Obj5A_PlatSpd  # Valley Bell's sub_3E1597
 3E16F9  func  r19_Res_Load  # Valley Bell's loc_3E16F9
 3E188C  func  r19_Res_Main  # Valley Bell's loc_3E188C
+3E1897  func  r19_Res_Scroll  # Valley Bell's loc_3E1897
+3E18E3  func  r19_Res_Linking  # Valley Bell's loc_3E18E3
+3E1924  func  r19_Res_Leave  # Valley Bell's loc_3E1924
 3E1938  func  r19_ResSonic  # Valley Bell's loc_3E1938
+3E1975  func  r19_ResSonAnim  # Valley Bell's loc_3E1975
 3E197A  func  r19_GetMapIdx  # Valley Bell's sub_3E197A
 3E1AB0  func  ActClr_DuelWait  # Valley Bell's loc_3E1AB0
+3E1ABB  func  ActClr_DuelEnd  # Valley Bell's loc_3E1ABB
+3E1AD4  func  ActClr_DuelIdle  # Valley Bell's locret_3E1AD4
 3E1AD6  func  Obj5C_Load
 3E1B04  func  Obj5C_Main  # Valley Bell's loc_3E1B04
 3E1BD4  func  Obj5D_Load
@@ -2439,11 +2610,16 @@
 3E24D7  func  RngDuel_Init  # Valley Bell's loc_3E24D7
 3E24E3  func  RngDuel_Load  # Valley Bell's loc_3E24E3
 3E25BB  func  RngDuel_Rings  # Valley Bell's loc_3E25BB
+3E25C6  func  RngDuel_RingArc  # Valley Bell's loc_3E25C6
 3E279A  func  RngDuel_Text  # Valley Bell's loc_3E279A
 3E27CD  func  RngDuel_Roll  # Valley Bell's loc_3E27CD
 3E282A  func  RngDuel_Wait  # Valley Bell's loc_3E282A
+3E283B  func  RngDuel_WaitEnd  # Valley Bell's loc_3E283B
 3E284D  func  RngDuel_Burst  # Valley Bell's loc_3E284D
+3E286F  func  RngDuel_Circle  # Valley Bell's loc_3E286F
+3E28CF  func  RngDuel_Leave  # Valley Bell's loc_3E28CF
 3E28EF  func  RngDuel_RingSnd  # Valley Bell's loc_3E28EF
+3E28FA  func  RngDuel_SndLoop  # Valley Bell's loc_3E28FA
 3E290B  func  ShowRingSprite
 3E292E  func  Obj67_Load
 3E2953  func  Obj67_Main  # Valley Bell's loc_3E2953
@@ -2496,8 +2672,10 @@
 3E34E7  func  Boss4_DebrisLd  # Valley Bell's loc_3E34E7
 3E3540  func  Boss4_Debris  # Valley Bell's loc_3E3540
 3E3586  func  Boss6_BadEndDbr  # Valley Bell's loc_3E3586
+3E359B  func  Boss6_DebrisTmr  # Valley Bell's loc_3E359B
 3E35C3  func  Boss6_DebrisLd  # Valley Bell's loc_3E35C3
 3E35D8  func  Boss6_Throw  # Valley Bell's loc_3E35D8
+3E3616  func  Boss6_DebrisFly  # Valley Bell's loc_3E3616
 3E3632  func  Boss6_ExplodeLd  # Valley Bell's loc_3E3632
 3E3646  func  Boss4_DbrPhys  # Valley Bell's sub_3E3646
 3E3661  func  SetDebrisShape  # Valley Bell's sub_3E3661
@@ -2527,7 +2705,9 @@
 3E3A80  func  TitleHand2_Ld  # Valley Bell's loc_3E3A80
 3E3ABD  func  TitleHand2_Ani  # Valley Bell's loc_3E3ABD
 3E3AC2  func  TitleHand1Still
+3E3AD2  func  TitleHand1Draw  # Valley Bell's loc_3E3AD2
 3E3AEA  func  TitleHand2Still
+3E3AFA  func  TitleHand2Draw  # Valley Bell's loc_3E3AFA
 3E3B12  func  ChkCanContinue  # Valley Bell's sub_3E3B12
 3E3B9A  func  Obj75_Load
 3E3BCC  func  Obj75_WaitScr  # Valley Bell's loc_3E3BCC
@@ -2561,15 +2741,22 @@
 3E42F6  func  PuzzView_Init  # Valley Bell's loc_3E42F6
 3E4302  func  PuzzView_Load  # Valley Bell's loc_3E4302
 3E4333  func  PuzzView_Browse  # Valley Bell's loc_3E4333
+3E434A  func  PuzzView_Pick  # Valley Bell's loc_3E434A
 3E4380  func  PuzzView_Exit  # Valley Bell's loc_3E4380
+3E439F  func  PuzzView_Leave  # Valley Bell's loc_3E439F
 3E43D1  func  PuzzView_Redraw  # Valley Bell's loc_3E43D1
 3E43E4  func  PuzzView_WinOn  # Valley Bell's loc_3E43E4
 3E43F4  func  PuzzView_Wait  # Valley Bell's loc_3E43F4
 3E4401  func  PuzzView_Init2  # Valley Bell's loc_3E4401
 3E4416  func  PuzzView_FadeIn  # Valley Bell's loc_3E4416
+3E443E  func  PuzzView_FadeWt  # Valley Bell's loc_3E443E
+3E444B  func  PuzzView_Keys  # Valley Bell's loc_3E444B
+3E4473  func  PuzzView_ToBld  # Valley Bell's loc_3E4473
 3E4485  func  PuzzView_Init3  # Valley Bell's loc_3E4485
 3E4491  func  PuzzView_Show  # Valley Bell's loc_3E4491
+3E449F  func  PuzzView_ShowWt  # Valley Bell's loc_3E449F
 3E44B0  func  PuzzView_Sprite  # Valley Bell's loc_3E44B0
+3E44C2  func  PuzzView_SprRun  # Valley Bell's loc_3E44C2
 3E44D8  func  PuzzView_Board  # Valley Bell's sub_3E44D8
 3E44F7  func  PuzzView_Step  # Valley Bell's sub_3E44F7
 3E450D  func  PuzzView_DrwPic  # Valley Bell's sub_3E450D
@@ -2580,12 +2767,20 @@
 3E49AB  func  ShowContLvlSel
 3E4A07  func  ContSel_Draw  # Valley Bell's loc_3E4A07
 3E4C22  func  ContSel_Main  # Valley Bell's loc_3E4C22
+3E4C2D  func  ContSel_WaitIn  # Valley Bell's loc_3E4C2D
+3E4C3A  func  ContSel_Run  # Valley Bell's loc_3E4C3A
+3E4E39  func  ContSel_Cancel  # Valley Bell's loc_3E4E39
 3E4E4D  func  ContSel_Start  # Valley Bell's loc_3E4E4D
+3E4E65  func  ContSel_Leave  # Valley Bell's loc_3E4E65
 3E4E84  func  ContSel_Flash  # Valley Bell's loc_3E4E84
 3E4EC9  func  ContSel_ZoneSpr  # Valley Bell's loc_3E4EC9
+3E4ED9  func  ContSel_ZoneRun  # Valley Bell's loc_3E4ED9
 3E4F01  func  ContSel_Label  # Valley Bell's loc_3E4F01
+3E4F11  func  ContSel_LblRun  # Valley Bell's loc_3E4F11
 3E4F80  func  ContSel_ActCur  # Valley Bell's loc_3E4F80
+3E4F98  func  ContSel_CurRun  # Valley Bell's loc_3E4F98
 3E5006  func  ContSel_Blink  # Valley Bell's loc_3E5006
+3E5015  func  ContSel_BlnkRun  # Valley Bell's loc_3E5015
 3E5062  func  RoomMenu_Init  # Valley Bell's loc_3E5062
 3E5099  func  RoomMenu_FadeIn  # Valley Bell's loc_3E5099
 3E50A5  func  RoomMenu_WinOn  # Valley Bell's loc_3E50A5
@@ -2609,22 +2804,33 @@
 3E5351  func  Boss6_EggFade  # Valley Bell's sub_3E5351
 3E536A  func  Boss6_EggLead  # Valley Bell's loc_3E536A
 3E53B4  func  Boss6_EggHit  # Valley Bell's loc_3E53B4
+3E540B  func  Boss6_EggShake  # Valley Bell's loc_3E540B
 3E548B  func  Boss6_EggDone  # Valley Bell's loc_3E548B
 3E5498  func  Boss6_EggPartLd  # Valley Bell's loc_3E5498
 3E54C3  func  Boss6_EggPart  # Valley Bell's loc_3E54C3
 3E54D9  func  Boss6_EggBob  # Valley Bell's sub_3E54D9
+3E5603  func  AllClear_Load  # Valley Bell's loc_3E5603
 3E560F  func  AllClear_Init  # Valley Bell's loc_3E560F
 3E5716  func  AllClear_Wait  # Valley Bell's loc_3E5716
+3E5721  func  AllClear_PressA  # Valley Bell's loc_3E5721
+3E573F  func  AllClear_Leave  # Valley Bell's loc_3E573F
 3E575A  func  AllClear_Spr  # Valley Bell's loc_3E575A
+3E576C  func  AllClear_SprRun  # Valley Bell's loc_3E576C
 3E5782  func  AllClear_Emer  # Valley Bell's loc_3E5782
+3E5794  func  AllClear_EmrRun  # Valley Bell's loc_3E5794
 3E5AE1  func  SndTest_Init  # Valley Bell's loc_3E5AE1
 3E5AED  func  SndTest_Load  # Valley Bell's loc_3E5AED
 3E5C20  func  SndTest_Main  # Valley Bell's loc_3E5C20
+3E5C24  func  SndTest_GoKeys  # Valley Bell's loc_3E5C24
+3E5C2B  func  SndTest_Keys  # Valley Bell's loc_3E5C2B
 3E5C98  func  SndTest_Press  # Valley Bell's loc_3E5C98
 3E5E5D  func  SndTest_Release  # Valley Bell's loc_3E5E5D
 3E5EB5  func  SndTest_Sprite  # Valley Bell's loc_3E5EB5
+3E5EC7  func  SndTest_SprRun  # Valley Bell's loc_3E5EC7
 3E5EDD  func  SndTest_Cursor  # Valley Bell's loc_3E5EDD
+3E5EED  func  SndTest_CurRun  # Valley Bell's loc_3E5EED
 3E5F16  func  SndTest_Char  # Valley Bell's loc_3E5F16
+3E5F4F  func  SndTest_CharRun  # Valley Bell's loc_3E5F4F
 3E669A  func  BadEnd_Init  # Valley Bell's loc_3E669A
 3E66AB  func  End1_HideScr  # Valley Bell's loc_3E66AB
 3E66B7  func  End1_LoadPic  # Valley Bell's loc_3E66B7
@@ -2704,6 +2910,7 @@
 3E797A  func  TitleAnim_Load  # Valley Bell's loc_3E797A
 3E7A68  func  TitleAnim_WinOn  # Valley Bell's loc_3E7A68
 3E7A73  func  TitleAnim_Start  # Valley Bell's loc_3E7A73
+3E7A80  func  TitleAnim_GoPan  # Valley Bell's loc_3E7A80
 3E7A90  func  TitleAnim_Scrl  # Valley Bell's loc_3E7A90
 3E7ABE  func  TitleAnim_Pan  # Valley Bell's loc_3E7ABE
 3E7AD5  func  TitleAnim_SprLd  # Valley Bell's loc_3E7AD5
@@ -3067,14 +3274,10 @@ FF95F5  func  Bios_FillPlane2
 2377E4  code  loc_2377E4
 2377F3  code  KillObject
 23AE56  code  loc_23AE56
-23AE71  code  locret_23AE71
-23AE9A  code  loc_23AE9A
 23AEA0  code  loc_23AEA0
-23AEF3  code  loc_23AEF3
 23AFCD  code  loc_23AFCD
 23AFE4  code  loc_23AFE4
 23B00C  code  loc_23B00C
-23B026  code  loc_23B026
 23B03C  code  loc_23B03C
 23B049  code  loc_23B049
 23B0B1  code  loc_23B0B1
@@ -3096,11 +3299,9 @@ FF95F5  func  Bios_FillPlane2
 23B3BD  code  loc_23B3BD
 23B3CD  code  dbm_GoToRoom
 23B3F3  code  ts_GoToRoom
-23B40B  code  loc_23B40B
 23B419  code  ts_Start
 23B46C  code  loc_23B46C
 23B47A  code  ts_Continue
-23B48E  code  loc_23B48E
 23B49F  code  loc_23B49F
 23B4A7  code  loc_23B4A7
 23B4CE  code  loc_23B4CE
@@ -3265,7 +3466,6 @@ FF95F5  func  Bios_FillPlane2
 23EF94  code  loc_23EF94
 23EF99  code  loc_23EF99
 23EFA5  code  loc_23EFA5
-23F038  code  loc_23F038
 23F046  code  loc_23F046
 23F05C  code  loc_23F05C
 23F06E  code  loc_23F06E
@@ -3280,7 +3480,6 @@ FF95F5  func  Bios_FillPlane2
 23F315  code  loc_23F315
 23F325  code  loc_23F325
 23F33F  code  loc_23F33F
-23F34A  code  loc_23F34A
 23F385  code  loc_23F385
 23F38F  code  loc_23F38F
 23F3E1  code  loc_23F3E1
@@ -3359,7 +3558,6 @@ FF95F5  func  Bios_FillPlane2
 399671  code  loc_399671
 399678  code  Plr_Waiting
 399690  code  loc_399690
-3996E2  code  loc_3996E2
 399707  code  loc_399707
 399780  code  loc_399780
 399792  code  loc_399792
@@ -3374,7 +3572,6 @@ FF95F5  func  Bios_FillPlane2
 399A68  code  loc_399A68
 399A81  code  loc_399A81
 399AAB  code  loc_399AAB
-399ABC  code  loc_399ABC
 399AE2  code  loc_399AE2
 399AEF  code  loc_399AEF
 399B08  code  loc_399B08
@@ -3414,13 +3611,11 @@ FF95F5  func  Bios_FillPlane2
 399F7E  code  loc_399F7E
 399F9A  code  loc_399F9A
 39A162  code  loc_39A162
-39A1A1  code  loc_39A1A1
 39A1B0  code  loc_39A1B0
 39A1C4  code  loc_39A1C4
 39A1F4  code  loc_39A1F4
 39A1F7  code  loc_39A1F7
 39A21E  code  loc_39A21E
-39A252  code  loc_39A252
 39A261  code  loc_39A261
 39A275  code  loc_39A275
 39A2AB  code  loc_39A2AB
@@ -3435,7 +3630,6 @@ FF95F5  func  Bios_FillPlane2
 39A402  code  loc_39A402
 39A42D  code  loc_39A42D
 39A436  code  loc_39A436
-39A484  code  loc_39A484
 39A496  code  loc_39A496
 39A49F  code  loc_39A49F
 39A4BF  code  loc_39A4BF
@@ -3453,7 +3647,6 @@ FF95F5  func  Bios_FillPlane2
 39A86E  code  loc_39A86E
 39A8D9  code  loc_39A8D9
 39A8DC  code  loc_39A8DC
-39A905  code  loc_39A905
 39A939  code  loc_39A939
 39A963  code  loc_39A963
 39A969  code  loc_39A969
@@ -3462,7 +3655,6 @@ FF95F5  func  Bios_FillPlane2
 39A9DC  code  loc_39A9DC
 39A9FB  code  loc_39A9FB
 39AA09  code  loc_39AA09
-39AA34  code  loc_39AA34
 39AA45  code  loc_39AA45
 39AA6B  code  loc_39AA6B
 39AA7A  code  loc_39AA7A
@@ -3507,7 +3699,6 @@ FF95F5  func  Bios_FillPlane2
 39B3AE  code  loc_39B3AE
 39B3B8  code  loc_39B3B8
 39B42A  code  loc_39B42A
-39B47B  code  loc_39B47B
 39B4EE  code  loc_39B4EE
 39B501  code  loc_39B501
 39B51D  code  loc_39B51D
@@ -3677,7 +3868,6 @@ FF95F5  func  Bios_FillPlane2
 39CE5D  code  loc_39CE5D
 39CE89  code  loc_39CE89
 39CFA2  code  loc_39CFA2
-39CFD7  code  loc_39CFD7
 39D004  code  loc_39D004
 39D020  code  loc_39D020
 39D025  code  loc_39D025
@@ -3687,8 +3877,6 @@ FF95F5  func  Bios_FillPlane2
 39D133  code  loc_39D133
 39D18A  code  loc_39D18A
 39D19A  code  loc_39D19A
-39D1BD  code  loc_39D1BD
-39D1EA  code  loc_39D1EA
 39D1EF  code  loc_39D1EF
 39D1F2  code  loc_39D1F2
 39D24C  code  loc_39D24C
@@ -3749,9 +3937,6 @@ FF95F5  func  Bios_FillPlane2
 39E111  code  loc_39E111
 39E12C  code  loc_39E12C
 39E13D  code  loc_39E13D
-39E1E2  code  loc_39E1E2
-39E206  code  loc_39E206
-39E214  code  loc_39E214
 39E32D  code  loc_39E32D
 39E36D  code  loc_39E36D
 39E3C9  code  loc_39E3C9
@@ -3762,17 +3947,12 @@ FF95F5  func  Bios_FillPlane2
 39E4C3  code  loc_39E4C3
 39E51B  code  loc_39E51B
 39E51E  code  loc_39E51E
-39E553  code  loc_39E553
 39E559  code  loc_39E559
 39E584  code  loc_39E584
-39E5DC  code  loc_39E5DC
 39E5E2  code  loc_39E5E2
 39E5EE  code  loc_39E5EE
-39E608  code  loc_39E608
-39E632  code  loc_39E632
 39E638  code  loc_39E638
 39E63A  code  loc_39E63A
-39E672  code  loc_39E672
 39E6A1  code  loc_39E6A1
 39E6E6  code  loc_39E6E6
 39E821  code  loc_39E821
@@ -3789,18 +3969,14 @@ FF95F5  func  Bios_FillPlane2
 39EAA7  code  loc_39EAA7
 39EB03  code  loc_39EB03
 39EB32  code  loc_39EB32
-39EB49  code  loc_39EB49
 39EB6B  code  loc_39EB6B
 39EB84  code  loc_39EB84
 39ED2A  code  loc_39ED2A
 39ED40  code  loc_39ED40
 39ED56  code  loc_39ED56
 39EDB1  code  loc_39EDB1
-39EEAB  code  loc_39EEAB
 39EEB1  code  loc_39EEB1
 39EEB5  code  loc_39EEB5
-39EEC4  code  loc_39EEC4
-39EEDD  code  loc_39EEDD
 39EF65  code  loc_39EF65
 39EF84  code  loc_39EF84
 39EF90  code  loc_39EF90
@@ -3822,7 +3998,6 @@ FF95F5  func  Bios_FillPlane2
 39F22D  code  loc_39F22D
 39F232  code  loc_39F232
 39F240  code  loc_39F240
-39F265  code  loc_39F265
 39F26E  code  loc_39F26E
 39F27B  code  loc_39F27B
 39F28A  code  loc_39F28A
@@ -3830,7 +4005,6 @@ FF95F5  func  Bios_FillPlane2
 39F2BF  code  loc_39F2BF
 39F316  code  loc_39F316
 39F36A  code  loc_39F36A
-39F3C0  code  loc_39F3C0
 39F3C7  code  loc_39F3C7
 39F42F  code  loc_39F42F
 39F44A  code  loc_39F44A
@@ -3894,7 +4068,6 @@ FF95F5  func  Bios_FillPlane2
 3A012A  code  loc_3A012A
 3A0162  code  loc_3A0162
 3A0167  code  loc_3A0167
-3A0194  code  loc_3A0194
 3A01D1  code  loc_3A01D1
 3A01FD  code  loc_3A01FD
 3A027F  code  loc_3A027F
@@ -3949,7 +4122,6 @@ FF95F5  func  Bios_FillPlane2
 3A08DB  code  loc_3A08DB
 3A08F7  code  loc_3A08F7
 3A0913  code  loc_3A0913
-3A0998  code  loc_3A0998
 3A09DB  code  loc_3A09DB
 3A0A0D  code  loc_3A0A0D
 3A0A61  code  loc_3A0A61
@@ -4061,24 +4233,15 @@ FF95F5  func  Bios_FillPlane2
 3A2A4F  code  loc_3A2A4F
 3A2AB5  code  loc_3A2AB5
 3A2B5C  code  loc_3A2B5C
-3A2B82  code  loc_3A2B82
 3A2BAE  code  loc_3A2BAE
 3A2BD4  code  loc_3A2BD4
 3A2C0F  code  loc_3A2C0F
-3A2C35  code  loc_3A2C35
 3A2C61  code  loc_3A2C61
 3A2C87  code  loc_3A2C87
 3A2CFE  code  loc_3A2CFE
-3A2D24  code  loc_3A2D24
-3A2D3D  code  loc_3A2D3D
 3A2D51  code  loc_3A2D51
-3A2D85  code  loc_3A2D85
 3A2D95  code  loc_3A2D95
-3A2DAA  code  loc_3A2DAA
-3A2DBB  code  loc_3A2DBB
-3A2DD4  code  loc_3A2DD4
 3A2DE8  code  loc_3A2DE8
-3A2E10  code  loc_3A2E10
 3A2E85  code  loc_3A2E85
 3A2EA7  code  loc_3A2EA7
 3A2ECF  code  loc_3A2ECF
@@ -4088,7 +4251,6 @@ FF95F5  func  Bios_FillPlane2
 3A30C3  code  loc_3A30C3
 3A30DA  code  loc_3A30DA
 3A30DD  code  loc_3A30DD
-3A3125  code  loc_3A3125
 3A31DE  code  loc_3A31DE
 3A3260  code  loc_3A3260
 3A326D  code  loc_3A326D
@@ -4102,10 +4264,6 @@ FF95F5  func  Bios_FillPlane2
 3A37BF  code  loc_3A37BF
 3A37CC  code  loc_3A37CC
 3A3852  code  locret_3A3852
-3A3878  code  loc_3A3878
-3A3884  code  loc_3A3884
-3A38A4  code  loc_3A38A4
-3A38B5  code  loc_3A38B5
 3A38D5  code  loc_3A38D5
 3A38DA  code  loc_3A38DA
 3A38EA  code  loc_3A38EA
@@ -4142,22 +4300,12 @@ FF95F5  func  Bios_FillPlane2
 3A47DB  code  loc_3A47DB
 3A47E3  code  loc_3A47E3
 3A4805  code  loc_3A4805
-3A4868  code  loc_3A4868
 3A4874  code  loc_3A4874
-3A4895  code  loc_3A4895
-3A48AE  code  loc_3A48AE
-3A48E2  code  loc_3A48E2
 3A495C  code  loc_3A495C
-3A49DA  code  loc_3A49DA
-3A49F5  code  loc_3A49F5
-3A4A0F  code  loc_3A4A0F
-3A4A5C  code  loc_3A4A5C
-3A4A6F  code  loc_3A4A6F
 3A4A74  code  loc_3A4A74
 3A4A85  code  loc_3A4A85
 3A4AB0  code  loc_3A4AB0
 3A4AB5  code  loc_3A4AB5
-3A4AFC  code  loc_3A4AFC
 3A4B01  code  loc_3A4B01
 3A4BF5  code  loc_3A4BF5
 3A4C01  code  loc_3A4C01
@@ -4190,20 +4338,17 @@ FF95F5  func  Bios_FillPlane2
 3A5129  code  b6sF4_PlaySound
 3A51B0  code  loc_3A51B0
 3A51D2  code  loc_3A51D2
-3A5242  code  loc_3A5242
 3A538F  code  loc_3A538F
 3A5392  code  loc_3A5392
 3A53A5  code  loc_3A53A5
 3A53BC  code  loc_3A53BC
 3A53E1  code  loc_3A53E1
-3A53F7  code  loc_3A53F7
 3A541D  code  loc_3A541D
 3A5438  code  loc_3A5438
 3A543E  code  loc_3A543E
 3A5444  code  loc_3A5444
 3A5470  code  loc_3A5470
 3A5473  code  loc_3A5473
-3A547D  code  loc_3A547D
 3A54C1  code  loc_3A54C1
 3A5534  code  loc_3A5534
 3A5537  code  loc_3A5537
@@ -4228,21 +4373,13 @@ FF95F5  func  Bios_FillPlane2
 3C8E69  code  loc_3C8E69
 3C9043  code  loc_3C9043
 3C904F  code  loc_3C904F
-3C9074  code  loc_3C9074
 3C908C  code  loc_3C908C
 3C909B  code  loc_3C909B
 3C90A7  code  loc_3C90A7
-3C90B7  code  loc_3C90B7
 3C90C5  code  loc_3C90C5
-3C90CC  code  loc_3C90CC
 3C910B  code  loc_3C910B
 3C9131  code  loc_3C9131
 3C9184  code  loc_3C9184
-3C919D  code  loc_3C919D
-3C91BF  code  loc_3C91BF
-3C91E9  code  loc_3C91E9
-3C921D  code  loc_3C921D
-3C923B  code  loc_3C923B
 3C9252  code  loc_3C9252
 3C92FC  code  loc_3C92FC
 3C933F  code  loc_3C933F
@@ -4285,7 +4422,6 @@ FF95F5  func  Bios_FillPlane2
 3C9F24  code  loc_3C9F24
 3C9F28  code  loc_3C9F28
 3C9F64  code  loc_3C9F64
-3C9F86  code  loc_3C9F86
 3C9FA6  code  loc_3C9FA6
 3C9FBC  code  loc_3C9FBC
 3C9FCD  code  loc_3C9FCD
@@ -4303,13 +4439,10 @@ FF95F5  func  Bios_FillPlane2
 3CA0CA  code  loc_3CA0CA
 3CA0CD  code  loc_3CA0CD
 3CA10F  code  loc_3CA10F
-3CA13D  code  loc_3CA13D
 3CA147  code  loc_3CA147
-3CA17F  code  loc_3CA17F
 3CA3FB  code  loc_3CA3FB
 3CA3FE  code  loc_3CA3FE
 3CA41E  code  loc_3CA41E
-3CA428  code  loc_3CA428
 3CA435  code  loc_3CA435
 3CA43F  code  loc_3CA43F
 3CA441  code  loc_3CA441
@@ -4318,18 +4451,12 @@ FF95F5  func  Bios_FillPlane2
 3CA468  code  loc_3CA468
 3CA47D  code  loc_3CA47D
 3CA486  code  loc_3CA486
-3CA4CF  code  loc_3CA4CF
-3CA4EC  code  loc_3CA4EC
 3CA51C  code  loc_3CA51C
 3CA52F  code  loc_3CA52F
 3CA53F  code  loc_3CA53F
 3CA54E  code  loc_3CA54E
 3CA553  code  loc_3CA553
 3CA556  code  loc_3CA556
-3CA594  code  loc_3CA594
-3CA5B3  code  loc_3CA5B3
-3CA5C3  code  loc_3CA5C3
-3CA5F0  code  loc_3CA5F0
 3CA5F3  code  loc_3CA5F3
 3CA5FB  code  loc_3CA5FB
 3CA614  code  loc_3CA614
@@ -4361,7 +4488,6 @@ FF95F5  func  Bios_FillPlane2
 3CA996  code  locret_3CA996
 3CAC0E  code  loc_3CAC0E
 3CAC72  code  loc_3CAC72
-3CACB8  code  loc_3CACB8
 3CACD7  code  loc_3CACD7
 3CACDB  code  loc_3CACDB
 3CACF6  code  loc_3CACF6
@@ -4386,9 +4512,7 @@ FF95F5  func  Bios_FillPlane2
 3CC570  code  loc_3CC570
 3CC5EA  code  loc_3CC5EA
 3CC617  code  loc_3CC617
-3CC63B  code  loc_3CC63B
 3CC662  code  loc_3CC662
-3CC67A  code  loc_3CC67A
 3CC698  code  loc_3CC698
 3CC6B3  code  loc_3CC6B3
 3CC6D1  code  loc_3CC6D1
@@ -4430,10 +4554,8 @@ FF95F5  func  Bios_FillPlane2
 3CC89F  code  loc_3CC89F
 3CC8B0  code  loc_3CC8B0
 3CC8C6  code  loc_3CC8C6
-3CC8F3  code  loc_3CC8F3
 3CC8F9  code  loc_3CC8F9
 3CC8FE  code  loc_3CC8FE
-3CC932  code  loc_3CC932
 3CC938  code  loc_3CC938
 3CC93D  code  locret_3CC93D
 3CC985  code  loc_3CC985
@@ -4442,14 +4564,11 @@ FF95F5  func  Bios_FillPlane2
 3CC9D9  code  loc_3CC9D9
 3CC9F5  code  loc_3CC9F5
 3CCA11  code  loc_3CCA11
-3CCAA2  code  loc_3CCAA2
 3CCABB  code  loc_3CCABB
 3CCACA  code  locret_3CCACA
-3CCAD6  code  loc_3CCAD6
 3CCAEF  code  loc_3CCAEF
 3CCAFE  code  locret_3CCAFE
 3CCAFF  code  LoadOptionsScr
-3CCB06  code  loc_3CCB06
 3CCB2F  code  loc_3CCB2F
 3CCB36  code  loc_3CCB36
 3CCE35  code  loc_3CCE35
@@ -4477,7 +4596,6 @@ FF95F5  func  Bios_FillPlane2
 3CD10E  code  loc_3CD10E
 3CD111  code  locret_3CD111
 3CD112  code  loc_3CD112
-3CD119  code  loc_3CD119
 3CD129  code  loc_3CD129
 3CD148  code  loc_3CD148
 3CD18F  code  loc_3CD18F
@@ -4491,7 +4609,6 @@ FF95F5  func  Bios_FillPlane2
 3CD261  code  loc_3CD261
 3CD27B  code  loc_3CD27B
 3CD295  code  loc_3CD295
-3CD2BC  code  loc_3CD2BC
 3CD2D7  code  loc_3CD2D7
 3CD2F8  code  loc_3CD2F8
 3CD32F  code  loc_3CD32F
@@ -4499,13 +4616,11 @@ FF95F5  func  Bios_FillPlane2
 3CD33B  code  loc_3CD33B
 3CD363  code  loc_3CD363
 3CD373  code  locret_3CD373
-3CD374  code  loc_3CD374
 3CD3AA  code  loc_3CD3AA
 3CD3C4  code  loc_3CD3C4
 3CD3DE  code  loc_3CD3DE
 3CD3F8  code  loc_3CD3F8
 3CD412  code  loc_3CD412
-3CD439  code  loc_3CD439
 3CD454  code  loc_3CD454
 3CD475  code  loc_3CD475
 3CD4AC  code  loc_3CD4AC
@@ -4565,7 +4680,6 @@ FF95F5  func  Bios_FillPlane2
 3CD8A7  code  loc_3CD8A7
 3CD8C1  code  loc_3CD8C1
 3CD8C3  code  loc_3CD8C3
-3CD916  code  loc_3CD916
 3CD9A7  code  loc_3CD9A7
 3CD9AE  code  loc_3CD9AE
 3CD9D3  code  loc_3CD9D3
@@ -4670,7 +4784,6 @@ FF95F5  func  Bios_FillPlane2
 3CE23B  code  loc_3CE23B
 3CE258  code  loc_3CE258
 3CE261  code  loc_3CE261
-3CE29B  code  loc_3CE29B
 3CE2A2  code  loc_3CE2A2
 3CE2C7  code  loc_3CE2C7
 3CE2E9  code  loc_3CE2E9
@@ -4745,7 +4858,6 @@ FF95F5  func  Bios_FillPlane2
 3CF93D  code  loc_3CF93D
 3CF957  code  loc_3CF957
 3CF95B  code  loc_3CF95B
-3CF962  code  loc_3CF962
 3CF9C5  code  loc_3CF9C5
 3CF9CE  code  loc_3CF9CE
 3CFA10  code  loc_3CFA10
@@ -4761,12 +4873,9 @@ FF95F5  func  Bios_FillPlane2
 3CFD9A  code  loc_3CFD9A
 3CFDF7  code  loc_3CFDF7
 3CFE0E  code  loc_3CFE0E
-3CFE49  code  loc_3CFE49
 3CFEC2  code  loc_3CFEC2
 3CFED3  code  loc_3CFED3
 3CFF61  code  loc_3CFF61
-3CFF81  code  loc_3CFF81
-3CFF88  code  loc_3CFF88
 3CFFCB  code  loc_3CFFCB
 3CFFEA  code  loc_3CFFEA
 3D0011  code  loc_3D0011
@@ -4830,7 +4939,6 @@ FF95F5  func  Bios_FillPlane2
 3D1136  code  loc_3D1136
 3D1231  code  loc_3D1231
 3D12DC  code  loc_3D12DC
-3D1302  code  loc_3D1302
 3D144F  code  loc_3D144F
 3D1AEB  code  loc_3D1AEB
 3D1B07  code  loc_3D1B07
@@ -4859,19 +4967,15 @@ FF95F5  func  Bios_FillPlane2
 3D20D7  code  loc_3D20D7
 3D2104  code  loc_3D2104
 3D212C  code  loc_3D212C
-3D2154  code  loc_3D2154
 3D2165  code  loc_3D2165
 3D218F  code  loc_3D218F
 3D2273  code  loc_3D2273
 3D2277  code  loc_3D2277
-3D2334  code  loc_3D2334
 3D23AD  code  loc_3D23AD
-3D23C1  code  loc_3D23C1
 3D2493  code  loc_3D2493
 3D24A8  code  loc_3D24A8
 3D278A  code  loc_3D278A
 3D27C9  code  loc_3D27C9
-3D2802  code  loc_3D2802
 3D2821  code  loc_3D2821
 3D2825  code  loc_3D2825
 3D283C  code  loc_3D283C
@@ -4928,7 +5032,6 @@ FF95F5  func  Bios_FillPlane2
 3D33C4  code  loc_3D33C4
 3D33C9  code  loc_3D33C9
 3D33CD  code  locret_3D33CD
-3D33D5  code  locret_3D33D5
 3D34BF  code  loc_3D34BF
 3D34C9  code  loc_3D34C9
 3D34FC  code  loc_3D34FC
@@ -4975,8 +5078,6 @@ FF95F5  func  Bios_FillPlane2
 3D43E3  code  loc_3D43E3
 3D43F8  code  loc_3D43F8
 3D4436  code  loc_3D4436
-3D44CF  code  loc_3D44CF
-3D4549  code  loc_3D4549
 3D4617  code  loc_3D4617
 3D4624  code  loc_3D4624
 3D4629  code  loc_3D4629
@@ -5002,7 +5103,6 @@ FF95F5  func  Bios_FillPlane2
 3D4836  code  loc_3D4836
 3D4838  code  loc_3D4838
 3D4842  code  loc_3D4842
-3D4AA9  code  loc_3D4AA9
 3D4ACB  code  loc_3D4ACB
 3D4ACE  code  loc_3D4ACE
 3D4AE1  code  loc_3D4AE1
@@ -5016,7 +5116,6 @@ FF95F5  func  Bios_FillPlane2
 3D4B53  code  locret_3D4B53
 3D4BBD  code  loc_3D4BBD
 3D4BC7  code  loc_3D4BC7
-3D4D69  code  loc_3D4D69
 3D4D85  code  loc_3D4D85
 3D4D9E  code  loc_3D4D9E
 3D4DC8  code  loc_3D4DC8
@@ -5027,7 +5126,6 @@ FF95F5  func  Bios_FillPlane2
 3D4E08  code  loc_3D4E08
 3D4E23  code  loc_3D4E23
 3D4E3D  code  locret_3D4E3D
-3D4EB9  code  loc_3D4EB9
 3D4EF4  code  loc_3D4EF4
 3D4F12  code  locret_3D4F12
 3D4F23  code  loc_3D4F23
@@ -5042,7 +5140,6 @@ FF95F5  func  Bios_FillPlane2
 3D4F8D  code  loc_3D4F8D
 3D4F94  code  loc_3D4F94
 3D4F9D  code  locret_3D4F9D
-3D4FC0  code  loc_3D4FC0
 3D506D  code  loc_3D506D
 3D507E  code  loc_3D507E
 3D5086  code  loc_3D5086
@@ -5065,16 +5162,10 @@ FF95F5  func  Bios_FillPlane2
 3D52F3  code  loc_3D52F3
 3D5328  code  loc_3D5328
 3D5347  code  loc_3D5347
-3D537A  code  loc_3D537A
-3D539A  code  loc_3D539A
 3D53CA  code  loc_3D53CA
 3D5414  code  loc_3D5414
 3D543D  code  loc_3D543D
 3D545B  code  loc_3D545B
-3D547F  code  loc_3D547F
-3D549C  code  loc_3D549C
-3D54AD  code  loc_3D54AD
-3D54DB  code  loc_3D54DB
 3D54E1  code  loc_3D54E1
 3D54E5  code  loc_3D54E5
 3D54F4  code  loc_3D54F4
@@ -5121,7 +5212,6 @@ FF95F5  func  Bios_FillPlane2
 3D63EC  code  loc_3D63EC
 3D6401  code  loc_3D6401
 3D6407  code  loc_3D6407
-3D6425  code  loc_3D6425
 3D6447  code  loc_3D6447
 3D644A  code  loc_3D644A
 3D644D  code  loc_3D644D
@@ -5132,7 +5222,6 @@ FF95F5  func  Bios_FillPlane2
 3D64B2  code  loc_3D64B2
 3D652E  code  loc_3D652E
 3D6537  code  loc_3D6537
-3D659E  code  loc_3D659E
 3D65B9  code  loc_3D65B9
 3D65CF  code  loc_3D65CF
 3D65E5  code  loc_3D65E5
@@ -5141,22 +5230,18 @@ FF95F5  func  Bios_FillPlane2
 3D6605  code  loc_3D6605
 3D6607  code  loc_3D6607
 3D661F  code  locret_3D661F
-3D6651  code  loc_3D6651
 3D6673  code  loc_3D6673
 3D6676  code  loc_3D6676
 3D6679  code  loc_3D6679
 3D6688  code  loc_3D6688
-3D66B0  code  loc_3D66B0
 3D66D2  code  loc_3D66D2
 3D66D5  code  loc_3D66D5
 3D66D8  code  loc_3D66D8
 3D66E7  code  loc_3D66E7
-3D670F  code  loc_3D670F
 3D6731  code  loc_3D6731
 3D6734  code  loc_3D6734
 3D6737  code  loc_3D6737
 3D674F  code  loc_3D674F
-3D676D  code  loc_3D676D
 3D678F  code  loc_3D678F
 3D6792  code  loc_3D6792
 3D6795  code  loc_3D6795
@@ -5180,20 +5265,17 @@ FF95F5  func  Bios_FillPlane2
 3D6AF1  code  loc_3D6AF1
 3D6AF6  code  loc_3D6AF6
 3D6AF9  code  loc_3D6AF9
-3D6B54  code  r2B_Top5_Adv
 3D6C5B  code  loc_3D6C5B
 3D6C63  code  loc_3D6C63
 3D6C6B  code  loc_3D6C6B
 3D6C73  code  loc_3D6C73
 3D6D8D  code  loc_3D6D8D
 3D6D91  code  locret_3D6D91
-3D6DB1  code  r1C_TitleMain
 3D6DBE  code  loc_3D6DBE
 3D6DD2  code  loc_3D6DD2
 3D6DE5  code  loc_3D6DE5
 3D6DF8  code  loc_3D6DF8
 3D6E29  code  locret_3D6E29
-3D6E35  code  loc_3D6E35
 3D6E59  code  loc_3D6E59
 3D6E63  code  loc_3D6E63
 3D6E6D  code  locret_3D6E6D
@@ -5205,7 +5287,6 @@ FF95F5  func  Bios_FillPlane2
 3D6F50  code  loc_3D6F50
 3D6F6D  code  loc_3D6F6D
 3D6F78  code  locret_3D6F78
-3D6FA1  code  loc_3D6FA1
 3D6FBB  code  loc_3D6FBB
 3D6FCA  code  loc_3D6FCA
 3D6FD4  code  loc_3D6FD4
@@ -5378,7 +5459,6 @@ FF95F5  func  Bios_FillPlane2
 3D89A7  code  loc_3D89A7
 3D89C6  code  loc_3D89C6
 3D89E5  code  loc_3D89E5
-3D8A1B  code  loc_3D8A1B
 3D8A36  code  loc_3D8A36
 3D8A98  code  locret_3D8A98
 3D8AEC  code  loc_3D8AEC
@@ -5458,7 +5538,6 @@ FF95F5  func  Bios_FillPlane2
 3D9237  code  loc_3D9237
 3D924F  code  loc_3D924F
 3D9288  code  loc_3D9288
-3D92F8  code  loc_3D92F8
 3D9309  code  loc_3D9309
 3D9322  code  locret_3D9322
 3D9332  code  loc_3D9332
@@ -5501,7 +5580,6 @@ FF95F5  func  Bios_FillPlane2
 3D9843  code  loc_3D9843
 3D9851  code  loc_3D9851
 3D985D  code  loc_3D985D
-3D988D  code  loc_3D988D
 3D98A6  code  loc_3D98A6
 3D98CD  code  locret_3D98CD
 3D991F  code  loc_3D991F
@@ -5650,7 +5728,6 @@ FF95F5  func  Bios_FillPlane2
 3DB04D  code  locret_3DB04D
 3DB0B1  code  loc_3DB0B1
 3DB0F1  code  loc_3DB0F1
-3DB106  code  loc_3DB106
 3DB113  code  loc_3DB113
 3DB126  code  loc_3DB126
 3DB132  code  loc_3DB132
@@ -5660,7 +5737,6 @@ FF95F5  func  Bios_FillPlane2
 3DB1FB  code  loc_3DB1FB
 3DB335  code  loc_3DB335
 3DB367  code  loc_3DB367
-3DB3CA  code  loc_3DB3CA
 3DB3DA  code  loc_3DB3DA
 3DB495  code  loc_3DB495
 3DB7E5  code  locret_3DB7E5
@@ -5725,12 +5801,10 @@ FF95F5  func  Bios_FillPlane2
 3DC24A  code  loc_3DC24A
 3DC27E  code  loc_3DC27E
 3DC289  code  loc_3DC289
-3DC2AF  code  loc_3DC2AF
 3DC2CA  code  loc_3DC2CA
 3DC2D3  code  loc_3DC2D3
 3DC307  code  loc_3DC307
 3DC312  code  loc_3DC312
-3DC338  code  loc_3DC338
 3DC353  code  loc_3DC353
 3DC373  code  loc_3DC373
 3DC393  code  loc_3DC393
@@ -5767,7 +5841,6 @@ FF95F5  func  Bios_FillPlane2
 3DC72E  code  loc_3DC72E
 3DC734  code  loc_3DC734
 3DC73A  code  locret_3DC73A
-3DC750  code  loc_3DC750
 3DC78C  code  loc_3DC78C
 3DC7AA  code  loc_3DC7AA
 3DC7AC  code  loc_3DC7AC
@@ -5776,7 +5849,6 @@ FF95F5  func  Bios_FillPlane2
 3DC81F  code  loc_3DC81F
 3DC821  code  loc_3DC821
 3DC83F  code  loc_3DC83F
-3DC86C  code  loc_3DC86C
 3DC8A8  code  loc_3DC8A8
 3DC8C6  code  loc_3DC8C6
 3DC8C8  code  loc_3DC8C8
@@ -5785,7 +5857,6 @@ FF95F5  func  Bios_FillPlane2
 3DC93B  code  loc_3DC93B
 3DC93D  code  loc_3DC93D
 3DC95B  code  loc_3DC95B
-3DC988  code  loc_3DC988
 3DC9C4  code  loc_3DC9C4
 3DC9E2  code  loc_3DC9E2
 3DC9E4  code  loc_3DC9E4
@@ -5794,7 +5865,6 @@ FF95F5  func  Bios_FillPlane2
 3DCA57  code  loc_3DCA57
 3DCA59  code  loc_3DCA59
 3DCA77  code  loc_3DCA77
-3DCAA4  code  loc_3DCAA4
 3DCAE0  code  loc_3DCAE0
 3DCAFE  code  loc_3DCAFE
 3DCB00  code  loc_3DCB00
@@ -5803,7 +5873,6 @@ FF95F5  func  Bios_FillPlane2
 3DCB73  code  loc_3DCB73
 3DCB75  code  loc_3DCB75
 3DCB93  code  loc_3DCB93
-3DCBC0  code  loc_3DCBC0
 3DCBFC  code  loc_3DCBFC
 3DCC1A  code  loc_3DCC1A
 3DCC1C  code  loc_3DCC1C
@@ -5845,11 +5914,8 @@ FF95F5  func  Bios_FillPlane2
 3DD505  code  loc_3DD505
 3DD511  code  loc_3DD511
 3DD51D  code  loc_3DD51D
-3DD546  code  loc_3DD546
-3DD568  code  loc_3DD568
 3DD578  code  loc_3DD578
 3DD5EE  code  loc_3DD5EE
-3DD622  code  loc_3DD622
 3DD63C  code  loc_3DD63C
 3DD643  code  loc_3DD643
 3DD87D  code  loc_3DD87D
@@ -5860,14 +5926,12 @@ FF95F5  func  Bios_FillPlane2
 3DD8D7  code  loc_3DD8D7
 3DD945  code  loc_3DD945
 3DD950  code  loc_3DD950
-3DD957  code  loc_3DD957
 3DD96B  code  loc_3DD96B
 3DD97F  code  loc_3DD97F
 3DD9B0  code  loc_3DD9B0
 3DD9D5  code  loc_3DD9D5
 3DD9DC  code  loc_3DD9DC
 3DDA27  code  loc_3DDA27
-3DDA4E  code  loc_3DDA4E
 3DDA67  code  loc_3DDA67
 3DDA74  code  locret_3DDA74
 3DDABD  code  locret_3DDABD
@@ -5881,16 +5945,12 @@ FF95F5  func  Bios_FillPlane2
 3DDEE4  code  locret_3DDEE4
 3DE033  code  loc_3DE033
 3DE080  code  loc_3DE080
-3DE088  code  loc_3DE088
 3DE0AF  code  loc_3DE0AF
 3DE14A  code  locret_3DE14A
 3DE178  code  loc_3DE178
 3DE17C  code  loc_3DE17C
-3DE204  code  loc_3DE204
 3DE220  code  loc_3DE220
 3DE239  code  loc_3DE239
-3DE26D  code  loc_3DE26D
-3DE286  code  locret_3DE286
 3DE2FD  code  loc_3DE2FD
 3DE30F  code  loc_3DE30F
 3DE334  code  loc_3DE334
@@ -5919,29 +5979,21 @@ FF95F5  func  Bios_FillPlane2
 3DE627  code  loc_3DE627
 3DE904  code  loc_3DE904
 3DE92A  code  loc_3DE92A
-3DE955  code  loc_3DE955
 3DE968  code  loc_3DE968
-3DE980  code  loc_3DE980
 3DE9C7  code  loc_3DE9C7
 3DE9D9  code  loc_3DE9D9
-3DE9FA  code  loc_3DE9FA
 3DEA0B  code  loc_3DEA0B
 3DEA19  code  locret_3DEA19
 3DEA48  code  loc_3DEA48
 3DEA5A  code  loc_3DEA5A
-3DEA61  code  loc_3DEA61
 3DEA6E  code  locret_3DEA6E
 3DEA9D  code  loc_3DEA9D
 3DEAAF  code  loc_3DEAAF
-3DEAB6  code  loc_3DEAB6
 3DEAC3  code  locret_3DEAC3
 3DEAF2  code  loc_3DEAF2
 3DEB04  code  loc_3DEB04
-3DEB0B  code  locret_3DEB0B
 3DEB3A  code  loc_3DEB3A
 3DEB4C  code  loc_3DEB4C
-3DEB53  code  locret_3DEB53
-3DEB68  code  loc_3DEB68
 3DEB78  code  loc_3DEB78
 3DEB7F  code  loc_3DEB7F
 3DEC2D  code  locret_3DEC2D
@@ -6013,7 +6065,6 @@ FF95F5  func  Bios_FillPlane2
 3DF4D9  code  loc_3DF4D9
 3DF4E4  code  loc_3DF4E4
 3DF4ED  code  loc_3DF4ED
-3DF53F  code  loc_3DF53F
 3DF555  code  loc_3DF555
 3DF5E4  code  loc_3DF5E4
 3DF5ED  code  loc_3DF5ED
@@ -6030,7 +6081,6 @@ FF95F5  func  Bios_FillPlane2
 3DF71D  code  loc_3DF71D
 3DF720  code  loc_3DF720
 3DF726  code  loc_3DF726
-3DF743  code  loc_3DF743
 3DF81C  code  loc_3DF81C
 3DF86A  code  locret_3DF86A
 3DF86B  code  loc_3DF86B
@@ -6038,27 +6088,19 @@ FF95F5  func  Bios_FillPlane2
 3DF8C7  code  loc_3DF8C7
 3DF8DF  code  loc_3DF8DF
 3DF8EF  code  loc_3DF8EF
-3DF956  code  loc_3DF956
 3DF95E  code  loc_3DF95E
 3DF96C  code  loc_3DF96C
 3DFC27  code  loc_3DFC27
 3DFC3D  code  loc_3DFC3D
 3DFCE0  code  loc_3DFCE0
 3DFCF2  code  loc_3DFCF2
-3DFD0B  code  locret_3DFD0B
 3DFD0C  code  loc_3DFD0C
 3DFD42  code  loc_3DFD42
 3DFD54  code  loc_3DFD54
-3DFD6D  code  loc_3DFD6D
 3DFE13  code  loc_3DFE13
 3DFE25  code  loc_3DFE25
-3DFE38  code  locret_3DFE38
 3DFEC0  code  loc_3DFEC0
 3DFED2  code  locret_3DFED2
-3DFFAF  code  loc_3DFFAF
-3DFFE4  code  loc_3DFFE4
-3E0002  code  loc_3E0002
-3E004A  code  loc_3E004A
 3E03B8  code  loc_3E03B8
 3E0415  code  loc_3E0415
 3E0419  code  loc_3E0419
@@ -6137,16 +6179,10 @@ FF95F5  func  Bios_FillPlane2
 3E17FD  code  loc_3E17FD
 3E183B  code  loc_3E183B
 3E1873  code  loc_3E1873
-3E1897  code  loc_3E1897
 3E18BA  code  loc_3E18BA
-3E18E3  code  loc_3E18E3
 3E1906  code  loc_3E1906
-3E1924  code  loc_3E1924
 3E1937  code  locret_3E1937
-3E1975  code  loc_3E1975
 3E199A  code  loc_3E199A
-3E1ABB  code  loc_3E1ABB
-3E1AD4  code  locret_3E1AD4
 3E1AF4  code  loc_3E1AF4
 3E1AF9  code  loc_3E1AF9
 3E1B91  code  loc_3E1B91
@@ -6225,7 +6261,6 @@ FF95F5  func  Bios_FillPlane2
 3E22BF  code  locret_3E22BF
 3E232A  code  loc_3E232A
 3E23B2  code  loc_3E23B2
-3E25C6  code  loc_3E25C6
 3E25D0  code  loc_3E25D0
 3E25DD  code  loc_3E25DD
 3E2616  code  loc_3E2616
@@ -6238,14 +6273,10 @@ FF95F5  func  Bios_FillPlane2
 3E2752  code  loc_3E2752
 3E27D8  code  loc_3E27D8
 3E2829  code  locret_3E2829
-3E283B  code  loc_3E283B
 3E2849  code  loc_3E2849
-3E286F  code  loc_3E286F
 3E2879  code  loc_3E2879
 3E2884  code  loc_3E2884
 3E28B7  code  loc_3E28B7
-3E28CF  code  loc_3E28CF
-3E28FA  code  loc_3E28FA
 3E2961  code  loc_3E2961
 3E298D  code  loc_3E298D
 3E2A73  code  loc_3E2A73
@@ -6285,8 +6316,6 @@ FF95F5  func  Bios_FillPlane2
 3E3568  code  loc_3E3568
 3E357C  code  loc_3E357C
 3E3581  code  loc_3E3581
-3E359B  code  loc_3E359B
-3E3616  code  loc_3E3616
 3E362E  code  loc_3E362E
 3E3657  code  loc_3E3657
 3E37D0  code  loc_3E37D0
@@ -6308,8 +6337,6 @@ FF95F5  func  Bios_FillPlane2
 3E3A74  code  loc_3E3A74
 3E3AAD  code  loc_3E3AAD
 3E3AB6  code  loc_3E3AB6
-3E3AD2  code  loc_3E3AD2
-3E3AFA  code  loc_3E3AFA
 3E3B1F  code  loc_3E3B1F
 3E3BC5  code  loc_3E3BC5
 3E3C3B  code  loc_3E3C3B
@@ -6341,17 +6368,10 @@ FF95F5  func  Bios_FillPlane2
 3E41FD  code  loc_3E41FD
 3E421A  code  loc_3E421A
 3E4242  code  locret_3E4242
-3E434A  code  loc_3E434A
 3E4363  code  loc_3E4363
 3E436C  code  loc_3E436C
-3E439F  code  loc_3E439F
 3E43B6  code  loc_3E43B6
-3E443E  code  loc_3E443E
-3E444B  code  loc_3E444B
 3E4464  code  loc_3E4464
-3E4473  code  loc_3E4473
-3E449F  code  loc_3E449F
-3E44C2  code  loc_3E44C2
 3E4502  code  loc_3E4502
 3E4509  code  loc_3E4509
 3E4515  code  loc_3E4515
@@ -6370,8 +6390,6 @@ FF95F5  func  Bios_FillPlane2
 3E4B4B  code  loc_3E4B4B
 3E4B8F  code  loc_3E4B8F
 3E4C00  code  loc_3E4C00
-3E4C2D  code  loc_3E4C2D
-3E4C3A  code  loc_3E4C3A
 3E4C9F  code  loc_3E4C9F
 3E4CF7  code  loc_3E4CF7
 3E4D1F  code  loc_3E4D1F
@@ -6394,26 +6412,20 @@ FF95F5  func  Bios_FillPlane2
 3E4DF7  code  loc_3E4DF7
 3E4DFF  code  loc_3E4DFF
 3E4E12  code  loc_3E4E12
-3E4E39  code  loc_3E4E39
 3E4E4C  code  locret_3E4E4C
-3E4E65  code  loc_3E4E65
 3E4E9A  code  loc_3E4E9A
 3E4EA1  code  loc_3E4EA1
 3E4EAB  code  loc_3E4EAB
 3E4EB9  code  loc_3E4EB9
 3E4EC0  code  loc_3E4EC0
 3E4EC8  code  locret_3E4EC8
-3E4ED9  code  loc_3E4ED9
-3E4F11  code  loc_3E4F11
 3E4F3E  code  loc_3E4F3E
 3E4F43  code  loc_3E4F43
 3E4F56  code  loc_3E4F56
-3E4F98  code  loc_3E4F98
 3E4FAE  code  loc_3E4FAE
 3E4FB2  code  loc_3E4FB2
 3E4FCB  code  loc_3E4FCB
 3E4FDA  code  loc_3E4FDA
-3E5015  code  loc_3E5015
 3E5024  code  loc_3E5024
 3E5040  code  loc_3E5040
 3E5047  code  loc_3E5047
@@ -6432,19 +6444,11 @@ FF95F5  func  Bios_FillPlane2
 3E531F  code  loc_3E531F
 3E5381  code  loc_3E5381
 3E53C2  code  loc_3E53C2
-3E540B  code  loc_3E540B
 3E547F  code  loc_3E547F
-3E5603  code  loc_3E5603
 3E56D5  code  loc_3E56D5
-3E5721  code  loc_3E5721
-3E573F  code  loc_3E573F
 3E5759  code  locret_3E5759
-3E576C  code  loc_3E576C
-3E5794  code  loc_3E5794
 3E57CF  code  loc_3E57CF
 3E57D4  code  loc_3E57D4
-3E5C24  code  loc_3E5C24
-3E5C2B  code  loc_3E5C2B
 3E5C57  code  loc_3E5C57
 3E5C5B  code  loc_3E5C5B
 3E5C6A  code  loc_3E5C6A
@@ -6466,9 +6470,6 @@ FF95F5  func  Bios_FillPlane2
 3E5E45  code  loc_3E5E45
 3E5E55  code  loc_3E5E55
 3E5EAD  code  loc_3E5EAD
-3E5EC7  code  loc_3E5EC7
-3E5EED  code  loc_3E5EED
-3E5F4F  code  loc_3E5F4F
 3E5F82  code  loc_3E5F82
 3E5F9D  code  loc_3E5F9D
 3E5FBE  code  loc_3E5FBE
@@ -6533,7 +6534,6 @@ FF95F5  func  Bios_FillPlane2
 3E7823  code  loc_3E7823
 3E7839  code  loc_3E7839
 3E784C  code  locret_3E784C
-3E7A80  code  loc_3E7A80
 3E7AA3  code  loc_3E7AA3
 3E7AAF  code  loc_3E7AAF
 3E7B19  code  loc_3E7B19
@@ -6642,7 +6642,7 @@ FF95F5  func  Bios_FillPlane2
 # ======== data labels ========
 
 200000  data  ROMBase
-20001C  data  off_20001C
+20001C  data  off_20001C  u8[4]
 200020  data  HdrCatalog  # Valley Bell's word_200020
 200022  data  HdrVersion  u8
 200023  data  HdrSystemCode  u8
@@ -12262,12 +12262,13 @@ FFFFFF  data  byte_FFFFFF  u8
 006C80  bios  SerialSendBuf
 006CC0  bios  SerialRecvBuf
 006D00  bios  SerialSendCnt
-006D01  bios  byte_6D01
+006D01  bios  SerialRecvCnt  # Valley Bell's byte_6D01
 006D02  bios  SerialSendPos
-006D03  bios  byte_6D03
+006D03  bios  SerialRecvPos  # Valley Bell's byte_6D03
 006D04  bios  SerialSendFlg
-006D05  bios  byte_6D05
-006D06  bios  byte_6D06
+006D05  bios  SerialRecvFlg  # Valley Bell's byte_6D05
+006D06  bios  SerialRecvStat  # Valley Bell's byte_6D06
+006D08  bios  SerialRxIntCnt
 006D26  bios  unk_6D26
 006DA0  bios  SndCmdRdPos  # Valley Bell's unk_6DA0
 006DA4  bios  SndCmdReply
@@ -12462,7 +12463,7 @@ comment  SegaScr_Wait  The Sega screen's wait: A or B goes to the title screen, 
 comment  SegaScr_Wait2  Goes to the debug menu, or when the Sega screen's wait runs out, starts the fade to black.
 comment  SegaScr_FadeOut  Waits for the Sega screen's fade to black to end, then loads the title animation.
 comment  sub_23B011  Unused: spawns a child object and waits for it, going on to the title animation or, on A or B, to the title screen.
-comment  sub_23B026  Waits for its child to finish to load the title animation, or for A or B to load the title screen, then removes its children.
+comment  Gbl_WaitScreens  Waits for a signal to load the title animation, or for A or B to load the title screen, and clears the timer 0 callback, the child objects and the window as it goes.
 comment  LoadDemoPlay  Starts a demo: spawns the game on the demo's level with a fixed random seed and its recorded keys, alternating the two demos, for 21 seconds.
 comment  DemoPlay_Wait  During a demo: A or B goes to the title screen, and when its time runs out it goes back to the Sega screen, with the title music loaded.
 comment  LoadMessageBG  Loads the background of the debug and message screens: clears the planes, sets the palettes, tiles, font and the cameras.
@@ -12661,18 +12662,18 @@ comment  SetDefaultWindow  Sets the window to the whole screen.
 comment  SetEmptyWindow  Sets the window to an empty one in the screen's corner, hiding the screen.
 comment  sub_23E898  Unused: sets up the record of a large tile map drawn into the first or second plane as it scrolls, and places that plane's scroll.
 comment  ClearMapQueue  Empties the queue of the planes' scrolling tile maps that the VBlank interrupt draws, for the new frame.
-comment  DrawScrollMap  Draws the columns and rows of a queued tile map that its plane's scroll has brought onto the screen since the last frame.
-comment  DrawMapColumns  Draws a tile map's columns that came in at the left or right edge as its plane scrolled sideways, eight pixels at a time.
-comment  DrawMapRows  Draws a tile map's rows that came in at the bottom or top edge as its plane scrolled up or down, eight pixels at a time.
+comment  DrawScrollMap  Unused: draws the columns and rows of a queued tile map that its plane's scroll has brought onto the screen since the last frame (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColumns  Unused: draws a tile map's columns that came in at the left or right edge as its plane scrolled sideways, eight pixels at a time (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapRows  Unused: draws a tile map's rows that came in at the bottom or top edge as its plane scrolled up or down, eight pixels at a time (nothing calls AddToMapQueue, so no map is ever queued).
 comment  DoMapQueue  In the VBlank interrupt, draws the newly shown parts of every tile map in the queue of the planes' scrolling tile maps.
 comment  sub_23E9B6  Unused: does nothing and returns.
 comment  AddToMapQueue  Unused: adds a tile map to the queue of the planes' scrolling tile maps, which holds two.
-comment  DrawMapRowBtm  Draws the row of the tile map at the bottom edge of its plane's view.
-comment  DrawMapRow  Draws a row of twenty-one tiles of a tile map into its plane, skipping those outside the map.
-comment  DrawMapRowTop  Draws the row of the tile map at the top edge of its plane's view.
-comment  DrawMapColRight  Draws the column of the tile map at the right edge of its plane's view.
-comment  DrawMapColumn  Draws a column of twenty-one tiles of a tile map into its plane, from the view's top down, skipping those outside the map.
-comment  DrawMapColLeft  Draws the column of the tile map at the left edge of its plane's view.
+comment  DrawMapRowBtm  Unused: draws the row of the tile map at the bottom edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapRow  Unused: draws a row of twenty-one tiles of a tile map into its plane, skipping those outside the map (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapRowTop  Unused: draws the row of the tile map at the top edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColRight  Unused: draws the column of the tile map at the right edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColumn  Unused: draws a column of twenty-one tiles of a tile map into its plane, from the view's top down, skipping those outside the map (nothing calls AddToMapQueue, so no map is ever queued).
+comment  DrawMapColLeft  Unused: draws the column of the tile map at the left edge of its plane's view (nothing calls AddToMapQueue, so no map is ever queued).
 comment  DrawMapScreen  Unused: draws the whole view of a tile map into its plane at the plane's scroll position.
 comment  CopyTileMap  Copies a block of a tile map into a plane's tile map line by line, mirrored sideways when asked.
 comment  CopyTileMapBlk2  Copies a tile map block whose size is in its header into a plane's tile map.
@@ -12697,7 +12698,7 @@ comment  Txt_KanaSet1  The text's control code that prints the kana that follow 
 comment  Txt_KanaSet2  The text's control code that prints the kana that follow from the font's second set of kana.
 comment  Txt_1ByteChars  The text's control code that makes the characters that follow one byte each.
 comment  Txt_2ByteChars  The text's control code that makes the characters that follow two bytes each.
-comment  sub_23F038  The text's control code that stores the next byte of the text in a global value.
+comment  Txt_StoreByte  The text's control code that stores the next byte of the text in a global value.
 comment  Txt_SetFlags  The text's control code that sets the flags and palette of the letters that follow from the next byte.
 comment  PrintHexNum4  Prints a number as four hexadecimal digits into a tile map.
 comment  DrawLargeNumber  Draws a large number's tiles, a block of lines of consecutive font letters, into a tile map.
@@ -15261,7 +15262,7 @@ comment  RefreshZ80Timer  Sets timer 3, which ticks the Z80's sound driver, to t
 comment  LoadSoundDriver  Copies the sound driver's program into the Z80's RAM, notes where its data starts, then copies the driver's command data after the data's tables.
 comment  WaitForZ80Tick  Waits until the Z80's sound driver has ticked once, its timer value changing.
 comment  SerialCommInit  Starts the serial port through the system call and copies the serial interrupt routine into the system's RAM as its interrupt vector.
-comment  SerialComm_Int  The serial interrupt, copied to the system's RAM: receives a byte, keeping the link's busy flag set while the receive buffer is full.
+comment  SerialComm_Int  The serial interrupt, copied to the system's RAM: receives a byte with COMMState's bit 0 set, which then goes back to what it was, or stays set if the receive buffer is flagged as full.
 comment  Serial_RecvData  Stores the received byte in the 64-byte receive ring buffer, keeps any receive error, and flags the buffer as full past 55 bytes.
 comment  SYSTEM_CALL  Calls the BIOS routine of the given number through the BIOS's vector table, with interrupts off for number four.
 comment  WAVE_OUT  Plays a sample through the DAC on one of the four timers at eight kilohertz: stops one still playing, turns the sound chip off and starts the timer's streaming interrupt.
@@ -15340,14 +15341,14 @@ comment  Bios_ComTxNext  Sends the next byte of the serial send buffer, or marks
 comment  Bios_ComRxStart  Lets the serial port receive and turns the link's RTS on.
 comment  Bios_ComMakeDat  Adds a byte to the serial send buffer, failing when it is full.
 comment  Bios_ComRxByte  Stores the received byte in the serial receive buffer, keeps any receive error, and flags the buffer as full past 55 bytes.
-comment  Bios_ComGetDat  Takes a byte from the serial receive buffer, with the link's RTS off meanwhile, and says when there was none.
+comment  Bios_ComGetDat  Takes a byte from the serial receive buffer with INTES0 changed meanwhile, says when there was none, and leaves the link's RTS on.
 comment  Bios_ComTxInt  The BIOS's serial send interrupt: sends the next byte of the send buffer.
-comment  Bios_ComRxInt  The BIOS's own serial receive interrupt: stores the byte and counts it, with the link's RTS off until it is done, or left off while the receive buffer is full.
+comment  Bios_ComRxInt  The BIOS's own serial receive interrupt: stores the byte and counts it, with the link's RTS off until it is done, and left off if the receive buffer is flagged as full.
 comment  Bios_ComOnRTS  Turns the serial link's RTS on, unless the receive side flags otherwise.
 comment  Bios_ComOffRTS  Turns the serial link's RTS off.
 comment  Bios_ComTxStat  Returns how many bytes wait in the serial send buffer, and whether it is full.
 comment  Bios_ComRxStat  Returns how many bytes the serial receive buffer holds, with its error flags, which it clears.
-comment  Bios_ComMakeBuf  Adds a block of bytes to the serial send buffer until it is full, and returns how many are left.
+comment  Bios_ComMakeBuf  Adds a block of bytes (a count of 0 is 256) to the serial send buffer until it is full, and returns how many are left.
 comment  Bios_BattADCInt  The battery reading's interrupt: keeps the voltage, sets the power LED's pattern by it, and flags it in User_Shutdown when it is too low.
 comment  Bios_BattRdHigh  Starts a battery reading with its interrupt at a high level, for a wait on it.
 comment  Bios_BattRdLow  Starts a battery reading with its interrupt at a low level, from the vertical blank.
@@ -15525,4 +15526,209 @@ comment  Bios_FontToTile  The shared end of Bios_SysFontSet and Bios_LoadFont: w
 comment  Bios_LogoBack  Fills the second scroll plane with the finished logo's backdrop pattern.
 comment  Bios_StpBack  Fills the second scroll plane with the setup screen's backdrop pattern.
 comment  Bios_FillPlane2  Fills the second scroll plane with a repeated pattern eight tiles wide and four rows high, taken from the table its argument gives.
+comment  SRAMErr_Idle  Does nothing each frame, so the save memory error screen stays.
+comment  Gbl_WaitSignal  The global object waits for a signal, resets the debug options, the game mode and the player's character, and loads the Sega screen, or on a mono console shows the error screen.
+comment  Gbl_MonoErrWait  On the mono console's error screen, waits for A, B and up pressed together, then loads the Sega screen.
+comment  ts_RoomWait  Waits for its signal, set to 0 when the go to room screen's object was spawned, then loads the title screen again.
+comment  ts_ContResult  Waits while its signal is FFh, then loads the title screen again for 99 or goes on to ts_Start for any other.
+comment  r13_LinkDelay  Counts down, then goes on to r13_LinkEnd with the result 0Bh.
+comment  Plr_FreeMoving  The free movement each frame: moves the player by the d-pad's direction, until A or B makes it stop.
+comment  Plr_LookUpHold  Looking up each frame: pans the view, walks with left or right, stops when up is let go, and can jump.
+comment  Plr_CScrewRLoop  In the corkscrew to the right, each frame: slows down unless right is held, skids with left, rolls with down, jumps with A or B, and falls when slower than 700h.
+comment  Plr_CScrewLLoop  In the corkscrew to the left, each frame: slows down unless left is held, skids with right, rolls with down, jumps with A or B, and falls when slower than 700h.
+comment  Plr_HoldBox  Holding a box each frame: moves up or down within eight pixels of its height, and lets go with A or B or when the box is gone.
+comment  Plr_BubbleWait  After an air bubble, waits until DoPlrMainAction's carry is set, then clears its speeds and leaves the ground.
+comment  Death_DrownSink  Drowning each frame: sinks faster up to a top speed, until Death_ChkBelow finds it below the screen.
+comment  Death_SuperDrop  Falls faster each frame until its height on the screen is past A0h, then loses a life and is thrown up dying with the death sound.
+comment  PowerUp_InvLoop  While player flag 6 is clear and flag 5 is set, draws itself at the player's place every other frame; then starts again at PowerUp_Init.
+comment  DrownJingle_Chk  Waits until the player is dying or has at least 360 frames of air; in the water it first stops the music, plays the air bubble sound and waits twenty frames.
+comment  DrownJingle_End  Counts down, then restores the music and goes away.
+comment  Game_DuelRings  Waits for a signal, then spawns RngDuel_Init's object with a tenth of word_67D0, and waits for its signal.
+comment  Game_DuelWait  Waits for a signal, then starts the duel on the next frame.
+comment  Game_DuelStart  Sets up the duel mode and the game's counters, then starts the level.
+comment  Game_ActResult  Waits for a signal, then ends the duels and trials; in the story, replays the act, offers a continue, or goes on to the special stage, the next level or an ending.
+comment  Game_NextLvl  Waits for a signal, then starts the next level.
+comment  Game_SaveBadEnd  Waits for a signal, marks the bad ending as seen and saves the game, then ends it (after the save error message on a failure).
+comment  Game_WaitToEnd  Waits for a signal, then ends the game.
+comment  Game_ContAnswer  Waits for the continue screen's answer: 2 ends the game, any other takes a continue, refills the lives and restarts the level.
+comment  LvlCS_TextSlide  Chaotic Space's death text: slides until Game_SlideTxt's carry is set, then waits.
+comment  LvlCS_WaitToEnd  Waits for a signal, then ends the game.
+comment  LvlCS_DeathTime  Counts down, then spawns the death text's object and waits for its signal.
+comment  LvlCS_WaitText  Waits for a signal, then starts the screen's fade.
+comment  GenericObjLoop  A level object each frame: goes away off screen, takes the player's touch and attacks (which destroy a badnik), can hurt the player, runs its type's routine, and draws itself on the screen.
+comment  BadnikWaitFar  Waits until IsInBlockRange's carry is set for nine blocks, then runs SomeObjDestruct and goes away.
+comment  BossEscapeHold  Sets a wait of twenty frames and goes on to BossEscapeWait.
+comment  Boss4_DashRun  The dash each frame: moves until ChkObjInCamX's carry is set near the camera's edge, then starts braking.
+comment  Boss4_Dash2Run  The dash back each frame: moves until ChkObjInCamX's carry is set near the camera's edge, then starts braking.
+comment  Boss4_TurnRun  The turning dash each frame: moves until ChkObjInCamX's carry is set near the camera's edge, then starts skidding.
+comment  Boss4_TurnSkid  The turning dash's skid: changes its X speed by 40h a frame until it is zero, then spawns an effect and waits fifteen frames.
+comment  Boss4_TurnWait  Counts down, then sets an X speed of 600h by its facing, with the dash sound.
+comment  Boss4_TurnDash2  The dash after the skid: moves for twelve frames before it looks for the camera's edge.
+comment  Boss4_TurnRun2  The dash after the skid: moves until ChkObjInCamX's carry is set near the camera's edge, then starts braking.
+comment  Boss4_TurnStop  Changes its X speed by 40h a frame until it is zero, then sets another animation and waits three frames.
+comment  Boss4_TurnEnd  Counts down, then goes to Boss4_Pause.
+comment  Boss4_ClearEnd  In game mode 0, removes the HUD and spawns TCardOut_Load's object, then waits for its signal.
+comment  Boss5_DiveWait  The dive: counts down before it starts going down.
+comment  Boss5_DiveDown  The dive: falls faster each frame until 20h above the height in +40h, then waits twenty frames.
+comment  Boss5_DiveLow  The dive: counts down at its lowest point, then starts going up.
+comment  Boss5_DiveUp  The dive: climbs to 6Eh above the height in +40h, then sets its X speed by its facing and goes back to Boss5_Main.
+comment  Boss6_WaitTold  Waits until its signal is 0Ah, clears it and goes on to Boss6_ActEnd.
+comment  Boss6_WaitLand  Waits until the player is not in the air, makes it wait, and calls DoActClear at its place.
+comment  Boss6_StartClr  Waits for a signal, then starts the act clear and waits thirty frames for the clear pose.
+comment  Boss6_ClearEnd  In game mode 0, removes the HUD and spawns TCardOut_Load's object, then waits for its signal.
+comment  Boss6_BadExpSnd  The bad ending: counts down, then plays the explosions' sound.
+comment  Boss6_BadDebris  The bad ending: shakes the camera while it counts down, then spawns Boss6_BadEndDbr's object.
+comment  Boss6_BadShkEnd  The bad ending: shakes the camera while it counts down, then calls sub_39D482 and goes on to Boss6_BadEndFd.
+comment  Boss6_BadFlick  The bad ending: steps the screen's fade from 0 to 0Fh over and over as the camera drifts and shakes, then ends the act after a count.
+comment  Boss6_BadDrift  The bad ending: keeps the camera drifting and shaking, with no end of its own.
+comment  Boss6_DuckAnim  Sonic ducking in the bad ending: runs its animation script each frame.
+comment  Boss6_EmrPlace  Puts the Chaos Emerald 36 pixels above its creator and two to the left, and waits a second.
+comment  Boss6_EmrBounce  The loose emerald each frame: the player can take it after it lands once; it falls, turns back at the camera's edges and bounces with three quarters of its speed.
+comment  Boss6_EmrGone  The emerald goes away.
+comment  SpcStg_NextGoal  Waits for a signal, then sets the next ring goal and shows it, or goes on to the stage's end when there is none.
+comment  SpcStg_RingWait  Counts down, then goes on to the stage's end with enough rings, or to its failure without them.
+comment  SpcStg_FailSet  Turns pausing off, sets bit 0 of byte_6910 and goes to SpcStg_Fail.
+comment  SpcStg_ClrMsg1  Counts down, then spawns SSClrMsg1_Init's object and waits for a signal.
+comment  SpcStg_ClrSpawn  Waits for a signal, then spawns SpcStg_Object with 2 in its +44h and C0h in its +43h, fades the sound out and waits a second.
+comment  SpcStg_EmrMusic  Counts down, then loads the Chaos Emerald's sound group, plays its music and waits twenty frames.
+comment  SpcStg_ClrMsg2  Counts down, then spawns SSClrMsg2_Show's object and waits for a signal.
+comment  SpcStg_GetEmr  Waits for a signal, marks the stage's emerald as collected (only when +3Bh is 0 and the stage is below 6), then fades out.
+comment  ssobj_Loop  A special stage object's next frames: goes straight to the part of its code that sets its sprite's order key.
+comment  ssobj_EndAnim  Runs its animation script until the carry is set, then goes away with its children.
+comment  ssobj_EndAnim2  Runs its animation script until the carry is set, then goes away with its children.
+comment  SSSonic_RunPad  Special Stage Sonic running each frame: left and right change his speed round the tube up to 600h; with neither he goes to SSSonic_Idle, and slower than 100h from angle 18h to 68h he is put in the air.
+comment  SSSonic_SlipSet  Clears Special Stage Sonic's X and Y speeds, then puts him in the air from angle 18h to 68h, or starts his slipping.
+comment  SSSonic_Slip  Special Stage Sonic slips round the tube by his angle's cosine, until bit 3 of byte_6910 sends him to the bottom.
+comment  SSSonic_HitWait  After Special Stage Sonic drops ten rings, counts down, then clears the two flags of byte_6910 and goes to SSSonic_Idle.
+comment  SSSonic_EmrMove  Special Stage Sonic starts moving round the tube by -100h for ten frames.
+comment  SSSonic_EmrAnim  Counts down, then stops Special Stage Sonic and gives him the Got Emerald animation and its palette.
+comment  SSSonic_EmrHold  With the emerald, Special Stage Sonic is only drawn.
+comment  SSLostRing_Fly  The dropped ring each frame: falls faster and flickers, and goes away after its count or off the screen.
+comment  OptScr_GoMain  Goes on to OptScr_Main.
+comment  OptScr_PlaySS  Waits for a signal, removes the child objects, spawns OptScr_SSPlay's object and loads the options screen again.
+comment  OptScr_WaitEnd  Waits for a signal, then goes away with its children.
+comment  OptScr_WaitEnd2  Waits for a signal, then goes away with its children.
+comment  MenuFlash_SnRun  The sound test line each frame: switches between two looks every two frames.
+comment  MenuFlash_SpRun  The special stage line each frame: switches between two looks every two frames.
+comment  OptScr_Return  Waits for a signal, then plays the options music and starts the options screen again.
+comment  ActSel_DuelLoad  The duel's act select: in mode 3 draws its map and changes the acts past DuelLastAct; in any other goes on to ActSel_RngsLoad.
+comment  ActSel_RushRun  Duel Rush act select each frame: scrolls the background, moves the cursor, and picks an open act with A or goes back with B, over the link.
+comment  ActSel_RngsLoad  The Duel Rings act select: prints the zones and changes the ones past DuelLastAct.
+comment  ActSel_RngsRun  Duel Rings act select each frame: scrolls the background, moves the cursor, and picks an open act with A or goes back with B, over the link.
+comment  ActSel_DuelWait  Keeps the mode's cursor drawn until a signal, then sets its parent's signal to 17h and gives it the act and the mode, and goes away.
+comment  DbgOpt_RunAnim  Runs its animation script each frame.
+comment  TitleCard_Gone  Waits until its signal is 1, gives its parent the signal 2 and goes away with its children.
+comment  Obj4A_SetStill  Sets the animation in +32h and goes on to Obj4A_WaitPlr.
+comment  Obj4A_SetCatch  Goes on to Obj4A_Catch.
+comment  Obj4A_Catch  Waits for the player, with a negative Y speed, to touch it on its path, then takes the player's place and speed along its angle and launches again.
+comment  ABBox_Delay  Counts down, then flies away to the left with its flying animation.
+comment  Knux_MoveCount  Knuckles moves by his X speed, stopping at an edge, until he counts down, then stands.
+comment  Knux_JumpRise  Knuckles slows down as he rises; at the top he turns to the player and starts gliding.
+comment  Knux_DefendLoop  Knuckles defends until Knux_DoFrame's carry is set, then turns around and picks his next move.
+comment  b7_FlyMove  The boss moves by its X speed up to the place in +3Ah, then stops there and goes back to b7_Main.
+comment  StateDoNothing  Does nothing each frame.
+comment  SSClrMsg1_Fly  The first clear sign moves by its speeds until it is left of X 50h, then stays there for thirty frames.
+comment  SSClrMsg2_Wait  The second clear sign runs its animation and counts down, then sets its parent's signal to 1 and goes away.
+comment  dbm_SSSelGo  Goes to dbm_SSSelMain on the next frame.
+comment  r03_Duel_Loop  The duel menu each frame once its signal is 1: blinks the choice, left and right change it, A picks it over the link, and after its count it leaves.
+comment  r03_Duel_SprRun  The duel menu's sprite object draws its two sprites each frame.
+comment  r03_Duel_Leave  Waits for a signal, sets its parent's signal to the choice's value in DuelRoom_Rooms, and goes away with its children.
+comment  Puzzle_ExitWait  Leaving the puzzle: counts down with the screen still animated, then starts the fade to black.
+comment  Puzzle_ExitFade  Leaving the puzzle: animates the screen until a signal, then sets its parent's signal to 1Dh and saves the puzzle.
+comment  Puzzle_BtnWait  Counts down, then starts a fade to white.
+comment  Puzzle_BtnFade  Waits for a signal, then waits six more frames.
+comment  Puzzle_BtnLeave  Counts down, then sets its parent's signal to 1Eh and saves the puzzle.
+comment  Puzzle_SaveWait  Waits until its signal is 1, then goes away with its children.
+comment  r12_Menu_Leave  Blinks the cursor until its signal is 1, then sets its parent's signal to 2, gives it the game mode less one, and goes on to r12_Menu_End.
+comment  r18_Menu_Run  The duel act menu each frame once its signal is 1: up and down move over its four choices, and A picks one over the link.
+comment  r18_Menu_Retry  Blinks the cursor until its signal is 1, then sets its parent's signal to 17h (r17_Duel_StartAct).
+comment  r18_Menu_ActSel  Blinks the cursor until its signal is 1, then sets its parent's signal to 5 (r05_ActSel_Trial).
+comment  r18_Menu_DuelRm  Blinks the cursor until its signal is 1, then sets its parent's signal to 3 (r03_DuelRoom) and gives it the game mode less three.
+comment  r18_Menu_Discon  Blinks the cursor until a signal, then sets its parent's signal to 2Ch (r2C_LinkDisconnect) and goes away with its children.
+comment  RunScreens_Wait  Waits for a signal: for FFh sets its parent's signal to FFh and goes away with its children, for any other goes on to DbgScr_Start.
+comment  OptScr_SSNext  Waits for a signal: for FFh, or when the next special stage needs an emerald not held, sets its parent's signal to 1 and goes away; else starts that stage, or after six goes on to AllClear_Load.
+comment  r0C_Best_Leave  Waits for a signal, sets its parent's signal to 0Dh and gives it its +3Dh, and goes away with its children.
+comment  Obj0E_Turn  The lamp post's lamp turns and blinks until its angle is 40h, then the post is passed.
+comment  r0F_Top5_Leave  Waits for a signal, sets its parent's signal to 2Ah and gives it its +3Fh, and goes away with its children.
+comment  Obj11_Flicker  The ring shown: flickers by the bits of +3Eh while it counts down, and goes away after it or when DoSSRingWarp's carry is set, with the ring's sparkles.
+comment  ContScr_Running  The continue screen's character moves until its X is past C8h, then the screen fades out.
+comment  NameEnt_Leave  Waits for a signal, sets its parent's signal to 2, stops the scroll bands, saves the configuration and goes away with its children.
+comment  NameEnt_Leave2  Waits for a signal, sets its parent's signal to 2, stops the scroll bands, saves the configuration and goes away with its children.
+comment  NameEnt_RunPg0  The first kana page's key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Bh, its own key, with two looks by +44h.
+comment  NameEnt_RunPg1  The second kana page's key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Ch, its own key, with two looks by +44h.
+comment  NameEnt_RunABC  The letters' key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Dh, its own key, with two looks by +44h.
+comment  NameEnt_RunDel  The delete key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Eh, its own key, with two looks by +44h.
+comment  NameEnt_RunEnd  The end key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Fh, its own key, with two looks by +44h.
+comment  TrlShct_Answer  Waits for its signal and keeps it in +3Eh, then starts the fade to black.
+comment  TrlShct_Leave  Waits for a signal, sets its parent's signal to 8 if +3Eh is 1 and to 28h otherwise, and goes away with its children.
+comment  YesNo_NoWait  Runs the cursor's animation and counts down, then goes on to YesNo_Choose.
+comment  DataRst_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
+comment  DataRst_MsgEnd  Waits for a signal, sets its parent's signal to 1 if +3Dh is 0, or to 1Dh otherwise, and goes away with its children.
+comment  Obj31_Restart  The elevator: sets how far it goes and its hit box, and goes on to Obj31_Wait.
+comment  Need50_SlideIn  The banner each frame: moves it with its tile map and the camera, until the low byte of its X is below 70h.
+comment  Need50_MsgWait  Counts down, then sets its parent's signal to 1, ends the act clear and stays.
+comment  Need50_Idle  Does nothing each frame.
+comment  Top5Upd_Answer  Waits for its signal: 2 starts the fade to black, any other goes to Top5Upd_Link.
+comment  Top5Upd_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
+comment  Top5Upd_Wait  Counts up in +38h until its signal is 1, for Top5Upd_Done, or 2, for Top5Upd_Fail.
+comment  Top5Upd_DoneA  Waits for A, then shows the end's message.
+comment  Top5Upd_FailA  Waits for A, then shows the retry's message.
+comment  Top5Upd_EndIdle  Does nothing each frame, so the end's message stays.
+comment  Top5Upd_RetIdle  Does nothing each frame, so the retry's message stays.
+comment  Top5Upd_MarkRun  Goes away once its parent's signal is not 0; until then draws as many marks as its parent's +0Dh, by its parent's count.
+comment  Obj3B_FlyOn  Keeps moving by its speeds, with the badnik's frame.
+comment  Obj3C_PopAnim  Runs the pop's animation and counts down, then goes away with its children.
+comment  Obj3F_PiecesRun  Each frame, adds its Y speed, 60h more for each piece, to the nine pieces' values from +38h (only up to 200h), then takes 80h off the speed.
+comment  r13_Conn_Idle  Does nothing each frame.
+comment  r13_Conn_Leave  Counts down, then sets its parent's signal to 3 and goes away with its children.
+comment  r2C_Disc_Idle  Does nothing each frame, so the link disconnection screen stays.
+comment  r13_SonHop1Anim  Runs its animation script each frame.
+comment  r13_SonHop2Anim  Runs its animation script each frame.
+comment  r13_SonDn1Draw  Draws the first layer's two sprites of Sonic lying down each frame.
+comment  r13_SonDn2Draw  Draws the second layer's sprite of Sonic lying down each frame.
+comment  r19_Res_Scroll  Scrolls the background; once its signal is 1, A plays the select sound and spawns r19_LinkInit's object.
+comment  r19_Res_Linking  Scrolls the background until its signal is 1, then starts the fade to black.
+comment  r19_Res_Leave  Waits until its signal is 1, sets its parent's signal to 18h and goes away with its children.
+comment  r19_ResSonAnim  Runs its animation script each frame.
+comment  ActClr_DuelEnd  Counts down, then sets its parent's signal to 1, ends the act clear and stays.
+comment  ActClr_DuelIdle  Does nothing each frame.
+comment  RngDuel_RingArc  Counts down, then draws eight rings on each of four arcs, eight pixels further in each frame; at 140h it shows its count's map and stops the arcs.
+comment  RngDuel_WaitEnd  Counts down, then goes to RngDuel_Burst.
+comment  RngDuel_Circle  Counts down, then draws eight rings in a circle eight pixels wider each frame, until it is 54h wide, and starts the fade to white.
+comment  RngDuel_Leave  Waits for a signal, clears both scroll maps, sets its parent's signal to 1 and goes away with its children.
+comment  RngDuel_SndLoop  Counts down, then plays the ring sound every four frames.
+comment  Boss6_DebrisTmr  Counts down, then spawns two pieces of debris and an explosion, and goes back to Boss6_BadEndDbr.
+comment  Boss6_DebrisFly  Moves with its animation, and goes away when the animation's carry is set or it is past -20h in X or Y.
+comment  TitleHand1Draw  Draws the first layer of Sonic's hand each frame.
+comment  TitleHand2Draw  Draws the second layer of Sonic's hand each frame.
+comment  PuzzView_Pick  The gallery each frame: the d-pad steps through the pictures, and Option or B leaves.
+comment  PuzzView_Leave  Waits for a signal, sets its parent's signal to 1Dh and its +0Dh to 1, and goes away with its children.
+comment  PuzzView_FadeWt  Waits for a signal, then goes on to PuzzView_Keys.
+comment  PuzzView_Keys  Option leaves the view; B or the d-pad's direction 4 empties the window and waits four frames.
+comment  PuzzView_ToBld  Counts down, then sets its parent's signal to 20h (r20_Puzzle_Build2) and goes away with its children.
+comment  PuzzView_ShowWt  Counts down, then shows the default window and goes to PuzzView_Keys.
+comment  PuzzView_SprRun  Draws its sprite each frame.
+comment  ContSel_WaitIn  Waits until its signal is 1, then goes on to ContSel_Run.
+comment  ContSel_Run  The continue level select each frame: once a level is chosen flashes it, else the pad moves over the acts and zones.
+comment  ContSel_Cancel  Waits until its signal is 1, sets its parent's signal to 99 and goes away with its children.
+comment  ContSel_Leave  Flashes the choice until its signal is 1, then sets its parent's signal to the chosen level and goes away with its children.
+comment  ContSel_ZoneRun  Draws the sprite of its parent's chosen level each frame.
+comment  ContSel_LblRun  Draws the label's sprites each frame, by its parent's chosen level.
+comment  ContSel_CurRun  Draws the cursor beside its parent's chosen act, and changes its palette every five frames, or every frame once a level is chosen.
+comment  ContSel_BlnkRun  Changes the look of the chosen act's line every five frames, until its parent's +40h is not 0, when it goes away.
+comment  Boss6_EggShake  Eggman moves by his speeds from the place in +38h and +3Ah, shown from a pixel less to two more at random, with explosions by a count; off the screen he sets his parent's signal to 1 and goes away with his children.
+comment  AllClear_Load  Empties the window, then goes to AllClear_Init on the next frame.
+comment  AllClear_PressA  Waits for A, then starts the fade to black.
+comment  AllClear_Leave  Waits for a signal, plays sound 226h, sets its parent's signal to 1 and goes away with its children.
+comment  AllClear_SprRun  Draws its sprite each frame.
+comment  AllClear_EmrRun  Draws the emerald on its ellipse each frame, with another order key for half of the turn, and adds 2 to its angle.
+comment  SndTest_GoKeys  Goes on to SndTest_Keys.
+comment  SndTest_Keys  The sound test each frame: counts down to set its palettes again, left and right move over the five buttons, and A presses one.
+comment  SndTest_SprRun  Draws its sprite each frame.
+comment  SndTest_CurRun  Draws the cursor under its parent's chosen button each frame.
+comment  SndTest_CharRun  Runs its animation script, starts AniScr_3E603F again by a count taken from its parent's values, and changes it as its parent's +3Bh says.
+comment  TitleAnim_GoPan  Spawns TitleAnim_Pan's object and goes on to TitleAnim_Scrl.
+comment  PathMove_Fixed  Moves the player along the path's points at the speed in +18h; at the end, type 3 sends them off at 800h or stops them, by +0Dh's bit 6, and any other sends them off with the speed booster's sound; sets the carry then.
+comment  r2B_Top5_Adv  Room 43: starts r0F_Top5_Browse's object, and gives it +3Fh and +39h.
+comment  r1C_TitleMain  Room 28: starts the title logo's object.
 

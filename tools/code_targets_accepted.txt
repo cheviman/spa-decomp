@@ -2,7 +2,7 @@
 # Description: what check_code_targets.py finds in the C that is right as it is, each with its reason
 # Version:     0.1.0
 # Created:     30-11-2026
-# Modified:    30-11-2026
+# Modified:    01-12-2026
 # Author:      Sebastian Toyos
 #
 # Kept by hand: the form is in check_code_targets.py (THE KIND | WHAT | WHERE | THE REASON). A line is added or
@@ -16,17 +16,17 @@ number (routine) | 3F1E2C | WAVE_OUT | DoDACStream: WAVE_OUT puts it in a timer'
 number (at an offset) | 3F1F0A | StopDACStream | nullsub_3's RETI: StopDACStream reads the vector's address from byte 8 of the channel's record and not 9 (3F1EF4), so it writes at 6FD406, 6FD806, 6FDC06 or 6FE006, where there is no memory
 number (given to others) | 3D002C | r12_Menu_Main | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
 number (given to others) | 3D002C | r12_Menu_GoBack | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
-number (given to others) | 3D002C | sub_3D6425 | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
-number (given to others) | 3D002C | sub_3D659E | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
-number (given to others) | 3D002C | sub_3D6651 | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
-number (given to others) | 3D002C | sub_3D66B0 | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
-number (given to others) | 3D002C | sub_3D670F | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
-number (given to others) | 3D002C | sub_3D676D | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | r12_Menu_Leave | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | r18_Menu_Run | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | r18_Menu_Retry | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | r18_Menu_ActSel | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | r18_Menu_DuelRm | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
+number (given to others) | 3D002C | r18_Menu_Discon | a menu cursor's x: LD IX, 2Ch, after a LD XIX with a pointer to 3Dxxxx. AddSpriteObject takes 16 bits
 number (given to others) | 3D0008 | TrZoneTxt_Main | a sprite's x: LD IX, 8 (3D7A6A), after a pointer to 3Dxxxx in XIX. AddSpriteObject takes 16 bits
-number (given to others) | 3D0898 | sub_3DEB68 | 16 bits of a sprite: LD DE, 898h (3DEBB5), after a pointer to 3Dxxxx in XDE. AddSpriteObject takes 16 bits
+number (given to others) | 3D0898 | Top5Upd_MarkRun | 16 bits of a sprite: LD DE, 898h (3DEBB5), after a pointer to 3Dxxxx in XDE. AddSpriteObject takes 16 bits
 number (given to others) | 3E0511 | r19_Res_Load | two bytes: LD L, 11h and LD H, 5 (3E178C), after a pointer to 3Exxxx in XHL
-number (given to others) | 3E0008 | sub_3E4ED9 | a sprite's x: LD IX, 8 (3E4EF3), after a pointer to 3Exxxx in XIX. AddSpriteObject takes 16 bits
-number (given to others) | 3E000A | sub_3E4F11 | a sprite's x: LD IX, 0Ah (3E4F48, 3E4F72), after a pointer to 3Exxxx in XIX. AddSpriteObject takes 16 bits
+number (given to others) | 3E0008 | ContSel_ZoneRun | a sprite's x: LD IX, 8 (3E4EF3), after a pointer to 3Exxxx in XIX. AddSpriteObject takes 16 bits
+number (given to others) | 3E000A | ContSel_LblRun | a sprite's x: LD IX, 0Ah (3E4F48, 3E4F72), after a pointer to 3Exxxx in XIX. AddSpriteObject takes 16 bits
 number (given to others) | 3E0809 | TitleAnim_Frame | two bytes: LD L, 9 and LD H, 8 (3E7C4E), after a pointer to 3Exxxx in XHL
 number (other) | 3E0000 | Obj49_DrawPcs | the high half of a table's address, whose low half is added up: byte_3E078F (3E0721)
 number (other) | 3E0000 | Obj66_Fly | the high half of a table's address, whose low half is added up: off_3E2D08 (3E2C10)
@@ -46,7 +46,7 @@ not followed | 3D1E5C 3D2A8D 3D2B70 3D2EEA 3D2EF4 3D2F24 3E05CB 3E3C92 3E3C97 | 
 not followed | 23EE4E 23EE5D | CopyFontTile | dword_5040: its 3 writes (23ED6D, 23EE3B, 23EE47) put CopyNumTiles or CopyNumTilesInv there
 not followed | 39DA67 39DAE0 39DB22 | DoHUD_Frame | +38h: the first long of the 5 records at 39DBBB (by game mode, 39DC48), put there at 39DC5A
 not followed | 39DCF2 39DDC5 | DoHUD_Frame | +3Ch: the second long of the 5 records at 39DBBB (by game mode, 39DC48), put there at 39DC5D
-not followed | 39F4D4 39F4EA 39F52E | sub_39F265 | +3Eh: the second long of the 4 records at 39F560, put there at 39F259
+not followed | 39F4D4 39F4EA 39F52E | GenericObjLoop | +3Eh: the second long of the 4 records at 39F560, put there at 39F259
 not followed | 3A0EDA 3A1912 3A2036 3A269E 3A3486 3A3F4C 3D1869 | BossObj_Wait | LD XDE,(XHL) (3A065F): the first long of each of the 8 records that the table at 3A0663 points at (two of them are the same record)
 not followed | 3A124D 3A1CB4 3A2582 | BossEscapeEnd | +32h: of the constants that the listing puts there, only those of 3A11DD, 3A1C83 and 3A257B are code
 not followed | 23BECC 23BEE9 23BF0E 23BF2B 23BF54 23BF6C 3A59BE 3A59DB 3A5A16 3A5A29 3E8578 | Timer0Int | Timer0Callback: the listing's writes put these there (SetTmr0Callback's 4 calls, 23BEE3-23BF86 and 3A59B9-3A5A37)
