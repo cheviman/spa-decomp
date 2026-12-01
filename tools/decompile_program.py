@@ -360,6 +360,7 @@ def load_program(args):
 	program.pushed_returns = found.pushed_returns
 	program.handlers = handlers
 	program.hand_over = read_long(0x20001C) & 0xFFFFFF
+	program.dumps = (image, bios)
 	program.system_calls = found.system_calls
 	# the objects' routines, each with where it comes from: the object loop calls these, with the object in XIZ, and
 	# nothing else is here (no handler, callback or menu). POKED_ROUTINES, each with its reason, are apart
@@ -1109,6 +1110,15 @@ def configure():
 	"""The TLCS-900/H's profile, and the program's own: XIZ the context, the objects' routine at slot 0."""
 	cpu.use(profile.TLCS900)
 	conditions.DIRECT_FLAGS = True
+	from decompiler import emit as core_emit, expressions, needs
+	# what is read after a function ends also goes down to what it calls, so a 16-bit write there keeps the rest of its
+	# register (3A556A's LD IY,0); and a call that may write a register does not always write it, so a value the
+	# caller left there is kept (23E5CF's LD XWA, the address it calls)
+	dataflow.THROUGH_CALLS = True
+	expressions.CALLS_MUST_WRITE = True
+	# each saved register is put back by its PUSH and its POP on every way, checked where the saves are taken out
+	preserved.VERIFY = needs.verify_saved
+	core_emit.DROP_UNREAD_COPIES = True    # (a parameter copied to a variable that nothing uses has no declaration)
 	dataflow.HANDLER_SLOTS = (0,)
 	# XIZ, the object running; the SR's other bits and F''s, which the runtime shares for the interrupts; and
 	# the SP of the functions whose stack stays in memory (decompiler/stack.py's MEMORY_SP), one for the whole
@@ -1317,7 +1327,7 @@ def analysis_key(args, program):
 	for path in module_files(("decompiler.stack", "decompiler.dataflow", "decompiler.preserved",
 	                          "decompiler.conditions", "decompiler.signatures", "decompiler.cpu", "tlcs900.lift",
 	                          "tlcs900.profile", "tlcs900.analysis", "tlcs900.function", "recompile",
-	                          "static_targets")):
+	                          "static_targets", "decompiler.needs")):
 		add(path.relative_to(ROOT).as_posix(), path.read_bytes().replace(b"\r\n", b"\n"))
 	for part in (load_program, game_targets, check_jump, check_jumps, check_fields, check_no_target,
 	             check_addresses, check_uses, check_called, origins, target_kinds, check_kinds, reached_functions,
@@ -1557,6 +1567,34 @@ def main():
 	return write_c(program, args, Path(args.out))
 
 
+# What a function needs of a register, (its entry, the register): the bits, that the C does not give it and does not
+# have to, read by hand (decompiler/handed_in.py). One that is out of date is a fault.
+SETTLED = {
+	# the byte the BIOS gives back (RB3). It leaves it as it was with no byte received (byte_6D01 = 0), and every
+	# call of Comm_GetData comes after the status says there is one (A = byte_6D01, not 0); only Comm_GetData takes one
+	(0x23C6D2, 13): 0xFF00,
+	# SWI 1 pushes XHL3 and pops it: the push is only the RAM under the stack, which the next thing here clears
+	# (200060-20006E, 4000-6BFF), before any frame
+	(0x200040, 15): 0xFFFFFFFF,
+	# only ngp_swi(1) gets to it, at 237692 and 2376A5: a development console's (20001F = FFh, which stops the
+	# generation)
+	(0xFF2772, 12): 0xFF00, (0xFF2772, 13): 0x07FF, (0xFF2772, 15): 0xFFFFFFFF,
+}
+
+
+def fixed_read(program):
+	"""(address, size) -> the value of bytes that nothing writes, or None: the cartridge's but its save area, and the
+	BIOS's."""
+	cartridge, bios = program.dumps
+
+	def read(address, size):
+		for start, end, data in ((0x200000, SAVE_AREA[0], cartridge), (0xFF0000, 0x1000000, bios)):
+			if start <= address and address + size <= end and address + size - start <= len(data):
+				return int.from_bytes(data[address - start:address - start + size], "little")
+		return None
+	return read
+
+
 def write_c(program, args, out):
 	"""The C: the data flow's results cleaned (decompile_sound.write_c's passes), the names of symbols.txt on the
 	console's memory map, each function written by tlcs900/emit.py's Writer, into out/."""
@@ -1572,6 +1610,8 @@ def write_c(program, args, out):
 	symbols = typed_symbols(flow.access_widths, out / "symbols_typed.txt")
 	found = signatures.compute(flow)
 	print(f"analysis:   {time.time() - start:.0f} s")
+	from decompiler import emit as core_emit, handed_in
+	original = handed_in.Original(built, flow, fixed_read(program), SETTLED)
 	memory.LABEL_ENDS = data_ends(ROOT / "symbols.txt", ROOT / "build" / "asm" / "cartridge_map.tsv")
 	names = dict(program.names)
 	for entry, name in names.items():
@@ -1633,6 +1673,17 @@ def write_c(program, args, out):
 	# (what each call hands back against what the C keeps of it, whatever runs: a fault ends the generation)
 	from decompiler import handed_back
 	handed = handed_back.Check(built, flow, found, emitter)
+	# (and what each function needs of what it is given against what it gets, from the code before the cleaning)
+	given = handed_in.Check(original, built, found, emitter)
+	context = {("r", register) for register in signatures.CONTEXT}
+	copied = set(COPIED_HANDLERS.values())
+	outside = set(code_table(program, flow)) | copied
+	unknown = outside - copied - set(flow.boundaries) - set(flow.interrupt_handlers)
+	if unknown:
+		raise SystemExit("the code table has what is no object's routine or handler: "
+		                 + " ".join(f"{address:06X}" for address in sorted(unknown)))
+	given.outside(sorted(outside), context, "the runtime")
+	given.outside([program.hand_over], {("r", register) for register in range(20)} | context, "the BIOS's hand-over")
 	for entry, writer in writers.items():
 		try:
 			texts[entry] = writer.write()
@@ -1644,7 +1695,13 @@ def write_c(program, args, out):
 			texts[entry] = writers[entry].write()
 	handed.run(texts, writers)
 	print("\n".join(handed.report()))
-	if handed.faults:
+	given.run(texts, writers)
+	print("\n".join(given.report()))
+	names_wrong = core_emit.name_faults(texts.values())
+	print(f"names:      {len(names_wrong)} that are no name in C")
+	for name, what in names_wrong:
+		print(f"  a name: {name}: {what}")
+	if handed.faults or given.faults or names_wrong:
 		return 1
 	if TRACE_FUNCTIONS:
 		# (a build for the checks: each function says it started, for its order to be compared with the original's)

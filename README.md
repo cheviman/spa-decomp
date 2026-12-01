@@ -12,7 +12,7 @@ Work in progress. What is verified and what is not is in `docs/plan.md` ("What t
 
 ## Status
 
-As of 2026-11-30 (the twenty-fourth round):
+As of 2026-12-01 (the twenty-fourth round):
 
 - [x] Cartridge verification: the World release, CRC32 356f0849 (MAME's `sonic`) or 8bd22145 (the same with its
       save area erased)
@@ -89,10 +89,10 @@ As of 2026-11-30 (the twenty-fourth round):
       (`tools/static_targets.py`; what is not proved is in `docs/notes-rom.md`). Run from the hand-over on the
       runtime's board with the decompiled sound (`ngpref_decompiled`), it has the same state (but the CPU's registers and
       the stack, which the C keeps in its variables), picture and sound as `ngpref` in every frame of the 65 scenarios
-      (30-11-2026, `tools/run_scenarios.py`; `setup` up to the frame before its console goes off).
+      (1-12-2026, `tools/run_scenarios.py`; `setup` up to the frame before its console goes off).
       **Both sides share the sound's timing model**, so it is checked apart, against MAME's own timing (`docs/plan.md`,
-      "The sound's timing model"). Three values that the C loses, which no scenario shows, are still to be fixed
-      (the twenty-fourth round's open item 2)
+      "The sound's timing model"). Each generation also checks, on many values (not a proof), that each call is given
+      all it needs, and that the cleaning does not change what the code does (the core's `handed_in.py`)
 - [ ] The decompiled C cleaned: names, types, comments (`tools/noise_report.py` counts what is left)
 - [ ] The C's data from the assets, with no reads of the ROM by address (`tools/data_assets.py`,
       `docs/notes-rom.md`): every byte has an editable form. The pieces still need your dump for the sound driver's

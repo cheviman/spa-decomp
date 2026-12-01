@@ -1411,17 +1411,27 @@ they come from is the same). The 65 run 39108 of the listing's 49979 instruction
    whole and ahead too: its ticks are about 4480 clocks earlier than with no model, and 3 loads are done one frame
    earlier (of the 13 scenarios compared with no model; the pictures are the same). The two Z80s' functions have not
    been compared again with the new rule (about 4 hours; it is in the closing).
-2. **Three values that the C loses** (found by checks that do not use the data flow's rules, and confirmed in the
-   cartridge): 16-bit writes in called functions that become writes of the whole register (3A556A's `LD IY,0`; 7 functions)
-   and the address in the register at a call through it (asJ9_CallCode, CopyFontTile, sub_39F265). No use of them that
-   the game is known to reach was found; that is not a proof. The fixes are two settings of the core. With them and the
-   new check of what each call is given (`handed_in`), **the generation stopped, as it should: 9 faults are left in 5
-   functions** (Plr_CSViewY, Plr_ChkFloorAt, Plr_StandFloor, GetCurLvlBlock, Boss6_DrawBody). The second fix is right. The
-   first one works for 2 of its 7 functions. **The cause is found** (measured on that analysis, in the generation's own
-   order): `outputs()`, which runs after the solve, writes `through` again and loses what the first fix had added
-   (13213 parts). A new piece, flags-20, keeps it, and goes round again until nothing changes: 0 faults in the 3117
-   functions. **No C has been made with it, so none of this is in the repository's code** (without flags-20 the
-   generation stops). Also found, and not followed: `exit_live` is not at its last value, with or without these fixes.
+2. **The values that the C lost: fixed on 1-12-2026.** They were 16-bit writes in called functions that became writes
+   of the whole register (3A556A's `LD IY,0`; 7 functions), and the address in the register at a call through it
+   (asJ9_CallCode, CopyFontTile, sub_39F265). No use of them that the game is known to reach was found (that is not a
+   proof), and no scenario showed them. The core's settings are `dataflow.THROUGH_CALLS` and
+   `expressions.CALLS_MUST_WRITE`. The first one needed one more change: what it adds was lost after the solve
+   (`outputs()`), which left 9 faults in 5 functions. Now it is kept, and it goes round again until nothing changes.
+   **Each generation now checks it**: what each function and call needs against what the C gives it, and the code before
+   and after the cleaning (`handed_in.py`, `needs.py`, `sameblocks.py`), and that each saved register is put back
+   (`preserved.VERIFY`). It is strong testing (15 sets of values for each block), not a proof. Checked:
+   - 0 faults in the 3117 functions: 9978 calls, 38894 values that calls need and 18878 that functions need. 5 needs are
+     settled by hand (`SETTLED`, with their reasons). With one more that is out of date, the generation stops on it. The
+     structure has 0 problems, and its 7946 planted faults are found.
+   - The XWA mask's six conditions, on the new analysis, C and runtime: all hold, with 25 of 25 planted faults found.
+   - The C's changes: 155 functions. `table.c` and the entries are the same. No change keeps less of a register than
+     before, and no name's widest variable is narrower. 25 declarations that nothing used are gone, and the build has
+     no warnings. 6 of the functions were read in the listing (DoHUD_Main, CopyFontTile, BlendColour, SndTst_DrawSpr,
+     SetFGCellGone and Obj_HbFloorChk): the new C is right, and the old one was not. Not every change was read there.
+   - 65 of 65 scenarios against `ref_26` (`setup` up to 2404). The assets' pieces are the same.
+
+   There are 280 more partial writes (6308 before, 6588 now): flags-16, the next one for them, is to take some away. Not
+   followed: `exit_live` is not at its last value, with or without these changes.
 3. The runtime's chips beside MAME's are now compared when both are done, so no count is false (609 before, in 4
    scenarios). One planted fault was not found (an input that a second one hides in the same write). A piece that
    compares at each input is written, not built or run, and **the counts are not a check until it is**.
@@ -1520,10 +1530,8 @@ which they go in**, one stage at a time, each with its own generation, checks an
 
 1. The sound's timing model: done ("The sound's timing model", above; `shared_notes/runtime-56-sound-top.md`). Every stage
    from here on is compared with `ref_26`.
-2. The three values: flags-14, 15, 17, 18 and 20 with types-6's change to the core's `renumbered()`, all together
-   (`scripts/settings_s4.py` has the lines of `decompile_program.py`; `shared_notes/flags-state.md`). Check: 0 faults,
-   the planted one found (`settings_s4.py --plant-settled`), conditions 1, 4, 5 and 6 of the XWA mask on the new
-   analysis, and the scenarios.
+2. The lost values: done on 1-12-2026 (2 above; flags-14, 15, 17, 18 and 20, with types-6's change to the core's
+   `renumbered()`; the stage is `s4b`).
 3. Names and the registry (types-10, 11 and 13, with 13b in place of 13-spa; `symbols.txt` made again). Check: only names
    change, 36 tables are left in the registry instead of 43, and the build and the pieces agree. Then flags-16 (the
    partial writes) and flags-12 (the flags other statements read), each on its own.
