@@ -29,9 +29,11 @@ frame by frame against MAME's cores, and ported with SDL 3 to every platform the
   each block's time and accesses at its start, the NMI and the IRQ taken where a block starts, the main loop a turn
   at a time while the Z80's time is behind the console's), and the reference keeps the same rules around MAME's Z80
   (`ngpref --sound-timing`), only while the shared RAM holds the game's driver (before, the BIOS's code runs freely
-  on MAME's core). The music and the effects are the same; their writes to the T6W28 move by a few of the Z80's
-  cycles from where the free core puts them, which changes the sound hash, not the picture (neo_south_island: the
-  same picture in every frame of the free run and the model's).
+  on MAME's core). **Since 30-11-2026 (the user's choice), an NMI and an IRQ are also taken when the console asks for
+  them, between two turns**: before, they waited for the next turn, which made the music slower and restarted the
+  driver (the twenty-fourth round, "The sound's timing model"). An IRQ asked for before the driver's start writes to its
+  port is lost, as with MAME's own timing. The writes to the T6W28 still move from where the free core puts them,
+  which changes the sound hash.
 
 ## What is here
 
@@ -1396,27 +1398,19 @@ they come from is the same). The 65 run 39108 of the listing's 49979 instruction
 - **The sound model's frame 2405** (`setup`) was the reference's fault, not the C's: what the TLCS-900/H wrote to the T6W28
   had the clock of the model's Z80, which can be ahead of the console's time (`docs/notes-sdl.md`). With it fixed, the
   two Z80s start the same functions and turns at the same times in `setup` (148639 pairs) and `neo_south_island` (940629).
+  That was with the rule before the sound's fix (below), and has not been made again.
 - **`run_scenarios.py` keeps a result only with everything that it comes from.** The script before it did not look at the
   scripts, the save, the options or the assets, so it could have taken an old result as a new one.
 
 **Open, the most important one first**:
-1. **THE SOUND'S TIMING MODEL DOES NOT TAKE THE ORIGINAL'S DECISION.** When the game loads a song, it sends the Z80 the
-   command C1 and tries 100 times for its answer. With MAME's own timing, and with frame timing and no model, the answer
-   comes (3F19DC and 3F197B, CalcSoundGroup, are in 53 of the 54 traces of rounds 20 and 21). With `--sound-timing` it never
-   comes, so each load that gets there restarts the sound driver (ReloadSndDrv). `neo_south_island`, on one reference, runs
-   the same 7481 instructions with MAME's own timing and with frame timing and no model, and 7446 with the model. **The
-   reference and the C share the model, so the 54 can't show this.** By reading, the cause is that the model takes the
-   console's NMI only when a turn of the driver starts, and runs each turn whole: C1's last look comes at most 1307 clocks
-   after the turn's start, and the turn takes 1310. The short wait of frame timing (792 clocks, MAME's is about 3190) makes
-   it fail every time; a longer wait alone would still fail in the long turns. `spa` uses the same model, by reading.
-   **The music may also be slower**: in `neo_south_island`, a silence that comes 1247 frames after the one before it with
-   MAME's own timing, and 1248 with frame timing and no model, comes 1296 after it with the model (3.8% later). It was found
-   with equal hashes of the samples, not by listening, and its cause is not known. A likely one, not proved: the model
-   keeps one flag for the IRQ, so two ticks asked for in one turn count as one. **Nobody has listened to any of this.**
-   Next: the sound of the three runs (`--sound-wav`), the IRQs asked for against the ones taken, and then the fix. Three are
-   worked out (the NMI's handler run when it is asked for, a wait's try that lasts what it lasts, and a Z80 that stops at
-   any block), and the first one would not fix the ticks. Any of them means all the references again. The check is against
-   MAME's own timing: the instructions that run, the loads and the restarts in order, **and the times of the music**.
+1. **The sound's timing model: the decision is right now, the times inside a turn are not** ("The sound's timing
+   model", below). Left: everything in a block still happens at its start, and the Z80 runs a whole turn ahead. The writes to
+   the T6W28 are not where MAME's own timing puts them. With no model, `neo_south_island`'s first 25885 are the same ones in order,
+   up to the effect of the A button (about frame 1401). After it the order is not checked. There is a weak tail of about
+   25 ms near 19.22 s that MAME does not have (the phase of a tone is likely, not proved). The driver's start is run
+   whole and ahead too: its ticks are about 4480 clocks earlier than with no model, and 3 loads are done one frame
+   earlier (of the 13 scenarios compared with no model; the pictures are the same). The two Z80s' functions have not
+   been compared again with the new rule (about 4 hours; it is in the closing).
 2. **Three values that the C loses** (found by checks that do not use the data flow's rules, and confirmed in the
    cartridge): 16-bit writes in called functions that become writes of the whole register (3A556A's `LD IY,0`; 7 functions)
    and the address in the register at a call through it (asJ9_CallCode, CopyFontTile, sub_39F265). No use of them that
@@ -1439,8 +1433,10 @@ they come from is the same). The 65 run 39108 of the listing's 49979 instruction
 5. A read of the cartridge where the assets have nothing gives 0 and goes on (19445 in `test_stage1`, 0 in the other
    scenarios). An edited save can get there. The stop for it is written, not applied.
 
-6. **`spa` (`game/`) was changed and not built or played since** (the save's file, the messages, the speed of its sound): no
-   program of this round has SDL. It uses the same C, data and sound model.
+6. **`spa` (`game/`) was changed and not played since** (the save's file, the messages, the speed of its sound). It was built
+   after the sound's change (30-11-2026) and, with no window, its picture and its samples are the reference's in every
+   frame from the hand-over on, in 7 scenarios (attract, boss_1-2, chaotic_space, debug_menu, neo_south_island,
+   rooms_options and true_ending). The other 58 were not run with it.
 
 **The decisions of 30-11-2026**: the power off is the host's (`setup` is compared up to the frame before it); the wait for
 the battery's reading will take time, in a stage of its own; the 16 bytes of the BIOS's palette table in console-decomp's
@@ -1458,6 +1454,61 @@ be 98.13%, and 99.22% with the results copied back gone too. Apart from that mea
 variables have no names (6564 in 1729 functions). The tool that puts them in is written, and they are to be named once
 the C no longer changes. `tools/noise_baseline.txt` has not been saved again.
 
+### The sound's timing model (30-11 and 1-12-2026)
+
+**What was wrong.** When the game loads a song, it sends the Z80 the command C1 and tries 100 times for its answer. With
+MAME's own timing the game sees the answer, and with frame timing and no model too (but for two loads, below). With the
+model it never did, so each load that got there restarted the sound driver (ReloadSndDrv). **The reference and the C
+shared the model, so the scenarios were the same and could not show it.** Two causes, both from taking the console's
+interrupts only when the next turn of the driver starts:
+- **The NMI**: C1's last look comes at most 1307 clocks after a turn's start, and the turn takes 1310. The short wait of
+  frame timing (792 clocks, MAME's is about 3190) made it fail every time.
+- **The IRQ** is one flag: of two ticks asked for in one turn, one was lost. `neo_south_island`'s song lasts 20.780 s with
+  MAME's own timing and with frame timing and no model, and lasted **21.573 s** with the model (3.82% more). The song takes
+  the same ticks; the model lost 190 of them. Of the IRQs asked for with the Z80 running, it lost 2.85% in
+  `neo_south_island`, 10.53% in `chaotic_space` and 4.84% in `boss_1-2`. With no model, 0 in the three.
+
+**The fix (the user's choice, out of three)**: at the main loop's top, the Z80 first takes what was asked for, then stops
+if its time is past the console's, and else runs a turn. So an NMI and an IRQ are taken when they are asked for, between
+two turns. An IRQ asked for before the time of the start's write to its port is lost, as with MAME's own timing: the
+start runs with the interrupts off, and that write takes the line down. It is the same rule in the runtime
+(`sound_cpu.c`) and around MAME's Z80 (`ngpsound.cpp`). The C that the decompiler writes, the blocks' times and the waits did not
+change. `neo_south_island`'s song lasts 20.781 s, with 5089 IRQs asked for and 0 lost. The user listened to it beside
+the original's.
+
+**How it was checked.** All the references are new (`ref_26`), and the kept runs from before are not to be compared with
+the new C:
+- The C against the new reference: 65 of 65 scenarios in state, picture and sound (`setup` up to 2404). They share the
+  model, so this says nothing of the rule itself. The next ones do.
+- The instructions that run, in the 54 scenarios of the rounds 20 (MAME's own timing) and 21 (frame timing, no model):
+  the sound's functions are round 20's in 54 of 54, and all of the instructions are round 21's in 54 of 54. With the old
+  model, 1 and 1.
+- The pictures with no model (round 21's) are the new reference's in every frame of 53 of the 54 (487009 frames). The other
+  one is frame 2138 of `rooms_options`: the room's load sends 4 commands, and their answers come at once, as the Z80 is ahead.
+  The game's wait then takes no time, the screen comes on while the frame is being drawn, and lines 4 to 8 are another
+  picture's. From 2139 on they are the same. MAME's own timing gives neither of the two pictures.
+- `test_sound` fails with each of 11 planted faults (`docs/notes-sdl.md`). With the old file, or with any of four parts
+  of the rule taken out of the C only, `neo_south_island` differs from the reference.
+- **Against MAME's own timing, each of the 65 scenarios run twice** (`against_mame.py`): 0 IRQs lost out of the start,
+  0 NMIs not taken, and the same restarts in the loads that match. They are matched by the order of their groups, and
+  **that is less than it seems**: in 5 scenarios the two lists go apart, and in 8 more some of the loads that match are
+  17 to 799 frames apart, so they may not be the same ones. With MAME's timing the game can go another way.
+- With no loads to match: **a stop of a running Z80 within 8000 clocks of a command is what a wrong restart looks
+  like**. With MAME's own timing there are 0 in 134 stops, and with the fix 0 in 133 (the 65 scenarios in both).
+- Those 13 scenarios with frame timing and no model, against the fix: the same pictures in every frame, the same loads
+  by their groups, and the same restarts but two. **Those two are faults of the run with no model**: in `objects_6-2` and
+  `true_ending`, a load restarts the driver 787 clocks after a command. In `objects_6-2`, the Z80 had answered at 358, but
+  that run brings the Z80 up to date only at the console's events (at 307, and the next one at 822), and the wait is the
+  short one (MAME's, about 3190, is enough). With the Z80 brought up to date at each look (an experiment, in a copy),
+  the two restarts are gone, and the loads, their frames and the pictures of both scenarios are the fix's. With no such
+  change, the copy's run of `objects_6-2` is the kept one, byte for byte (`true_ending`'s was not made).
+- In those 13, the loads are in the same frames too, but for **one in each of `boss_3-2`, `objects_5-2` and
+  `objects_1-2`, done one frame earlier with the fix** (with the same pictures). A load waits for the driver's counter. With
+  the fix, its write in these three is 4245 to 4537 clocks earlier, and the driver's ticks about 4480 (0.04 of a frame). The
+  ticks are apart from the driver's start at the title (frame 604), which the model runs whole, ahead of the
+  console's time. How that moves them was not followed in the code. The fix did not bring it: in `neo_south_island`,
+  the old model asks for the first IRQs of that start at the same times. It is a limit of the model (open item 1).
+
 ### Where it was closed (30-11-2026)
 
 What is committed is the state that was verified. The pieces that wait are not in the repository. They are in the working
@@ -1467,8 +1518,8 @@ each session left), `rehearse.py` (applies all that waits, in its order, to a co
 and `stage.py` (a whole stage: the C, its checks, the build and the scenarios; it stops at the first failure). **The order in
 which they go in**, one stage at a time, each with its own generation, checks and scenarios:
 
-1. The sound's timing model (1 above): listen and count first. The fix is the user's choice, because it changes how
-   the sound's time works (`shared_notes/runtime-c1-state.md`, then `runtime-54-sound-commands.md`).
+1. The sound's timing model: done ("The sound's timing model", above; `shared_notes/runtime-56-sound-top.md`). Every stage
+   from here on is compared with `ref_26`.
 2. The three values: flags-14, 15, 17, 18 and 20 with types-6's change to the core's `renumbered()`, all together
    (`scripts/settings_s4.py` has the lines of `decompile_program.py`; `shared_notes/flags-state.md`). Check: 0 faults,
    the planted one found (`settings_s4.py --plant-settled`), conditions 1, 4, 5 and 6 of the XWA mask on the new

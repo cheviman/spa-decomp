@@ -90,15 +90,17 @@ As of 2026-11-30 (the twenty-fourth round):
       runtime's board with the decompiled sound (`ngpref_decompiled`), it has the same state (but the CPU's registers and
       the stack, which the C keeps in its variables), picture and sound as `ngpref` in every frame of the 65 scenarios
       (30-11-2026, `tools/run_scenarios.py`; `setup` up to the frame before its console goes off).
-      **Both sides share the sound's timing model, which does not always do what the original does** (`docs/plan.md`, the
-      twenty-fourth round). Three values that it loses, which no scenario shows, are still to be fixed (the same section)
+      **Both sides share the sound's timing model**, so it is checked apart, against MAME's own timing (`docs/plan.md`,
+      "The sound's timing model"). Three values that the C loses, which no scenario shows, are still to be fixed
+      (the twenty-fourth round's open item 2)
 - [ ] The decompiled C cleaned: names, types, comments (`tools/noise_report.py` counts what is left)
 - [ ] The C's data from the assets, with no reads of the ROM by address (`tools/data_assets.py`,
       `docs/notes-rom.md`): every byte has an editable form. The pieces still need your dump for the sound driver's
       code, and the tool does not take edited assets yet. A read where the assets have nothing gives 0 (19445 in one
       scenario, the first test stage; 0 in the others)
 - [x] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): the scenarios above
-      are run with it. In two of them, its functions start at the same times as the reference's Z80's
+      are run with it. In two of them, its functions started at the same times as the reference's Z80's
+      (before the sound's fix of 30-11-2026; to be compared again)
 - [ ] `spa`, the game on SDL 3 for Windows (`game/`, `docs/notes-sdl.md`): built and run in a working copy before the last merges; not yet built from a
       clean checkout
 

@@ -693,6 +693,11 @@ program goes on after the switch. The runtime cannot see it: the sound C has to 
 must reach the host once, with its target and its block's time, and nothing may run after it. In two runs more
 (`ngp_sound_back`, `ngp_sound_nothing`), the host comes back or has no `fault`: the process must end at the jump.
 
+Since 30-11-2026 it also checks when the NMI and the IRQ are taken: while the Z80 is stopped, in a turn that ends well
+after the console's time (two NMIs and three IRQs, each one taken once), a restart from an NMI's handler, and an IRQ
+asked for before and at the time of the start's write to its port. With each of 11 faults planted in a copy of
+`sound_cpu.c`, it fails; one of them never ends, and is stopped after 20 s.
+
 ### The other places of the sound side that say nothing
 
 | Where | What it does | As the original? |
