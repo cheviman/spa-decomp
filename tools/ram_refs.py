@@ -3,7 +3,7 @@ Name:        ram_refs.py
 Description: the instructions of AS's listing (build/asm/Main.lst) that read, write or take the address of given
              RAM addresses, or of given offsets from an index register in given functions, with each access's
              direction and width
-Version:     0.1.1
+Version:     0.1.2
 Created:     28-11-2026
 Modified:    29-11-2026
 Author:      Sebastian Toyos
@@ -58,7 +58,7 @@ def load_symbols(path):
 	for line in open(path, encoding="utf-8"):
 		text, _, comment = line.partition("#") if not line.startswith("#") else ("", "", "")
 		parts = text.split()
-		if len(parts) >= 3 and parts[0] not in ("struct", "field", "comment"):
+		if len(parts) >= 3 and parts[0] not in ("struct", "field", "scoped", "comment", "param", "result", "local"):
 			symbols.append((int(parts[0], 16), parts[1], parts[2]))
 			# the listing's name of one names.txt renamed (the comment's "Valley Bell's NAME"): the listing's text has it
 			listing = re.match(r"\s*Valley Bell's (\w+)", comment)

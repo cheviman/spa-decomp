@@ -3,9 +3,9 @@ Name:        check_code_targets.py
 Description: checks that the decompiled C has every target its own text and the game's tables give: the objects'
              routines and callbacks its numbers name, and every entry of the tables its switches jump through; and
              that what it finds missing or cannot follow is what was read and accepted, no more and no less
-Version:     0.2.0
+Version:     0.2.1
 Created:     29-11-2026
-Modified:    30-11-2026
+Modified:    01-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -67,6 +67,8 @@ change with almost any line of the C that is written another way, without a targ
 those two kinds that the C does not have are on the list like the rest.
 --found FILE writes what this finds in the list's form, with its reason where the list has one, and "?" where it has
 none. The list is not accepted with a "?".
+A "number (other)" of the list that the C writes by its label's name now, in the same function and of the same value
+(decompile_program.py's DATA_NAMES: C_DIR's names_printed.txt and program.h), is "named now", which is no failure.
 
 Usage: py tools/check_code_targets.py C_DIR [--root REPOSITORY] [--accepted FILE] [--found FILE] [--list]
 """
@@ -85,11 +87,26 @@ FAULTS = ("routine", "new object", "callback")
 NOT_COUNTED = ("given to others", "other")
 # the variables of the RAM that are an object: the number put in one is its routine
 OBJECTS = ("PlayerObject",)
+# a store through the types' records (types-1): OBJECT(xiz)->State is the object's routine (its offset 0, as
+# ngp_write32(xiz, N) was); any other 32-bit field of a record is at an offset of it (BOBJ(x)->State is +40h), as
+# ngp_write32(x + n, N) was, and a narrower one holds no address (main fills WIDE_FIELDS from program.h)
+FIELD_STORE = r"([A-Z]+)\((.+)\)->(\w+)"
+WIDE_FIELDS = set()
+
+
+def field_kind(match):
+    if (match.group(1), match.group(3)) == ("OBJECT", "State"):
+        return "routine"
+    return "at an offset" if match.group(3) in WIDE_FIELDS else "other"
+
+
 DEFINITION = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
 PLACES = re.compile(r"\b(?:ngp_unknown_call|ngp_swi|ngp_invalid_jump|ngp_trace_function)\(.*")
 CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\(")
 NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ngp_read8",
-             "ngp_read16", "ngp_read32", "DATA8", "DATA16", "DATA32", "RAM8", "RAM16", "RAM32"}
+             "ngp_read16", "ngp_read32", "DATA8", "DATA16", "DATA32", "RAM8", "RAM16", "RAM32",
+             # the types' records and accesses (types-1): OBJECT(xiz)->Signal is no call
+             "OBJECT", "BOBJ", "JOYPAD", "SPRENTRY", "SPRENTRY_ADDRESS", "AS8", "AS16", "AS32", "AT8", "AT16", "AT32"}
 
 
 def functions(folder):
@@ -217,6 +234,9 @@ def use_of(lines, at, text, address):
     stored = re.fullmatch(rf"ngp_write32\((.*), {number}\);", text)
     if stored:
         return "at an offset" if re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1)) else "routine"
+    field = re.fullmatch(rf"{FIELD_STORE} = {number};", text)
+    if field:
+        return field_kind(field)
     put = re.fullmatch(rf"(\*?\w+) = {number};", text)
     return "other" if put is None else use_of_variable(lines, at, put.group(1))
 
@@ -231,6 +251,9 @@ def use_of_variable(lines, at, variable):
         stored = re.fullmatch(rf"\t+ngp_write32\((.*), {re.escape(variable)}\);", later)
         if stored:
             return "at an offset" if re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1)) else "routine"
+        field = re.fullmatch(rf"\t+{FIELD_STORE} = {re.escape(variable)};", later)
+        if field:
+            return field_kind(field)
         if re.fullmatch(rf"\t+(?:{'|'.join(OBJECTS)}) = {re.escape(variable)};", later):
             return "routine"
         called = next((call for call in CALL.findall(later) if call not in NOT_CALLS
@@ -276,6 +299,7 @@ def main():
     if not code:
         raise SystemExit(f"no functions in {args.folder}")
     names = names_of((args.folder / "program.h").read_text(encoding="utf-8"))
+    WIDE_FIELDS.update(re.findall(r"^\s+u?int32_t (\w+);", (args.folder / "program.h").read_text(encoding="utf-8"), re.M))
     table = {int(value, 16) for value in re.findall(r"\{ 0x([0-9A-F]{6})u, \w+ \}",
                                                     (args.folder / "table.c").read_text(encoding="utf-8"))}
     cases = {int(value, 16) for lines in code.values() for line in lines
@@ -456,12 +480,37 @@ def main():
         args.found.write_text("".join(" | ".join((*item, accepted.get(item, "?"))) + "\n" for item in items),
                               encoding="ascii", newline="\n")
     new, gone = [item for item in items if item not in accepted], [item for item in accepted if item not in set(items)]
-    for what, found in (("not accepted", new), ("accepted, and gone", gone)):
+    # a number the C now writes by its label's name (decompile_program.py's DATA_NAMES: names_printed.txt), in the same
+    # function and of the same value, is gone because it is named, which is no failure
+    named = named_values(args.folder)
+    now_named = [item for item in gone if item[0] == "number (other)"
+                 and int(item[1], 16) in named.get(item[2].split(" x")[0], set())]
+    gone = [item for item in gone if item not in now_named]
+    for what, found in (("not accepted", new), ("accepted, and gone", gone), ("accepted, and named now", now_named)):
         for item in found:
             print(f"{what}: " + " | ".join(item))
     print(f"accepted: {len(items) - len(new)} of the {len(items)} things found; {len(new)} not accepted, "
-          f"{len(gone)} accepted and gone")
+          f"{len(gone)} accepted and gone, {len(now_named)} named now")
     return 1 if new or gone else 0
+
+
+def named_values(folder):
+    """{function: {value}} of the constants the C writes by their labels' names (names_printed.txt: FUNCTION INSTRUCTION
+    LABEL OFFSET PART BITS, with program.h's '#define LABEL_ADDRESS 0x...u'); empty with no such file."""
+    path = folder / "names_printed.txt"
+    if not path.exists():
+        return {}
+    addresses = {name: int(value, 16) for name, value in
+                 re.findall(r"^#define (\w+)_ADDRESS (0x[0-9A-F]+)u$", (folder / "program.h").read_text(encoding="utf-8"), re.M)}
+    parts = {"whole": lambda target: target, "low": lambda target: target & 0xFFFF,
+             "high": lambda target: target >> 16, "page": lambda target: target & 0xFFFF0000}
+    found = {}
+    for line in path.read_text(encoding="ascii").splitlines():
+        words = line.split()
+        if len(words) == 6 and not line.startswith("#") and words[2] in addresses:
+            target = (addresses[words[2]] + int(words[3])) & 0xFFFFFFFF
+            found.setdefault(words[0], set()).add(parts[words[4]](target))
+    return found
 
 
 if __name__ == "__main__":

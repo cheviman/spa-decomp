@@ -3,9 +3,9 @@ Name:        data_assets.py
 Description: the program's data as the game's runtime loads it (assets/pieces/): built from the editable assets
              tools/extract_assets.py writes, cut into named pieces at the addresses the program has them at, and
              the check that they are the cartridge's and the BIOS's bytes
-Version:     0.6.0
+Version:     0.7.0
 Created:     29-11-2026
-Modified:    30-11-2026
+Modified:    01-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -55,17 +55,30 @@ Written, in --out: pieces.txt (a piece a line: NAME ADDRESS FILE) and FILE.txt b
 sound, script, text, data, tiles, tables, listing, bios): each piece's [NAME], its bytes as hex lines and its pointers
 as above; code.txt (the code places the pointers name: NAME ADDRESS); and follows.txt. They are a build of the assets
 for the runtime, not a form to edit: an edited form reaches the game when this runs again.
+In every mode, each form, and each section of a run built alone, has to build as many bytes as the cartridge has of
+it, and no two forms may build the same byte: a failure names the form, and nothing is written.
+With --exact (the stages' and the tests' builds), every byte the forms build has to be the dump's. Without it, the
+pieces can have edits: tools/extract_assets.py's list of the files as it wrote them (assets/extracted.txt, of this
+version of the tools) tells an edited file from a form the tools read wrong. A byte that differs from the dump is an
+edit where its file is not as it was extracted, and a failure where it is. With no list, a list of other versions, a
+file it has that is not there, or a file there that it does not have, nothing is written. An edit cannot change an
+address of the code (but an asCall's, to another of bounds.CALLED), the sound driver's tables, or BOUND_NUMBERS. The
+edits are printed and written to edits.txt beside the pieces, by file, section and place: "no edits" when the pieces
+are the dump's, which --check asks for. An edit of a byte the generation took a fact from is refused: its facts.txt,
+beside --table, has them, with the hashes of the C there, which have to be its files'. An edit this
+accepts is not proved to be safe: an address of other data can give its reader another length, or a list with no end.
 With --check, nothing is written: every byte the forms build is the dump's, and the pieces in --out are what the
 forms build (the pointers worked out from their names, as the loader does), what follows what is as follows.txt
 says, every table of the registry is a piece of its name at its address, every byte of the program's data has
 a form, none of the save area's is in a piece, and none of a code row is, but the numbers past a table's end; it
 exits 1 on any failure.
   py tools/data_assets.py [--rom FILE] [--bios FILE] [--forms assets] [--out assets/pieces] [--map FILE]
-                          [--table FILE] [--reads FILE...] [--from-dump] [--no-refs] [--check]
+                          [--table FILE] [--reads FILE...] [--from-dump] [--no-refs] [--exact] [--check]
 """
 import argparse
 import bisect
 import glob
+import hashlib
 import os
 import re
 import sys
@@ -88,6 +101,13 @@ HEX_LINE = 32
 SPRITES_BASE = 0x200000    # where the low words' addresses are
 REF_ITEMS = {("address", 4): "ref", ("address", 3): "ref24", ("low", 2): "ref16"}
 REF_SIZES = {"ref": 4, "ref24": 3, "ref16": 2, "dist16": 2}
+# the numbers that give another table its bound: an edit of one would need a limit like tools/forms/bounds.py's,
+# which is not written yet
+BOUND_NUMBERS = ("Demo_LevelList", "SndTst_IDStart", "SndTst_IDEnd", "SndDrv_CmdData")
+# beside the pieces: the edits they have, by file, section and place ("no edits" when there are none)
+EDITS = "edits.txt"
+# beside the C's table.c: the facts the generation took from the data (tools/decompile_program.py)
+FACTS = "facts.txt"
 
 
 def read_map(path):
@@ -138,11 +158,13 @@ def typed_sizes(path):
 	return sizes
 
 
-def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, failures):
+def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, failures, where=None):
 	"""What the forms build, as extract_assets.py --check builds it: ({address: byte}, {address: its subject}, the
 	pointers the forms name (address, bytes, how), {(first, second)} of the places where a reader goes on from what
-	starts at 'first' into what starts at 'second')."""
+	starts at 'first' into what starts at 'second'). 'where', a dict, gets {address: (the form's file in 'forms',
+	its section or None)}."""
 	built, source, refs, follows = {}, {}, [], set()
+	where = {} if where is None else where
 	tile_counts, paths = {}, xa.level_paths(entries)
 	tiles_txt = os.path.join(forms, "tiles.txt")
 	if os.path.exists(tiles_txt):
@@ -151,10 +173,57 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, 
 			if len(parts) == 2:
 				tile_counts[parts[0]] = int(parts[1])
 
-	def put(address, data, subject):
+	owner, overlaps = {}, set()
+
+	def file_of(path):
+		return os.path.relpath(path, forms).replace(os.sep, "/")
+
+	def put(address, data, subject, length, name, file=None, section=None):
+		"""The bytes of the form 'name' at its address. Each form builds as many bytes as it has in the cartridge
+		('length'), and no two forms build the same byte: a failure says which, else a form of another length would
+		write over the one after it with no other sign. The Z80 driver's zeros (name None) are no form: its tables
+		are built over them."""
+		if len(data) != length:
+			failures.append(f"{name}: its form builds {len(data)} bytes, and it has {length} at {address:06X}")
 		for at, byte in enumerate(data, address):
+			if name is not None:
+				if at in owner and (owner[at], name) not in overlaps:
+					overlaps.add((owner[at], name))
+					failures.append(f"{at:06X}: {name} builds it, and so does {owner[at]}")
+				owner[at] = name
 			built[at] = byte
 			source[at] = subject
+			where[at] = (file or name, section)
+
+	def section_lengths(family, path, base, sections, end, data, addresses, sprite_addresses):
+		"""Each section of a run built alone has its length in the cartridge, and is its part of the run: one
+		command more in a section and one of the same size less in another keep the run's length, and would move
+		the labels between them. Each byte of the run gets its section."""
+		with open(path, encoding="utf-8" if family == "text" else "latin-1") as f:
+			lines = [line.rstrip("\r\n") for line in f]
+		heads = [k for k, line in enumerate(lines) if line.partition("#")[0].rstrip() and line[0] not in " \t"]
+		if len(heads) != len(sections):
+			failures.append(f"{file_of(path)}: {len(heads)} sections, and the run has {len(sections)} labels")
+			return
+		ends = [section[0] for section in sections[1:]] + [end]
+		for (at, label, *_), stop, first, last in zip(sections, ends, heads, heads[1:] + [len(lines)]):
+			part = lines[first:last]
+			if family == "text":
+				alone = xa.text_from_text(part)
+			elif family == "data":
+				alone = xa.data_from_text(part, at, addresses, None)
+			else:
+				alone = xa.script_from_text(part, at, addresses, sprite_addresses, None)
+			if alone is None:
+				failures.append(f"{file_of(path)} [{label}]: it does not build alone")
+			elif len(alone) != stop - at:
+				failures.append(f"{file_of(path)} [{label}]: its form builds {len(alone)} bytes, and it has {stop - at} "
+					f"at {at:06X}")
+			elif bytes(alone) != bytes(data[at - base:stop - base]):
+				failures.append(f"{file_of(path)} [{label}]: alone, it builds other bytes than in its run")
+			for k in range(at, stop):
+				if k in where:
+					where[k] = (file_of(path), label)
 
 	for address, length, path, label in entries:
 		offset = address - xa.CARTRIDGE_BASE
@@ -163,20 +232,20 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, 
 		if not xa.form_fits(form, path, expected):
 			form = "raw"
 		if form == "driver":
-			put(address, bytes(length), path.split("/")[0])
+			put(address, bytes(length), path.split("/")[0], length, None)
 			continue
 		data = xa.build_back(form, path, forms, tile_counts, paths, address, refs)
 		if isinstance(data, str):
 			failures.append(f"{path}: {data}")
 			continue
-		put(address, data, path.split("/")[0])
+		put(address, data, path.split("/")[0], length, path, file_of(xa.form_path(forms, form, path)))
 	for label, target, width in xa.LISTING_DATA:
 		span = xa.listing_data_range(symbols, label)
 		data = xa.words_from_text(xa.read_lines(os.path.join(forms, target)))
 		if span is None or data is None:
 			failures.append(f"{label}: its form does not build")
 			continue
-		put(span[0], data, "listing")
+		put(span[0], data, "listing", span[1] - span[0], label, target, label)
 	label_names = {}
 	for address, name in symbols:
 		label_names.setdefault(address, name)
@@ -198,7 +267,9 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, 
 		if isinstance(data, str):
 			failures.append(f"{sections[0][1]}: {data}")
 			continue
-		put(base, data, family)
+		put(base, data, family, len(expected), file_of(path), file_of(path))
+		if family != "tiles":
+			section_lengths(family, path, base, sections, end, data, label_addresses, sprite_addresses)
 		if family == "script":
 			failures.extend(bounds.check_script(os.path.relpath(path, forms).replace(os.sep, "/"), xa.read_lines(path),
 				label_addresses))
@@ -213,7 +284,8 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, 
 				follows.add((section[0], after))
 	going_on = []
 	for table, name, data in xa.tables_back(forms, records, names, sprite_addresses, failures, refs, going_on):
-		put(table.address, data, "tables" if table.address < BIOS_BASE else "bios")
+		put(table.address, data, "tables" if table.address < BIOS_BASE else "bios", table.length, name,
+			f"tables/{table.file}.txt", name)
 		if table.address in going_on:
 			follows.add((table.address, table.address + table.length))
 	return built, source, refs, follows
@@ -282,7 +354,10 @@ def main():
 		"and goes on to the BIOS's power off reads, as the dumps have it")
 	parser.add_argument("--no-refs", action="store_true", help="every byte as hex, for a loader that only knows ref")
 	parser.add_argument("--check", action="store_true")
+	parser.add_argument("--exact", action="store_true", help="every byte the forms build has to be the dump's: no "
+		"edits (the stages' and the tests' builds)")
 	args = parser.parse_args()
+	exact = args.exact or args.check
 
 	rom_path = args.rom or xa.find_rom(os.path.join(ROOT, "rom"))
 	if not rom_path:
@@ -298,7 +373,31 @@ def main():
 	symbols = xa.read_cartridge_symbols(args.symbols)
 	records, gaps, copies, drivers = xa.read_records()
 	failures = []
-	built, source, refs, follows = build_from_forms(rom, entries, symbols, args.symbols, args.forms, records, gaps, failures)
+	# the list of the files as the extraction wrote them (extract_assets.py's extracted.txt): what tells an edit from a
+	# form the tools read wrong. Without --exact, a file that is not as it was extracted is an edit
+	listed, changed = xa.read_extracted(args.forms), set()
+	if listed is None:
+		if not exact:
+			failures.append(f"{os.path.join(args.forms, xa.EXTRACTED)}: there is no list of the files as they were "
+				"extracted")
+		list_check = "none (there is no list)"
+	else:
+		then, now = dict(listed[0]), dict(xa.tool_versions())
+		for what in sorted(set(then) | set(now)):
+			if then.get(what) != now.get(what):
+				line = f"{xa.EXTRACTED}: {what} {then.get(what, 'none')} when the files were extracted, {now.get(what, 'none')} now"
+				(print if exact else failures.append)(line)
+		present = set(xa.extraction_files(args.forms))
+		for path in sorted(set(listed[1]) - present):
+			failures.append(f"{path}: the list of the extraction has it, and it is not there")
+		for path in sorted(present - set(listed[1])):
+			failures.append(f"{path}: a file the list of the extraction does not have")
+		changed = {path for path in present & set(listed[1])
+			if xa.file_sha256(os.path.join(args.forms, path)) != listed[1][path][1]}
+		list_check = f"{len(listed[1])} files, {len(changed)} not as they were extracted"
+	origin = {}
+	built, source, refs, follows = build_from_forms(rom, entries, symbols, args.symbols, args.forms, records, gaps, failures,
+		origin)
 	failures.extend(bounds.check_bytes(built, source))
 
 	def dumped(address):
@@ -309,10 +408,17 @@ def main():
 	for table in records:
 		z80.difference_update(range(table.address, table.address + table.length))
 	z80_code = {at for at in z80 if dumped(at)}
+	# what differs from the dump: with --exact (and --check), a failure; else an edit where its file is not as it was
+	# extracted, and a form the tools read wrong where it is: {file: {section: [addresses]}}
+	edits = {}
 	for address in sorted(set(built) - z80):
 		if built[address] != dumped(address):
+			file, section = origin.get(address, (source[address], None))
+			if not exact and file in changed:
+				edits.setdefault(file, {}).setdefault(section, []).append(address)
+				continue
 			failures.append(f"{address:06X}: the form of {source[address]} builds {built[address]:02X}, the dump has "
-				f"{dumped(address):02X}")
+				f"{dumped(address):02X}" + ("" if exact else f" ({file} is as it was extracted: the form is read wrong)"))
 
 	# the program's data
 	rows = read_map(args.map)
@@ -425,6 +531,50 @@ def main():
 	for name in set(code_places) & set(piece_names.values()):
 		failures.append(f"{name}: a code place and a piece")
 
+	# what an edit cannot change in this version, each with its place: an address of the code (the C's cases and rows
+	# come from the dump's data; an asCall may go to any of bounds.CALLED, as they all have a case), the sound driver's
+	# tables (its C is made from them), and the numbers that give another table its bound (BOUND_NUMBERS)
+	edited = {at: (file, section) for file, sections in edits.items() for section, ats in sections.items() for at in ats}
+
+	def edit_place(at):
+		file, section = edited[at]
+		return f"{at:06X} ({file}" + (f" [{section}]" if section is not None else "") + ")"
+
+	def is_code(address):
+		return address in code or address >= BIOS_BASE
+
+	for at, size, how in refs if edited else []:
+		changed_at = next((k for k in range(at, at + size) if k in edited), None)
+		if changed_at is None or isinstance(how, int) or how == "low":
+			continue
+		before = sum(dumped(at + k) << 8 * k for k in range(size))
+		now = sum(built.get(at + k, 0) << 8 * k for k in range(size))
+		if (is_code(before) or is_code(now)) and not (before in bounds.CALLED and now in bounds.CALLED):
+			failures.append(f"{edit_place(changed_at)}: an address of the code cannot be edited "
+				f"({all_names.get(before, f'{before:06X}')} to {all_names.get(now, f'{now:06X}')})")
+	driver_bytes = {at for address, length, _ in drivers for at in range(address, address + length)}
+	bound_names = {name: address for address, name in labels.items() if name in BOUND_NUMBERS}
+	bound_bytes = {at: name for address, length, name in pieces if name in bound_names.keys()
+		for at in range(address, address + length)}
+	for at in sorted(edited):
+		if at in driver_bytes:
+			failures.append(f"{edit_place(at)}: the sound driver's tables cannot be edited: its C is made from them")
+		elif at in bound_bytes:
+			failures.append(f"{edit_place(at)}: {bound_bytes[at]} gives another table its bound, and cannot be edited yet")
+	# the facts the generation took from the data (its facts.txt, beside the C's table.c): an edit of any of their bytes
+	# is refused, and the C's hashes in it say that it is the list of the C beside it
+	facts_check = "not needed (--exact)"
+	if not exact:
+		facts, why = read_facts(os.path.dirname(os.path.abspath(args.table)))
+		if facts is None:
+			failures.append(why)
+			facts_check = "none"
+		else:
+			for at in sorted(edited):
+				if at in facts:
+					failures.append(f"{edit_place(at)}: the generation takes a fact from it ({facts[at]})")
+			facts_check = f"{len(facts)} bytes, of the C beside it"
+
 	# (the driver's pieces are one copy to the Z80's RAM)
 	for address, length, _ in drivers:
 		inner = [start for start, _, _ in pieces if address <= start < address + length]
@@ -444,6 +594,16 @@ def main():
 			continue
 		going[piece_names[second_at]] = ends[second_at]
 
+	# the edits, never in silence: printed, and in edits.txt beside the pieces
+	for name in BOUND_NUMBERS:
+		if name not in piece_names.values():
+			failures.append(f"{name}: no piece of that name (BOUND_NUMBERS)")
+	report = edit_report(edits, changed)
+	print("\n".join(report[:21]) + (f"\n... and {len(report) - 21} more lines" if len(report) > 21 else ""))
+	print("checks: the lengths of the forms and of their sections, the bytes two forms build, the indexes (bounds.py), "
+		+ ("every byte against the dump" if exact else "the bytes of the files as they were extracted against the dump, "
+		"and what an edit cannot change (the code's addresses, the sound driver's tables, BOUND_NUMBERS)")
+		+ f"; the list of the extraction: {list_check}; the generation's facts: {facts_check}")
 	if not failures:
 		raw = sum(length for _, length, path, _ in entries if xa.form_of(path) == "raw")
 		print(f"{formed} bytes from the forms, {raw} of them raw and {len(past)} numbers past a table's end; "
@@ -460,6 +620,8 @@ def main():
 	z80_lines = [(f"{start:04X}", f"{last:04X}") for start, last in z80_lines]
 	if args.check:
 		print_pointers(items, numbers, code_places, going)
+		if read_edits(os.path.join(args.out, EDITS)) != "no edits":
+			failures.append(f"{EDITS}: it does not say \"no edits\"")
 		if read_pairs(os.path.join(args.out, "z80_code.txt"), failures) != z80_lines:
 			failures.append("z80_code.txt: not where the driver's code is")
 		check(args, pieces, registry, bytes_of, dumped, after | (z80_code - from_dump),
@@ -507,10 +669,81 @@ def main():
 		f.write("# where the Z80's RAM has the driver's code, which the pieces have as zeros: FIRST LAST\n")
 		for start, last in z80_lines:
 			f.write(f"{start} {last}\n")
+	with open(os.path.join(args.out, EDITS), "w", encoding="utf-8", newline="\n") as f:
+		f.write("# the edits these pieces have (tools/data_assets.py): what differs from the dump, by the form's file and section,\n"
+			"# with its places; \"no edits\" when the pieces are the dump's. Names, places and counts, no value\n")
+		f.write("".join(line + "\n" for line in report))
 	print_pointers(items, numbers, code_places, going)
 	for group, members in sorted(groups.items()):
 		print(f"{group}: {len(members)} pieces, {sum(length for _, length, _ in members)} bytes")
 	print(f"pieces: {len(pieces)}, {sum(length for _, length, _ in pieces)} bytes")
+
+
+def edit_report(edits, changed):
+	"""The lines of edits.txt: "no edits" when no byte differs from the dump, else "edits: F files, S sections, B
+	bytes", then a line a section with bytes that differ (FILE [SECTION]: N bytes at PLACES), and a line a file that is
+	not as it was extracted and builds the dump's bytes (an edit of 0 bytes, a comment for example)."""
+	lines = []
+	for file in sorted(changed | set(edits)):
+		sections = edits.get(file, {})
+		if not sections:
+			lines.append(f"{file}: not as it was extracted, and it builds the dump's bytes")
+		for section in sorted(sections, key=lambda name: min(sections[name])):
+			ats, spans, start = sections[section], [], None
+			for k, at in enumerate(ats):
+				start = at if start is None else start
+				if k + 1 == len(ats) or ats[k + 1] != at + 1:
+					spans.append(f"{start:06X}" if start == at else f"{start:06X}-{at:06X}")
+					start = None
+			lines.append(file + (f" [{section}]" if section is not None else "") + f": {len(ats)} bytes at "
+				+ " ".join(spans))
+	count = sum(len(ats) for sections in edits.values() for ats in sections.values())
+	head = "no edits" if not edits else (f"edits: {len(edits)} files, {sum(map(len, edits.values()))} sections, "
+		f"{count} bytes")
+	return [head] + lines
+
+
+def read_facts(folder):
+	"""({address: what} of the bytes of the data the generation took a fact from, None) from 'folder's facts.txt
+	(tools/decompile_program.py's, beside table.c), or (None, why) when there is none, it has a line it does not know,
+	or the C's files there are not the ones of its hashes (program_*.c, program.h and table.c, their line ends made LF,
+	and 'all' over 'NAME SHA-256' lines in the order of their names)."""
+	path = os.path.join(folder, FACTS)
+	if not os.path.exists(path):
+		return None, f"{path}: there is no list of the facts the generation took from the data"
+	hashes, facts = {}, {}
+	for line in xa.read_lines(path):
+		words = line.split()
+		if not words or line.startswith("#"):
+			continue
+		if words[0] == "hash" and len(words) == 3:
+			hashes[words[1]] = words[2]
+		elif words[0] in ("read", "code") and len(words) >= 4:
+			what = ("read by " if words[0] == "read" else "") + " ".join(words[3:])
+			for at in range(int(words[1], 16), int(words[1], 16) + int(words[2])):
+				facts.setdefault(at, what)
+		else:
+			return None, f"{path}: a line it does not know: {line}"
+	names = sorted(os.path.basename(name) for name in glob.glob(os.path.join(folder, "program_*.c"))) + ["program.h", "table.c"]
+	if sorted(set(hashes) - {"all"}) != sorted(names):
+		return None, f"{path}: the C's files in {folder} are not the ones it has the hashes of"
+	lines = []
+	for name in sorted(names):
+		with open(os.path.join(folder, name), "rb") as f:
+			lines.append((name, hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()))
+	for name, sha in lines:
+		if hashes[name] != sha:
+			return None, f"{os.path.join(folder, name)}: not the C that {FACTS} goes with"
+	if hashes.get("all") != hashlib.sha256("".join(f"{name} {sha}\n" for name, sha in lines).encode()).hexdigest():
+		return None, f"{path}: its hash of all of the C is not the one of its files"
+	return facts, None
+
+
+def read_edits(path):
+	"""The first line of an edits.txt that is not a comment ("no edits", or its count), or None."""
+	if not os.path.exists(path):
+		return None
+	return next((line for line in xa.read_lines(path) if line.strip() and not line.startswith("#")), None)
 
 
 def print_pointers(items, numbers, code_places, going):

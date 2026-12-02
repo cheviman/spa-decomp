@@ -18,8 +18,10 @@ assets/pieces) and of what it wrote. What a run left before is deleted before it
 while it ran does not count. An interrupted run goes on where it was.
 
 A scenario is the same when:
-- the reference ended with 0 and the runtime's chips beside MAME's have every count at 0;
-- the C ended with 0, with no address outside its RAM and only the reads with no data that are known (NO_DATA);
+- the reference ended with 0, the runtime's chips beside MAME's have every count at 0, and it hashed the driver's code
+  in the Z80's RAM as 0 (all of z80_code.txt's bytes: the pieces have zeros there, and the C has none of that code);
+- the C ended with 0, with no address outside its RAM, no read of a byte that no piece has (that one ends its run),
+  and only the reads past the cartridge and where nothing is that are known (PAST_CARTRIDGE, NOTHING_THERE);
 - the console goes off on both sides in the same frame, only in setup, which is compared up to the frame before
   (power_off_rule.py: the host turns it off for the C, from assets-4 on);
 - the copies of code that were made are the same (docs/notes-sdl.md: the C, from assets-3 on, has none of that code, so
@@ -53,8 +55,6 @@ POWER_OFF = ("FF27A2", "FF1074")     # the C's ngp_power_off() (tools/decompile_
 # the LDIRs that copy code to the RAM: PC, TO and LENGTH (tools/decompile_program.py's CODE_COPIES)
 COPIES = [word for copy in (("3F1CD9", "6D26", "89"), ("3F1F54", "6E00", "115"), ("3F2032", "6E00", "98"))
           for word in ("--copied-code", *copy)]
-REFERENCE_EXTRA = [word for address in POWER_OFF for word in ("--power-off", address)]
-C_EXTRA = ["--runtime-board", "--run-decompiled", "--decompiled-sound"]
 # (--reference: a copy kept apart, so that a build of ngpref does not make all of its runs stale)
 REFERENCE = ROOT / "build" / "bin" / "ngpref.exe"
 TIMING = ROOT / "build" / "decompiled_sound" / "timing.txt"
@@ -64,10 +64,21 @@ NVRAM = ROOT / "build" / "setup.nv"
 NO_NVRAM, JAPANESE, JAPANESE_NVRAM = ("setup", "setup_japanese"), "japanese_", ROOT / "build" / "setup_ja.nv"
 DUMPS = ROOT / "rom"
 PIECES = ROOT / "assets" / "pieces"
+# the pieces have zeros where the Z80's RAM has its driver's code (data_assets.py with no --from-dump: z80_code.txt says
+# where): the reference hashes those bytes as 0 while the driver's load (the LDIR at 3F1C1E) wrote them last, and the C
+# has to find the driver's tables at 0381 at each start of the Z80, or it stops (docs/notes-sdl.md, "The Z80 driver
+# with no code in the assets")
+Z80_CODE = PIECES / "z80_code.txt"
+Z80_CODE_EXTRA = ["--z80-code", "3F1C1E", Z80_CODE.relative_to(ROOT).as_posix()]
+REFERENCE_EXTRA = [word for address in POWER_OFF for word in ("--power-off", address)] + Z80_CODE_EXTRA
+C_EXTRA = ["--runtime-board", "--run-decompiled", "--decompiled-sound", "--sound-driver", "SndDrv_StreamCm",
+           "0381"] + Z80_CODE_EXTRA
 SKIP = ["--state-skip", "6B4C", "6BFF", "--sound-state-skip", "0080", "00BF"]
 KINDS = {"h": "--hashes", "v": "--video-hashes", "s": "--sound-hashes"}
-# the reads over the bus where the C's pieces have nothing, by scenario (any other number is a failure)
-NO_DATA = {"test_stage1": 19445}
+# the C's reads over the bus past the cartridge's end, and where nothing is at all, by scenario (any other number is a
+# failure; docs/notes-sdl.md, "The reads over the bus that find nothing"). test_stage1's level 0F reads past its tables
+PAST_CARTRIDGE = {"test_stage1": 19445, "setup": 2}     # (setup: Bios_PowerInt, 9FFFF8 and 9FFFF7)
+NOTHING_THERE = {"test_stage1": 222691}
 IDLE = 0x00004000          # BELOW_NORMAL_PRIORITY_CLASS
 
 hashes, hashes_lock = {}, threading.Lock()
@@ -102,6 +113,8 @@ def inputs(exe, scenario, extra, controls):
     nvram = nvram_of(scenario)
     if nvram is not None:
         files[nvram.name] = nvram
+    if "--z80-code" in extra:
+        files["pieces/z80_code.txt"] = Z80_CODE
     folders = {"rom": DUMPS}
     if "--run-decompiled" in extra:
         folders["pieces"] = PIECES
@@ -188,12 +201,35 @@ def chips(log):
     return "the runtime's chips are not MAME's: " + "; ".join(wrong) if wrong else None
 
 
+def z80_code_bytes():
+    """How many bytes of the Z80's RAM z80_code.txt says the driver's code is in; it stops when it is none, as pieces
+    made with --from-dump have the code and would prove nothing of it."""
+    places = [line.split() for line in Z80_CODE.read_text(encoding="utf-8").splitlines()
+              if line.strip() and not line.startswith("#")]
+    total = sum(int(last, 16) - int(first, 16) + 1 for first, last in places)
+    if not total:
+        raise SystemExit(f"{Z80_CODE} has no places: the pieces were made with --from-dump")
+    return total
+
+
+def driver_code(log, expected):
+    """What the reference's log says of the driver's code, or None when it is all of z80_code.txt's bytes."""
+    found = re.findall(r"^the Z80's code: (\d+) bytes in \d+ places, copied by 3F1C1E$", log, re.M)
+    return None if found == [str(expected)] else f"the Z80's code in the reference: {found}, not {expected} bytes"
+
+
 def quiet(scenario, log):
     """What the C's log says of its data and its RAM, or None when it is what it must be."""
     reads = re.findall(r"; (\d+) reads over the bus where they have none", log)
+    found = re.findall(r"^reads over the bus that find nothing, from the hand-over on: (\d+) where there is nothing, "
+                       r"(\d+) past the cartridge, (\d+) that no piece has$", log, re.M)
     outside = re.findall(r"^addresses of the C outside its RAM: (\d+)", log, re.M)
-    if reads != [str(NO_DATA.get(scenario, 0))]:
-        return f"the C's reads with no data: {reads}, not {NO_DATA.get(scenario, 0)}"
+    if reads != ["0"]:
+        return f"the C's reads with no data: {reads}, not 0"
+    known = (NOTHING_THERE.get(scenario, 0), PAST_CARTRIDGE.get(scenario, 0), 0)
+    if found != [tuple(str(count) for count in known)]:
+        return (f"the C's reads where nothing is, past the cartridge and with no piece: {found}, not "
+                f"{', '.join(str(count) for count in known)}")
     return f"the C's addresses outside its RAM: {outside}, not 0" if outside != ["0"] else None
 
 
@@ -238,7 +274,7 @@ def accepted_names():
 
 
 def reference_folder(controls, program=None):
-    options = hashlib.sha256(" ".join(SKIP + COPIES).encode()).hexdigest()[:6]
+    options = hashlib.sha256(" ".join(SKIP + COPIES + Z80_CODE_EXTRA).encode()).hexdigest()[:6]
     return ROOT / "build" / "scenarios" / (f"{stamp(program or REFERENCE, TIMING)}_{options}"
                                            + ("" if controls == CONTROLS else "_" + Path(controls).name))
 
@@ -255,6 +291,7 @@ def main():
     parser.add_argument("scenarios", nargs="*")
     args = parser.parse_args()
     scenarios = choose(args)
+    code_bytes = z80_code_bytes()
     out, exe, program = Path(args.out).resolve(), Path(args.exe).resolve(), Path(args.reference).resolve()
     reference = Path(args.reference_out).resolve() if args.reference_out else reference_folder(args.controls, program)
     for folder in (reference, out):
@@ -268,7 +305,8 @@ def main():
         code, took = run(program, scenario, reference, REFERENCE_EXTRA, controls=args.controls, trace=True)
         if code:
             return scenario, False, f"the reference ended {WHY.get(code, f'with {code}')}", took, 0.0
-        problem = chips((reference / f"{scenario}.log").read_text(errors="replace"))
+        log = (reference / f"{scenario}.log").read_text(errors="replace")
+        problem = chips(log) or driver_code(log, code_bytes)
         if problem:
             return scenario, False, problem, took, 0.0
         if args.reference_only:

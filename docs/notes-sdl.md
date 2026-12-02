@@ -42,6 +42,15 @@ cmake --build build/sdl --config Release --target test_data_assets test_insert t
 ctest --test-dir build/sdl -C Release --output-on-failure
 ```
 
+**The boot's palette comes from the assets.** The BIOS's boot (`ngp/bios.h`) puts 16 bytes of the BIOS's, from FF50B5, 8
+times in 008380-0083FF. `bios.c` no longer has them: the host gives them. `spa` takes them from the assets as it loads
+them (`spa_load`), and does not start if any is missing. `ngpref --boot` takes them from the dump. So **the assets
+must have those 16 bytes with no gap, in every mode of `data_assets.py`**. They are a table of `tools/forms/records.txt`
+(file `bios`, `table_FF50B5`), so they are in the pieces in every mode, and `--check` covers them. Assets extracted
+before it do not have its form: extract them again. `test_bios` (CTest's `ngp_bios`) checks,
+with a made-up palette, that the boot writes the host's bytes and none of its own. The commits from before this
+have the 16 bytes in `bios.c`.
+
 ## Playing
 
 ```
@@ -622,13 +631,101 @@ always goes off through the low battery. **For assets-4**:
   instruction, FF1074. It is worked out from round 21's trace and today's hashes, not from a run.
 - The frames before 2405 are what would be compared. The way out it compares is the wrong one.
 
-Two ways to go, and neither is started:
+Two ways to go. **Sebas approved the first one (30-11-2026)**. It is in the next section:
 - **Add that loop to the frame waits** (FF1E8C to FF1E9A: `runtime/src/frame_waits.c`). Time would pass in it, so the
   conversion would end. It is what fixes it. It changes the C of `Bios_ReadBatt` (a `ngp_frame_wait`) and both sides' runs
   wherever that function runs after the hand-over. So the C is written again, and the reference run again. In `setup`,
   the power off should then be the BIOS's shutdown, some 31 frames later. Other loops of the BIOS that look at
   the chips may have the same problem (`Bios_WaitVBJob`, in the shutdown, which assets-4 leaves out).
 - Leave it, and write it down as a known difference of the frame timing.
+
+## The loops that wait for the time, all of them (a survey for the frame waits)
+
+Read, and looked for with scripts. Nothing was built or run, and nothing was generated.
+
+**How.** The loops were looked for in the code and not in what ran. It has the listing's 49979 instructions and 5789 of
+the BIOS's: from its vectors, its system calls and what the traces of rounds 20 and 21 (108) ran, with all that they
+reach. Three searches, each read by hand:
+1. Each branch back over at most 30 instructions in one piece: 471. In 28, there is a place read that the loop does not
+   change, and no write or call. In 98 there is one too, with writes or calls. Another 37 use no memory (delays,
+   sums).
+2. Branches back of any length up to 2000 bytes inside a function, against the 46 places of the RAM that the
+   interrupts' handlers write by their address (with the code those reach, but not through a register).
+3. The decompiled C (f5k): each loop with a system call or a link's function, and no frame wait, and each `for (;;)`
+   that has no way out and no wait.
+
+**What it cannot see**: a place that a handler writes through a pointer, or that the loop reads through one that
+changes, code the handlers reach through a register, and a loop in more than one piece that does not read one of
+those 46 places. What a system call returns is in the third search only.
+
+| Loop | Waits for | Already a wait? | With frame timing today, on both sides |
+|---|---|---|---|
+| `WaitSomeFrames` (200115, 200121) | `FrameInc`, the vertical blank | yes | right |
+| `WriteZ80CmdWait` (3F1956), `WriteZ80SndCmd` (3F1977), `WaitForZ80Tick` (3F1CAA) | the Z80 | yes | right |
+| `Bios_WaitVBlank` (FF1142, FF1157), `Bios_ShortWait` (FF1A6F) | the K2GE's vertical blank, and a delay | yes | right |
+| `Bios_RunObjects` (FF35EC), `Bios_BootLogo` (FF53E4, FF53F0, FF53FD) | the BIOS's interrupts | yes | right (only before the hand-over, or in its logo) |
+| HALT (`Bios_Sleep`, FF1127) | any interrupt | yes: HALT is one | right |
+| **`Bios_ReadBatt` (FF1E9A)** | the A/D's interrupt, 2FFFFh turns at most | **no** | **the reading was 0: it is a wait now (below)** |
+| **`Bios_WaitVBJob` (FF1F88)** | the BIOS's own vertical blank handler, FFFFFh turns at most | **no** | it gives up, and what follows starts too soon. After the hand-over, only `Bios_Shutdown` calls it, and assets-4 leaves that out. The boot's calls are before the hand-over, with the console's timing |
+| **`Comm_Init` (23C616, 23C61B), `Comm_RecvWait` (23C6CB, 23C6CF)** | the link to be free or a byte, or `FrameCounter` over 1Eh, which the vertical blank counts | **no** | **neither can come: no time passes.** The C goes round for ever (a window would freeze). `ngpref` stops after 20000000 instructions. Only with a link: none of the 54 runs them. **Piece 19** |
+| `Comm_Init`'s other loop (it sends) | room in the BIOS's send buffer | no | no time is needed in MAME's model: a byte is sent when it is written, and its interrupt is taken at the next EI. A model of the link that takes time would need a wait here |
+| **`LinkDisconError` (23C694)** | nothing: it stays there for good, and keeps the watchdog quiet | **no** | as the link's: the C goes round for ever. **It cannot be only a line in `frame_waits.c`**: its branch is not conditional, and `tlcs900/function.py` looks at the waits only in the conditional ones. MAME's side would wait, and the C would not. That file has to change first |
+| **after the power off (2001FD)** | nothing: a jump to itself | no | the same. Only if the shutdown came back. With assets-4, nothing gets there. A wait there also needs a change in `ngpref`, which does not count a jump to its own address as one going back |
+| `Bios_PowerInt` (FF18DA to FF18E4: 250 turns), `Bios_Shutdown` (FF2924), `Bios_FlashErase` (FF7360) | delays after a change of the hardware | no | they take no time. Nothing looks at how long they took but the code after them. The first one comes before a battery reading, and only when the word at B4 is not 0Ah. In round 21's trace it only ran in `setup`, in the boot's bank |
+| the flash's polls: `FlashWriteByte`, `FlashEraseBlk`, `Bios_FlashTestB` (3), `Bios_DrawSprChr`'s (FF7037, FF706E), `Bios_FlashErase` (FF70B6) | the chip to end | no | nothing to wait for in the board's model (MAME's): the command is done when it is written, and the first turn finds it |
+| `Bios_RTCGet` (4 loops) | two readings of the clock that are the same | no | the first two are the same, as no second goes by between them |
+| `Gbl_FrameLoop`, the object loop (`EntryPoint`) and the menus' | the frame | by what they call (`WaitSomeFrames`) | right |
+
+**Nothing in a normal game reads a battery of 0.** Every 600 frames, the vertical blank only **starts** a reading
+(`Bios_BattRdLow`) and goes on. The conversion ends while the game waits for its frame, and its interrupt
+(`Bios_BattADCInt`) keeps the voltage (3FFh: always full). The test after the start uses the one before. `ngp_bios_boot`
+leaves the first one full, as the BIOS does. Only these call `Bios_ReadBatt`: the power button's interrupt, the boot and the
+shutdown. `spa`'s window has no power button. So with no script, it does not get there after the hand-over.
+
+### The battery's loop, as a frame wait
+
+One line in `frame_waits.c`: FF1E9A, the branch back of `Bios_ReadBatt`. It is the address of the branch, as in the others.
+- **How long it waits**: what the conversion takes. `Bios_BattRdHigh` writes 04h to 6Dh (one channel, the fast mode), and
+  both MAME's `tmp95c061.cpp` and the runtime's chip take **160 clocks**. So it takes **20 steps of 8**, or a few more if
+  an event cuts some (a line's start, for example). Then the interrupt is taken (level 6, and the loop runs with IFF at
+  6), clears bit 7 of 6F89, and the next turn ends the loop. It is far from its limit of 2FFFFh turns. With the
+  console's timing it is the same 160 clocks, rounded up to a whole turn of the loop.
+- **Why it is right**: the conversion's end is the only thing it waits for. The time that passes is what the device takes,
+  and no number of it is made up.
+- **What changes**: on MAME's side, time passes at each of those branches. In the C, `Bios_ReadBatt` gets a
+  `ngp_frame_wait()` there. **The C has to be written again.** Where the function does not run after the hand-over, nothing
+  changes.
+- **`setup`, worked out before any run with it: it goes off in 2436 or 2437, and never in 2435**, and the first
+  instruction is FF27A2 and not FF1074. The NMI comes as 2405 starts. 2405's vertical blank handler gets in before the first
+  reading (a trace of the reference shows it), so it does not count yet. `Bios_PowerInt` reads the battery
+  twice (40 steps in all), finds it full, and sets `PwrHoldFlg`. From 2406 on, each vertical blank counts one, so the 31st
+  (1Fh) is 2436's, which sets bit 7 of `User_Shutdown`. Then either the game's frame loop makes the system call 0 in 2436, or
+  2437's `Bios_VBlankInt` calls the shutdown. Round 20's run with the console's timing fits: its Z80's RAM changes
+  every frame up to 2436.
+- **It needs the reads past the cartridge to be known ones.** With the battery full, `Bios_PowerInt` goes on to read 9FFFF8
+  and 9FFFF7 (once each), past this 2 MB cartridge. No scenario got there before. They are counted as reads past the
+  cartridge ("The reads over the bus that find nothing", above), and `tools/run_scenarios.py` knows setup's 2.
+
+**Checks**, with the C written again and both programs built:
+1. The C of `Bios_ReadBatt` has one `ngp_frame_wait()`, in that loop, and no other function changes. If another one does,
+   send the difference. The structure test gives 0 problems, and finds every fault.
+2. `setup` with `--trace` on MAME's side: **FF1EA7 to FF1EB7 must not be there any longer**, nor FF1E5C (the low battery's
+   way out), and **FF27A2 must be**. `--power-off FF27A2 --power-off FF1074` must say FF27A2 and **2436 or 2437, the same on both sides. 2435 is a failure.**
+   **If it is another one, this is wrong somewhere: say which.**
+3. With assets-4's C, both sides say the same frame, and the comparison's rule (piece 11) passes. With the C from before
+   it, the program goes on into the BIOS's shutdown. Its loop in `Bios_WaitVBJob` still gives up, and it starts the
+   BIOS's driver, so **it stops with `--sound-driver`'s check** (above; with no `--other-drivers-on-mame`).
+4. `frame waits taken` in `setup`'s log goes up. Each `Bios_ReadBatt` is at least 20 of them. After that, its run is another
+   one, so the totals cannot be compared.
+
+**The references.** `frame_waits.c` is in `analysis_key`, so the analysis is done again (and the C written), and `ngpref` is
+built again, so `tools/run_scenarios.py` makes every reference again. **Of the 65, only `setup` can change**: of their
+traces (`ref_26`), only `setup`'s has the give-up exit (FF1EA7) and `Bios_PowerInt` (FF1898), and its script is the only
+one that presses the power button. `ReadBatt` ran in all of them, but in the boot, before the frame waits are used.
+**Each of the other 64 must give the same hashes as before, in state, picture and sound.** If one does not, something
+else changed. (`setup_japanese` turns the console off too, so it changes as `setup` does: it is not one of the 65.)
+`setup.nv` (`--save-nvram`) comes from that run too: what it keeps can change, and all the rest start from it. **Keep the
+`setup.nv` of today for them, and compare a new one with it apart.** Changing both at once would mix two changes.
 
 ## The ROM independence (after the merge of both sessions, 29-11-2026)
 
@@ -711,7 +808,7 @@ asked for before and at the time of the start's write to its port. With each of 
 | an unknown command (the NMI's, the streams') | what the C does with it, as the driver: only the two switches above can have no place to go | - |
 | `z80_block` with the IRQ's line never lowered, or a main loop that never ends | it goes round for ever. It does not go on in silence | as the driver's, but for the time |
 | `ngp_sound_start` | forgets an NMI that was asked for with the Z80 stopped | as MAME's reset |
-| `ngpsound.cpp`, `--decompiled-sound` | **with no `--sound-timing`, or with a driver that is not the game's in the RAM, MAME's Z80 runs, and it says nothing** | a run can be taken for the C's and not be (assets-6's part) |
+| `ngpsound.cpp`, `--decompiled-sound` with MAME's TMP95C061 | with a driver that is not the game's in the RAM, MAME's Z80 runs, and it says nothing. With `--run-decompiled` the run stops (below) | a run can be taken for the C's and not be |
 | `ngpsound.cpp`, `--sound-timing` with another driver | MAME's Z80 with no model, with no message: the BIOS's driver | as it must for the BIOS's |
 | `spa`, the Z80's start | the C runs, whatever is in the RAM | **no**, when it is not the game's driver |
 | `spa`, with no sound C | no sound. It says so as it starts | - |
@@ -719,6 +816,134 @@ asked for before and at the time of the start's write to its port. With each of 
 
 The call at 02D2 and the two F000-F007 rows were read in the C. Whether the driver ever gets to the last one was
 not looked for with a run.
+
+## The Z80 driver with no code in the assets (`--sound-driver`, `--z80-code`: assets-6)
+
+Nothing of this has been built or run. assets-6 leaves the driver's code out of the assets: the Z80's RAM has zeros
+there, and `pieces/z80_code.txt` says where. The sound C needs none of it. Two checks did.
+
+**`ngpref_decompiled --run-decompiled --decompiled-sound --sound-driver NAME ADDRESS`** (the address is the Z80's, in
+hexadecimal) knows the game's driver by a piece of the assets: all of its bytes must be at that address in the RAM. It
+has to be one that the driver only reads. The bytes are the loaded piece's, and no file has them. For this game:
+
+```
+--sound-driver SndDrv_StreamCm 0381
+```
+
+- **From the hand-over on, each start of the Z80 must find it. If not, the run stops** (status 2): "the Z80 starts
+  with a driver that is not the game's", and the frame. MAME's Z80 no longer runs in its place in silence. Up to the
+  game's first start of the Z80, it runs the BIOS's driver, as it did.
+- **With no `--sound-driver`** it knows the driver by the first bytes in `timing.txt`, as before: they are its
+  code, so it needs the pieces of `--from-dump`. If they are not there, it stops as well. `--decompiled-sound` with
+  neither option is refused (status 1). It used to run MAME's Z80 all along.
+- Also refused: a name that is no piece, a piece with nothing but zeros (it would be found in an empty RAM) or that
+  does not end inside the RAM, and the option without `--run-decompiled` and `--decompiled-sound`.
+- `ngpref` and `ngpref_decompiled` with MAME's TMP95C061 still know it by `timing.txt`, as the real driver is there. In the
+  second one, with `--decompiled-sound`, a RAM with another driver still goes to MAME's Z80 in silence.
+- **It stops the BIOS's driver too.** The C from before assets-4 loads it in `Bios_Shutdown`, if it gets there: that run
+  now stops. `spa` does not look at which driver it is.
+
+**`ngpref --z80-code PC FILE`** (off by default) is for the reference, to compare with a C whose RAM has zeros there:
+
+```
+--z80-code 3F1C1E assets/pieces/z80_code.txt
+```
+
+- A byte of the shared RAM is hashed as 0 **if it is in the file's places and its last write was by the instruction at
+  PC** (the LDIR of `CopyZ80Data`), in the state's hash and in the sound's second one. The LDIR's other bytes, the
+  driver's tables and the instruments, are hashed as they are.
+- Any other write makes it an ordinary byte again: another instruction, the BIOS, the micro DMA, an interrupt's pushes,
+  a script's poke, and **MAME's Z80**. That one does not write over the bus, so `ngpsound.cpp` tells it
+  (`ns_watch_ram`). Without it, a driver that wrote over its own code would be hashed as 0, and that would hide it.
+- No byte is left out of any frame. Nothing is added to the hash: with no option, and with a file that has no places
+  (the pieces of `--from-dump`), every hash is today's, by the code.
+- The C's side hashes its RAM as it is. `ngpref_decompiled --run-decompiled` takes the option, so that both sides can
+  have the same ones: it follows it up to the hand-over, where there must be no such byte (if there is, the run
+  stops). After that there are no marks. `spa` does not have the option, and does not need it.
+- Refused: another PC that is no number, a file that cannot be read, a line that is not `FIRST LAST` in order, inside
+  0000-0FFF and with none in common with another (it says which line), the option twice, and `--run-translated` or
+  `--run-functions`.
+- At the end, both print the places and their bytes. Only the original's run prints how many are hashed as 0 in the last
+  frame, and how many times one was written by something else. **0 and 0 in a run with music means that it did
+  nothing**: the PC or the file is wrong, or the file has no places.
+
+**What it cannot see**:
+1. A second copy of the driver that the C does not make, or makes late, when no other byte is changed by it. The
+   first one shows in the tables. Nothing counts these copies, as the C makes them as any other copy of data.
+2. A 0 written over one of those bytes on one side only, as with `--copied-code`.
+
+**The state's references of the 54 have to be made again with it**, as with `--copied-code`: with both at once, it is only one time.
+
+`test_z80_code` (CTest's `ngp_z80_code`) has the two sides of a copy of a made-up driver. Each byte of the 4 KB is changed
+on one side. Every byte of the copy is written over by five writers, and then copied again. It also tries 16 wrong
+files, the wrong arguments, a file with no places and no option.
+
+**`tools/run_scenarios.py` runs the scenarios that way**: the pieces are made with no `--from-dump`, the reference
+gets `--z80-code 3F1C1E assets/pieces/z80_code.txt`, and the C gets the same and `--sound-driver SndDrv_StreamCm 0381`.
+It stops when `z80_code.txt` has no places (pieces made with `--from-dump`, which would prove nothing of it), and a
+reference's run counts only when its log says all of that file's bytes. Its references are new: from the driver's
+load on, their state's and sound's hashes take those bytes as 0.
+
+## The reads over the bus that find nothing (`ngp/no_data.h`)
+
+Nothing of this has been built or run.
+
+**What went wrong.** With no dump, `decompiled_run` put `cartridge_size` at 0. Then a read past this 2 MB cartridge, in
+the second chip's window, was looked up in the assets and counted as missing. test_stage1 had 19445 of them, and the
+log gave the first as 4E196E. That was the board's own number, 200000 and the offset 2E196E. **On the bus it is 8E196E.**
+The log has only that first one: the rest may be something else.
+
+**Now the board knows the cartridge's size with or without its dump.** Past its end a read is 0, with no lookup in the
+assets. It is not missing, over the bus or in the C's `DATA` reads (one of those used to stop the run there, and the
+original reads 0). Then, **a byte that the cartridge or the BIOS has and no piece does ends the run** (status 2, as a
+fault), over the bus too, where it was a 0 and the program went on. The message has the bus's address and the function
+that started last, when the C was written with `--trace-functions`. A byte programmed outside the save area reads the
+old one to count `flash_lost`: that is not the program's, so it is not counted and does not stop (with no piece it is 0,
+as before).
+
+**At the end of a run**, `ngpref`, `ngpref_decompiled` and `spa` print every read over the bus that found nothing, from
+the hand-over on. There is a total of each kind, and then a line for each 64 KB and kind, with the bus's addresses:
+
+```
+reads over the bus that find nothing, from the hand-over on: 0 where there is nothing, 19445 past the cartridge, 0 that no piece has
+  8E0000-8EFFFF, past the cartridge: 19445 reads, from 8E196E to 8E196E; the first at 8E196E, by 39F12E
+```
+
+(the lines are an example: **nobody has seen those addresses or that count in one block**.) "By" is, in MAME's
+run, the instruction that was running, and in the C's, the function that started last, or "what is not known". The
+first kind had no count anywhere before. The reads of the C's `DATA` and `TABLE` macros do not go over the bus, so
+they are not in it. `ngpref`'s own reads of the code it lists or disassembles are. MAME's and the C's counts need
+not be the same for that.
+
+### What each kind of address gives, and where that comes from
+
+| Address | Here | In MAME | The source |
+|---|---|---|---|
+| 0000C0-003FFF, 00C000-1FFFFF, 400000-7FFFFF, A00000-FEFFFF | 0 | nothing is in the map, so it reads the map's value for that, 0 unless the driver changes it | `ngp.cpp`, `main_mem`: no entry there, and nothing that changes the value (read here). That it is 0 with none is **MAME's core, which is not in this repository** (`stub/emu.h` says it) |
+| 800000-9FFFFF with a cartridge of 2 MB or less, and the rest of 200000-3FFFFF past a smaller one | 0 | what the cartridge's 4 MB were made with | `ngp.cpp`: `load_ngp_cart` always makes 400000h bytes and loads the file at their start, whatever its size, and `machine_start` puts the second half at 800000-9FFFFF (read here). That new memory is 0 is **from MAME's core, not here**: I know of no other value, but did not read it |
+| the flash's IDs: 4 bytes at each of 0, 7C000, FC000 and 1FC000 of each chip's window | the board's, with a chip there or none | the same memory, changed by the flash's commands | `ngp.cpp`: `machine_start` and `flash_w` |
+| no cartridge in the slot | 0 | nothing is in the map (`unmap_read`) | `ngp.cpp`, `machine_start` |
+| what the cartridge or the BIOS has, with no piece | **stops the run** | the dump's byte | - |
+
+**The reference does not check any of it on its own.** It runs MAME's CPU on this same board (`machine.c`), not on MAME's
+map. So if both sides read 0 past the cartridge, they share one assumption. `test_flash` compares the flash's writes with a copy
+of `ngp.cpp`'s code, and not these reads. To check it apart, MAME itself would have to run the same scenario, or its
+core's source would have to be read (the cartridge's memory, and what the map gives where it has nothing). What the
+real console has there, with no second chip, was not looked for, and may be neither.
+
+`test_no_data` (CTest's `ngp_no_data`) has boards of 512 KB, 2 MB and 4 MB with no dump, whose assets miss one byte in
+4096. It reads both sides of each edge, and one address in 17 of the 16 MB. Each read must be counted as what it is, and
+only a missing byte may reach the host, with the bus's address. It also has a byte programmed outside the save area,
+the same read with the dump, and the lines. `test_tables` has the same ends in `DATA` and over the bus.
+
+**`tools/run_scenarios.py`** takes the C's run as quiet only with 0 reads that no piece has (one would have ended it),
+and with the reads past the cartridge that it knows (`PAST_CARTRIDGE`: test_stage1's 19445, which were counted as
+missing before, and 0 in the rest), and the reads where nothing is that it knows (`NOTHING_THERE`: test_stage1's
+222691, and 0 in the rest). test_stage1 is level 0F, whose objects read past their tables: the original reads
+the same 0s there (its hashes are the reference's), and where each read comes from was not followed.
+
+The list takes 18 KB of memory, in every host that links the board. That is a check's, and a port for a small chip
+can leave it out.
 
 ## The speaker's DC blocker (29-11-2026, from Sebas playing it)
 

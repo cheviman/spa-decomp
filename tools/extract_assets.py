@@ -3,9 +3,9 @@ Name:        extract_assets.py
 Description: the cartridge's binary files (the ones Valley Bell's disassembly includes whole) and the data the
              listing holds that has a form of its own, cut from the player's own cartridge dump, as they are and
              in forms one can edit, and the check that the edited forms build the cartridge's bytes back exactly
-Version:     0.8.1
+Version:     0.9.0
 Created:     28-11-2026
-Modified:    30-11-2026
+Modified:    01-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -48,6 +48,13 @@ The small tables and records that are left are tables/FILE.txt, a section a tabl
 tools/forms/records.txt says where each one is, its layout, what reads it, and the bytes nothing reads), and so are
 the BIOS's few that the game reads after the BIOS hands over to it, from the player's BIOS dump (64 KB, CRC32
 6EEB6F40).
+An extraction is written to --out/.extracting first, then moved in, and extracted.txt is written last, beside the
+forms: the list's format, the versions of this tool and of tools/forms' modules, records.txt's SHA-256, then each file
+it wrote as 'file SHA-256 SIZE PATH' (all of them but pieces/; nothing of the dump). It is how an edited form is told
+from one the tools read wrong. The list is taken away before the first file is moved in, so a cut extraction leaves
+none. A file already in --out is only written over when it is as the list says, or the same as the new one: if any is
+not (an edit, or a file of an extraction with no list), nothing is written, and it says which. An edited form is
+carried to a new extraction by hand, in another folder.
 With --check, nothing is written: each file is built back from its form and compared with the dump's bytes
 at its address (a tile set from its PNG and its count in tiles.txt, the rest from their text, WAV or raw
 copy, a run of the listing's data from its text or PNG). A file missing, a picture of the wrong size or an index above 3, a text
@@ -59,8 +66,11 @@ count of each form and of the failures. It exits 1 if there is any failure, else
 """
 import argparse
 import bisect
+import glob
+import hashlib
 import os
 import re
+import shutil
 import struct
 import sys
 import zlib
@@ -379,6 +389,110 @@ def stray_files(out_dir, runs, tables):
 				strays.append(f"{folder}/{name}")
 	return strays
 
+
+def tool_versions():
+	"""[(what, version)]: the list's format, this tool's version and each module's of tools/forms (their Version
+	lines), and records.txt's SHA-256 (the tables' layouts): what the forms of an extraction are made with."""
+	found = [("format", str(EXTRACTED_FORMAT))]
+	tools = os.path.dirname(os.path.abspath(__file__))
+	for path in [os.path.abspath(__file__)] + sorted(glob.glob(os.path.join(tools, "forms", "*.py"))):
+		with open(path, encoding="utf-8") as f:
+			version = re.search(r"^Version:\s*(\S+)", f.read(), re.M)
+		found.append((os.path.relpath(path, tools).replace(os.sep, "/"), version.group(1) if version else "none"))
+	found.append(("forms/records.txt", file_sha256(os.path.join(tools, "forms", "records.txt"))))
+	return found
+
+
+def file_sha256(path):
+	with open(path, "rb") as f:
+		return hashlib.sha256(f.read()).hexdigest()
+
+
+def extraction_files(folder):
+	"""The paths (with /) of the files in an output folder that an extraction writes: all of them but pieces/ (the
+	runtime's build, tools/data_assets.py's), the list itself and a cut extraction's folder."""
+	found = []
+	for top, folders, names in os.walk(folder):
+		if top == folder:
+			folders[:] = [name for name in folders if name not in ("pieces", EXTRACTING)]
+		for name in names:
+			path = os.path.relpath(os.path.join(top, name), folder).replace(os.sep, "/")
+			if path not in (EXTRACTED, EXTRACTED + ".partial"):
+				found.append(path)
+	return sorted(found)
+
+
+def read_extracted(out_dir):
+	"""(the versions, {path: (size, SHA-256)}) of out_dir's extracted.txt: the files the last extraction wrote, as it
+	wrote them. None when there is no list, or it cannot be read."""
+	versions, files = [], {}
+	try:
+		with open(os.path.join(out_dir, EXTRACTED), encoding="utf-8") as f:
+			for line in f:
+				line = line.rstrip("\n")
+				if not line or line.startswith("#"):
+					continue
+				kind, _, rest = line.partition(" ")
+				if kind == "version":
+					what, _, version = rest.rpartition(" ")
+					versions.append((what, version))
+				elif kind == "file":
+					sha, size, path = rest.split(" ", 2)
+					files[path] = (int(size), sha)
+				else:
+					return None
+	except (OSError, ValueError):
+		return None
+	return (versions, files) if versions else None
+
+
+def install(out_dir, staging):
+	"""Moves an extraction from 'staging' into out_dir and writes extracted.txt last. A file in out_dir is only written
+	over when it is as the list says it was extracted, or the same as the new one: if any is not (an edit, or a file
+	with no list), it stops before it writes anything, with the names. Taking the list away first means that an
+	extraction cut while it moves leaves none."""
+	listed = read_extracted(out_dir)
+	files = extraction_files(staging)
+	kept = []
+	for path in files:
+		target = os.path.join(out_dir, path)
+		if os.path.isdir(target):
+			kept.append(f"{path} (a folder)")
+		elif os.path.exists(target):
+			sha = file_sha256(target)
+			if not (listed and listed[1].get(path, (0, None))[1] == sha) and sha != file_sha256(os.path.join(staging, path)):
+				kept.append(path)
+	if kept:
+		shutil.rmtree(staging)
+		sys.exit(f"{len(kept)} files of {out_dir} are not as {EXTRACTED} says they were extracted"
+			+ (" (there is no list)" if listed is None else "") + ": nothing was written\n" + "\n".join(kept[:20])
+			+ (f"\n... and {len(kept) - 20} more" if len(kept) > 20 else ""))
+	list_path = os.path.join(out_dir, EXTRACTED)
+	if os.path.exists(list_path):
+		os.remove(list_path)
+	lines = []
+	for path in files:
+		target = os.path.join(out_dir, path)
+		os.makedirs(os.path.dirname(target), exist_ok=True)
+		os.replace(os.path.join(staging, path), target)
+		lines.append(f"file {file_sha256(target)} {os.path.getsize(target)} {path}")
+	shutil.rmtree(staging)
+	left = sorted(set(listed[1]) - set(files)) if listed else []
+	with open(list_path + ".partial", "w", encoding="utf-8", newline="\n") as f:
+		f.write("# The files tools/extract_assets.py wrote, as it wrote them: the versions it made them with, then "
+			"'file SHA-256 SIZE PATH'. Nothing of the dump\n")
+		f.write("".join(f"version {what} {version}\n" for what, version in tool_versions()))
+		f.write("".join(line + "\n" for line in lines))
+	os.replace(list_path + ".partial", list_path)
+	print(f"{EXTRACTED}: {len(lines)} files" + (f"; {len(left)} of the last list's are not written by this "
+		"extraction, are left as they were and are in no list: " + " ".join(left[:20]) if left else ""))
+
+
+# the list of the files an extraction wrote (assets/extracted.txt), its format, and the folder in the output where an
+# extraction is written before it is moved in
+EXTRACTED = "extracted.txt"
+EXTRACTED_FORMAT = 1
+EXTRACTING = ".extracting"
 
 RUN_FOLDERS = {"script": "scripts", "text": "texts", "data": "data"}
 RUN_HEADERS = {
@@ -861,8 +975,12 @@ def main():
 			f"of others and {sum(length for _, length, _ in gaps)} in no form; {len(failures)} failures")
 		sys.exit(1 if failures else 0)
 
+	# (written in a folder of its own first, and moved in by install(), which never writes over an edit)
+	final_dir, out_dir = out_dir, os.path.join(out_dir, EXTRACTING)
+	if os.path.isdir(out_dir):
+		shutil.rmtree(out_dir)
 	widths = level_widths(rom, symbols)
-	sprite_tiles = next((rom[a - CARTRIDGE_BASE:a - CARTRIDGE_BASE + n] for a, n, p, _ in entries
+	sprite_tiles =next((rom[a - CARTRIDGE_BASE:a - CARTRIDGE_BASE + n] for a, n, p, _ in entries
 		if p == "sprites/Tiles.bin"), b"")
 	tile_sets = []
 	written = {}
@@ -925,6 +1043,8 @@ def main():
 	with open(tiles_txt_path, "w", encoding="latin-1", newline="\n") as f:
 		for path, n in tile_sets:
 			f.write(f"{path} {n}\n")
+	install(final_dir, out_dir)
+	out_dir = final_dir
 
 	print(f"tile sets as PNG: {len(tile_sets)} ({sum(n for _, n in tile_sets)} tiles)")
 	print(f"maps as text: {written.get('map', 0)}")

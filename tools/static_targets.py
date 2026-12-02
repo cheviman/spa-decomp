@@ -3,9 +3,9 @@ Name:        static_targets.py
 Description: where the program's jumps and calls through memory or a register go, found in the code and its tables,
              with no trace: the system calls, the vectors in RAM and the BIOS's code they reach, the objects'
              routines, and the jumps through a table or a variable
-Version:     0.3.0
+Version:     0.3.1
 Created:     29-11-2026
-Modified:    29-11-2026
+Modified:    01-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -523,11 +523,12 @@ def table_places(code, write):
 	return {place: read_long(image, place) & 0xFFFFFF for place in places}
 
 
-def vector_targets(code, vectors, table_writes=(), data=()):
+def vector_targets(code, vectors, table_writes=(), data=(), scan=None):
 	"""{vector: {target: [where it is written]}} of the vectors in RAM (their addresses, 4 bytes each). 'data' are the
 	program's tables ((start, length) of each): a vector's address in one, with no TableWrite that reads it there,
-	stops the generation, as a store through it would not name the vector."""
-	image = code.image
+	stops the generation, as a store through it would not name the vector. 'scan' is the memory that search reads all
+	of the tables through (default: the code's), apart from what the TableWrites read."""
+	image = scan or code.image
 	found = {vector: defaultdict(list) for vector in vectors}
 	first, last = min(vectors), max(vectors) + 4
 

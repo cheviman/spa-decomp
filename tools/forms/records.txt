@@ -754,6 +754,7 @@ file past_the_tables
 file bios
 FF1284   48 level_registers    # the registers of the interrupts' levels, and the BIOS's copy of each in the RAM, by the number the game gives (Bios_IntLvSet)
 FF279E    4 ids16              # the address the system calls push as their return's: its high word, then its low one (Bios_SysCallInt)
+FF50B5   16 ids16              # the BIOS's first set of monochrome palettes, 8 colours, which its boot puts 8 times in 008380-0083FF (Bios_LoadPalSet): the runtime's boot takes them from here (ngp/bios.h)
 FF5741    2 numbers16          # two bytes of the logo's: the C of the BIOS's boot has them as a table, which it does not read
 FFE1DA    4 pointers4          # the start address in the BIOS's own header, which it takes with no cartridge: before the hand-over only (Bios_UseBiosHdr)
 FFE242    2 ids16              # its catalog number (Bios_UseBiosHdr, Bios_SameCart)

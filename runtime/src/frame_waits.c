@@ -10,9 +10,9 @@
  *    license:BSD-3-Clause
  *    The loops of the listing and of the BIOS's code the program runs that write no memory and call nothing,
  *    of at most six instructions, and that read what something else changes: the VBLANK handler (FrameInc),
- *    the Z80 (the shared RAM, the communication byte) or the BIOS's interrupt handlers; and the BIOS's delay
- *    loop. The others such loops are the game's own work (searches of a table, a division by subtraction, a
- *    sum), which takes no time.
+ *    the Z80 (the shared RAM, the communication byte) or the BIOS's interrupt handlers (the battery's reading
+ *    among them: the A/D's end); and the BIOS's delay loop. The others such loops are the game's own work
+ *    (searches of a table, a division by subtraction, a sum), which takes no time.
  */
 
 #include "ngp/frames.h"
@@ -27,6 +27,7 @@ const uint32_t ngp_game_frame_waits[] =
 	0xFF1A6F,       /* the BIOS: NOP; NOP; DJNZ BC, a delay */
 	0xFF1142,       /* the BIOS: BIT 6, (8010h); JR NZ: until the K2GE's VBLANK ends, or XDE3 runs out */
 	0xFF1157,       /* the BIOS: BIT 6, (8010h); JR Z: until the K2GE's VBLANK begins, or XDE3 runs out */
+	0xFF1E9A,       /* Bios_ReadBatt: BIT 7, (6F89h); JR NZ: until the A/D's interrupt keeps it, or XBC runs out */
 	0xFF35EC,       /* the BIOS: CP (64E6h), 0; JR NZ */
 	0xFF53E4,       /* the BIOS: BIT 7, (6DA2h); JR Z */
 	0xFF53F0,       /* the BIOS: CP (4E01h), ...; JR C */

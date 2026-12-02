@@ -1430,27 +1430,83 @@ they come from is the same). The 65 run 39108 of the listing's 49979 instruction
      SetFGCellGone and Obj_HbFloorChk): the new C is right, and the old one was not. Not every change was read there.
    - 65 of 65 scenarios against `ref_26` (`setup` up to 2404). The assets' pieces are the same.
 
-   There are 280 more partial writes (6308 before, 6588 now): flags-16, the next one for them, is to take some away. Not
+   There are 280 more partial writes (6308 before, 6588 now): flags-16 took 752 of them away (5836, in 3b below). Not
    followed: `exit_live` is not at its last value, with or without these changes.
-3. The runtime's chips beside MAME's are now compared when both are done, so no count is false (609 before, in 4
-   scenarios). One planted fault was not found (an input that a second one hides in the same write). A piece that
-   compares at each input is written, not built or run, and **the counts are not a check until it is**.
+3. **The runtime's chips beside MAME's: closed on 1-12-2026 (console-decomp's `ngpref.cpp`).** An input that comes in
+   the middle of a part (a step of the time, a register's write or a micro DMA that MAME's chip has done and the
+   runtime's has not) is now compared twice: what it changes (the lines, `nmi_state`, `check_irqs`, INT0's, INT4's and
+   INT5's requests, timer 0's changes) as it comes, and everything when both chips are done. Before, only the second:
+   an input that a second one hid in the same part was not seen (`setup --chips-wrong level 1` gave 0). With the sound's
+   model of 1-12-2026, every input in a part is alone in a step, but for setup's write to TFFCR (the driver's start:
+   INT5 cleared, then raised). The log says how many inputs were compared as they came, how many another followed in
+   the same part, and where the first of those is. Checked with ref_26's options, 15 runs (`setup`, `rooms_duel` and
+   `special_ring`; 12 with a planted fault), each as it was predicted before the run, with the hashes the same:
+   - with no fault, every count 0, and 1403, 6089 and 18344 inputs compared as they came (setup: 1 followed, place 1,
+     in the write at frame 1848);
+   - **`setup --chips-wrong level 1`, the fault that was missed: 1 state**, at that write ("level: MAME 00000000,
+     runtime 00000001");
+   - `level 2` (38631 states and 1 interrupt check), `request 1`, `2` and `3` (1 each), `request 1404` (none: there are
+     1403 places), `rooms_duel` `request 1` (1) and `level 1` (10692), and the four faults of before (`step`, `input 1`
+     and `2`, `port`: 1 each).
+
+   Not checked by a fault: `nmi_state`, `check_irqs`, INT0's and INT4's requests and timer 0's changes (every input in a
+   part is INT5's), and the micro DMA (no run has one). The other scenarios get the new line when the whole reference is
+   made again (the closing): there, the inputs compared as they came must be all those in parts, and none followed but
+   in setup.
 4. Scenarios: `drown_4-1` never gets to the bubble, and the corkscrew's first entrance needs its speed poked (its comment
    has to say so). Their scripts, the trials' and the Japanese ones are not in `tests/controls` yet. The comments of
    `rooms_puzzle`, `rooms_trial`, `rooms_ranking` and `trial_end` say things that the scripts do not do: no puzzle is
    finished or viewed, ADVANCED and the RANKING are not opened, and no letter of a name is typed. The link (2971
    instructions) has no scenario: no program here has a second console.
-5. A read of the cartridge where the assets have nothing gives 0 and goes on (19445 in `test_stage1`, 0 in the other
-   scenarios). An edited save can get there. The stop for it is written, not applied.
+5. **A read with no data: closed on 1-12-2026 (pieces 58 and 63).** The board knows the cartridge's size with or without
+   its dump: past its end a read is 0, as MAME's, and is not missing. A byte that the cartridge or the BIOS has and no
+   piece does **ends the run** (status 2, with the bus's address), over the bus too, where it was a 0 that went on. At
+   the end of a run, `ngpref`, `ngpref_decompiled` and `spa` list every read over the bus that found nothing from the
+   hand-over on, by kind (nothing there, past the cartridge, no piece) and by 64 KB. `tools/run_scenarios.py` takes the
+   counts it knows (`PAST_CARTRIDGE`, and `NOTHING_THERE` from piece 63). In s7: CTest 18 of 18 (`ngp_no_data` new), 65
+   of 65 against ref_26; 64 scenarios with 0 of all three; test_stage1 (level 0F, whose objects read past their tables)
+   222691 where nothing is, 19445 past the cartridge (in three blocks: 860309, 8E196E and 9A0109) and 0 with no piece.
+   Where each of test_stage1's comes from was not followed (its hashes are the reference's). What MAME gives past the
+   cartridge and where its map has nothing (0) is MAME's core, not read here. A stop over the bus in a real scenario is
+   only checked by CTest, at the board.
 
 6. **`spa` (`game/`) was changed and not played since** (the save's file, the messages, the speed of its sound). It was built
    after the sound's change (30-11-2026) and, with no window, its picture and its samples are the reference's in every
    frame from the hand-over on, in 7 scenarios (attract, boss_1-2, chaotic_space, debug_menu, neo_south_island,
    rooms_options and true_ending). The other 58 were not run with it.
+7. **The Z80's code out of the assets (pieces 59, s8, and 62, s11).** `ngpref_decompiled --run-decompiled
+   --decompiled-sound` stops when the Z80 starts after the hand-over with a driver that is not the game's
+   (`--sound-driver PIECE ADDRESS`, or timing.txt's first bytes), so MAME's Z80 never runs in the C's place; and
+   `--z80-code 3F1C1E FILE` hashes the driver's code as 0 on the reference's side. Checked on neo_south_island, with
+   pieces made with no `--from-dump` (1895 bytes of the Z80's code in 124 places, all hashed as 0 in the last frame): the
+   reference with no new option is ref_26 byte for byte; with `--z80-code`, only its picture is ref_26's; **the C with
+   those pieces gives that reference's three files byte for byte**; the C stops (status 2) with the wrong piece and with
+   none, and refuses a name that is no piece. CTest 19 of 19 (`ngp_z80_code` new). Since s11 (piece 62) the scenarios
+   run on pieces made with no `--from-dump` (`stage.py --pieces=--exact`), `run_scenarios.py` stops before any run when
+   `z80_code.txt` has no places, and a reference's run counts only when its log has all 1895 bytes. The whole reference
+   was made again with these options (`ref_62`): the 65 of s11's C against it, 65 of 65. Against `ref_60`, as predicted
+   in all 65: the picture the same in every frame, the state and the sound the same up to the frame the hand-over is in
+   (455; 1850 in setup, whose boot hands over later), where the game copies the driver, and different from it on. Not seen: a second load of the
+   driver that is missing or late in the C, if nothing else changes, and a 0 written over one of its code's bytes on one
+   side only.
+8. **The battery's wait (piece 60, s9).** `frame_waits.c` waits a frame in `Bios_ReadBatt`'s loop on `BattFlags` (6F89)
+   bit 7 (FF1E9A), as the reference's BIOS does. Only `setup` presses the power button, and only its trace has
+   `Bios_PowerInt` and the give-up (FF1EA7). The whole reference was made again (`ref_60`): the 65 of s9's C against it,
+   65 of 65, and `runtime-60-battery.py` against ref_26 "65 scenarios: as predicted" (only setup changes, and it reads
+   9FFFF8 and 9FFFF7 once each, past the cartridge: `PAST_CARTRIDGE["setup"] = 2`). Must fail: s8's C on setup against
+   ref_60 differs (the console goes off in frame 2437 of the reference and 2405 of the C).
+9. **The BIOS's palette from the assets (pieces 50 and 61, s11).** The 16 bytes of the BIOS's first set of monochrome
+   palettes are no longer in console-decomp's `bios.c`: `ngp_boot.mono_palette` gives them (`NGP_BIOS_MONO_PALETTE`).
+   `ngpref --boot` takes them from the dump, and `spa` from the extracted assets (`tools/forms/records.txt`'s `FF50B5 16
+   ids16` line, `table_FF50B5` in `assets/tables/bios.txt`), or it does not start. **Anyone with older extracted assets
+   has to extract them again.** CTest 20 of 20 (`ngp_bios` new: each of the 16 bytes changed alone changes only its 8
+   writes; with `mono_palette[0]` in place of `mono_palette[index]` it fails). `ngpref --boot` on neo_south_island:
+   "unlike 0", its picture and sound ref_26's. `spa` was not built with it: its three runs go with the closing.
 
 **The decisions of 30-11-2026**: the power off is the host's (`setup` is compared up to the frame before it); the wait for
-the battery's reading will take time, in a stage of its own; the 16 bytes of the BIOS's palette table in console-decomp's
-`bios.c` will come from the extracted assets (the assets have to keep them first; the old commits have them); 20001F
+the battery's reading will take time, in a stage of its own (done on 1-12-2026, 8 above); the 16 bytes of the BIOS's
+palette table in console-decomp's `bios.c` will come from the extracted assets (done on 1-12-2026, 9 above; the old
+commits have them); 20001F
 is read through `off_20001C`, `u8[4]`; and the faults of the shared core are looked at in the other games after this
 one is closed, with nothing changed in them before that. SDL is built from a copy that is already on the computer
 (`SPA_SDL_SOURCE`): nothing is downloaded.
@@ -1526,7 +1582,8 @@ copy's `build/r25/`, which git ignores: `STATUS.md` (everything that was done an
 replace the ones before), `patches/` and `shared_notes/` (each piece frozen, with its notes and tests, and the state
 each session left), `rehearse.py` (applies all that waits, in its order, to a copy of the files), `apply_patches.py`
 and `stage.py` (a whole stage: the C, its checks, the build and the scenarios; it stops at the first failure). **The order in
-which they go in**, one stage at a time, each with its own generation, checks and scenarios:
+which they go in**, one stage at a time. From 1-12-2026 a stage takes two pieces with one generation, build and run
+of the scenarios, and a piece that cannot change what the game does (names, comments, documents) is compared, not built:
 
 1. The sound's timing model: done ("The sound's timing model", above; `shared_notes/runtime-56-sound-top.md`). Every stage
    from here on is compared with `ref_26`.
@@ -1549,13 +1606,59 @@ which they go in**, one stage at a time, each with its own generation, checks an
      those two lines, and its `--check` against the dump has 0 failures. In the pieces only those two names change.
    - 65 of 65 scenarios against `ref_26` (`setup` up to 2404).
 
-   **Next: flags-16 (the partial writes), and then flags-12 (the flags other statements read), each on its own.**
-4. The types (types-1 and the ones after it, in the order of `rehearse.py`). Check: the starts are the program's object
-   routines, and the types that come from callers are read by hand, as the scenarios can't show a wrong field's name.
-   Then each kind of object's own fields, from their evidence.
-5. The runtime: the chips' piece, a read with no data that stops (then the assets' edits, step A), the Z80's code out of
-   the assets, the battery's wait, the palette. Then the data addresses by name (step B), the results copied back, and
-   the variables' names.
+3b. The partial writes and the flags that statements read: done on 1-12-2026 (flags-16 and flags-12 together; the stage is
+   `s6`). flags-16 (`dataflow.PASSES_BY_PART`, with `narrow_passes` in `write_c` after the signatures): what a call reads
+   is worked out for each part of a register it hands back, not for the whole register, so a write of one part whose
+   other parts nothing reads after the call needs none of them; 14295 of 14762 parts read less. flags-12
+   (`conditions.FLAG_READS`, and the console's lift no longer shifts by 0 for bit 0): an SCC's condition or an ADC's
+   carry is the comparison or the value that set it, as a branch's flags are. It changes the analysis.
+   - handed_back and handed_in: 0 faults. The structure test: 0 problems, and its 7946 planted faults are found.
+     `code_targets` 194 of 194. The lift's check, written again: 1391 instructions, 278200 states, 0 failed.
+   - The XWA mask's six conditions, on the new analysis and C: all hold (the same 1662 boundaries), with 25 of 25
+     planted faults found.
+   - The C against `s5`: 432 functions. In 284 places a write of a part is now a write of the whole register, and 105
+     declarations are gone. Read: `ABPropPlfrm_H` (only XWA's top half went through `ConvertToScrPos`, and nothing reads
+     it after) and `ActSel_Trial` (a load of XWA before a tail call is gone: the global XWA's top half at the end is
+     another one, which is right only by the XWA mask). Not every change was read.
+   - The noise: partial writes 6588 to 5836, flags' names 1257 to 873, lines 61580 to 60882, casts 8228 to 8079.
+     Stack names went up, 152 to 162, as flags-16's notes foretold (a pushed value is now an expression): not read one
+     by one.
+   - 65 of 65 scenarios against `ref_26`. CTest 17 of 17. The planted settled need was not tried again: handed_in's
+     own code did not change.
+3c. Four sessions at once, this one alone generating, building and running (1-12-2026; the stages `s7` to `s11`). Each
+   stage that can change the game was built and run against the reference of its day; each that cannot was compared.
+   - **s7**: the types' first pair (`struct Object`, `BObj`, `Joypad` in `program.h`; an object's fields by name:
+     `OBJECT(xiz)->State`), with 58. 1662 starts are the program's object routines (as foretold), 3675 pointers come
+     from callers. `handed_in` keeps a field (`->SprKey`) apart from a variable of the same name, and
+     `check_code_targets.py` reads a routine stored as `OBJECT(..)->State`. 65 of 65 against `ref_26`, CTest 18 of 18.
+   - **s8**: the second pair (types-9: 7 poked routines, 1655 starts; types-1d: the BIOS's entries take no Object from
+     their callers), the results copied back joined at one end (flags-21, `JOIN_EXITS`: 120 functions; copies back 1509
+     to 1100), 57 and 59, and the assets' first pieces (35, 36: the extraction lists what it wrote and never writes over
+     an edit; each form builds its exact length). 65 of 65 against `ref_26`, CTest 19 of 19.
+   - **s9**: the third pair, 60 (with the whole reference made again, `ref_60`), 63 and the assets' edits (37: the pieces
+     need `--exact`). 65 of 65 against `ref_60`. The XWA mask's six conditions hold again on its analysis and C (the
+     same 1662 boundaries; 15 of 15 planted faults found), with the object loop in the types' form.
+   - **s10** (C only): the data marks (step B's first part, `DATA_MARKS`: 1471 operands of 1471 instructions name a data
+     label, 0 are not their label's address), the facts (`facts.txt`: 2162 bytes the C reads as data), `handed_in.WAY_OUT`
+     (a live scratch register at a way out is reached only by the global; 0 faults), and the types' notes (no C change).
+     The C is s9's byte for byte. **The facts' proof**: two generations with 1910601 of the data's bytes changed (all
+     but the 2162) give the same C and facts; a raw read planted is found.
+   - **s10n2** (C only): the data's names (`DATA_NAMES`: 2069 constants by name in 809 functions). `tools/check_marks.py`:
+     with the names put back as numbers it is s10's C; 16 numbers left in the data's range, all 12 addresses explained;
+     6 of 6 planted faults found. `code_targets` 187 of 187.
+   - **s11**: 50 and 61 (the palette), 62 (the scenarios on pieces without the driver's code, the whole reference again,
+     `ref_62`), and the types' last pieces: the hint at InitializeRNG (its buffer for `Bios_RTCGet` is no Object),
+     each kind of object's own fields where two kinds share an offset (Boss5 2A/2C, Obj4E 2E-32, Boss6 2E), and local
+     names in lower case. 65 of 65 against `ref_62`, CTest 20 of 20, 62's check as predicted.
+   - What was read and closed with no change (spa-flags): `split_webs` (answered, not decided), Bios_ComTxInt's
+     register 2, `exit_live` short after the context passes (nothing reaches the C), the scratch registers (what stays
+     global really crosses: not made local), the 5872 partial writes (5722 in place, 150 mixed: per-part registers
+     would be step B's size for 1%). Open: the lost bits in 10 functions, the core's by-part model, the 74 functions
+     still with copies back.
+4. The types: done but for what the scenarios can't show. A wrong field's name is only found by reading: spa-types read
+   s7 and s9 (one false name and two shared offsets, fixed in s8 and s11).
+5. The runtime: done (57 to 63; 1 to 9 of the round's list above), but for `spa`, which was not built with 58 to 62. The
+   data's addresses by name: done (s10, s10n2). Left: the variables' names.
 6. The closing: the whole reference and the scenarios again with the last programs, the two Z80s' functions in all of the
    scenarios (about 4 hours), `spa` built from a clean checkout and played, the noise explained and saved, the C in files by
    theme, and the README's "Reading the C" with each remainder and its number.

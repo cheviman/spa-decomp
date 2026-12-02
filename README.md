@@ -97,8 +97,8 @@ As of 2026-12-01 (the twenty-fourth round):
 - [ ] The decompiled C cleaned: names, types, comments (`tools/noise_report.py` counts what is left)
 - [ ] The C's data from the assets, with no reads of the ROM by address (`tools/data_assets.py`,
       `docs/notes-rom.md`): every byte has an editable form. The pieces still need your dump for the sound driver's
-      code, and the tool does not take edited assets yet. A read where the assets have nothing gives 0 (19445 in one
-      scenario, the first test stage; 0 in the others)
+      code. The tool takes edits of the same length ("Editing the assets"), but a form cannot grow or move yet. A read
+      where the assets have nothing gives 0 (19445 in one scenario, the first test stage; 0 in the others)
 - [x] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): the scenarios above
       are run with it. In two of them, its functions started at the same times as the reference's Z80's
       (before the sound's fix of 30-11-2026; to be compared again)
@@ -207,8 +207,57 @@ compare with the function entries of `ngpref --log`. `py tools/noise_report.py` 
 run every scenario of `tests/scenarios.txt` on the reference and on the C with the decompiled sound, with all the
 options they need, and compare them in state, picture and sound (a run is kept, and used again only while everything
 it comes from is the same). Then say what their traces run, function by function. They need `build/setup.nv`, the
-decompiled sound with its `timing.txt` and the C's data in `assets/pieces/` (for now, with
-`py tools/data_assets.py --from-dump`).
+decompiled sound with its `timing.txt` and the C's data in `assets/pieces/`, made with
+`py tools/data_assets.py --exact` (with no `--from-dump`: the pieces have zeros where the Z80's driver has its code,
+and both sides are told where).
+
+## Editing the assets
+
+The game reads its data from `assets/pieces/`, which `tools/data_assets.py` builds from the forms in `assets/`. An edit
+is a change to one of those forms: a picture, a map, a script, a table, a text, a song.
+
+**Extracting.** `py tools/extract_assets.py` writes the forms, and `assets/extracted.txt` last: each file it wrote,
+with its size and SHA-256, and the versions of the tools that wrote it (nothing of the dump). It never writes over an
+edit. If a file in `assets/` is not as that list says it was extracted, nothing is written and it names the file. That
+also happens when there is no list and a file is not the same as the new one: an `assets/` from before the list,
+which a newer version of the tools writes otherwise, stops the first extraction even with no edit. Extract it into
+another folder (`--out`), compare the two (only the files the new tools write otherwise may differ), and put the new
+one in the place of `assets/`. Once there is a list, a file that is as it says is written over, whatever the new
+version writes. To extract again after an edit, for
+example with a newer version of the tools, extract into another folder (`--out`) and carry your edited files over by
+hand. A form that changed can read an old file wrongly, or give it another meaning, and the checks below do not see
+all of that.
+
+**Building the pieces with edits.** `py tools/data_assets.py` (with no `--exact`) takes edits. It needs:
+- `assets/extracted.txt`, from the same versions of the tools. It is how an edited file is told from a form that the
+  tools read wrongly. A byte that differs from your dump is an edit when its file is not as it was extracted, and a
+  failure when it is;
+- `facts.txt` beside the C's `table.c` (`build/decompiled/`), which `tools/decompile_program.py` writes. It holds what
+  the generation took from the data, and the hashes of the C it goes with. These have to match the C there.
+
+It prints the edits by file, section and place, and writes them to `assets/pieces/edits.txt`. It says "no edits"
+when the pieces are your dump's. When anything fails, nothing is written.
+
+**What is refused**, each time with its place, file and section:
+- a form, or a section of a script, a text or a table, that builds another number of bytes than the cartridge has for
+  it, or two forms that build the same byte. A form cannot grow or move yet;
+- an address of the code in the data: an object's routine, a table of routines, a script's jump into code. The
+  exception is an asCall to another routine that the scripts already call (`tools/forms/bounds.py`'s `CALLED`), as
+  the C has a case for each of them;
+- any byte that the generation took a fact from (`facts.txt`);
+- the sound driver's tables, as its C is made from them;
+- the numbers that give another table its bound: Demo_LevelList, SndTst_IDStart, SndTst_IDEnd and SndDrv_CmdData;
+- an index that goes past its table (`tools/forms/bounds.py`);
+- a file missing, a file that the list of the extraction does not have, or tools of other versions.
+
+**An edit that is accepted is not proved to be safe.** An address of other data can be changed to another piece or
+place of the same kind. Its reader may then read another length, a list with no end, or data of another kind, and the
+tools cannot see all of that. A reader that goes past its piece into the next one is not stopped. One that reaches a
+place where there is no piece reads 0 there, and the run counts it among its reads with no data.
+
+**`--exact`** asks for every byte to be your dump's, and refuses any edit. The stages, the tests and the 65 scenarios
+always use pieces built with it: a run with edits proves nothing against the reference. `--check` works as `--exact`,
+and also asks `edits.txt` to say "no edits".
 
 ## Thanks
 

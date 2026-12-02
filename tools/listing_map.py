@@ -4,7 +4,7 @@ Description: a map of the cartridge's bytes in AS's listing (build/asm/Main.lst)
              bytes in 200000-3FFFFF, its kind, label and crc32; the binary files the disassembly includes whole
              (binclude); the program symbols (functions, code and data labels, the registers, the RAMs and the
              video memory by the disassembly's IDA segments, constants) with their comments
-Version:     0.3.0
+Version:     0.4.0
 Created:     28-11-2026
 Modified:    29-11-2026
 Author:      Sebastian Toyos
@@ -26,6 +26,8 @@ function.
 import argparse
 import re
 import zlib
+
+import variable_names
 
 # MAME's TLCS-900 mnemonics (dasm900.cpp's s_mnemonic, but db); AS writes a word's operation with a w, and DI
 MNEMONICS_BASE = """adc add and andcf bit bs1b bs1f call calr ccf chg cp cpd cpdw cpdr cpdrw cpi cpir cpirw cpiw
@@ -83,11 +85,14 @@ NAME_KINDS = ("func", "code", "data", "io", "var", "bios", "z80", "k2ge", "video
 VALUE_TYPES = ("u8", "s8", "u16", "s16", "u32", "s32")
 
 
+FIELD_COUNT = re.compile(r"\[[0-9A-Fa-f]+\]$")    # (a field's array: how many, in hexadecimal)
+
+
 def read_names(path):
-	"""names.txt: its address rows as (address, kind, name or None, type, line) and its struct and field lines as
-	they are (their comments kept), checked: a known kind, a name of at most 15 characters, a type of the value
+	"""names.txt: its address rows as (address, kind, name or None, type, line) and its struct, field and scoped
+	lines as they are (their comments kept), checked: a known kind, a name of at most 15 characters, a type of the value
 	types, a structure it declares, or either with [N]."""
-	rows, records, structs, comments = [], [], set(), []
+	rows, records, structs, comments, variables = [], [], set(), [], []
 	for number, line in enumerate(open(path, encoding="utf-8"), 1):
 		text = line.split("#", 1)[0].split()
 		if not text:
@@ -99,13 +104,21 @@ def read_names(path):
 				raise SystemExit(f"{where}: expected 'comment FUNCTION TEXT'")
 			comments.append((words[1], words[2].strip(), where))
 			continue
-		if text[0] in ("struct", "field"):
-			if text[0] == "struct":
+		if text[0] in variable_names.KINDS:
+			variables.append((variable_names.parse(text, where), " ".join(text)))
+			continue
+		if text[0] in ("struct", "field", "scoped"):
+			if text[0] == "scoped":
+				kind = FIELD_COUNT.sub("", text[5]) if len(text) in (6, 7) else ""
+				if text[1] not in structs | {"global"} or kind not in VALUE_TYPES or not text[4].isidentifier() \
+						or not re.fullmatch(r"[0-9A-F]+", text[3]):
+					raise SystemExit(f"{where}: expected 'scoped STRUCT FAMILY OFFSET NAME TYPE [STRUCT]' after its struct")
+			elif text[0] == "struct":
 				if len(text) != 3 or not text[1].isidentifier():
 					raise SystemExit(f"{where}: expected 'struct NAME SIZE'")
 				int(text[2], 16)
 				structs.add(text[1])
-			elif len(text) not in (5, 6) or text[1] not in structs or text[4] not in VALUE_TYPES:
+			elif len(text) not in (5, 6) or text[1] not in structs or FIELD_COUNT.sub("", text[4]) not in VALUE_TYPES:
 				raise SystemExit(f"{where}: expected 'field STRUCT OFFSET NAME TYPE [STRUCT]' after its struct")
 			records.append(line.rstrip("\n"))
 			continue
@@ -121,7 +134,19 @@ def read_names(path):
 		elif base not in VALUE_TYPES and base not in structs or len(text) == 5 and text[4] not in structs:
 			raise SystemExit(f"{where}: '{kind_type}' is no type (a value type, a struct declared above, TYPE[N])")
 		rows.append((int(text[0], 16), text[1], name, kind_type, where))
-	return rows, records, comments
+	variable_names.check_lines([line for line, _ in variables])
+	return rows, records, comments, variables
+
+
+def check_variables(symbols, variables):
+	"""Each param, result and local line is about a function: a func symbol, or sub_ADDRESS of an entry with none.
+	Whether it has the variable only the decompiler knows (tools/variable_names.py): it stops if it has not."""
+	functions = {symbol.name for symbol in symbols if symbol.kind == "func"}
+	entries = {symbol.address for symbol in symbols if symbol.kind == "func"}
+	for line, _ in variables:
+		match = re.fullmatch(r"sub_([0-9A-F]{6})", line.function)
+		if line.function not in functions and not (match and int(match.group(1), 16) not in entries):
+			raise SystemExit(f"{line.where}: '{line.function}' is no function of symbols.txt")
 
 
 def check_comments(symbols, comments):
@@ -413,11 +438,12 @@ def main():
 
 	rows, symbols, labels, numbered = parse_listing(args.listing)
 	compute_comments(symbols, numbered, labels)
-	records, comments = [], []
+	records, comments, variables = [], [], []
 	if args.names != "-":
-		name_rows, records, comments = read_names(args.names)
+		name_rows, records, comments, variables = read_names(args.names)
 		apply_names(symbols, name_rows)
 		check_comments(symbols, comments)
+		check_variables(symbols, variables)
 
 	# Write the map
 	with open(args.map, "w", encoding="utf-8", newline="\n") as out:
@@ -452,9 +478,10 @@ def main():
 		out.write("#         disassembly's IDA segments: CPUREG, WORK_RAM, BIOS_RAM, Z80_RAM, VREGS, VRAM; const outside them)\n")
 		out.write("# The names and comments are Valley Bell's disassembly's (IDA's names where it kept them), written from\n")
 		out.write("# AS's listing by tools/listing_map.py, with names.txt's names and types over them (the comment's\n")
-		out.write("# \"Valley Bell's NAME\" is the listing's name) and its records (struct, field) at the end. TYPE: u8 s8\n")
-		out.write("# u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address), a STRUCT, or\n")
-		out.write("# TYPE[N] (N of them, decimal).\n")
+		out.write("# \"Valley Bell's NAME\" is the listing's name) and its records (struct, field, scoped) at the end. TYPE:\n")
+		out.write("# u8 s8 u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address), a STRUCT, or\n")
+		out.write("# TYPE[N] (N of them, decimal). A scoped line is a field as the functions whose names start with its\n")
+		out.write("# FAMILY use it (as arcade-decomp's load_names reads them, its TYPE[N] in hexadecimal).\n")
 		out.write("\n")
 		sections = [
 			("functions", "func"),
@@ -495,6 +522,12 @@ def main():
 			out.write("\n")
 			for name, text, _ in comments:
 				out.write(f"comment  {name}  {text}\n")
+			out.write("\n")
+		if variables:
+			out.write("# ======== the functions' parameters, results and variables (names.txt, tools/variable_names.py) ========\n")
+			out.write("\n")
+			for _, text in variables:
+				out.write(text + "\n")
 			out.write("\n")
 
 	# Stdout summary

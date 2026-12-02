@@ -26,11 +26,13 @@
 #include "sound.h"
 
 #include "ngp/bios.h"
+#include "ngp/data_assets.h"
 #include "ngp/handover_values.h"
 #include "ngp/console.h"
 #include "ngp/game.h"
 #include "ngp/k2ge.h"
 #include "ngp/machine.h"
+#include "ngp/no_data.h"
 #include "ngp/tmp95c061.h"
 #include "ngp/t6w28.h"
 
@@ -72,7 +74,7 @@ static const char *handover_run;
 #define SAVE_BASE            0x1F8000u     /* the save area (3F8000-3FBFFF) and the block after it, in the cartridge's
                                               space: the 32 KB of flash the board keeps */
 
-static const uint8_t *(*assets_at)(uint32_t address);   /* the board's hook to the assets, as spa_load left it */
+static int loaded;                                       /* the assets (spa_load) */
 static ngp_tmp95c061 chip;
 static uint8_t k2ge[NGP_K2GE_SIZE];
 static uint8_t pens[SPA_WIDTH * SPA_HEIGHT];
@@ -238,13 +240,23 @@ void spa_stop(void)
 	longjmp(run_jump, 1);
 }
 
+/* The palette that the BIOS's boot writes, from the assets */
+static uint8_t mono_palette[NGP_BIOS_MONO_PALETTE_SIZE];
+
 const char *spa_load(const char *assets)
 {
 	const char *problem = ngp_game_load_data(assets);
+	uint32_t index;
 
-	if (!problem)
-		assets_at = ngp_board.hooks.data_at;
-	return problem;
+	loaded = 0;
+	if (problem)
+		return problem;
+	if (ngp_assets_run(NGP_BIOS_MONO_PALETTE, sizeof(mono_palette)) != sizeof(mono_palette))
+		return "the assets do not have all of the BIOS's 16 bytes at FF50B5, the palette that its boot writes";
+	for (index = 0; index < sizeof(mono_palette); index++)
+		mono_palette[index] = *ngp_assets_data_at(NGP_BIOS_MONO_PALETTE + index);
+	loaded = 1;
+	return NULL;
 }
 
 /* The console from power on to the hand-over, with no BIOS: 'hand_over' gets the registers it hands over, by the
@@ -259,7 +271,7 @@ static void start_console(const uint8_t *nvram, const uint8_t *flash, uint8_t co
 
 	/* MAME's machine_start and machine_reset: the cartridge in the board, the NVRAM, the chips */
 	memset(&ngp_board.hooks, 0, sizeof(ngp_board.hooks));
-	ngp_board.hooks.data_at = assets_at;
+	ngp_game_board_data();
 	ngp_board.bios = NULL;
 	ngp_insert(NULL, CARTRIDGE_SIZE, SAVE_BASE);
 	if (flash)
@@ -291,6 +303,7 @@ static void start_console(const uint8_t *nvram, const uint8_t *flash, uint8_t co
 	boot.ad_frames = nvram ? RESTART_AD_FRAMES : FIRST_AD_FRAMES;
 	boot.language = nvram ? ngp_board.main_ram[0x6F87 - 0x4000] : 0x01;
 	memcpy(boot.date, first_date, sizeof(boot.date));
+	boot.mono_palette = mono_palette;
 	boot.run = bios_run;
 	ngp_bios_boot(&boot, DATA32(0x20001Cu) & 0xFFFFFFu, ngp_write8, &cpu);
 	ngp_bios_leave(&boot, &cpu, &chip, k2ge);
@@ -352,7 +365,7 @@ const char *spa_run(const spa_host *run_host, const uint8_t *nvram, const uint8_
 	static uint32_t hand_over[20];
 	const char *problem;
 
-	if (!assets_at)
+	if (!loaded)
 		return "the game's data was not loaded (spa_load)";
 	if ((problem = ngp_ram_guard()) != NULL)
 		return problem;
@@ -370,6 +383,7 @@ const char *spa_run(const spa_host *run_host, const uint8_t *nvram, const uint8_
 	if (!setjmp(run_jump))
 	{
 		start_console(nvram, flash, controls, hand_over);
+		ngp_no_data_start();
 		ngp_game_entry(hand_over);
 		run_end = "the program's first function came back";
 	}

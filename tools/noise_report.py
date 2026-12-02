@@ -2,7 +2,7 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.1.0
+Version:     0.1.3
 Created:     29-11-2026
 Modified:    29-11-2026
 Author:      Sebastian Toyos
@@ -10,19 +10,22 @@ Author:      Sebastian Toyos
 license:BSD-3-Clause
 Every kind of leftover the C can still have, counted in one pass, so a round shows what it took away and nothing
 comes back unseen (the descompilado-prolijo standard's meter): gotos, functions and memory named after their
-address, parameters and locals named after a register, the flags as variables, the decompiler's temporaries and
+address, fields of records named after their offset, parameters and locals named after a register, the flags as variables, the decompiler's temporaries and
 stack slots, the console's bus reached by a computed address, the ROM read by address (ROM8..., rom_at: a dump), the
 program's data read by an address it works out, through the index of the assets' pieces (DATA8..., data_at: the
-address is the data's identity), several fields read at once (AS/AT), pointers moved within a page (LINKED, PAGE_ADD, IN_PAGE), results copied back, partial writes, the
+address is the data's identity), several fields read at once (AS/AT, or shifted
+together), a part of one read by a shift, stores written as several (split_stores.txt, which decompile_program.py
+writes: the C's text cannot show them), pointers moved within a page (LINKED, PAGE_ADD, IN_PAGE), results copied back, partial writes, the
 registers the whole program shares, the jumps no scenario gave, functions without a comment, the checks' trace,
 casts; and the functions with none of the leftovers, per thousand. A count that went up (clean_functions down)
-fails the run; functions, lines and the trace are measures, not leftovers.
+fails the run; functions, lines, the trace and the bus's accesses at a register's name are measures, not leftovers.
 
 Usage: py tools/noise_report.py [--save] [--src DIR]
 """
 import argparse
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 # The fixed order of the report keys.
@@ -32,15 +35,23 @@ KEY_ORDER = [
 	"goto",
 	"sub_functions",
 	"unk_names",
+	"unk_fields",
 	"rom_names",
 	"register_names",
 	"flag_names",
 	"temp_names",
 	"stack_names",
 	"bus_access",
+	"bus_registers",
+	"bus_numbers",
+	"bus_made_up",
 	"rom_reads",
 	"data_reads",
 	"wide_access",
+	"joined_reads",
+	"part_reads",
+	"split_stores",
+	"whole_bits",
 	"page_links",
 	"copy_backs",
 	"partial_writes",
@@ -51,6 +62,11 @@ KEY_ORDER = [
 	"casts",
 	"clean_functions",
 ]
+# the two measures (clean_measure, below), per thousand, better higher: one that goes down fails the run, and so does
+# one that is not known. clean_lines and the faithful ones are by the core's rule, as in the other games; the strict ones
+# are the faithful lines and functions by this meter's own. clean_functions is an older count, by neither: it does not
+# look for the partial writes or the shared registers, but it does for the names
+MEASURED = ["clean_lines", "faithful_functions", "faithful_lines", "strict_functions", "strict_lines"]
 
 # A function definition: an optional 'static', a return type and name, then '(' args ')'.
 FUNC_DEF_RE = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
@@ -64,12 +80,23 @@ FLAG_RE = re.compile(r"\b(?:zero|negative|overflow|carry|half_carry|subtract)\b"
 GOTO_RE = re.compile(r"\bgoto\b")
 SUB_FUNC_RE = re.compile(r"^sub_[0-9A-F]{6}$")
 UNK_RE = re.compile(r"\bunk_[0-9A-F]{4,6}\b")
+# a field of a record with a name made of its offset (OBJECT(xiz)->unk_3A, a family's own: ->Boss6.unk_3A), distinct
+UNK_FIELD_RE = re.compile(r"(?:->|\.)((?:\w+\.)?unk_[0-9A-F]{2})\b")
 ROM_RE = re.compile(r"\brom_[0-9A-F]{6}\b")
 BUS_RE = re.compile(r"\bngp_(?:read|write)(?:8|16|32)\(")
+# of the bus's accesses, those at one constant address: a register's name (a measure: they have to stay on the bus), a
+# number, and a name made of the address (K2GE_009350)
+BUS_REGISTER_RE = re.compile(r"\bngp_(?:read|write)(?:8|16|32)\([A-Z]\w*(?=[,)])")
+BUS_NUMBER_RE = re.compile(r"\bngp_(?:read|write)(?:8|16|32)\((?:0x[0-9A-F]+|\d+)u(?=[,)])")
+BUS_MADE_UP_RE = re.compile(r"\bngp_(?:read|write)(?:8|16|32)\((?:TMP95C061|BOARD_IO|SOUND_RAM|K2GE)_[0-9A-F]{6}(?=[,)])")
 ROM_READ_RE = re.compile(r"\bROM(?:8|16|32)S?\(|\brom_at\(")
 # the program's data read by an address it works out or keeps, through the index of the assets' pieces (its identity)
 DATA_READ_RE = re.compile(r"\bDATA(?:8|16|32)S?\(|\bdata_at\(")
 WIDE_RE = re.compile(r"\b(?:AS|AT)(?:8|16|32)\(")
+# several fields or variables read at once, as their values shifted together (the core's composed_read), and a part of
+# one read by a shift (its part_read): both write the count with a u, the registers' own shifts without one
+JOINED_RE = re.compile(r"\(\(uint32_t\)[^;]{1,80}? << (?:8|16|24)u\)")
+PART_RE = re.compile(r"\(uint(?:8|16)_t\)\([A-Za-z_][^;=|&+]*? >> (?:8|16|24)u\)")
 PAGE_RE = re.compile(r"\b(?:LINKED|PAGE_ADD|IN_PAGE)\(")
 COPY_BACK_RE = re.compile(r"^\s*\*p_\w+ = ")
 PARTIAL_RE = re.compile(r"& ~0x[0-9A-F]+u\) \|")
@@ -144,7 +171,10 @@ def count_noise(src_dir):
 	counts = {k: 0 for k in KEY_ORDER}
 	all_funcs = []
 	all_lines = []
+	split_names = listed_names(src_dir, "split_stores.txt")
+	whole_names = listed_names(src_dir, "whole_bits.txt")
 	all_unk_names = set()
+	all_unk_fields = set()
 	all_rom_names = set()
 
 	for c_file in sorted(src_dir.glob("*.c")):
@@ -158,9 +188,15 @@ def count_noise(src_dir):
 
 		counts["goto"] += len(GOTO_RE.findall(file_text))
 		counts["bus_access"] += len(BUS_RE.findall(file_text))
+		made_up = len(BUS_MADE_UP_RE.findall(file_text))
+		counts["bus_registers"] += len(BUS_REGISTER_RE.findall(file_text)) - made_up
+		counts["bus_numbers"] += len(BUS_NUMBER_RE.findall(file_text))
+		counts["bus_made_up"] += made_up
 		counts["rom_reads"] += len(ROM_READ_RE.findall(file_text))
 		counts["data_reads"] += len(DATA_READ_RE.findall(file_text))
 		counts["wide_access"] += len(WIDE_RE.findall(file_text))
+		counts["joined_reads"] += len(JOINED_RE.findall(file_text))
+		counts["part_reads"] += len(PART_RE.findall(file_text))
 		counts["page_links"] += len(PAGE_RE.findall(file_text))
 		counts["partial_writes"] += len(PARTIAL_RE.findall(file_text))
 		counts["context_registers"] += len(CTX_RE.findall(file_text))
@@ -170,6 +206,7 @@ def count_noise(src_dir):
 
 		# Distinct names across all files
 		all_unk_names.update(UNK_RE.findall(file_text))
+		all_unk_fields.update(UNK_FIELD_RE.findall(file_text))
 		all_rom_names.update(ROM_RE.findall(file_text))
 
 		# Per-function counts
@@ -233,7 +270,7 @@ def count_noise(src_dir):
 			if SUB_FUNC_RE.match(name):
 				is_clean = False
 			# Check for unk_ names
-			if UNK_RE.search(func_text):
+			if UNK_RE.search(func_text) or UNK_FIELD_RE.search(func_text):
 				is_clean = False
 			# Check for rom_ names
 			if ROM_RE.search(func_text):
@@ -257,7 +294,13 @@ def count_noise(src_dir):
 			if ROM_READ_RE.search(func_text) or DATA_READ_RE.search(func_text):
 				is_clean = False
 			# Check for AS/AT
-			if WIDE_RE.search(func_text):
+			if WIDE_RE.search(func_text) or JOINED_RE.search(func_text) or PART_RE.search(func_text):
+				is_clean = False
+			# Check for stores split in several (decompile_program.py's list)
+			if split_names is not None and name in split_names:
+				is_clean = False
+			# Check for changes and tests of bits written with another width (its other list)
+			if whole_names is not None and name in whole_names:
 				is_clean = False
 			# Check for copy backs
 			if copy_backs > 0:
@@ -271,6 +314,9 @@ def count_noise(src_dir):
 
 	# Set the distinct name counts
 	counts["unk_names"] = len(all_unk_names)
+	counts["unk_fields"] = len(all_unk_fields)
+	counts["split_stores"] = None if split_names is None else len(split_names)
+	counts["whole_bits"] = None if whole_names is None else len(whole_names)
 	counts["rom_names"] = len(all_rom_names)
 
 	# clean_functions per thousand
@@ -280,6 +326,389 @@ def count_noise(src_dir):
 		counts["clean_functions"] = 0
 
 	return counts
+
+
+def listed_names(src_dir, list_name):
+	"""The function of each access a list of decompile_program.py's has, a line each, which the C's text cannot show:
+	split_stores.txt, the stores written as several; whole_bits.txt, the changes and tests of bits written on the
+	whole variable, with another width than the original's. None of them for a C the program's writer did not
+	write (no program.h); None, not known, where it did and left no such list."""
+	path = src_dir / list_name
+	if path.exists():
+		return [line.split()[1] for line in path.read_text(encoding="ascii").splitlines() if line.strip()]
+	return None if (src_dir / "program.h").exists() else []
+
+
+# ======== the faithful measure, and the strict one ========
+# The faithful measure is the core's clean_measure (tools/core/noise_report.py) on this project's C, so that its
+# numbers mean what the other games' do (CORE_KINDS, CORE_FAITHFUL). It differs only where this CPU or console needs it:
+#  - this CPU's: the shared registers (all faithful, as in the core) have the names the functions also give their own
+#    variables (xwa0). One is the shared register only in a function with no parameter or variable of that name.
+#  - this CPU's: a parameter named after a register (the core's r1) leaves its function out of the functions.
+#  - this CPU's: it also writes the second byte of a register (B of BC), the third (QL) and the fourth, and the high
+#    half. The core only looks for the low parts ("& ~0xFFu) |"), so it would not see those writes at all. All of
+#    them are partial writes here: in place only in the variable the line assigns. The core's other form, a part
+#    worked out from the value itself, is still for the low parts alone. Several in one value, one inside the other or
+#    with masks one after the other, are read from the innermost one. On every partial write that the core sees in
+#    build/r25/f7k, the two rules agree.
+#  - this console's: one function reads the registers and the memory (ngp_read8), where the core has io_read8 and
+#    mem_read8. At a register's name (a #define of program.h in the hardware's addresses, not a made up one) it is
+#    the core's io_read8, which is no leftover. At a number or at an address the code works out it is one. The
+#    memory routines' are faithful only at an address the code works out, as mem_read8 is.
+# The core's code looks at each line for the kinds that have a pattern. Names after a register, a temporary, a stack
+# slot or a function's address have none, so the faithful measure does not look for them on a line.
+# The strict measure has all of that and is stricter (a line or function is strict when none of these is left either):
+#  - the names after a register, a flag, a temporary, a stack slot or a control variable, on every line, the names made
+#    of an address (the listing's byte_4D5A too), and one inside another (saved_xwa0, saved_unk_004D5A); for the
+#    function, its own name and its parameters' too
+#  - of the shared registers, only XIZ (the running object) is faithful: the others are also what each function works
+#    with, the scratch ones (scratch_registers, xwa0 to xiy) and the CPU's state (state_registers)
+#  - this project's kinds (joined_reads, part_reads, and the two lists of what the text does not show, split_stores.txt
+#    and whole_bits.txt) and the switches on a jump's target (code_switches, which Simpsons' core counts)
+# Neither looks for: casts, page_links (they are the core's memory model's), functions with no comment, and the
+# decompiler's 'ignored'.
+
+# The routines that work on memory by its address, whatever is there, and why. It has to be all the routine does: one
+# that clears or copies as a step among others is not one of these. A name the C has no function of is an error.
+MEMORY_ROUTINES = {
+	"CalcSRAMChkSum": "a checksum: adds up the bytes from the address it is given (and resets the watchdog, by its number)",
+	"CopyZ80Data": "a copy (an LDIR): as many bytes as it is given, from the address it is given to the Z80's RAM",
+	"ClearLevelRAM": "a clear: zeroes the first byte at 509A and copies each byte onto the next (an LDIR)",
+	"Bios_ClrObjRec": "a clear: writes 10h longs of zeroes from the record's address, all of its 40h bytes",
+}
+
+REGISTER = r"(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz|sp)|sr_rest|f_alt_rest|memory_sp)"
+# (each routine was read in the C, and in the listing or the BIOS's disassembly; a name right after . or -> is a field's; p_ is a pointer to a result, saved_ what the stack keeps of a register)
+OWN = r"(?<![\w.>])(?:p_|saved_)*"
+NAME_KINDS = {
+	"register_names": re.compile(rf"{OWN}{REGISTER}(?:_\d+)?\b"),
+	"flag_names": re.compile(rf"{OWN}(?:zero|negative|overflow|carry|half_carry|subtract)(?:_\d+)?\b"),
+	"temp_names": re.compile(rf"{OWN}t\d+\b"),
+	"stack_names": re.compile(rf"{OWN}stack(?:_[0-9A-F]+)?\b"),
+	"control_names": re.compile(r"\bL_[0-9A-F]{6}\b"),
+	# (unk_ and rom_ have kinds of their own, but for one inside another name, and so have the labels and control
+	# variables, L_)
+	"address_names": re.compile(r"(?<![A-Za-z0-9])(?:(?:byte|word|dword|off|stru|asc|loc|locret|sub)_[0-9A-F]{4,6}"
+	                            r"|(?<=_)(?:unk|rom)_[0-9A-F]{4,6}"
+	                            r"|nullsub_\d+|(?!L_|unk_|rom_)[A-Za-z][A-Za-z0-9]*_[0-9A-F]{6})(?![0-9A-Za-z])"),
+}
+LINE_KINDS = {
+	"goto": GOTO_RE,
+	"unk_names": re.compile(r"(?:(?<!->)(?<!\.)\bunk_[0-9A-F]{4,6}|(?:(?<=->)|(?<=\.))unk_[0-9A-F]{6})"    # (the core's)
+	                        r"(?:_ADDRESS)?\b"),
+	"unk_fields": UNK_FIELD_RE,
+	"rom_names": re.compile(r"(?<!->)(?<!\.)\brom_[0-9A-F]{6}(?:_ADDRESS)?\b"),    # (the core's)
+	"rom_reads": ROM_READ_RE,
+	"data_reads": DATA_READ_RE,
+	"wide_access": WIDE_RE,
+	"joined_reads": JOINED_RE,
+	"part_reads": PART_RE,
+	"invalid_jump": INVALID_RE,
+	"control_variables": re.compile(r"^\tbool "),
+	"code_switches": re.compile(r"\bjump_target(?:_\d+)? = "),
+}
+# what the original's own doing leaves in the C, by the strict measure, and by the core's (its FAITHFUL, the registers
+# kept as globals and what its clean_measure leaves out); and the kinds the core's looks for on a line
+FAITHFUL_KINDS = {"wide_access", "context_registers", "partial_in_place", "memory_routines"}
+CORE_FAITHFUL = FAITHFUL_KINDS | {"scratch_registers", "state_registers"}
+CORE_KINDS = CORE_FAITHFUL | {"goto", "unk_names", "unk_fields", "rom_names", "rom_reads", "data_reads", "invalid_jump",
+                              "control_variables", "bus_access", "mixed_partial_writes", "copy_backs"}
+# the shared registers that are faithful in both, and those of them that are the CPU's state (the rest are the scratch)
+KEPT_REGISTERS = {"xiz"}
+STATE_REGISTERS = {"sr_rest", "f_alt_rest", "memory_sp"}
+# a result written back through its pointer, whole or the part the function writes (the core's COPY_BACK)
+WRITTEN_BACK_RE = re.compile(r"^\t+\*p_(\w+) = (?:\w+|\(\*p_\1 & 0x[0-9A-F]+u\) \| (?:\w+|\(\w+ & 0x[0-9A-F]+u\)));$")
+# a partial write, and the value whose other parts it keeps, (VALUE & ~0xFFu) | (the core's PARTIAL_OCCURRENCE, with
+# every part: the writer keeps what is under the fourth byte or the high half with 0xFFFFFFu or 0xFFFFu)
+PARTIAL_ANY_RE = re.compile(r"& (?:~0x[0-9A-F]+|0xFFFF(?:FF)?)u\) \|")
+MASK_RE = re.compile(r"~?0x[0-9A-F]+u")
+DECLARATION_RE = re.compile(r"^\t+(?:const )?(?:u?int(?:8|16|32)_t|bool|(?:const )?struct \w+) (.+);$")
+# where program.h's hardware names can be: the TMP95C061's registers, the board's, the Z80's RAM and the K2GE
+HARDWARE_AREAS = ((0x000000, 0x000100), (0x007000, 0x00C000))
+
+
+def top_level(text, operator):
+	"""'text' split at the operator (" | ", " & ") where no parenthesis is open."""
+	parts, depth, start = [], 0, 0
+	for position, character in enumerate(text):
+		depth += (character in "([") - (character in ")]")
+		if not depth and text.startswith(operator, position):
+			parts.append(text[start:position])
+			start = position + len(operator)
+	return parts + [text[start:]]
+
+
+def kept_value(text):
+	"""The value whose other parts an expression keeps: X in "X & ~0xFFu" or "X & ~0x40u & ~0xFF00u", and in what is kept
+	of another partial write, "(X & ~0xFFu) | y"."""
+	text = text.strip()
+	while text.startswith("(") and closing(text, 0) == len(text) - 1:
+		text = text[1:-1].strip()
+	either = top_level(text, " | ")
+	if len(either) == 2 and either[0].startswith("(") and closing(either[0], 0) == len(either[0]) - 1:
+		masked = top_level(either[0][1:-1], " & ")
+		return kept_value(masked[0]) if len(masked) > 1 and all(map(MASK_RE.fullmatch, masked[1:])) else text
+	masked = top_level(text, " & ")
+	return kept_value(masked[0]) if len(masked) > 1 and all(map(MASK_RE.fullmatch, masked[1:])) else text
+
+
+def closing(text, start):
+	"""Where the parenthesis that opens at 'start' closes, or -1."""
+	depth = 0
+	for position in range(start, len(text)):
+		depth += (text[position] == "(") - (text[position] == ")")
+		if not depth:
+			return position
+	return -1
+
+
+def in_place(line):
+	"""The core's: True if every partial write on 'line' changes a part of a value and keeps the rest of that same
+	value: the variable it assigns ("x = (x & ~0xFFu) | ..."), or a part worked out from the value itself
+	("(p & ~0xFFFFu) | (uint16_t)(p + d)")."""
+	target = re.match(r"^\s*(\*?[\w>().\-\[\]]+?) = ", line)
+	found = False
+	for match in PARTIAL_ANY_RE.finditer(line):
+		found = True
+		end = line.index(")", match.start())
+		start = max((position for position in range(match.start()) if line[position] == "("
+		             and closing(line, position) == end), default=None)
+		if start is None:
+			return False
+		kept = kept_value(line[start + 1:match.start()])
+		if target and kept == target.group(1):
+			continue
+		if re.match(r"& ~0xF+u\)", match.group(0)) \
+				and re.match(r"\s*\(uint\d+_t\)\(\(?" + re.escape(kept) + r"\b", line[match.end():]):
+			continue
+		return False
+	return found
+
+
+def first_argument(text, start):
+	"""The first argument of the call whose '(' is just before 'start'."""
+	depth = 0
+	for position in range(start, len(text)):
+		if text[position] == "(":
+			depth += 1
+		elif text[position] == ")" and depth:
+			depth -= 1
+		elif text[position] in ",)" and not depth:
+			return text[start:position]
+	return text[start:]
+
+
+def own_names(params, body):
+	"""The names of a function's parameters and variables."""
+	names = set(re.findall(r"(\w+)(?=\s*(?:,|$))", params))
+	for line in body:
+		match = DECLARATION_RE.match(line)
+		if match is None:
+			continue
+		depth, part, parts = 0, "", []
+		for character in match.group(1):
+			depth += (character in "([{") - (character in ")]}")
+			if character == "," and not depth:
+				parts.append(part)
+				part = ""
+			else:
+				part += character
+		for declared in parts + [part]:
+			name = re.match(r"[\s*]*(\w+)", declared)
+			if name:
+				names.add(name.group(1))
+	return names
+
+
+def header_names(src_dir):
+	"""The registers the program's functions share (program.h's extern line) and its hardware's real names."""
+	shared, hardware = set(), set()
+	header = src_dir / "program.h"
+	if header.exists():
+		text = header.read_text(encoding="ascii")
+		for declaration in re.findall(r"^extern uint32_t ([^;*]*);", text, re.M):
+			shared |= {name.strip() for name in declaration.split(",") if re.fullmatch(REGISTER, name.strip())}
+		for name, address in re.findall(r"^#define (\w+) 0x([0-9A-F]+)u$", text, re.M):
+			made_up = NAME_KINDS["address_names"].search(name) or re.fullmatch(r"unk_[0-9A-F]+", name)
+			if not name.endswith("_ADDRESS") and not made_up \
+					and any(start <= int(address, 16) < end for start, end in HARDWARE_AREAS):
+				hardware.add(name)
+	return shared, hardware
+
+
+def line_leftovers(lines, index, name, own, shared, hardware):
+	"""The kinds of leftover on lines[index], a line of the function 'name': the faithful ones too (FAITHFUL_KINDS)."""
+	line = lines[index]
+	kinds = {kind for kind, pattern in (LINE_KINDS | NAME_KINDS).items() if pattern.search(line)}
+	if "register_names" in kinds:
+		found = {match.group(0) for match in NAME_KINDS["register_names"].finditer(line)}
+		together = found & (shared - own)
+		for kind, names in (("context_registers", KEPT_REGISTERS), ("state_registers", STATE_REGISTERS)):
+			if together & names:
+				kinds.add(kind)
+		if together - KEPT_REGISTERS - STATE_REGISTERS:
+			kinds.add("scratch_registers")
+		if found == together:
+			kinds.discard("register_names")
+	for match in BUS_RE.finditer(line):
+		address = first_argument(line, match.end()).strip()
+		if address in hardware:
+			continue
+		worked_out = re.fullmatch(r"\w+", address) is None or not re.match(r"[0-9A-Z]", address)
+		kinds.add("memory_routines" if name in MEMORY_ROUTINES and worked_out else "bus_access")
+	if PARTIAL_ANY_RE.search(line) and not WRITTEN_BACK_RE.match(line):
+		kinds.add("partial_in_place" if in_place(line) else "mixed_partial_writes")
+	if WRITTEN_BACK_RE.match(line):
+		end = index
+		while end < len(lines) and WRITTEN_BACK_RE.match(lines[end]):
+			end += 1
+		if end < len(lines) and lines[end].strip().startswith("return"):
+			kinds.add("copy_backs")
+	return kinds
+
+
+def hidden_lines(src_dir):
+	"""{function: how many of its lines have what the text does not show} from decompile_program.py's two lists: each
+	store of a split one, and one line for each of whole_bits' (a copy of the code has more). None if a list is
+	missing where the program's writer wrote the C."""
+	hidden = Counter()
+	for list_name, lines_of in (("split_stores.txt", lambda words: int(words[4])), ("whole_bits.txt", lambda words: 1)):
+		if listed_names(src_dir, list_name) is None:
+			return None
+		if (src_dir / list_name).exists():
+			for row in (src_dir / list_name).read_text(encoding="ascii").splitlines():
+				if row.strip():
+					hidden[row.split()[1]] += lines_of(row.split())
+	return hidden
+
+
+def clean_measure(src_dir):
+	"""The measures, by function and by line of code (the core's: no comment, blank or brace's line). A dictionary:
+	functions, lines; by the core's rule, clean_functions, clean_lines, with no leftover at all, and
+	faithful_functions, faithful_lines, with none but CORE_FAITHFUL's (a parameter named after a register leaves its
+	function out of both); strict_functions, strict_lines, with none but FAITHFUL_KINDS' (a parameter's name or the
+	function's own made of a register, a flag or an address leaves the function out, and so do hidden lines); on_line:
+	a Counter of the lines that have each kind; only, strict_only: of those where it is the only one that keeps the
+	line from being faithful, or strict; left: {the kinds that keep a line from being faithful: how many lines}; known:
+	whether both lists of hidden lines are there (the strict ones need them); missing: the MEMORY_ROUTINES the C has no
+	function of."""
+	shared, hardware = header_names(src_dir)
+	hidden = hidden_lines(src_dir)
+	found = Counter()
+	on_line, only, strict_only, left_kinds, names = Counter(), Counter(), Counter(), Counter(), set()
+	for path in sorted(src_dir.glob("*.c")):
+		text = path.read_text(encoding="ascii", errors="replace").splitlines()
+		for name, start, end, params in parse_functions(text):
+			names.add(name)
+			own = own_names(params, text[start + 2:end])
+			clean = faithful = strict = total = 0
+			for index in range(start + 2, end):
+				line = text[index]
+				if line.strip() in ("", "{", "}") or line.startswith(("/*", "   ", " *")):
+					continue
+				total += 1
+				kinds = line_leftovers(text, index, name, own, shared, hardware)
+				left, strict_left = (kinds & CORE_KINDS) - CORE_FAITHFUL, kinds - FAITHFUL_KINDS
+				clean += not kinds & CORE_KINDS
+				faithful += not left
+				strict += not strict_left
+				on_line.update(kinds)
+				if left:
+					left_kinds[frozenset(left)] += 1
+				for one, counter in ((left, only), (strict_left, strict_only)):
+					if len(one) == 1:
+						counter.update(one)
+			params_named = not NAME_KINDS["register_names"].search(params)
+			named = not any(pattern.search(f"{name} {params}") for pattern in NAME_KINDS.values())
+			apart = min((hidden or {}).get(name, 0), total)
+			found["functions"] += 1
+			found["lines"] += total
+			found["clean_functions"] += params_named and clean == total
+			found["faithful_functions"] += params_named and faithful == total
+			found["strict_functions"] += named and not apart and strict == total
+			found["clean_lines"] += clean
+			found["faithful_lines"] += faithful
+			found["strict_lines"] += max(strict - apart, 0)
+	missing = sorted(set(MEMORY_ROUTINES) - names) if (src_dir / "program.h").exists() else []
+	return {**{key: found[key] for key in (
+		"functions", "lines", "clean_functions", "clean_lines", "faithful_functions", "faithful_lines",
+		"strict_functions", "strict_lines")}, "on_line": on_line, "only": only, "strict_only": strict_only,
+		"left": left_kinds, "known": hidden is not None, "missing": missing}
+
+
+def only_passed(name, body):
+	"""Simpsons' core's rule as it is there (its NOISE_PASSED_VALUES), for --passed alone: True if the code ('body',
+	the function's lines) only passes the value of variable 'name' along: declared, copied from or to its pointer,
+	given to calls (as itself or &name), set by a call, handed back, or kept in part while the code sets its other
+	byte ((name & 0xFFu) | ...). The measure does not use it."""
+	plain = name[2:] if name.startswith("p_") else name
+	word = re.compile(rf"(?<![\w.>])\*?&?{re.escape(name)}\b(?!\()")
+	argument = re.compile(rf"\w\((?:[^;]*?(?:\(|, ))?&?{re.escape(name)}(?:,|\))")
+	operated = re.compile(rf"[-+*/&|^<>=!]\s*{re.escape(name)}\b|\b{re.escape(name)}\s*[-+*/|^<>!]"
+	                      rf"|\({re.escape(name)}\)->|\[{re.escape(name)}\]?")
+	kept = re.compile(rf"\(\(?(?:uint\d+_t\))?{re.escape(name)} & 0xFFu\) \| ")
+	for line in body:
+		text = line.strip()
+		if re.match(r"(?:const )?(?:uint\d+_t|int\d+_t|bool|struct \w+ \*?) ", text) or not word.search(text):
+			continue
+		if re.fullmatch(rf"{plain} = (?:\(uint\d+_t\))?\*p_{plain};|\*?\w+ = {re.escape(name)};|return {re.escape(name)};"
+		                rf"|{re.escape(name)} = (?:\(uint\d+_t\))?\*?[a-z_]\w*(?:\(.*\))?;", text):
+			continue
+		if name.startswith("p_") and re.fullmatch(
+				rf"\*{re.escape(name)} = [^;]*;|\w+ = [^;]*\*{re.escape(name)}\b[^;]*;", text) and text.count(name) == 1:
+			continue
+		rest = kept.sub("", text)
+		if argument.search(rest) and not operated.search(rest.replace(f"&{name}", "")):
+			continue
+		if rest != text and not word.search(rest):
+			continue
+		return False
+	return True
+
+
+def passed_values(src_dir):
+	"""Every parameter and variable named after a register or a flag, as (function, name, kind, whether it is a
+	parameter, whether only_passed takes it)."""
+	found = []
+	for path in sorted(src_dir.glob("*.c")):
+		text = path.read_text(encoding="ascii", errors="replace").splitlines()
+		for function, start, end, params in parse_functions(text):
+			body = text[start + 2:end]
+			given = own_names(params, [])
+			for name in sorted(own_names(params, body)):
+				kind = next((kind for kind in ("register_names", "flag_names") if NAME_KINDS[kind].fullmatch(name)), None)
+				if kind is not None:
+					found.append((function, name, kind, name in given, only_passed(name, body)))
+	return found
+
+
+def print_measure(measure, kinds):
+	"""The measure's lines, and with 'kinds' the lines that each kind of leftover is on."""
+	functions, lines = max(measure["functions"], 1), max(measure["lines"], 1)
+	print()
+	for what, rule in (("clean", "by the core's rule"), ("faithful", "by the core's rule"), ("strict", "by this meter's own")):
+		most = "" if measure["known"] or what != "strict" else ", at most (a list of hidden lines is missing)"
+		print(f"{what} ({rule}): {measure[what + '_functions']} of {measure['functions']} functions "
+		      f"({measure[what + '_functions'] * 100 / functions:.1f}%), {measure[what + '_lines']} of {measure['lines']} "
+		      f"lines of code ({measure[what + '_lines'] * 100 / lines:.1f}%){most}")
+	if kinds:
+		print("\nfor each kind of leftover, its lines and those where it is the only one, by each rule (-: the rule does not "
+		      "look for it)")
+		print(f"{'':<24}{'lines':>8}{'faithful':>10}{'strict':>10}")
+		for kind, number in measure["on_line"].most_common():
+			core = "faithful" if kind in CORE_FAITHFUL else str(measure["only"][kind]) if kind in CORE_KINDS else "-"
+			strict = "faithful" if kind in FAITHFUL_KINDS else str(measure["strict_only"][kind])
+			print(f"{kind:<24}{number:>8}{core:>10}{strict:>10}")
+
+
+def print_passed(src_dir):
+	"""How many of the names only_passed takes: a number apart, which no measure uses."""
+	found = passed_values(src_dir)
+	print(f"\n{'only passed along':<24}{'names':>8}{'taken':>8}")
+	for kind in ("register_names", "flag_names"):
+		for given, what in ((True, "parameters"), (False, "variables")):
+			names = [passed for _, _, this, parameter, passed in found if this == kind and parameter == given]
+			print(f"{kind + ', ' + what:<28}{len(names):>4}{sum(names):>8}")
 
 
 def load_baseline(path):
@@ -304,7 +733,7 @@ def load_baseline(path):
 def save_baseline(path, counts):
 	"""Save the counts as the baseline."""
 	lines = []
-	for key in KEY_ORDER:
+	for key in KEY_ORDER + MEASURED:
 		lines.append(f"{key} {counts[key]}")
 	path.write_text("\n".join(lines) + "\n")
 
@@ -313,13 +742,28 @@ def main():
 	parser = argparse.ArgumentParser(description="Count the decompiler's leftovers in a decompiled C program.")
 	parser.add_argument("--src", type=Path, default=Path("build/decompiled"), help="Directory with the .c files")
 	parser.add_argument("--save", action="store_true", help="Write the counts as the baseline")
+	parser.add_argument("--kinds", action="store_true",
+	                    help="Also the lines with each kind of leftover, and those where it is the only one")
+	parser.add_argument("--passed", action="store_true",
+	                    help="Also the names after a register or a flag that only pass a value along, by Simpsons' rule: "
+	                         "a number apart, which the measure does not use")
 	args = parser.parse_args()
 
 	baseline_path = Path("tools/noise_baseline.txt")
 
 	counts = count_noise(args.src)
+	measure = clean_measure(args.src)
+	for key in MEASURED:
+		total = measure["lines" if key.endswith("lines") else "functions"]
+		known = measure["known"] or not key.startswith("strict")
+		counts[key] = measure[key] * 1000 // max(total, 1) if known else None
+	if measure["missing"]:
+		sys.exit(f"MEMORY_ROUTINES: {args.src} has no function {', '.join(measure['missing'])}")
 
 	if args.save:
+		for key in ("split_stores", "whole_bits"):
+			if counts[key] is None:
+				sys.exit(f"{args.src} has no {key}.txt: that count is not known, nothing saved")
 		save_baseline(baseline_path, counts)
 		print(f"Baseline saved to {baseline_path}")
 		return
@@ -328,20 +772,35 @@ def main():
 
 	# Print the table
 	print(f"{'key':<20} {'now':>10} {'baseline':>10} {'change':>10}")
-	for key in KEY_ORDER:
+	for key in KEY_ORDER + MEASURED:
 		now = counts[key]
 		base = baseline.get(key, 0)
+		if now is None:
+			print(f"{key:<20} {'?':>10} {base:>10} {'?':>10}")
+			continue
 		change = now - base
 		print(f"{key:<20} {now:>10} {base:>10} {change:>10}")
+
+	print_measure(measure, args.kinds)
+	if args.passed:
+		print_passed(args.src)
 
 	# Check for failure conditions
 	if baseline:
 		failures = []
 		for key in KEY_ORDER:
-			if key in ("functions", "lines", "trace_calls", "clean_functions"):
+			if key in ("functions", "lines", "trace_calls", "clean_functions", "bus_registers"):
+				continue
+			if counts[key] is None:
+				failures.append(f"{key} is not known: {args.src} has no {key}.txt")
 				continue
 			if counts[key] > baseline.get(key, 0):
 				failures.append(f"{key} went up from {baseline.get(key, 0)} to {counts[key]}")
+		for key in MEASURED:
+			if counts[key] is None:
+				failures.append(f"{key} is not known: {args.src} has no split_stores.txt or no whole_bits.txt")
+			elif counts[key] < baseline.get(key, 0):
+				failures.append(f"{key} went down from {baseline[key]} to {counts[key]}")
 		if counts["clean_functions"] < baseline.get("clean_functions", 0):
 			failures.append(f"clean_functions went down from {baseline.get('clean_functions', 0)} to {counts['clean_functions']}")
 		if failures:

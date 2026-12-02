@@ -9,9 +9,10 @@
 #         disassembly's IDA segments: CPUREG, WORK_RAM, BIOS_RAM, Z80_RAM, VREGS, VRAM; const outside them)
 # The names and comments are Valley Bell's disassembly's (IDA's names where it kept them), written from
 # AS's listing by tools/listing_map.py, with names.txt's names and types over them (the comment's
-# "Valley Bell's NAME" is the listing's name) and its records (struct, field) at the end. TYPE: u8 s8
-# u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address), a STRUCT, or
-# TYPE[N] (N of them, decimal).
+# "Valley Bell's NAME" is the listing's name) and its records (struct, field, scoped) at the end. TYPE:
+# u8 s8 u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address), a STRUCT, or
+# TYPE[N] (N of them, decimal). A scoped line is a field as the functions whose names start with its
+# FAMILY use it (as arcade-decomp's load_names reads them, its TYPE[N] in hexadecimal).
 
 # ======== functions ========
 
@@ -11852,7 +11853,8 @@ FFFFFF  data  byte_FFFFFF  u8
 
 # ======== work RAM ========
 
-004000  var  GlobalTimer
+004000  var  GlobalTimer  u16
+004000  var  GlobalTimerLo  u8
 004002  var  dword_4002
 004006  var  VBlankCallback  u32  # Valley Bell's dword_4006
 00400A  var  FrameInc  u8
@@ -11864,11 +11866,11 @@ FFFFFF  data  byte_FFFFFF  u8
 004014  var  FreeObjList  u16 Object  # Valley Bell's word_4014
 004016  var  dword_4016
 00401A  var  RootObject  Object  # Valley Bell's unk_401A
-00401E  var  RootObj_Prev
-004020  var  RootObj_Next
-004024  var  RootObj_Depth
-004025  var  RootObj_Flags
-00494E  var  unk_494E
+00401E  var  RootObj_Prev  u16 Object
+004020  var  RootObj_Next  u16 Object
+004024  var  RootObj_Depth  u8
+004025  var  RootObj_Flags  u8
+00494E  var  NoObject  Object  # Valley Bell's unk_494E
 00499A  var  RemObjSlots
 00499C  var  unk_499C
 0049A9  var  byte_49A9
@@ -11885,21 +11887,22 @@ FFFFFF  data  byte_FFFFFF  u8
 0049F6  var  curScrScrollY
 0049F8  var  NextSprObj  u16 SprEntry
 0049FA  var  SprObjRAM  SprEntry
-0049FC  var  SprObjRAM_Key
+0049FC  var  SprObjRAM_Key  u16
 004A06  var  SprObjList  SprEntry[30]
 004B6E  var  SpriteRAM  u8[256]
 004C6E  var  SpriteTileIDs
 004CEE  var  SprTileCount
 004CEF  var  RemSpriteObjs  u8
 004CF0  var  SpritePalIDs
-004D30  var  NextSprPalID
+004D30  var  NextSprPalID  u32
+004D30  var  NextSprPalLo  u16
 004D34  var  RemSpriteTiles
 004D36  var  word_4D36
 004D38  var  word_4D38
 004D3A  var  DemoKeys_Ptr
 004D3E  var  DemoKeys_Enable
 004D3F  var  DemoKeys_Delay
-004D40  var  JoypadHold  u8
+004D40  var  JoypadHold  Joypad
 004D41  var  JoypadPress  u8
 004D42  var  JoypadPressRep  u8
 004D43  var  JoypadRepHold  u8
@@ -11907,7 +11910,11 @@ FFFFFF  data  byte_FFFFFF  u8
 004D45  var  JoypadRepDelay  u8
 004D46  var  JoypadP2  Joypad
 004D4C  var  CommSendBuf  # Valley Bell's unk_4D4C
-004D58  var  CommRecvBuf  # Valley Bell's unk_4D58
+004D58  var  CommRecvBuf  u32  # Valley Bell's unk_4D58
+004D58  var  CommRecvWord  u16
+004D58  var  CommRecvByte  u8
+004D5A  var  CommRecvWord2  u16
+004D5A  var  CommRecvByte3  u8
 004D64  var  byte_4D64
 004D65  var  byte_4D65
 004D66  var  byte_4D66
@@ -11934,7 +11941,7 @@ FFFFFF  data  byte_FFFFFF  u8
 00502B  var  byte_502B
 00502C  var  byte_502C
 00502D  var  byte_502D
-00502E  var  unk_502E
+00502E  var  MapQueue  u32[2]  # Valley Bell's unk_502E
 005036  var  byte_5036
 005038  var  word_5038
 00503A  var  word_503A
@@ -11944,8 +11951,10 @@ FFFFFF  data  byte_FFFFFF  u8
 005044  var  word_5044
 005046  var  byte_5046
 005047  var  byte_5047
-005048  var  byte_5048
-00504A  var  DuelSendBuf  # Valley Bell's unk_504A
+005048  var  byte_5048  u8
+005048  var  LogoLetterPtr  u32
+00504A  var  DuelSendBuf  u32  # Valley Bell's unk_504A
+00504A  var  DuelSendWord  u16
 00504E  var  RingCntr_Plr2
 005050  var  word_5050
 005052  var  byte_5052
@@ -11960,6 +11969,7 @@ FFFFFF  data  byte_FFFFFF  u8
 00507A  var  CamLimitMinX  s16  # Valley Bell's word_507A
 00507C  var  CamLimitMaxX  s16  # Valley Bell's word_507C
 00507E  var  CamLimitMaxY  s16  # Valley Bell's word_507E
+00507E  var  byte_507E  u8
 005080  var  CamLimitMinY  s16  # Valley Bell's word_5080
 005082  var  CamShakePtr
 005086  var  CamShakeOfsY
@@ -11973,51 +11983,57 @@ FFFFFF  data  byte_FFFFFF  u8
 00509A  var  SRAMWorkData
 005C00  var  SetupPage
 005C01  var  SetupLang
-005C02  var  SetupPlane1X
+005C02  var  SetupPlane1XY  u16
+005C02  var  SetupPlane1X  u8
 005C03  var  SetupPlane1Y
-005C04  var  SetupScrlCntX
+005C04  var  SetupScrlCnts  u16
+005C04  var  SetupScrlCntX  u8
 005C05  var  SetupScrlCntY
 005C06  var  SetupPlane2X
 005C08  var  SetupPlane2Y
 005C0A  var  SetupPrevItem
 005C0C  var  SetupClkField
 005C0E  var  SetupJoypad
-005C10  var  SetupJoyRep
+005C10  var  SetupJoyRep  u8
 005C11  var  SetupJoyRepCnt
 005C12  var  SetupAnswer
 005C13  var  SetupPalChoice
-005D00  var  SetupClkText
+005D00  var  SetupClkText  u32
 005D80  var  SetupFld_PosX
 005D81  var  SetupFld_PosY
-005D82  var  SetupFld_Size
+005D82  var  SetupFld_Size  u16
 005D85  var  SetupFld_Attr
 005D86  var  SetupFld_Flags
-005DC0  var  SetupClkBuf
-005E00  var  SetupClkCentury
-005E01  var  SetupClkYear
-005E02  var  SetupClkMonth
-005E03  var  SetupClkDay
-005E04  var  SetupClkHour
-005E05  var  SetupClkMinute
-005E06  var  SetupClkSecond
-00623A  var  FontTileTable
-00640C  var  BObjFull_Parent
-006440  var  BObjHead_State
-006444  var  BObjHead_Prev
-006446  var  BObjHead_Next
-006448  var  BObjHead_Prio
-006480  var  BObjTail_State
-006484  var  BObjTail_Prev
-006486  var  BObjTail_Next
-006488  var  BObjTail_Prio
-0064E0  var  BObjFreeWrPos
-0064E2  var  BObjFreeRdPos
-0064E4  var  BObjCount
+005DC0  var  SetupClkBuf  u16
+005DC0  var  SetupClkBufByte  u8
+005DC2  var  SetupClkBuf2  u16
+005E00  var  SetupClkCentury  u8
+005E01  var  SetupClkYear  u8
+005E02  var  SetupClkMonth  u8
+005E03  var  SetupClkDay  u8
+005E04  var  SetupClkHour  u8
+005E05  var  SetupClkMinute  u8
+005E06  var  SetupClkSecond  u8
+00623A  var  FontTileTable  u16
+006400  var  BObjFull  BObj
+00640C  var  BObjFull_Parent  u16 BObj
+006440  var  BObjHead  BObj
+006444  var  BObjHead_Prev  u16 BObj
+006446  var  BObjHead_Next  u16 BObj
+006448  var  BObjHead_Prio  u16
+006480  var  BObjTail  BObj
+006484  var  BObjTail_Prev  u16 BObj
+006486  var  BObjTail_Next  u16 BObj
+006488  var  BObjTail_Prio  u16
+0064C0  var  BObjFree  u16[16] BObj
+0064E0  var  BObjFreeWrPos  u16
+0064E2  var  BObjFreeRdPos  u16
+0064E4  var  BObjCount  u8
 0064E5  var  BObjLoopEnd
 0064E6  var  BObjFrameRdy
-00665B  var  BiosMapTxCnt
+00665B  var  BiosMapTxCnt  u8
 00665C  var  BiosSprTxCnt
-00665F  var  BiosMapTxBusy
+00665F  var  BiosMapTxBusy  u8
 006660  var  BiosSprTxBusy
 006662  var  BiosObjSprBusy
 006663  var  BiosSprTblPtr
@@ -12058,8 +12074,8 @@ FFFFFF  data  byte_FFFFFF  u8
 00672F  var  byte_672F
 006730  var  byte_6730
 006731  var  CurrentPath
-006736  var  PlayerBodyBox
-00673A  var  dword_673A
+006736  var  PlayerBodyBox  u32
+00673A  var  dword_673A  u32
 00673E  var  PlayerRadiusX  u8  # Valley Bell's byte_673E
 00673F  var  PlayerRadiusY  u8  # Valley Bell's byte_673F
 006740  var  word_6740
@@ -12074,7 +12090,7 @@ FFFFFF  data  byte_FFFFFF  u8
 006751  var  PlayerAction  u8  # Valley Bell's byte_6751
 006754  var  PowerUpObject  Object  # Valley Bell's unk_6754
 006766  var  word_6766
-00676A  var  PowerUpPosY
+00676A  var  PowerUpPosY  s16
 00676E  var  word_676E
 006792  var  byte_6792
 006796  var  byte_6796
@@ -12156,9 +12172,11 @@ FFFFFF  data  byte_FFFFFF  u8
 006918  var  unk_6918
 00691E  var  NameEntryBuf  # Valley Bell's unk_691E
 00692E  var  DuelLastAct  # Valley Bell's unk_692E
-006930  var  word_6930
-006932  var  word_6932
-006934  var  byte_6934
+006930  var  word_6930  u16
+006930  var  byte_6930  u8
+006932  var  word_6932  u16
+006932  var  byte_6932  u8
+006934  var  byte_6934  u8
 006935  var  byte_6935
 006936  var  byte_6936
 006937  var  unk_6937
@@ -12171,7 +12189,7 @@ FFFFFF  data  byte_FFFFFF  u8
 00694F  var  byte_694F
 006970  var  SeqIDBuffer
 0069EC  var  SndQueue
-0069FC  var  SndQueueRdPos
+0069FC  var  SndQueueRdPos  u8
 0069FD  var  SndQueueWrtPos
 0069FE  var  byte_69FE
 0069FF  var  NextZ80CommVal
@@ -12185,7 +12203,7 @@ FFFFFF  data  byte_FFFFFF  u8
 006A17  var  byte_6A17
 006A18  var  CurSoundGroup
 006A1A  var  NewSoundGroup
-006A60  var  ConfigRAM
+006A60  var  ConfigRAM  u16
 006A62  var  ClearedLevel
 006A63  var  byte_6A63
 006A64  var  EmeraldMask
@@ -12270,11 +12288,14 @@ FFFFFF  data  byte_FFFFFF  u8
 006D06  bios  SerialRecvStat  # Valley Bell's byte_6D06
 006D08  bios  SerialRxIntCnt
 006D26  bios  unk_6D26
-006DA0  bios  SndCmdRdPos  # Valley Bell's unk_6DA0
-006DA4  bios  SndCmdReply
+006DA0  bios  SndCmdRdPos  u8  # Valley Bell's unk_6DA0
+006DA1  bios  SndCmdWrPos  u8
+006DA2  bios  SndCmdFlags  u8
+006DA3  bios  SndCmdBlock  u8
+006DA4  bios  SndCmdReply  u8
 006DAD  bios  ScrSetupStep
 006DC5  bios  PalCopyFlags
-006DC6  bios  PalColEntries
+006DC6  bios  PalColEntries  u8[18]
 006E00  bios  unk_6E00
 006E80  bios  FlashBusyFlg
 006E82  bios  BootCart_CatNo
@@ -12290,9 +12311,10 @@ FFFFFF  data  byte_FFFFFF  u8
 006E90  bios  DACRemBytes
 006E94  bios  byte_6E94
 006E95  bios  RAMKeptMark
-006F00  bios  ClkSet_Year
-006F02  bios  ClkSet_Month
-006F03  bios  ClkSet_Day
+006F00  bios  ClkSet_Year  u16
+006F00  bios  ClkSet_YearLo  u8
+006F02  bios  ClkSet_Month  u8
+006F03  bios  ClkSet_Day  u8
 006F80  bios  BattVoltage
 006F82  bios  BIOS_Joypad  u8
 006F83  bios  byte_6F83
@@ -12404,7 +12426,29 @@ field  Object 06 Next      u16 Object           # the next record; FFFF ends the
 field  Object 08 Creator   u16 Object           # XIZ at AddToGlobalList
 field  Object 0A Depth     u8                   # the creator's +0A plus 1
 field  Object 0B Flags     u8                   # bit 0 static (AddToGlobalLst2; RemoveObject keeps the record)
+field  Object 0C Signal    u8                   # what another object tells this one (a child its creator, a creator its child), which waits for it or clears it: 0 at AddToGlobalList
+field  Object 0D Param     u8                   # what its creator gives it after AddObjToGblList; many count in it later
+field  Object 0E SprKey    u16                  # AddSprObjFromIZ's DE, the sprite entry's SortKey
+field  Object 10 Angle     u8                   # an angle, 100h the turn (DoSineLookup takes it in A; Plr_RotateTo0 turns it back to 0)
+field  Object 11 PosXfct8  u8                   # X's fraction: Obj_AddSpeedX's ADD (XIZ+11h),A
+field  Object 12 PosX      s16                  # X's whole pixels: Obj_AddSpeedX's ADC (XIZ+12h),BC; AddSprObjFromIZ's IX
+field  Object 14 SprFlags  u8                   # AddSprObjFromIZ's A: bit 7 faces left
+field  Object 15 PosYfct8  u8                   # Y's fraction: Obj_AddSpeedY
+field  Object 16 PosY      s16                  # Y's whole pixels: Obj_AddSpeedY; AddSprObjFromIZ's IY
+field  Object 1A SpeedX    s16                  # 8.8, added to +11 and +12 by Obj_AddSpeedX
+field  Object 1C SpeedY    s16                  # 8.8, added to +15 and +16 by Obj_AddSpeedY
 field  Object 1E AniScript u32                  # the animation script's next entry; FFFF in its low word none (CPW (XIZ+1Eh),0FFFFh)
+field  Object 1E AniScrLow u16                  # ... its low word alone, which starts (with AniTimer) and ends the script
+field  Object 22 AniTimer  u16                  # DoAnimScript adds +24 to it (XIY = XIZ+1Eh: ADD (XIY+4),WA): 8.8 frames
+field  Object 24 AniSpeed  u16                  # DoAnimScript's WA = (XIY+6): 100h a frame a frame
+field  Object 26 SprPal    u8                   # the sprite's palette: AddSprObjFromIZ's W, the number AddObjPalette got
+field  Object 27 PalSlot   u8[2]                # AddObjPalette and RemoveObjPal (XIZ+27h+C, XIZ+27h+A): the palettes the object holds, FFh none (AddToGlobalList)
+field  Object 29 CollPlane u8                   # the collision plane: D of the floor, ceiling and wall probes (ChkFloorSens, AirCollCeil, AirCollWallR)
+field  Object 2A LvlData   u32                  # the object's entry in the level's layout (LoadObjects), a boss's definition
+field  Object 2E BodyBox   u32                  # the hit box the player touches it with (SomePlrCollChk), 0 none
+field  Object 32 AtkBox    u32                  # the hit box it hurts the player with (Coll_AtkPlr), 0 none
+field  Object 36 RadiusX   u8                   # Obj_LoadCollRad: to CollRadiusX
+field  Object 37 RadiusY   u8                   # Obj_LoadCollRad: to CollRadiusY
 struct Joypad 6
 field  Joypad 00 Hold      u8                   # the buttons now
 field  Joypad 01 Press     u8                   # (old XOR now) AND now
@@ -12419,6 +12463,13 @@ field  SprEntry 04 PosX    s16                  # IX
 field  SprEntry 06 PosY    s16                  # IY
 field  SprEntry 08 Layout  u16                  # HL, the layout's low word
 field  SprEntry 0A Attr    u16                  # WA with W AND 0Fh
+struct BObj 40
+field  BObj 00 State     u32                  # the routine Bios_RunObjects calls
+field  BObj 04 Prev      u16 BObj             # the previous record in the list's order
+field  BObj 06 Next      u16 BObj             # the next record: Bios_RunObjects goes on to it
+field  BObj 08 Prio      u16                  # Bios_AddObject's WA: the list is kept in its order, FFFF ends it
+field  BObj 0A Removed   u8                   # not 0: Bios_RunObjects gives the record back (Bios_RemoveObj) after its routine
+field  BObj 0C Parent    u16 BObj             # XIZ at Bios_AddObject
 
 # ======== what the C says above each function (names.txt) ========
 

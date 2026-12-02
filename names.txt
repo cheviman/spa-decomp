@@ -13,8 +13,11 @@
 #         game links its records in the work RAM), a STRUCT (a record there), TYPE[N] (N of them, N decimal),
 #         - for code;
 #   a second row at an address names its first bytes with a narrower type (as arcade-decomp's load_names).
-#   struct NAME SIZE (hexadecimal), field STRUCT OFFSET NAME TYPE [STRUCT] (OFFSET hexadecimal): as
-#   arcade-decomp's load_names reads them.
+#   struct NAME SIZE (hexadecimal), field STRUCT OFFSET NAME TYPE [STRUCT] (OFFSET hexadecimal; TYPE[N], N
+#   hexadecimal): as arcade-decomp's load_names reads them.
+#   scoped STRUCT FAMILY OFFSET NAME TYPE [STRUCT]: a field as the functions whose names start with FAMILY (and
+#   "_", or are FAMILY) use it, where each kind of object uses the record's place its own way; the shared fields
+#   are the ones the routines every object calls use (docs/notes-types.md);
 #   a func row at a code label makes the label a function entry: the decompiled C names its functions by the
 #   func lines only, so a function that starts at a code label (an object's state, a routine the listing reaches
 #   by a jump) is sub_ADDRESS in it until a func row names it;
@@ -30,8 +33,31 @@ field  Object 06 Next      u16 Object           # the next record; FFFF ends the
 field  Object 08 Creator   u16 Object           # XIZ at AddToGlobalList
 field  Object 0A Depth     u8                   # the creator's +0A plus 1
 field  Object 0B Flags     u8                   # bit 0 static (AddToGlobalLst2; RemoveObject keeps the record)
+field  Object 0C Signal    u8                   # what another object tells this one (a child its creator, a creator its child), which waits for it or clears it: 0 at AddToGlobalList
+field  Object 0D Param     u8                   # what its creator gives it after AddObjToGblList; many count in it later
+field  Object 0E SprKey    u16                  # AddSprObjFromIZ's DE, the sprite entry's SortKey
+field  Object 10 Angle     u8                   # an angle, 100h the turn (DoSineLookup takes it in A; Plr_RotateTo0 turns it back to 0)
+field  Object 11 PosXfct8  u8                   # X's fraction: Obj_AddSpeedX's ADD (XIZ+11h),A
+field  Object 12 PosX      s16                  # X's whole pixels: Obj_AddSpeedX's ADC (XIZ+12h),BC; AddSprObjFromIZ's IX
+field  Object 14 SprFlags  u8                   # AddSprObjFromIZ's A: bit 7 faces left
+field  Object 15 PosYfct8  u8                   # Y's fraction: Obj_AddSpeedY
+field  Object 16 PosY      s16                  # Y's whole pixels: Obj_AddSpeedY; AddSprObjFromIZ's IY
+field  Object 1A SpeedX    s16                  # 8.8, added to +11 and +12 by Obj_AddSpeedX
+field  Object 1C SpeedY    s16                  # 8.8, added to +15 and +16 by Obj_AddSpeedY
 field  Object 1E AniScript u32                  # the animation script's next entry; FFFF in its low word none (CPW (XIZ+1Eh),0FFFFh)
+field  Object 1E AniScrLow u16                  # ... its low word alone, which starts (with AniTimer) and ends the script
+field  Object 22 AniTimer  u16                  # DoAnimScript adds +24 to it (XIY = XIZ+1Eh: ADD (XIY+4),WA): 8.8 frames
+field  Object 24 AniSpeed  u16                  # DoAnimScript's WA = (XIY+6): 100h a frame a frame
+field  Object 26 SprPal    u8                   # the sprite's palette: AddSprObjFromIZ's W, the number AddObjPalette got
+field  Object 27 PalSlot   u8[2]                # AddObjPalette and RemoveObjPal (XIZ+27h+C, XIZ+27h+A): the palettes the object holds, FFh none (AddToGlobalList)
+field  Object 29 CollPlane u8                   # the collision plane: D of the floor, ceiling and wall probes (ChkFloorSens, AirCollCeil, AirCollWallR)
+field  Object 2A LvlData   u32                  # the object's entry in the level's layout (LoadObjects), a boss's definition
+field  Object 2E BodyBox   u32                  # the hit box the player touches it with (SomePlrCollChk), 0 none
+field  Object 32 AtkBox    u32                  # the hit box it hurts the player with (Coll_AtkPlr), 0 none
+field  Object 36 RadiusX   u8                   # Obj_LoadCollRad: to CollRadiusX
+field  Object 37 RadiusY   u8                   # Obj_LoadCollRad: to CollRadiusY
 
+00494E  var   NoObject         Object           # the record AddObjToGblList hands back when none is free: its caller's writes go nowhere
 004014  var   FreeObjList      u16 Object       # the free list's first record: AddObjToGblList takes, RemoveObject gives back
 00401A  var   RootObject       Object           # the first record: the main loop starts at it (loc_23773F)
 006708  var   -                Object           # PlayerObject: sub_39E2CC registers loc_399740 there (39E33B)
@@ -111,7 +137,7 @@ field  Joypad 03 RepHold   u8                   # the buttons held through the r
 field  Joypad 04 RepCntr   u8                   # INC each tick, 0 at a repeat
 field  Joypad 05 RepDelay  u8                   # InitJoypad sets 6
 
-004D40  var   -                u8               # JoypadHold: the first record's +0
+004D40  var   -                Joypad           # JoypadHold: the first record, and its +0
 004D41  var   -                u8               # JoypadPress: +1
 004D42  var   -                u8               # JoypadPressRep: +2
 004D43  var   JoypadRepHold    u8               # +3
@@ -1090,13 +1116,13 @@ FF2D6C  func  Bios_ComMakeBuf  -                # VECT_COMCREATEBUFDATA (19h)
 # ======== the work RAM (the BIOS's where only its code uses them): names only (the naming round, 29-11-2026) ========
 # the widths are the code's own; the types their code suggests are in docs/notes-names.md
 
-00401E  var   RootObj_Prev     -                # RootObject +4 (Object.Prev): InitObjList sets it to the root itself, AddObjToGblList links by it
-004020  var   RootObj_Next     -                # RootObject +6 (Object.Next): InitObjList sets it to the root itself, an empty ring
-004024  var   RootObj_Depth    -                # RootObject +A (Object.Depth): InitObjList clears it; a new object gets its creator's plus 1
-004025  var   RootObj_Flags    -                # RootObject +B (Object.Flags, bit 0 static): InitObjList clears it
-0049FC  var   SprObjRAM_Key    -                # SprObjRAM's first entry +2 (SprEntry.SortKey): ClearSprObjects sets FFFF on the list's head; AddSpriteObject orders the entries after it by their +2
+00401E  var   RootObj_Prev     u16 Object   # RootObject +4 (Object.Prev): InitObjList sets it to the root itself, AddObjToGblList links by it
+004020  var   RootObj_Next     u16 Object   # RootObject +6 (Object.Next): InitObjList sets it to the root itself, an empty ring
+004024  var   RootObj_Depth    u8           # RootObject +A (Object.Depth): InitObjList clears it; a new object gets its creator's plus 1
+004025  var   RootObj_Flags    u8           # RootObject +B (Object.Flags, bit 0 static): InitObjList clears it
+0049FC  var   SprObjRAM_Key    u16          # SprObjRAM's first entry +2 (SprEntry.SortKey): ClearSprObjects sets FFFF on the list's head; AddSpriteObject orders the entries after it by their +2
 004D4C  var   CommSendBuf      -                # Comm_Init builds the packet here (5Ah, the data's length, the data) and hands it to the BIOS's COMCREATEBUFDATA; 12 bytes up to the receive buffer
-004D58  var   CommRecvBuf      -                # Comm_MainGet stores the received packet's data here and returns its address, read by r13_LinkRecv, Comm_SyncChoice, DoDuelLink and InitDuel_Recv; 12 bytes up to byte_4D64
+004D58  var   CommRecvBuf      u32          # Comm_MainGet stores the received packet's data here and returns its address, read by r13_LinkRecv, Comm_SyncChoice, DoDuelLink and InitDuel_Recv; 12 bytes up to byte_4D64
 004E00  var   LogoFrameRdy     -                # boot logo: Bios_BootLogo, Bios_LogoLtrFly and Bios_LogoFinal set 1 when a frame is ready; Bios_LogoVBlank shifts bit 0 out and copies the frame when it was set; Bios_LogoEnd clears it
 004E01  var   LogoVBlankCnt    -                # boot logo: Bios_LogoVBlank adds 1 each vertical blank; Bios_BootLogo waits for 30 at the start and for 1 each frame, and clears it
 004E02  var   LogoNextTile     -                # boot logo: Bios_LogoVBlank sets it to the first tile of the dots' buffer; Bios_LogoDots gives it to each map cell that has none, adds 1 and stores it back
@@ -1104,59 +1130,70 @@ FF2D6C  func  Bios_ComMakeBuf  -                # VECT_COMCREATEBUFDATA (19h)
 004E08  var   LogoDotsPosX     -                # boot logo: the X Bios_LogoDots adds, with 50h, to each dot; Bios_LogoLetter loads the letter's place (the words at FF5741, -29 to 32), Bios_LogoLtrFly puts the letter's sprite by it, Bios_LogoRing clears it
 004E0A  var   LogoDotsPosY     -                # boot logo: the Y Bios_LogoDots adds, with 4Ah, to each dot (the pair of LogoDotsPosX); Bios_BootLogo sets it to 0, nothing else writes it
 005000  var   LogoBtnRoutine   -                # boot logo: the routine Bios_BootLogo calls each frame before the state's: FF55C1 (checks the B button) at the start, FF55D6 (returns) set by Bios_LogoFinal
-00504A  var   DuelSendBuf      -                # the 4 bytes ShowDuelHUD and DoDuelLink give Comm_Init to send: the player's position X (bit 15 its facing) and Y as words, or a long with the ring count or with the act's result, its code in the top byte
+00504A  var   DuelSendBuf      u32          # the 4 bytes ShowDuelHUD and DoDuelLink give Comm_Init to send: the player's position X (bit 15 its facing) and Y as words, or a long with the ring count or with the act's result, its code in the top byte
 005074  var   LogoCounter      -                # boot logo: the state's counter: the letter's number (Bios_LogoLetter, Bios_LogoLtrFly), the frames left (Bios_LogoWait), or a bit pattern rotated for a step every 2 or 8 frames (Bios_LogoFadeBg, Bios_LogoSNK)
 005C00  var   SetupPage        -                # setup: the current page, 0 to 7: Bios_StpFlow adds or takes 1, Bios_StpSetPage indexes the pages' tables by it; 1-2 the language's pages, 3-4 the palette's, 6 the clock's (Bios_StpGoPage, Bios_StpChoice)
 005C01  var   SetupLang        -                # setup: the language chosen, FFh Japanese, 0 English: Bios_StpInitVar from NgpLangMode, Bios_StpFlow from the answer; Bios_StpChoice keeps it in NgpLangMode (0 or 1); the texts' routines pick by it
-005C02  var   SetupPlane1X     -                # setup: the first plane's scroll X: Bios_StpScrlAdd adds the step, Bios_StpScroll writes it to K2GE 8032, Bios_StpSprOfs its opposite to the sprites' offset
+005C02  var   SetupPlane1XY    u16              # SetupPlane1X and Y as the word Bios_StpScroll writes to the K2GE's scroll
+005C02  var   SetupPlane1X     u8           # setup: the first plane's scroll X: Bios_StpScrlAdd adds the step, Bios_StpScroll writes it to K2GE 8032, Bios_StpSprOfs its opposite to the sprites' offset
 005C03  var   SetupPlane1Y     -                # setup: the first plane's scroll Y: Bios_StpScrlAdd adds the step, Bios_StpScroll writes it to K2GE 8033, Bios_StpSprOfs its opposite to the sprites' offset
-005C04  var   SetupScrlCntX    -                # setup: the count in pixels of the move across to the page: Bios_StpSetPage sets it by the direction, Bios_StpScrlAdd adds the step, Bios_StpScrollL picks the column to draw by it and ends at 0
+005C04  var   SetupScrlCnts    u16              # SetupScrlCntX and Y as the word Bios_StpSetPage sets
+005C04  var   SetupScrlCntX    u8           # setup: the count in pixels of the move across to the page: Bios_StpSetPage sets it by the direction, Bios_StpScrlAdd adds the step, Bios_StpScrollL picks the column to draw by it and ends at 0
 005C05  var   SetupScrlCntY    -                # setup: the count in pixels of the move down to the page: Bios_StpSetPage sets it by the direction, Bios_StpScrlAdd adds the step, Bios_StpScrollD picks the row to draw by it and ends at C8h
 005C06  var   SetupPlane2X     -                # setup: the second plane's scroll X, its low byte the fraction: Bios_StpScroll2 adds the page's step, Bios_StpScroll writes its high byte to K2GE 8034
 005C08  var   SetupPlane2Y     -                # setup: the second plane's scroll Y, its low byte the fraction: Bios_StpScroll2 adds the page's step, Bios_StpScroll writes its high byte to K2GE 8035
 005C0A  var   SetupPrevItem    -                # setup: the record of the page's item shown before: Bios_StpItemEnd keeps the item that ends (Bios_StpMain first the object that spawns them), and Bios_StpNewItem gives it the new page's direction (+1Bh), which its scroll away goes by
 005C0C  var   SetupClkField    -                # setup: the clock page's field being edited, 0 to 4, or FFh none: Bios_StpClkEdit adds 1 on A and takes 1 on B, Bios_StpClockIn and Bios_StpClkSet set FFh, Bios_StpClkFld shows the field apart (none when its bit 7 is set)
 005C0E  var   SetupJoypad      -                # setup: Bios_StpReadPad keeps the buttons held in its low byte and the newly pressed ones in its high byte (one word write), which every page's input tests
-005C10  var   SetupJoyRep      -                # setup: the new presses with the repeat: Bios_StpReadPad sets it to the new presses and, at a repeat, ORs the held buttons; Bios_StpClkEdit reads up and down from it
+005C10  var   SetupJoyRep      u8           # setup: the new presses with the repeat: Bios_StpReadPad sets it to the new presses and, at a repeat, ORs the held buttons; Bios_StpClkEdit reads up and down from it
 005C11  var   SetupJoyRepCnt   -                # setup: the frames to the repeat: Bios_StpReadPad sets 10 at a new press and at each repeat, and takes 1 each frame without a new press
 005C12  var   SetupAnswer      -                # setup: the page's two-way answer, 0 (set by left) or FFh (set by right): Bios_StpChoose2 sets it, Bios_StpGoPage starts it at 0 (on the language's page at SetupLang), Bios_StpChoice, Bios_StpClockOK and Bios_StpFlow act on it
 005C13  var   SetupPalChoice   -                # setup: the palette chosen: Bios_StpInitVar takes the kept one (6F94), Bios_StpPalChc sets it on A, Bios_StpChoice keeps it in 6F94 on the palette's confirm page; Bios_StpGoPage and Bios_StpPalObjs start from it
-005D00  var   SetupClkText     -                # setup: the clock page's text, up to the field's header at 5D80: Bios_StpClkText fills it with spaces (160 bytes, over that header too), writes the month's name (a long), the day, year and hour, and shows it; Bios_StpClkFld takes the edited field's characters out of it
+005D00  var   SetupClkText     u32          # setup: the clock page's text, up to the field's header at 5D80: Bios_StpClkText fills it with spaces (160 bytes, over that header too), writes the month's name (a long), the day, year and hour, and shows it; Bios_StpClkFld takes the edited field's characters out of it
 005D80  var   SetupFld_PosX    -                # setup: the edited field's text header +0, its X: Bios_StpClkFld copies the clock text's header here (12 bytes, the field's characters after it) and adds the field's X to it
 005D81  var   SetupFld_PosY    -                # setup: the edited field's text header +1, its Y: Bios_StpClkFld adds the field's Y to the clock text's
-005D82  var   SetupFld_Size    -                # setup: the edited field's text header +2, its columns (low byte) and rows (high byte): Bios_StpClkFld sets the field's length and 1 row
+005D82  var   SetupFld_Size    u16          # setup: the edited field's text header +2, its columns (low byte) and rows (high byte): Bios_StpClkFld sets the field's length and 1 row
 005D85  var   SetupFld_Attr    -                # setup: the edited field's text header +5, the attribute its characters are drawn with (FF6C57 keeps AND 21h of it in the queue's entry): Bios_StpClkFld sets FFh, for other colours
 005D86  var   SetupFld_Flags   -                # setup: the edited field's text header +6, bits 0-1 the rows' spacing, bit 7 a text clipped to part of its columns and rows (FF6C57 makes the queue's entry by them): Bios_StpClkFld clears bit 7
-005DC0  var   SetupClkBuf      -                # setup: Bios_StpClkText copies the century to the minute (5E00-5E05) here, moves the month and day before the year, makes the month binary and the hour one of twelve, and reads it byte by byte to write the text
-005E00  var   SetupClkCentury  -                # setup's date and time in BCD: the century, 19h or 20h by the year (Bios_StpClkSet, Bios_StpClkEdit); Bios_StpClkText shows it before the year
-005E01  var   SetupClkYear     -                # setup's date and time in BCD: the year, the first byte Bios_RTCGet fills for Bios_StpClkSet; Bios_StpClkEdit edits it (field 0 in Japanese), Bios_SetRTCDate writes it to the clock's register 91h
-005E02  var   SetupClkMonth    -                # setup's date and time in BCD: the month (1 to 12); Bios_StpClkEdit edits it and gets the month's days by it, Bios_SetRTCDate writes it to the clock's register 92h
-005E03  var   SetupClkDay      -                # setup's date and time in BCD: the day; Bios_StpClkEdit keeps it within the month's days, Bios_SetRTCDate writes it to the clock's register 93h
-005E04  var   SetupClkHour     -                # setup's date and time in BCD: the hour, up to 23: Bios_StpClkSet clears it, Bios_SetRTCDate checks it and writes it to the clock's register 94h
-005E05  var   SetupClkMinute   -                # setup's date and time in BCD: the minute, up to 59: Bios_StpClkSet clears it (a word with the hour), Bios_SetRTCDate checks it and writes it to the clock's register 95h
-005E06  var   SetupClkSecond   -                # setup's date and time in BCD: the second, up to 59: Bios_StpClkSet and Bios_StpSetClk clear it, Bios_SetRTCDate checks it and writes it to the clock's register 96h
-00640C  var   BObjFull_Parent  -                # +Ch, the parent, of the BIOS's spare object record at 6400, outside the list, which Bios_AddObject returns when all sixteen are in use, writing the current object there
-006440  var   BObjHead_State   -                # the BIOS's object list's head record (6440) +0, its state: Bios_InitObjs sets FF35D5 (returns); Bios_RunObjects starts from this record and calls its state
-006444  var   BObjHead_Prev    -                # the BIOS's object list's head record +4, the previous record: Bios_InitObjs sets 0 (none)
-006446  var   BObjHead_Next    -                # the BIOS's object list's head record +6, the next record: Bios_InitObjs sets the tail (6480); Bios_AddObject and Bios_RunObjects follow the list by +6
-006448  var   BObjHead_Prio    -                # the BIOS's object list's head record +8, its priority: Bios_InitObjs sets 0, the first; Bios_AddObject keeps the list in the order of +8
-006480  var   BObjTail_State   -                # the BIOS's object list's tail record (6480) +0, its state: Bios_InitObjs sets Bios_RstSprPtr (FF35D6)
-006484  var   BObjTail_Prev    -                # the BIOS's object list's tail record +4, the previous record: Bios_InitObjs sets the head (6440)
-006486  var   BObjTail_Next    -                # the BIOS's object list's tail record +6, the next record: Bios_InitObjs sets 0 (none)
-006488  var   BObjTail_Prio    -                # the BIOS's object list's tail record +8, its priority: Bios_InitObjs sets FFFF, the last, where Bios_AddObject and Bios_RunObjects end
-0064E0  var   BObjFreeWrPos    -                # the write position (0 to 1Eh, by 2) in the ring of free BIOS object records at 64C0: Bios_RemoveObj puts the record back there and moves it on; Bios_InitObjs clears it
-0064E2  var   BObjFreeRdPos    -                # the read position (0 to 1Eh, by 2) in the ring of free BIOS object records at 64C0: Bios_AddObject takes a record from there and moves it on; Bios_InitObjs clears it
-0064E4  var   BObjCount        -                # the BIOS objects in use: Bios_AddObject adds 1, up to 16, Bios_RemoveObj takes 1, Bios_InitObjs clears it
+005DC0  var   SetupClkBuf      u16          # setup: Bios_StpClkText copies the century to the minute (5E00-5E05) here, moves the month and day before the year, makes the month binary and the hour one of twelve, and reads it byte by byte to write the text
+005E00  var   SetupClkCentury  u8           # setup's date and time in BCD: the century, 19h or 20h by the year (Bios_StpClkSet, Bios_StpClkEdit); Bios_StpClkText shows it before the year
+005E01  var   SetupClkYear     u8           # setup's date and time in BCD: the year, the first byte Bios_RTCGet fills for Bios_StpClkSet; Bios_StpClkEdit edits it (field 0 in Japanese), Bios_SetRTCDate writes it to the clock's register 91h
+005E02  var   SetupClkMonth    u8           # setup's date and time in BCD: the month (1 to 12); Bios_StpClkEdit edits it and gets the month's days by it, Bios_SetRTCDate writes it to the clock's register 92h
+005E03  var   SetupClkDay      u8           # setup's date and time in BCD: the day; Bios_StpClkEdit keeps it within the month's days, Bios_SetRTCDate writes it to the clock's register 93h
+005E04  var   SetupClkHour     u8           # setup's date and time in BCD: the hour, up to 23: Bios_StpClkSet clears it, Bios_SetRTCDate checks it and writes it to the clock's register 94h
+005E05  var   SetupClkMinute   u8           # setup's date and time in BCD: the minute, up to 59: Bios_StpClkSet clears it (a word with the hour), Bios_SetRTCDate checks it and writes it to the clock's register 95h
+005E06  var   SetupClkSecond   u8           # setup's date and time in BCD: the second, up to 59: Bios_StpClkSet and Bios_StpSetClk clear it, Bios_SetRTCDate checks it and writes it to the clock's register 96h
+struct BObj 40
+field  BObj 00 State     u32                  # the routine Bios_RunObjects calls
+field  BObj 04 Prev      u16 BObj             # the previous record in the list's order
+field  BObj 06 Next      u16 BObj             # the next record: Bios_RunObjects goes on to it
+field  BObj 08 Prio      u16                  # Bios_AddObject's WA: the list is kept in its order, FFFF ends it
+field  BObj 0A Removed   u8                   # not 0: Bios_RunObjects gives the record back (Bios_RemoveObj) after its routine
+field  BObj 0C Parent    u16 BObj             # XIZ at Bios_AddObject
+006400  var   BObjFull         BObj             # the BIOS's spare object record, outside the list, which Bios_AddObject returns when all sixteen are in use
+00640C  var   BObjFull_Parent  u16 BObj     # +Ch, the parent, of the BIOS's spare object record at 6400, outside the list, which Bios_AddObject returns when all sixteen are in use, writing the current object there
+006440  var   BObjHead         BObj             # the BIOS's object list's head record (6440) +0, its state: Bios_InitObjs sets FF35D5 (returns); Bios_RunObjects starts from this record and calls its state
+006444  var   BObjHead_Prev    u16 BObj     # the BIOS's object list's head record +4, the previous record: Bios_InitObjs sets 0 (none)
+006446  var   BObjHead_Next    u16 BObj     # the BIOS's object list's head record +6, the next record: Bios_InitObjs sets the tail (6480); Bios_AddObject and Bios_RunObjects follow the list by +6
+006448  var   BObjHead_Prio    u16          # the BIOS's object list's head record +8, its priority: Bios_InitObjs sets 0, the first; Bios_AddObject keeps the list in the order of +8
+006480  var   BObjTail         BObj             # the BIOS's object list's tail record (6480) +0, its state: Bios_InitObjs sets Bios_RstSprPtr (FF35D6)
+006484  var   BObjTail_Prev    u16 BObj     # the BIOS's object list's tail record +4, the previous record: Bios_InitObjs sets the head (6440)
+006486  var   BObjTail_Next    u16 BObj     # the BIOS's object list's tail record +6, the next record: Bios_InitObjs sets 0 (none)
+006488  var   BObjTail_Prio    u16          # the BIOS's object list's tail record +8, its priority: Bios_InitObjs sets FFFF, the last, where Bios_AddObject and Bios_RunObjects end
+0064C0  var   BObjFree         u16[16] BObj     # the ring of the BIOS's free object records: Bios_InitObjs fills it from 6000 on, 40h each, Bios_AddObject takes from it, Bios_RemoveObj gives back
+0064E0  var   BObjFreeWrPos    u16          # the write position (0 to 1Eh, by 2) in the ring of free BIOS object records at 64C0: Bios_RemoveObj puts the record back there and moves it on; Bios_InitObjs clears it
+0064E2  var   BObjFreeRdPos    u16          # the read position (0 to 1Eh, by 2) in the ring of free BIOS object records at 64C0: Bios_AddObject takes a record from there and moves it on; Bios_InitObjs clears it
+0064E4  var   BObjCount        u8           # the BIOS objects in use: Bios_AddObject adds 1, up to 16, Bios_RemoveObj takes 1, Bios_InitObjs clears it
 0064E5  var   BObjLoopEnd      -                # the BIOS's object loop's end flag: Bios_StpQuit and Bios_BattStart set FFh, and Bios_RunObjects ends after that pass; Bios_InitObjs clears it
 0064E6  var   BObjFrameRdy     -                # the BIOS's object loop's frame ready flag: Bios_RunObjects sets FFh after each pass and waits until it is 0; Bios_StpVBlank draws only when it is set, then clears it
-00665B  var   BiosMapTxCnt     -                # the texts queued at 64E7, up to 10 (CP A,10 and JR GE, a signed compare), to draw on the planes' maps: Bios_QueueMapTx adds 1, Bios_DrawMapTxs draws them and clears it
+00665B  var   BiosMapTxCnt     u8           # the texts queued at 64E7, up to 10 (CP A,10 and JR GE, a signed compare), to draw on the planes' maps: Bios_QueueMapTx adds 1, Bios_DrawMapTxs draws them and clears it
 00665C  var   BiosSprTxCnt     -                # the texts queued at 655F, up to 10 (CP A,10 and JR GE, a signed compare), to draw as sprites: Bios_QueueSprTx adds 1, Bios_DrawSprTxs draws them and clears it; Bios_StpVBlank clears the sprites first when there are any
-00665F  var   BiosMapTxBusy    -                # not 0 while the map texts' queue is being written: Bios_QueueMapTx adds 1 at its start and takes it at its end; Bios_DrawMapTxs draws only at 0
+00665F  var   BiosMapTxBusy    u8           # not 0 while the map texts' queue is being written: Bios_QueueMapTx adds 1 at its start and takes it at its end; Bios_DrawMapTxs draws only at 0
 006660  var   BiosSprTxBusy    -                # not 0 from the first sprite text queued to the end of the object pass: Bios_QueueSprTx adds 1, Bios_RstSprPtr (the list's tail) clears it; Bios_DrawSprTxs draws only at 0
 006662  var   BiosObjSprBusy   -                # BiosSprTxBusy's pair for the queue of objects to draw as sprites (their records at 663B, the count at 665E): the BIOS's FF6E64, not in the C, adds 1 as it queues one and FF6E83 draws them only at 0; Bios_RstSprPtr clears it
 006663  var   BiosSprTblPtr    -                # where the BIOS writes its next sprite in the sprite table: Bios_RstSprPtr sets 8800, Bios_DrawSprTxs starts from it and Bios_DrawSprChr moves it on
-006736  var   PlayerBodyBox    -                # PlayerObject +2Eh, its body hit boxes' address (+32h, dword_673A, its attack boxes'): PlrHitboxCheck, Coll_AtkPlr_Box, Coll_AtkPlrHurt and Coll_TouchPlr check it; Plr_HBox_Roll sets it, DoDeath clears it
-00676A  var   PowerUpPosY      -                # PowerUpObject +16h, its position Y (+12h, word_6766, its X): Plr_CSEndSpot returns it plus 4, with X less 64, as the spot Super Sonic flies to
+006736  var   PlayerBodyBox    u32          # PlayerObject +2Eh, its body hit boxes' address (+32h, dword_673A, its attack boxes'): PlrHitboxCheck, Coll_AtkPlr_Box, Coll_AtkPlrHurt and Coll_TouchPlr check it; Plr_HBox_Roll sets it, DoDeath clears it
+00676A  var   PowerUpPosY      s16          # PowerUpObject +16h, its position Y (+12h, word_6766, its X): Plr_CSEndSpot returns it plus 4, with X less 64, as the spot Super Sonic flies to
 0068F6  var   SSTiles1_Src     -                # special stage: the source of the first plane's tiles left to copy, +0 of their request (+4, 68FA, where to; +6, 68FC, how many): SSTube_LdTiles1 passes the request to SSTube_CopyTile, which sets it; CopyReqTiles copies from it; ClrTileMapReqs clears it
 00691E  var   NameEntryBuf     -                # the name being entered, whose address NameEnt_Init keeps at its object's +38h: NameEnt_Main writes SONIC and a 0 here when none was entered, and copies the 16 bytes to GetPlrName's address
 00692E  var   DuelLastAct      -                # the last act open in the duels, the lower of both systems' GetLastTrialAct: r13_Conn_Result keeps the one r13_LinkRecv got; ActSel_Load closes the later acts, ActSel_DuelRush and ActSel_DuelRngs refuse them, ActSel_RushMove and ActSel_ShowCur go by it (signed compares)
@@ -1219,11 +1256,11 @@ FF2D6C  func  Bios_ComMakeBuf  -                # VECT_COMCREATEBUFDATA (19h)
 006D00  bios  SerialSendCnt    -                # bytes waiting in SerialSendBuf: Bios_ComMakeDat adds one (up to 64), Bios_ComTxNext takes one, Bios_ComTxStat returns it (byte_6D01 is the receive buffer's)
 006D02  bios  SerialSendPos    -                # place in SerialSendBuf (its low 6 bits) of the next byte to send: Bios_ComTxNext reads there and adds one, Bios_ComMakeDat writes at it plus 6D00
 006D04  bios  SerialSendFlg    -                # FFh while the serial send buffer is being sent, 0 once it is empty (Bios_ComTxNext); Bios_ComTxStart does nothing while it is FFh
-006DA0  bios  SndCmdRdPos      -                # place (0-1Fh) in the 32-byte sound command ring at 6D80 of the next one to send: Bios_SendSndCmd, Bios_QueueSound (full, drops the oldest), Bios_ClrSndQue. A byte of its own in the code (SYS_PATCH too); only Bios_LoadZ80Drv clears 6DA0-6DA3 as 32 bits. 6DA1 is the place to write, 6DA2 and 6DA3 flags
-006DA4  bios  SndCmdReply      -                # what the Z80 must show at its port BCh before the next command: Bios_SendSndCmd sets it to the complement of the command sent and waits for the port to equal it; Bios_LoadZ80Drv starts it with the port's value
+006DA0  bios  SndCmdRdPos      u8           # place (0-1Fh) in the 32-byte sound command ring at 6D80 of the next one to send: Bios_SendSndCmd, Bios_QueueSound (full, drops the oldest), Bios_ClrSndQue. A byte of its own in the code (SYS_PATCH too); only Bios_LoadZ80Drv clears 6DA0-6DA3 as 32 bits. 6DA1 is the place to write, 6DA2 and 6DA3 flags
+006DA4  bios  SndCmdReply      u8           # what the Z80 must show at its port BCh before the next command: Bios_SendSndCmd sets it to the complement of the command sent and waits for the port to equal it; Bios_LoadZ80Drv starts it with the port's value
 006DAD  bios  ScrSetupStep     -                # setup step the battery warning asks of its vertical blank (FF69DF, not in the C): FFh closes the window and loads the font, 55h clears the planes and sprites, 77h does the last (FF75C2, the setup's backdrop, the full window) and clears it; set by Bios_BattScr, Bios_BattStart and the states after it (FF68BD, FF68CA); the alarm's screen (FF476C) does the same with its own
 006DC5  bios  PalCopyFlags     -                # palette buffer (6DD8): 1 asks for its copy (Bios_ReqPalCopy, Bios_LoadPalSet), bit 7 holds it off while the buffer is written (Bios_SetPalCol, Bios_SetPalette, Bios_LoadScrPal); Bios_CopyPals copies it when it is not 0 and bit 7 is clear, and clears it
-006DC6  bios  PalColEntries    -                # for each of six palettes the entries (FFh none) its three colours go to: Bios_LoadPalCol reads them in order from 6DC6, three a palette; Bios_ClrPalLst fills them with FFh, Bios_StpLoadPal and Bios_BattStart set them
+006DC6  bios  PalColEntries    u8[18]       # for each of six palettes the entries (FFh none) its three colours go to: Bios_LoadPalCol reads them in order from 6DC6, three a palette; Bios_ClrPalLst fills them with FFh, Bios_StpLoadPal and Bios_BattStart set them
 006E80  bios  FlashBusyFlg     -                # FFh while the flash is being worked on with the watchdog off (Bios_WDogOff, Bios_TestFlash), 0 after (Bios_WDogOn); with it Bios_VBlankInt does not shut down for a low battery
 006E82  bios  BootCart_CatNo   -                # Bios_Boot keeps 6C04 (the catalog number) in it, and powers off if the header loaded again after its screens has another
 006E84  bios  BootCart_Ver     -                # Bios_Boot keeps 6C06 (the version) in it, and powers off if the header loaded again after its screens has another
@@ -1235,9 +1272,9 @@ FF2D6C  func  Bios_ComMakeBuf  -                # VECT_COMCREATEBUFDATA (19h)
 006E8A  bios  AlarmClk_Min     -                # the alarm program's minute in BCD (FF5EA9 checks it, FF638F starts from it, FF60E4 keeps it) (BIOS listing, not in the C); Bios_StpSetClk gives it the minute entered in the setup, Bios_InitSys 0
 006E8B  bios  VBlankJob        -                # screen job asked of the vertical blank: Bios_PrepScreen and Bios_Shutdown set its number, Bios_DoVBJob runs it from the table at FF1FC0 and clears it, Bios_WaitVBJob waits for 0
 006E95  bios  RAMKeptMark      -                # 4E50h written by Bios_Sleep when the console turns off; Bios_Boot takes the clock and the settings as lost without it
-006F00  bios  ClkSet_Year      -                # year in full (1900 or 2000 and the entered one) of the date being set: Bios_SetRTCDate works it out, Bios_CalcWkDay reads it
-006F02  bios  ClkSet_Month     -                # month in binary of the date being set: Bios_SetRTCDate keeps it, Bios_CalcWkDay reads it together with the day as a word
-006F03  bios  ClkSet_Day       -                # day in binary of the date being set: Bios_SetRTCDate keeps it, Bios_CalcWkDay reads it as the high byte of the word at 6F02
+006F00  bios  ClkSet_Year      u16          # year in full (1900 or 2000 and the entered one) of the date being set: Bios_SetRTCDate works it out, Bios_CalcWkDay reads it
+006F02  bios  ClkSet_Month     u8           # month in binary of the date being set: Bios_SetRTCDate keeps it, Bios_CalcWkDay reads it together with the day as a word
+006F03  bios  ClkSet_Day       u8           # day in binary of the date being set: Bios_SetRTCDate keeps it, Bios_CalcWkDay reads it as the high byte of the word at 6F02
 006F80  bios  BattVoltage      -                # battery's voltage (the A/D result at 60h, shifted to its 10 bits) kept by Bios_BattADCInt; its limits 16Eh, 1D3h and 210h tested by Bios_PowerInt, Bios_VBlankInt and Bios_Boot (public docs: battery voltage)
 006F84  bios  User_Boot        -                # how the program was started: Bios_Boot sets bit 6 after a normal boot and bit 5 when it resumes; the alarm's power-on sets bit 7 (FF2A0D, not in the C), with which Bios_Boot leaves bit 6 clear; Bios_Sleep and Bios_Shutdown clear it (SDK: User Boot)
 006F88  bios  ClockGear        -                # CPU clock's gear (0-4) set by Bios_ClockGear, with bits 7 and 6 for its extra mode; Bios_Sleep saves its low 3 bits in 6C57 and Bios_PowerInt puts them back
@@ -1257,8 +1294,45 @@ FF2D6C  func  Bios_ComMakeBuf  -                # VECT_COMCREATEBUFDATA (19h)
 006FD0  bios  IntVec_Z80       -                # the Z80's interrupt vector (BIOSIntVectors+18h): Bios_Z80Int jumps to it once a program runs (the game's Z80Int)
 006FD4  bios  IntVec_Timer0    -                # timer 0's interrupt vector (BIOSIntVectors+1Ch): Bios_Timer0Int jumps to it (the game's Timer0Int)
 006FDC  bios  IntVec_Timer2    -                # timer 2's interrupt vector (BIOSIntVectors+24h): Bios_Timer2Int jumps to it (the game's DoDACStream)
-006FE4  bios  IntVec_SerialRx  -                # the serial receive interrupt's vector (BIOSIntVectors+2Ch): Bios_ComInit sets the BIOS's FF2D03, SerialCommInit the copy of SerialComm_Int at 6D26; the receive interrupt's entry FF22CD jumps to it (not in the C)
+006FE4  bios  IntVec_SerialRx  -                # the serial receive interrupt's vector (BIOSIntVectors+2Ch): Bios_ComInit sets Bios_ComRxInt, SerialCommInit the copy of SerialComm_Int at 6D26; Bios_SerRxInt jumps to it
 006FE8  bios  IntVec_SerialTx  -                # the serial send interrupt's vector (BIOSIntVectors+30h): Bios_ComInit sets Bios_ComTxInt, Bios_SerTxInt jumps to it
+
+# ======== the RAM's types (the types' round, 29-11-2026): each width from tools/ram_refs.py or the C's accesses; ========
+# ======== a place the code uses with two widths has a name for each (docs/notes-types.md)                        ========
+
+004000  var   -                u16              # GlobalTimer: INCW by Gbl_FrameLoop
+004000  var   GlobalTimerLo    u8               # its low byte: the animations' LD A,(GlobalTimer), EntryPoint's first byte cleared
+004D30  var   -                u32              # NextSprPalID: CopySprites sets the whole address and reads it back whole
+004D30  var   NextSprPalLo     u16              # its low word, which CopySprites reads and writes in between
+004D58  var   CommRecvWord     u16              # the received data's first word (DoDuelLink, r13_LinkRecv, InitDuel_Recv)
+004D58  var   CommRecvByte     u8               # its first byte (Comm_SyncChoice)
+004D5A  var   CommRecvWord2    u16              # the received data's second word (DoDuelLink)
+004D5A  var   CommRecvByte3    u8               # its low byte (r13_LinkRecv)
+005048  var   -                u8               # byte_5048: the game's own byte there (Txt_StoreByte, sub_23F09E)
+005048  var   LogoLetterPtr    u32              # the BIOS's logo: Bios_LogoStart sets FF5992, Bios_LogoLetter reads its letters on from there
+00502E  var   MapQueue         u32[2]           # the tile maps DoMapQueue draws (LD XIX,(XIY+), a long each, DrawScrollMap's XIX): AddToMapQueue takes at most 2 (CP A,2: RET NC) and writes a long at 4 times byte_5036, the count, 8 bytes on. Nothing found in the listing or the C calls AddToMapQueue
+00504A  var   DuelSendWord     u16              # the data to send as a word (ShowDuelHUD)
+00507E  var   byte_507E        u8               # Bios_LogoLetter's counter there (CamLimitMaxY is the game's)
+005DC0  var   SetupClkBufByte  u8               # the clock text's copy of the date as a byte (Bios_StpClkText)
+005DC2  var   SetupClkBuf2     u16              # its second word, which Bios_StpClkText swaps with the first
+00623A  var   -                u16              # FontTileTable: LoadFontTiles's first word, WriteFontTile's index times 2
+006930  var   -                u16              # word_6930: the levels' timers (ClrLvlTimer, GA_CycleTimer, Obj53)
+006930  var   byte_6930        u8               # its low byte (Puzzle_KeepCur, ShowPuzzleGame, Obj78_Main)
+006932  var   -                u16              # word_6932
+006932  var   byte_6932        u8               # its low byte (Puzzle_KeepCur, ShowPuzzleGame)
+006934  var   -                u8               # byte_6934: AB_CycleTimer; ClrABDelays clears it with byte_6935 as a word
+0069FC  var   -                u8               # SndQueueRdPos: ReadSndQueue; ResetSndQueue sets it with SndQueueWrtPos as a word
+006A60  var   -                u16              # ConfigRAM: InitSRAMData's 7719h
+00673A  var   -                u32              # dword_673A: PlayerObject +32h, its attack boxes' address
+006DA1  bios  SndCmdWrPos      u8               # the place to write in the sound command ring at 6D80 (Bios_QueueSound)
+006DA2  bios  SndCmdFlags      u8               # bit 5 set while Bios_QueueSound works, bit 7 by Bios_Z80Int
+006DA3  bios  SndCmdBlock      u8               # bits 0 and 1: Bios_QueueSound drops commands while they are set; it sets and clears both
+006F00  bios  ClkSet_YearLo    u8               # ClkSet_Year's low byte, set before the century is added (Bios_SetRTCDate)
+
+# ======== the DACs: Valley Bell's names kept, and what disagrees with them ========
+
+0000A2  io    -                -                # DAC_Left: MAME's ngp.cpp (and console-decomp's hardware.md) writes it to its right DAC. Not settled: the game's only DAC sound is the SEGA voice, which is mono, so it needs a console's recording or SNK's documents (docs/plan.md, the ninth round)
+0000A3  io    -                -                # DAC_Right: MAME's ngp.cpp writes it to its left DAC, likewise not settled
 
 # ======== the functions named in the naming round (29-11-2026) ========
 # each from its instructions in the listing, its callers and the states it sets (docs/notes-names.md)

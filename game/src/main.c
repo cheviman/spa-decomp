@@ -29,6 +29,7 @@
 
 #include "ngp/game.h"
 #include "ngp/machine.h"
+#include "ngp/no_data.h"
 #include "ngp/ram.h"
 #include "ngp/script.h"
 
@@ -961,6 +962,7 @@ int main(int argc, char **argv)
 		if (ngp_board.ram_outside)
 			printf(" (the first %06X)", (unsigned)ngp_board.first_ram_outside);
 		printf("\n");
+		ngp_no_data_print(stdout);
 		if (ngp_game_power_off_frame)
 			printf("power off: frame %" PRIu64 "\n", ngp_game_power_off_frame);
 		else

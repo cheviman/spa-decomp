@@ -2,9 +2,9 @@
 Name:        decompile_program.py
 Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, through arcade-decomp's decompiler
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
-Version:     0.8.2
+Version:     0.9.0
 Created:     29-11-2026
-Modified:    30-11-2026
+Modified:    01-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -62,8 +62,21 @@ from decompiler import conditions, cpu, dataflow, memory, preserved, signatures,
 from tlcs900 import disassembler as dis, lift, profile  # noqa: E402
 from tlcs900.analysis import Program  # noqa: E402
 from tlcs900.function import Builder  # noqa: E402
+import variable_names  # noqa: E402
 
 BUILDER = None
+# the data's addresses by name (step B of the assets' design): the lift marks the constant of every operand that the
+# listing writes as a data label's address (ir.Mark, matched by the instruction: operand_labels()). The marks change
+# nothing in the C; with it on, the analysis is a new one (analysis_key). Off by default
+DATA_MARKS = True
+# and the C names the marked constants by their labels (NAME_ADDRESS, the core's emit.MARK_NAMES), which program.h
+# defines; names_printed.txt, beside table.c, says where each one comes from (tools/check_marks.py checks them). It needs
+# DATA_MARKS. Off by default
+DATA_NAMES = True
+# a function that hands results back through pointers is also written with all its ways back going on to one end, where
+# it writes them back once, and that way is kept where it writes them back before fewer returns, with no more control
+# variables and no gotos (decompile.ways_out_joined and keep_joined_ways, as arcade-decomp's write_c does)
+JOIN_EXITS = True
 OBJECT_CALL = 0x23774B        # RunObjList: CALL T,XWA, the object's routine from (XIZ+0)
 # the calls of the code the program copies to 6E00 (tools/recompile.py's OVERLAYS): to the copy's source
 REDIRECTS = {0x3F1F59: 0x3F1F79, 0x3F203B: 0x3F2195}
@@ -280,27 +293,190 @@ POKED_LOW = {0x499C: 0x23AFBB}
 OBJECT_ENDS = (0x23780E,)
 # XWA, XBC, XDE, XHL of bank 0, XIX, XIY (the lift's numbers)
 SCRATCH_REGISTERS = (0, 1, 2, 3, 16, 17)
+# the objects' record, its own variables (the places each kind of object uses its own way: from 38h on, and the
+# word at 18h), and the routines that make objects: the new one's routine in XWA, its record back in XIY
+OBJECT = "Object"
+OBJECT_OWN = frozenset(range(0x38, 0x4C)) | {0x18, 0x19}
+# the places of shared fields that a family keeps its own variables in, where the shared name is false for it:
+# {family: {offset: type}}, each made an unnamed field of the family's own (unk_XX), which its functions' accesses
+# name in place of the shared field (emit.py prefers a family's field). An access of the whole shared field still
+# has its name. Each comes from the listing:
+#  - Boss5's bomb (Boss5_BombLoad...BombFall, Boss5_Blast) counts in 2A-2D, LvlData's place: LDW (XIZ+2Ah),0,
+#    a word at 2C that it adds to and a byte at 2D that it counts up and down
+#  - Obj4E's slot machine keeps its reels in 2E-35, BodyBox's and AtkBox's place, once a player has grabbed it
+#    (Obj4E_ReelsInit: three records of a word, the time each spins (46h 14h, 32h 1Eh, 2Eh 28h), and two bytes,
+#    the reel's place and symbol), then the prize it pays: the rings still to count at 2E (LDW, CP) and the
+#    sprite at 32 (LD (XIZ+32h),XHL); its load (Obj4E_Load) sets 2E as a whole hit box, BodyBox, and keeps it
+#  - Boss6's parts (Boss6_PartLoad) take a palette's number at 2E (LD WA,(XIZ+2Eh) for AddObjPalette), which
+#    Boss6_PartOn, DashPrep and Fist set (LDW (XIY+2Eh),1D2h or 0FFFFh); the boss's own 2E is a whole hit box
+OBJECT_OWN_FIELDS = {
+	"Boss5": {0x2A: "u16", 0x2C: "u16"},
+	"Obj4E": {0x2E: "u16", 0x30: "u8", 0x31: "u8", 0x32: "u32"},
+	"Boss6": {0x2E: "u16"},
+}
+SPAWNERS = {address: (0, lift.XIY) for address in (0x237752, 0x237775, 0x2377A5)}
+# the registers that point at nothing known where an instruction writes them, whatever their value's kind
+# (pointers.NO_KIND), in the code as write_c has cleaned it. InitializeRNG hands the BIOS's clock (VECT_RTCGET) the
+# running object's bytes from 1Eh on as its buffer and reads its minutes and seconds back from there: those are the
+# clock's, not the object's fields. The cleaned code keeps only 23B22F's LDA XHL,(XIZ+1Eh) (XHL of bank 0, the
+# lift's 3); the SWI pushes XHL and pops it into XHL3, and 23B232's LD XHL3,XHL is gone
+NO_KIND_SITES = {(0x23B22F, 3)}
+# what starts the names the listing makes up for its functions and labels (symbols.txt's func and code lines): of
+# their address (sub_23B474, loc_200052, locret_23AE71), or of a number (nullsub_1). They say nothing of the kind of
+# object the code is for, and nor does any other name that is a word and an address (the data's: byte_237842)
+MADE_UP_NAMES = ("sub", "loc", "locret", "nullsub")
 TRACE_FUNCTIONS = False
 # the cartridge's save area and the system's block after it: the flash the board keeps in its RAM (ngp/machine.h),
 # not data of the game's assets
 SAVE_AREA = (0x3F8000, 0x400000)
 
 
+class DataReader:
+	"""The one reader of the dumps for the generation (dis.FlatMemory's r8 over the cartridge and the BIOS): it keeps
+	every byte of the cartridge's data that it is asked for ('of_data': the listing's data and binary files below the
+	save area), with the functions that asked ('read', {address: {name}}): the facts the generation takes from the
+	data (facts.txt). 'everything' reads the same bytes and keeps nothing, for the checks that go through all of the
+	data to look for an address of the code (check_addresses, check_uses, the asCalls' search): what they can find
+	is the other kind of fact (code_lines)."""
+	# the helpers between a read and the function it is for
+	HELPERS = frozenset({"r8", "read_long", "read", "<genexpr>", "<listcomp>", "<lambda>"})
+
+	def __init__(self, whole, of_data):
+		self.data, self.mask, self.of_data = whole, 0xFFFFFF, of_data
+		self.read = defaultdict(set)
+		self.everything = dis.FlatMemory(whole, 0xFFFFFF)
+
+	def r8(self, address):
+		address &= self.mask
+		if address in self.of_data:
+			frame = sys._getframe(1)
+			while frame.f_code.co_name in self.HELPERS and frame.f_back is not None:
+				frame = frame.f_back
+			self.read[address].add(frame.f_code.co_name)
+		return self.data[address]
+
+
+def data_bytes(rows):
+	"""The addresses of the cartridge's data that the assets have: the listing's data and binary files ('rows', the
+	map's) below the save area."""
+	found = set()
+	for row in rows:
+		if row[2] in ("data", "binclude"):
+			start = int(row[0], 16)
+			found.update(range(start, min(start + int(row[1]), SAVE_AREA[0])))
+	return found
+
+
+def code_lines(reader, data, instructions, script_calls):
+	"""The facts of the other kind: [(address, length, what)] of the lines of 3 or 4 bytes of the data that have the
+	address of an instruction (as check_addresses and check_uses look for them), and the asCalls' commands (their 9
+	and their routine's address, whose count is a fact). None of the data's other bytes may get such an address."""
+	found = {}
+	for address, length in data:
+		if length in (3, 4) and static_targets.read_long(reader.everything, address) & (
+				0xFFFFFF if length == 3 else 0xFFFFFFFF) in instructions:
+			found[address] = (length, "an address of the code")
+	for commands in script_calls.values():
+		for command in commands:
+			found[command] = (1, "an asCall")
+			found[command + 1] = (3, "an asCall's routine")
+	return [(address, length, what) for address, (length, what) in sorted(found.items())]
+
+
+def changed_data(image, set_number, facts, rows, instructions, data):
+	"""The cartridge 'image' with every byte of its data that 'facts' (a facts.txt) does not name changed, for the
+	proof that facts.txt names all of the facts (--data-set; never written to a file). Set 1 flips all of a byte's
+	bits, 2 its lowest, 3 makes it 0 (FFh if it was 0), 4 takes a value from its address that is none of those and
+	not the original. A line of 3 or 4 bytes of the data may not get the address of an instruction: where it would,
+	its last changed byte takes the next value, in a fixed order. Prints how many took a second choice, by rule, and
+	stops where a byte has no valid value."""
+	named = set()
+	for line in Path(facts).read_text(encoding="utf-8").splitlines():
+		words = line.split()
+		if len(words) >= 3 and words[0] in ("read", "code"):
+			named.update(range(int(words[1], 16), int(words[1], 16) + int(words[2])))
+	changed = bytearray(image)
+
+	def choices(address, value):
+		first = {1: value ^ 0xFF, 2: value ^ 1, 3: 0xFF if value == 0 else 0}
+		if set_number in first:
+			start = first[set_number]
+		else:
+			start = (address * 2654435761 >> 8) & 0xFF
+			while start in (value, *first.values()):
+				start = (start + 1) & 0xFF
+		return [(start + step) & 0xFF for step in range(256) if (start + step) & 0xFF != value]
+
+	at_bytes = sorted(data_bytes(rows) - named)
+	for address in at_bytes:
+		changed[address - recompile.CARTRIDGE] = choices(address, image[address - recompile.CARTRIDGE])[0]
+	seconds, vectors = Counter(), set(RAM_VECTORS)
+
+	def long_at(address):
+		return int.from_bytes(changed[address - recompile.CARTRIDGE:address - recompile.CARTRIDGE + 4], "little")
+
+	def code_address(value):
+		return value in instructions or 0xFF0000 <= value <= 0xFFFFFF
+
+	# the places the checks that go through all of the data look at: a line of 3 or 4 bytes may not get the address of
+	# an instruction of the game or the BIOS (check_addresses, check_uses, unreached_reasons, the asCalls' search), and
+	# no 4 bytes in a line may get the address of a vector in RAM (vector_targets)
+	def is_code(length):
+		mask = 0xFFFFFF if length == 3 else 0xFFFFFFFF
+		return lambda value: code_address(value & mask)
+
+	places = [(address, length, address, "a line of 3 or 4 bytes that would have the address of an instruction",
+	           is_code(length)) for address, length in data if length in (3, 4)]
+	places += [(at, 4, address, "4 bytes that would be the address of a vector in RAM", vectors.__contains__)
+	           for address, length in data for at in range(address, address + length - 3)]
+	for _ in range(8):
+		moved = False
+		for at, length, line, rule, bad in places:
+			if not bad(long_at(at)):
+				continue
+			free = [k for k in range(at, at + length) if k not in named and k < SAVE_AREA[0]]
+			if not free:
+				continue
+			last = free[-1]
+			for value in choices(last, image[last - recompile.CARTRIDGE]):
+				changed[last - recompile.CARTRIDGE] = value
+				seconds[rule] += 1
+				moved = True
+				if not bad(long_at(at)):
+					break
+			else:
+				raise SystemExit(f"{last:06X}: no value of the byte keeps the line at {line:06X} right: {rule} "
+				                 f"(--data-set {set_number})")
+		if not moved:
+			break
+	else:
+		raise SystemExit(f"--data-set {set_number}: the second choices of the two rules do not settle")
+	print(f"data set:   {set_number}: {len(at_bytes)} bytes of the data changed, the {len(named)} of {facts} kept; "
+	      + (", ".join(f"{count} second choices for {rule}" for rule, count in seconds.items()) or "no second choice"))
+	return bytes(changed)
+
+
 def load_program(args):
 	"""The analysed program, its banks and its waits, as tools/recompile.py finds them."""
 	image = Path(find_rom(args.rom)).read_bytes()
 	bios = recompile.find_bios(args.rom).read_bytes()
-
-	def read_byte(address):
-		return bios[address - recompile.BIOS] if address >= recompile.BIOS else image[address - recompile.CARTRIDGE]
-
 	rows = [line.split("\t") for line in (ROOT / "build" / "asm" / "cartridge_map.tsv").read_text(encoding="utf-8")
 	        .splitlines() if not line.startswith("#")]
 	instructions = {int(row[0], 16): int(row[1]) for row in rows if row[2] == "code"}
 	data = [(int(row[0], 16), int(row[1])) for row in rows if row[2] == "data"]
+	of_data = data_bytes(rows)
+	if getattr(args, "data_set", None):
+		image = changed_data(image, args.data_set, args.facts, rows, instructions, data)
+
+	def read_byte(address):
+		"""The code's bytes, for the program's instructions (tlcs900/analysis.Program): the data only through the
+		reader."""
+		if address in of_data:
+			raise SystemExit(f"{address:06X}: a byte of the data read around the reader (DataReader)")
+		return bios[address - recompile.BIOS] if address >= recompile.BIOS else image[address - recompile.CARTRIDGE]
 
 	def read_long(address):
-		return sum(read_byte(address + offset) << (8 * offset) for offset in range(4))
+		return static_targets.read_long(memory_image, address)
 
 	recorded = {}
 	for jumps in args.jumps:
@@ -311,7 +487,7 @@ def load_program(args):
 	whole = bytearray(0x1000000)
 	whole[recompile.CARTRIDGE:recompile.CARTRIDGE + len(image)] = image
 	whole[recompile.BIOS:recompile.BIOS + len(bios)] = bios
-	memory_image = dis.FlatMemory(bytes(whole), 0xFFFFFF)
+	memory_image = DataReader(bytes(whole), of_data)
 	found = bios_code(memory_image, instructions, data)
 	check_runs(found, recorded, recompile.bios_instructions(bios, args.trace)[0])
 	lengths, last = {}, None
@@ -321,8 +497,8 @@ def load_program(args):
 			start, last = int(row[0], 16), tuple(row[2:4])
 		lengths[start] = int(row[0], 16) + int(row[1]) - start
 	game = game_targets(memory_image, instructions, lengths, data, recorded)
-	check_addresses(memory_image, instructions, data, game, found)
-	check_uses(memory_image, instructions, data, game)
+	check_addresses(memory_image.everything, instructions, data, game, found)
+	check_uses(memory_image.everything, instructions, data, game)
 	check_called(game)
 	check_game(game, check_pokes(game.routines, instructions), recorded)
 	instructions.update(found.code)
@@ -360,7 +536,8 @@ def load_program(args):
 	program.pushed_returns = found.pushed_returns
 	program.handlers = handlers
 	program.hand_over = read_long(0x20001C) & 0xFFFFFF
-	program.dumps = (image, bios)
+	# (the facts of the other kind, the lines with an address of the code, for facts.txt)
+	program.code_lines = code_lines(memory_image, data, instructions, game.jumps[SCRIPT_CALL])
 	program.system_calls = found.system_calls
 	# the objects' routines, each with where it comes from: the object loop calls these, with the object in XIZ, and
 	# nothing else is here (no handler, callback or menu). POKED_ROUTINES, each with its reason, are apart
@@ -375,6 +552,7 @@ def load_program(args):
 	banks, sources = code_banks(program, found, ran)
 	check_object_banks(program, banks)
 	unreached = check_unreached(program, found, data, sources, ran)
+	check_spawner_banks(program, banks, sources, unreached)
 	program.kinds = target_kinds(program, found, unreached)
 	check_kinds(program, found, program.kinds)
 	return program, banks, waits
@@ -424,7 +602,7 @@ def game_targets(image, instructions, lengths, rows, recorded):
 		for jump, field in FIELD_JUMPS.items():
 			jumps[jump] = static_targets.field_targets(code, values, jump, field, reads, lengths)
 		check_fields(code, values)
-		jumps[SCRIPT_CALL] = static_targets.script_calls(image, rows, code.instructions)
+		jumps[SCRIPT_CALL] = static_targets.script_calls(image.everything, rows, code.instructions)
 		if sum(map(len, jumps[SCRIPT_CALL].values())) != SCRIPT_CALLS:
 			raise static_targets.Unknown(f"{SCRIPT_CALL:06X}: the scripts have "
 			                             f"{sum(map(len, jumps[SCRIPT_CALL].values()))} asCalls, not {SCRIPT_CALLS}")
@@ -583,7 +761,7 @@ def unreached_reasons(program, found, rows, sources, ran):
 	named = set(code.taken)
 	for address, length in rows:
 		if length in (3, 4):
-			named.add(static_targets.read_long(program.dump, address) & (0xFFFFFF if length == 3 else 0xFFFFFFFF))
+			named.add(static_targets.read_long(program.dump.everything, address) & (0xFFFFFF if length == 3 else 0xFFFFFFFF))
 	owners = defaultdict(set)
 	for entry, body in program.bodies.items():
 		for address in body:
@@ -852,6 +1030,35 @@ def check_object_banks(program, banks):
 	      "LDFs of the game has its PUSH SR before and its POP SR after it")
 
 
+def check_spawner_banks(program, banks, sources, unreached):
+	"""SPAWNERS take the new object's routine from bank 0's XWA, so what calls one or goes on to it has to be in the
+	bank 0, in functions that the game gets to (code_banks): it stops the generation where it is in another one, or in
+	a function whose bank nothing gives. What only the interrupts get to can run in any bank. Only the functions that
+	nothing known gets to ('unreached') are left out: they never run, and the C has them in the bank 0 too."""
+	owners, counts = defaultdict(set), Counter()
+	for entry, body in program.bodies.items():
+		for address in body:
+			owners[address].add(entry)
+	for spawner in sorted(SPAWNERS):
+		if spawner not in program.callers:
+			raise static_targets.Unknown(f"{spawner:06X}: it is in SPAWNERS, and it is no function")
+		for address in sorted(set(program.callers[spawner])):
+			where = f"{address:06X}: what gets to {program.names[spawner]}"
+			if address not in banks or not owners[address]:
+				raise static_targets.Unknown(f"{where} is in no function, or has no register bank")
+			for entry in sorted(owners[address]):
+				if sources.get(entry) != "game" and (sources.get(entry) != "none" or entry not in unreached):
+					raise static_targets.Unknown(f"{where} is in {program.names[entry]}, " + (
+						"which only an interrupt gets to, in any register bank" if sources.get(entry) == "interrupt"
+						else "and nothing gives its register bank"))
+			if banks[address] != 0:
+				raise static_targets.Unknown(f"{where} is in the register bank {banks[address]}, and the spawner's "
+				                             "routine is in bank 0's XWA")
+			counts[any(sources[entry] == "game" for entry in owners[address])] += 1
+	print(f"            {counts[True]} calls of the routines that make objects that the game gets to, and {counts[False]} "
+	      "that nothing gets to: all in the bank 0")
+
+
 def pushes(image, instructions):
 	"""{RET: (the address of the long pushed just before it, the two PUSHWs)}: PUSHW (A+2), PUSHW (A), then no other
 	stack operation. It is a jump through the long at A."""
@@ -895,7 +1102,7 @@ def bios_code(image, game, data):
 			if instruction.operands[0].value != 1 or number is None:
 				raise static_targets.Unknown(f"{address:06X}: {instruction.text}, with no number the code gives it")
 			system_calls[address] = long_at(0xFFFE00 + 4 * number)
-		vectors = static_targets.vector_targets(listing, RAM_VECTORS, TABLE_WRITES, data)
+		vectors = static_targets.vector_targets(listing, RAM_VECTORS, TABLE_WRITES, data, scan=image.everything)
 		pushed_returns = {}
 		for ret, (low, addresses) in pushes(image, every).items():
 			targets = vectors.get(low, ())
@@ -1110,14 +1317,23 @@ def configure():
 	"""The TLCS-900/H's profile, and the program's own: XIZ the context, the objects' routine at slot 0."""
 	cpu.use(profile.TLCS900)
 	conditions.DIRECT_FLAGS = True
+	# the flags a statement reads (an SCC's condition, an ADC's carry) are the comparison or the value that set them, as
+	# a branch's are: not 'zero = x == 0u; carry = (zero == 0u) >> 0;'
+	conditions.FLAG_READS = True
 	from decompiler import emit as core_emit, expressions, needs
 	# what is read after a function ends also goes down to what it calls, so a 16-bit write there keeps the rest of its
 	# register (3A556A's LD IY,0); and a call that may write a register does not always write it, so a value the
 	# caller left there is kept (23E5CF's LD XWA, the address it calls)
 	dataflow.THROUGH_CALLS = True
 	expressions.CALLS_MUST_WRITE = True
+	# what a call reads for each part of a register it hands back, not for the whole register, once everything is
+	# solved (write_c's narrow_passes): a byte write whose other parts nothing reads after the call needs none of them
+	dataflow.PASSES_BY_PART = True
 	# each saved register is put back by its PUSH and its POP on every way, checked where the saves are taken out
 	preserved.VERIFY = needs.verify_saved
+	# at each way out, a scratch register live there is in its global variable (handed_in.WAY_OUT, flags-22)
+	from decompiler import handed_in
+	handed_in.WAY_OUT = True
 	core_emit.DROP_UNREAD_COPIES = True    # (a parameter copied to a variable that nothing uses has no declaration)
 	dataflow.HANDLER_SLOTS = (0,)
 	# XIZ, the object running; the SR's other bits and F''s, which the runtime shares for the interrupts; and
@@ -1148,8 +1364,10 @@ def build_functions(program, banks, waits):
 	                            system_calls=program.system_calls, object_ends=OBJECT_ENDS,
 	                            system_call_code=program.system_call_code, pushed_returns=program.pushed_returns,
 	                            code_copies=CODE_COPIES, host_functions=POWER_OFF, stops=POWER_STOPS,
-	                            copied_handlers=COPIED_HANDLERS)
-	print(f"vectors:    {len(program.pushed_returns)} RETs into a pushed vector: " + ", ".join(
+	                            copied_handlers=COPIED_HANDLERS,
+	                            operand_labels=operand_labels(ROOT / "build" / "asm" / "Main.lst", ROOT / "symbols.txt")[0]
+	                            if DATA_MARKS else None)
+	print(f"vectors:   {len(program.pushed_returns)} RETs into a pushed vector: " + ", ".join(
 		f"{ret:06X} via {pointer:04X} to {' '.join(f'{target:06X}' for target in targets) or 'nothing seen'}"
 		for ret, (pointer, targets, _) in sorted(program.pushed_returns.items())))
 	built, failures = {}, []
@@ -1158,6 +1376,13 @@ def build_functions(program, banks, waits):
 			built[entry] = builder.build(entry)
 		except lift.Unsupported as problem:
 			failures.append((entry, str(problem)))
+	if DATA_MARKS:
+		named = builder.operand_labels
+		unmatched = sorted(set(builder.unmatched))
+		print(f"data marks: {sum(map(len, named.values()))} operands of {len(named)} instructions name a data label; "
+		      f"{len(unmatched)} are not their label's address, and are left unmarked" + "".join(
+			f"\n            {address:06X} operand {position}: {label}{offset:+d} is not 0x{value:X} ({bits} bits)"
+			for address, position, label, offset, value, bits in unmatched))
 	return built, failures
 
 
@@ -1346,6 +1571,13 @@ def analysis_key(args, program):
 	             ROOT / "build" / "asm" / "cartridge_map.tsv", ROOT / "runtime" / "src" / "frame_waits.c"):
 		add(path.name, path.read_bytes())
 	add("entries", " ".join(f"{entry:06X}" for entry in sorted(program.entries)).encode())
+	if DATA_MARKS:
+		# (the marks are in the kept functions: the listing's operands and symbols.txt's names they come from)
+		for path in (ROOT / "build" / "asm" / "Main.lst", ROOT / "symbols.txt"):
+			add(f"data marks {path.name}", path.read_bytes().replace(b"\r\n", b"\n"))
+	if getattr(args, "data_set", None):
+		# (the proof's changed bytes: never the real data's analysis)
+		add(f"data set {args.data_set}", Path(args.facts).read_bytes().replace(b"\r\n", b"\n"))
 	for label, names in (("trace", args.trace), ("jumps", args.jumps), ("banks", args.banks)):
 		for name in sorted(names):
 			add(f"{label} {Path(name).name}", Path(name).read_bytes())
@@ -1418,6 +1650,17 @@ def access_widths(built):
 	return widths
 
 
+def hardware_names(symbols):
+	"""{address: name} of symbols.txt's registers (its io, z80, k2ge and video lines) but IDA's names."""
+	from tlcs900.emit import MADE_UP
+	found = {}
+	for line in Path(symbols).read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if len(words) >= 3 and words[1] in ("io", "z80", "k2ge", "video") and not MADE_UP.fullmatch(words[2]):
+			found.setdefault(int(words[0], 16), words[2])
+	return found
+
+
 def program_data(address):
 	"""Whether 'address' is the program's data the game loads from its assets: the cartridge but its save area,
 	and the BIOS."""
@@ -1454,6 +1697,60 @@ def data_ends(symbols, listing):
 	return ends
 
 
+# an operand that is a label, or a label plus or less a number, in parentheses (memory) or not
+LABEL_OPERAND = re.compile(r"\(?\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:([+-])\s*([0-9][0-9A-Fa-f]*[Hh]?))?\s*\)?")
+LISTED_SYMBOL = re.compile(r"\s\*?([A-Za-z_][A-Za-z0-9_.]*) :\s+([0-9A-F]+) ")
+
+
+def operand_labels(listing, symbols):
+	"""({an instruction's address: {its operand's position: (label, the label's address, offset)}}, [(address, the
+	operand's text)]): the data labels that AS's listing writes in the operands of the cartridge's instructions, as a
+	label or a label plus or less a number, in parentheses or not, for the lift to mark their constants by the
+	instruction (lift.Lifter.constant, which also checks the value). The label's name is symbols.txt's data name at
+	its address. The second list is the operands that name a data label in another way (with a register, or two
+	labels): they are not marked."""
+	names = {}
+	for line in Path(symbols).read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if len(words) >= 3 and words[1] == "data":
+			names.setdefault(int(words[0], 16), words[2])
+	import listing_map
+	text = Path(listing).read_text(encoding="latin-1")
+	end = text.index("symbol table (* = unused):")
+	listed = {match.group(1).upper(): int(match.group(2), 16) for match in LISTED_SYMBOL.finditer(text, end)}
+	found, other = {}, []
+	for line in text[:end].splitlines():
+		numbered = listing_map.NUMBERED.match(line)
+		if not numbered or int(numbered.group(1), 16) not in listing_map.CARTRIDGE:
+			continue
+		source = numbered.group(2)[20:]
+		label = listing_map.LABEL.match(source)
+		words = source[label.end() if label else 0:].split(";")[0].split(None, 1)
+		if len(words) < 2 or words[0].lower() not in listing_map.MNEMONICS:
+			continue
+		address = int(numbered.group(1), 16)
+		operands, depth, start = [], 0, 0
+		for position, character in enumerate(words[1]):
+			depth += {"(": 1, ")": -1}.get(character, 0)
+			if character == "," and depth == 0:
+				operands.append(words[1][start:position].strip())
+				start = position + 1
+		operands.append(words[1][start:].strip())
+		for position, operand in enumerate(operands):
+			labels = [word for word in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", operand) if listed.get(word.upper()) in names]
+			if not labels:
+				continue
+			match = LABEL_OPERAND.fullmatch(operand)
+			if len(labels) != 1 or not match or operand.startswith("(") != operand.endswith(")"):
+				other.append((address, operand))
+				continue
+			number = match.group(3) or "0"
+			offset = int(number[:-1], 16) if number[-1] in "Hh" else int(number)
+			at = listed[match.group(1).upper()]
+			found.setdefault(address, {})[position] = (names[at], at, -offset if match.group(2) == "-" else offset)
+	return found, other
+
+
 def data_names(symbols):
 	"""{address: name} of symbols.txt's data labels without a type in the program's data: the names of the
 	tables the C reads where the code reads them from a label's address."""
@@ -1465,20 +1762,160 @@ def data_names(symbols):
 	return found
 
 
+def first_fields():
+	"""{record: the type of its first field} of symbols.txt's records."""
+	found = {}
+	for line in (ROOT / "symbols.txt").read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if words[:1] == ["field"] and int(words[2], 16) == 0:
+			found.setdefault(words[1], words[4])
+	return found
+
+
+def records_of():
+	"""Where symbols.txt says the work RAM's records are: ({address: record}, {record: (the first one's address,
+	how many there are)})."""
+	records, arrays = {}, {}
+	for line in (ROOT / "symbols.txt").read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if len(words) == 4 and words[1] in ("var", "bios") and not re.fullmatch(r"[us](?:8|16|32)(?:\[\d+\])?", words[3]):
+			struct, _, count = words[3].rstrip("]").partition("[")
+			if count:
+				arrays[struct] = (int(words[0], 16), int(count))
+			else:
+				records[int(words[0], 16)] = struct
+	return records, arrays
+
+
+def object_starts(program, flow):
+	"""The game's functions the running object is in XIZ when they start: the objects' routines that the program
+	itself puts in an object (game_targets), and nothing else. No other code called by its address is one (a timer's
+	callback runs in the interrupt), nor is a function only because nothing calls it. The ones that only a scenario
+	puts there (poked_routines) are not: in the game they are code that an object's routine goes on to, so what is in
+	XIZ is what it says. The BIOS's code has records of its own in XIZ."""
+	return {entry for entry in program.object_routines if entry in flow.functions and 0x200000 <= entry < 0x400000} \
+		- set(program.handlers) - {program.hand_over}
+
+
+def uncalled(program, flow):
+	"""The game's functions that no function calls or goes on to, but for the interrupts' handlers and the entry."""
+	from v60 import ir
+	called = set()
+	for function in flow.functions.values():
+		for block in function.blocks.values():
+			for statement in block.statements + [block.end]:
+				# (a Branch's or a Goto's target is a block's label: only the calls name a function)
+				if isinstance(statement, (ir.Call, ir.TailCall)) and statement.target is not None:
+					called.add(statement.target & 0xFFFFFF)
+				called |= set(getattr(statement, "choices", None) or ())
+	game = {entry for entry in flow.functions if 0x200000 <= entry < 0x400000}
+	return game - called - set(program.handlers) - {program.hand_over}
+
+
+def object_report(program, flow, typing, fields, names, starts):
+	"""Where the Object types come from, a line each, for a person to check: no scenario can tell a wrong field's
+	name from the right one.
+	  start ENTRY NAME: the object is in XIZ when it starts (object_starts)
+	  told ENTRY NAME REGISTER FAMILY by CALLERS silent CALLERS differ CALLERS uses OFFSET:BITS...: no start, so its
+	    Object is what its callers say: those that say it, those that do not know (one of them leaves what the
+	    others say), and those that say something else, as each call ends up (with none that says it, an earlier
+	    guess of the analysis does); with every field its code reaches in any Object
+	  left ENTRY NAME NUMBER [uncalled]: a function of the game that is no start: how many of its accesses go through
+	    XIZ with no type, and whether no function calls it (those are here with none too)"""
+	from decompiler import pointers
+	from v60 import ir
+
+	def listed(entries):
+		return ",".join(f"{entry:06X}" for entry in sorted(entries)) or "-"
+
+	def through(node):
+		"""Whether an address is worked out from XIZ itself, and not from what memory holds."""
+		return isinstance(node, ir.Reg) and node.index == lift.XIZ \
+			or isinstance(node, ir.Op) and any(through(arg) for arg in node.args)
+
+	said = defaultdict(lambda: defaultdict(set))    # (function, register) -> kind -> the callers that say it
+	for caller in sorted(fields):
+		for target, told in fields[caller].told:
+			for index, kind in told.items():
+				said[target, index][kind[:2]].add(caller)
+	alone = uncalled(program, flow)
+	lines = [f"start {entry:06X} {names[entry]}" for entry in sorted(starts)]
+	for entry in sorted(typing.functions):
+		for index, kind in sorted(typing.entry_kinds.get(entry, {}).items()):
+			if kind[0] != OBJECT or index == lift.XIZ and entry in starts:
+				continue
+			callers = said[entry, index]
+			agree = callers.get(kind[:2], set())
+			silent = callers.get(pointers.UNKNOWN[:2], set())
+			others = set().union(*(found for other, found in callers.items()
+			                       if other not in (kind[:2], pointers.UNKNOWN[:2])))
+			family = typing.families.get(entry) if index == lift.XIZ else pointers.family_of(kind)
+			uses = " ".join(f"{offset:02X}:{bits}" for offset, bits in sorted(
+				{(offset, bits) for struct, offset, bits, _ in fields[entry].touched if struct == OBJECT})) or "-"
+			register = f"{lift.NAMES.get(index, index)}+{kind[1]:X}"
+			lines.append(f"told {entry:06X} {names[entry]} {register} {family or '-'} by {listed(agree)} "
+			             f"silent {listed(silent)} differ {listed(others)} uses {uses}")
+	for entry in sorted(typing.functions):
+		if entry in starts or not 0x200000 <= entry < 0x400000:
+			continue
+		number = 0
+		for block in typing.functions[entry].blocks.values():
+			for statement in block.statements + [block.end]:
+				if isinstance(statement, ir.Store) and through(statement.address) and id(statement) not in fields[entry]:
+					number += 1
+				for value in ir.statement_expressions(statement):
+					number += sum(isinstance(node, ir.Load) and through(node.address) and id(node) not in fields[entry]
+					              for node in ir.walk(value))
+		if number or entry in alone:
+			lines.append(f"left {entry:06X} {names[entry]} {number}" + (" uncalled" if entry in alone else ""))
+	return lines
+
+
+def made_up(name):
+	"""Whether a function's name is the listing's, made of an address or a number (MADE_UP_NAMES)."""
+	first, _, rest = name.partition("_")
+	return first in MADE_UP_NAMES or re.fullmatch(r"[0-9A-F]{6}", rest) is not None
+
+
+def object_families(names, known):
+	"""{function: its family} for the objects' own variables (OBJECT_OWN), and the families: what comes before the
+	first '_' of the function's name in the game's code (Boss6_Main's is Boss6), and those of symbols.txt's scoped
+	lines (the longest whose name starts the function's, as emit.py's family_of has it). A made up name gives none
+	and is of none (family_of would take Boss6_3A4999 as Boss6's: such a name is refused)."""
+	declared = {family for struct, family in known.scoped if struct == OBJECT}
+	if wrong := sorted(filter(made_up, declared)):
+		raise SystemExit(f"symbols.txt: scoped lines of a made up name: {' '.join(wrong)}")
+	own = {entry: name for entry, name in names.items() if entry < 0xFF0000 and not made_up(name)}
+	ordered = sorted(declared | {name.partition("_")[0] for name in own.values() if "_" in name}, key=len, reverse=True)
+	if wrong := sorted(name for entry, name in names.items() if entry < 0xFF0000 and made_up(name)
+	                   and any(name.startswith(family + "_") for family in ordered)):
+		raise SystemExit(f"symbols.txt: functions named after a family and an address: {' '.join(wrong)}")
+	found = {}
+	for entry, name in own.items():
+		family = next((family for family in ordered if name == family or name.startswith(family + "_")), None)
+		if family is not None:
+			found[entry] = family
+	return found
+
+
 def typed_symbols(widths, out):
-	"""symbols.txt with a type on every var line and bios line (the widest access; a byte where the code never
-	reaches it by address) and on every io line (a byte), and its data lines with a type (names.txt's) as table lines: the
-	cartridge's and the BIOS's tables the C reads by name."""
+	"""symbols.txt with a type on every var line and bios line (its own, with the record it points at; the widest
+	access where it has none, a byte where the code never reaches it by address) and on every io line (a byte),
+	and its data lines with a type (names.txt's) as table lines: the cartridge's and the BIOS's tables the C reads
+	by name."""
+	first = first_fields()
 	lines = []
 	for line in (ROOT / "symbols.txt").read_text(encoding="utf-8").splitlines():
 		body, _, comment = line.partition("#")
 		words = body.split()
+		if words[:1] and words[0] in variable_names.KINDS:
+			continue    # (the variables' names are put in the C once it is written: nothing before may know them)
 		if len(words) >= 3 and words[1] == "bios":
 			words[1] = "var"    # (the BIOS's work RAM, 6C00-6FFF, is RAM the program reads and writes as its own)
 		if len(words) >= 4 and words[1] == "var":
-			# symbols.txt's forms in the decompiler's: a value type stays (a pointer's structure is left for the
-			# types' round), an array of values is NAME[COUNT] TYPE, a structure or an array of them a variable of
-			# the widest access
+			# symbols.txt's forms in the decompiler's: a value type stays with what it points at, an array of
+			# values is NAME[COUNT] TYPE, a record or the first of several (records_of) a variable as its first
+			# field, which the code that reaches it by its address reads
 			kind = words[3]
 			match = re.fullmatch(r"([us](?:8|16|32))\[(\d+)\]", kind)
 			if match:
@@ -1486,7 +1923,9 @@ def typed_symbols(widths, out):
 			elif re.fullmatch(r"[us](?:8|16|32)", kind):
 				line = f"{words[0]}  var  {words[2]}  {kind}"
 			else:
-				line = f"{words[0]}  var  {words[2]}  u{widths.get(int(words[0], 16), 8)}"
+				line = f"{words[0]}  var  {words[2]}  {first[kind.split('[')[0]]}"
+			if len(words) == 5:
+				line += f"  {words[4]}"
 			line += f"  #{comment}" if comment else ""
 		elif len(words) == 3 and words[1] == "var":
 			bits = widths.get(int(words[0], 16), 8)
@@ -1544,7 +1983,17 @@ def main():
 	                    help="leave a tail call's value out of the global variable it is (to see handed_back find it)")
 	parser.add_argument("--no-cache", action="store_true",
 	                    help="work the analysis out again, and do not keep it in build/cache/")
+	parser.add_argument("--data-set", type=int, choices=(1, 2, 3, 4),
+	                    help="for the proof of facts.txt only: every byte of the data that --facts does not name changed "
+	                         "(changed_data), in memory; with --out a folder of its own")
+	parser.add_argument("--facts", help="the facts.txt --data-set keeps")
+	parser.add_argument("--plant", choices=("raw-read",), help="for the proof of facts.txt only: a byte of the data read "
+	                    "around the reader, into a comment of table.c")
 	args = parser.parse_args()
+	if args.data_set and not args.facts:
+		parser.error("--data-set needs --facts")
+	global PLANT
+	PLANT = args.plant
 	program, args.function_banks, args.waits = load_program(args)
 	configure()
 	from decompiler import emit as core_emit
@@ -1554,6 +2003,9 @@ def main():
 	core_emit.TAIL_CALL_GLOBALS = not args.no_tail_globals
 	core_emit.RETURN_FLAG = not args.no_return_flag
 	core_emit.RETURN_BOOL = not args.no_return_bool
+	# (the structures and fields have Valley Bell's CamelCase names: a local that points at an Object or holds a
+	# field's value is object or pos_x, in the case of the C's other locals, not Object or PosX)
+	core_emit.LOCAL_CASE = core_emit.snake_case
 	from decompiler import cprint
 	if not args.no_read_once:
 		cprint.READ_ONCE = ("ngp_read",)
@@ -1584,13 +2036,13 @@ SETTLED = {
 
 def fixed_read(program):
 	"""(address, size) -> the value of bytes that nothing writes, or None: the cartridge's but its save area, and the
-	BIOS's."""
-	cartridge, bios = program.dumps
+	BIOS's, through the one reader of the dumps (DataReader)."""
+	reader = program.dump
 
 	def read(address, size):
-		for start, end, data in ((0x200000, SAVE_AREA[0], cartridge), (0xFF0000, 0x1000000, bios)):
-			if start <= address and address + size <= end and address + size - start <= len(data):
-				return int.from_bytes(data[address - start:address - start + size], "little")
+		for start, end in ((0x200000, SAVE_AREA[0]), (0xFF0000, 0x1000000)):
+			if start <= address and address + size <= end:
+				return sum(reader.r8(address + offset) << (8 * offset) for offset in range(size))
 		return None
 	return read
 
@@ -1600,16 +2052,21 @@ def write_c(program, args, out):
 	console's memory map, each function written by tlcs900/emit.py's Writer, into out/."""
 	import disassemble
 	from decompile import IDENTIFIER, call_results, global_users, grouped_prototypes, source_files, write_sources
+	from decompile import keep_joined_ways, ways_out_joined
 	from decompiler import cleanup, expressions, knownbits, pointers
 	from tlcs900 import emit
 
 	out.mkdir(parents=True, exist_ok=True)
+	# (taken away before the first file is written, and written last: a generation that was cut leaves none)
+	(out / FACTS).unlink(missing_ok=True)
 	start = time.time()
 	built, flow = analysed(program, args)
 	signatures.GLOBAL_USERS = global_users(built, flow)
 	symbols = typed_symbols(flow.access_widths, out / "symbols_typed.txt")
 	found = signatures.compute(flow)
-	print(f"analysis:   {time.time() - start:.0f} s")
+	# (after the signatures and before any cleaning; nothing is solved again after it)
+	parts, narrowed, rounds = flow.narrow_passes()
+	print(f"analysis:   {time.time() - start:.0f} s; passes by part: {narrowed} of {parts} parts read less ({rounds} rounds)")
 	from decompiler import emit as core_emit, handed_in
 	original = handed_in.Original(built, flow, fixed_read(program), SETTLED)
 	memory.LABEL_ENDS = data_ends(ROOT / "symbols.txt", ROOT / "build" / "asm" / "cartridge_map.tsv")
@@ -1652,15 +2109,46 @@ def write_c(program, args, out):
 	known = disassemble.load_names(symbols, registers)
 	# the cartridge's data but its save area, which is the flash the board keeps (read over its bus), and the BIOS's
 	emit.ROM = ((0x200000, SAVE_AREA[0]), (0xFF0000, 0x1000000))
-	emit.use_memory_map(known, {})
+	records, arrays = records_of()
+	emit.use_memory_map(known, arrays, records)
+	starts = object_starts(program, flow)
+	emit.use_objects(OBJECT, lift.XIZ, 0, starts, SPAWNERS)
+	from v60 import ir
+	for site, register in sorted(NO_KIND_SITES):
+		# (one that is no longer there would say nothing: an instruction there has to write that register, in the
+		# cleaned code, which is what the types are worked out on)
+		if not any(isinstance(statement, ir.SetReg) and getattr(statement, "origin", None) == site
+		           and statement.index == register for function in built.values()
+		           for block in function.blocks.values() for statement in block.statements):
+			raise SystemExit(f"NO_KIND_SITES: no instruction at {site:06X} writes {lift.NAMES.get(register, register)}")
 	typing = pointers.Program(built, flow, found,
 	                          {entry: call_results(function, found, flow) for entry, function in built.items()},
-	                          signatures.CONTEXT, known.targets, {}, {})
+	                          signatures.CONTEXT, known.targets, {}, dict.fromkeys(NO_KIND_SITES, pointers.NO_KIND),
+	                          known.scoped_targets,
+	                          object_families(names, known))
 	fields, accesses = typing.run()
+	for family, places in OBJECT_OWN_FIELDS.items():
+		# (a place the family's code never reaches would be a line out of date: it stops the generation)
+		own_reached = {offset for hits in fields.values() for struct, offset, _bits, owner in hits.touched
+		           if struct == OBJECT and owner == family}
+		declared = known.scoped.setdefault((OBJECT, family), {})
+		for offset, kind in places.items():
+			if offset not in own_reached or offset in declared:
+				raise SystemExit(f"OBJECT_OWN_FIELDS: {family} at {offset:X}: " + (
+					"its code reaches no Object there" if offset not in own_reached else "it has a field there already"))
+			declared[offset] = (f"unk_{offset:02X}", kind)
+	print(f"objects:    {pointers.own_fields(fields, known, OBJECT_OWN)} of the objects' own variables with no name")
 	through = [(hit[1], hit[2]) for found_fields in fields.values() for hit in found_fields.values() if hit[0] == "global"]
-	named = memory.Memory(known, memory.accesses_of(built.values()) + through, data_names(ROOT / "symbols.txt"))
+	reached = memory.accesses_of(built.values()) + through
+	named = memory.Memory(known, reached, data_names(ROOT / "symbols.txt"))
+	left = emit.name_registers(named, hardware_names(ROOT / "symbols.txt"), reached)
+	print(f"registers:  {len(named.hardware)} reached by address, {len(left)} with no name: "
+	      + " ".join(f"{address:04X}" for address in left))
 	always = {entry: set(summary.always) for entry, summary in flow.summaries.items()}
 	emitter = emit.Emitter(built, found, names, named, always, pointers.Layouts(accesses, known), signatures.CONTEXT)
+	# (step B's printing: the marked constants by their labels' names)
+	from decompiler import emit as core_printing
+	core_printing.MARK_NAMES = DATA_NAMES and DATA_MARKS
 	emitter.writes = {entry: set(summary.writes) for entry, summary in flow.summaries.items()}
 	emitter.param_pointers = {}
 	emitter.flow = flow
@@ -1668,9 +2156,17 @@ def write_c(program, args, out):
 	emitter.code_labels = {}
 	emitter.comments = dict(known.comments)
 	emitter.param_names, emitter.result_names, emitter.local_sites, emitter.local_names = {}, {}, {}, {}
+	report = object_report(program, flow, typing, fields, names, starts)
+	(out / "object_types.txt").write_text("".join(line + "\n" for line in report), encoding="ascii")
+	lines = Counter(line.split()[0] for line in report)
+	print(f"types:      {lines['start']} functions start with the object, {lines['told']} pointers to one come from "
+	      f"the callers, {lines['left']} functions with none in XIZ (object_types.txt)")
 	texts, problems = {}, []
 	writers = {entry: emit.Writer(emitter, function, live_after[entry], fields[entry], live_at_start[entry])
 	           for entry, function in built.items()}
+	# (the other ways of writing them, made before any function is written: the writer's passes change its blocks)
+	ways = {entry: ways_out_joined(function, (live_after[entry], fields[entry])) for entry, function in built.items()
+	        if JOIN_EXITS and emitter.by_pointer(entry)}
 	# (what each call hands back against what the C keeps of it, whatever runs: a fault ends the generation)
 	from decompiler import handed_back
 	handed = handed_back.Check(built, flow, found, emitter)
@@ -1694,6 +2190,18 @@ def write_c(program, args, out):
 	for entry in texts:
 		if emitter.shared_results.get(emitter.names.get(entry)):
 			texts[entry] = writers[entry].write()
+	if ways:
+		changed = keep_joined_ways(ways, texts, writers, lambda entry, way: emit.Writer(
+			emitter, way, live_after[entry], fields[entry], live_at_start[entry]))
+		# (and the shared results again, with the texts of the other ways: what they change is written again)
+		shared = emitter.shared_results
+		emitter.shared_results = emit.emit.shared_results(texts.values())
+		for entry in texts:
+			name = emitter.names.get(entry)
+			if emitter.shared_results.get(name) != shared.get(name) or entry in changed and emitter.shared_results.get(name):
+				texts[entry] = writers[entry].write()
+		print(f"ways out:   {len(changed)} of {len(ways)} functions that hand results back written with their ways back "
+		      f"at one end")
 	handed.run(texts, writers)
 	print("\n".join(handed.report()))
 	given.run(texts, writers)
@@ -1721,6 +2229,15 @@ def write_c(program, args, out):
 		print(f"  {function}: {text} ({why})")
 	(out / "problems.txt").write_text("".join(f"{entry:06X} {names[entry]}: {problem}\n" for entry, problem in problems),
 	                                  encoding="utf-8")
+	# the stores the C writes as several (the Writer's split_stores), which it cannot tell from the program's own:
+	# tools/noise_report.py counts them from here
+	(out / "split_stores.txt").write_text("".join(
+		f"{entry:06X} {names[entry]} {origin:06X} {bits} {count}\n"
+		for (entry, origin, _), (bits, count) in sorted(emitter.split_stores.items())), encoding="ascii")
+	# and the changes and tests of bits it writes with another width, on the whole variable (the Writer's whole_bits)
+	(out / "whole_bits.txt").write_text("".join(
+		f"{entry:06X} {names[entry]} {origin:06X} {bits} {wide}\n"
+		for (entry, (origin, _), _, _), (bits, wide) in sorted(emitter.whole_bits.items())), encoding="ascii")
 	kinds = Counter(problem.split(":")[0] + ": " + problem.split(":", 2)[-1][:60] for _, problem in problems)
 	for kind, count in kinds.most_common(15):
 		print(f"  {count:5} {kind}")
@@ -1729,13 +2246,28 @@ def write_c(program, args, out):
 	entries = sorted(texts)
 	files = source_files(ROOT / "symbols.txt", entries, lambda entry: entry, "program_{number:02}",
 	                     "the program's functions, part {number:02} (in the order of their addresses)")
-	prototypes = grouped_prototypes(files, emitter.prototype)
+	# the variables' names (names.txt's param, result and local lines), once everything else is done with the text
+	variables = {entry: variable_names.variables_of(entry, writers[entry], emitter, texts[entry], lift.NAMES)
+	             for entry in entries}
+	(out / "variables.txt").write_text(variable_names.list_text(variables, names), encoding="ascii")
+	print("variables:  (variables.txt)\n" + "\n".join(variable_names.summary(variables)))
+	name_lines = variable_names.read_lines(ROOT / "symbols.txt")
+	headers = variable_names.header_words(
+		path.read_text(encoding="utf-8") for folder in (ROOT / "runtime", ROOT / "tools" / "console" / "ngp" / "runtime")
+		for path in sorted((folder / "include").rglob("*.h")))
+	chosen = variable_names.choose(name_lines, variables, names, texts,
+	                               lambda name: emitter.local_name(name) is None or name in headers)
+	print(f"names:      {len(name_lines)} name lines, {sum(map(len, chosen.values()))} variables named")
+	prototypes = grouped_prototypes(files, lambda entry: variable_names.renamed(emitter.prototype(entry), chosen.get(entry)))
 	emitter.layouts.drop_unread(texts.values())
+	texts = {entry: variable_names.renamed(text, chosen.get(entry)) for entry, text in texts.items()}
 	context = ", ".join(emitter.context_name(index) for index in signatures.CONTEXT)
 	unused = drop_unused_tables(named, texts.values())
+	declarations = list(named.declarations())
+	marked_labels = names_printed(out, emitter.printed_marks, "\n".join(declarations))
 	(out / "program.h").write_text("#ifndef SPA_PROGRAM_H\n#define SPA_PROGRAM_H\n\n#include \"ngp/game.h\"\n\n"
 	                               + f"/* the registers the whole program shares (table.c) */\nextern uint32_t {context};\n\n"
-	                               + "\n".join(named.declarations()) + "\n\n" + "\n".join(emitter.layouts.declarations())
+	                               + "\n".join(declarations + marked_labels) + "\n\n" + "\n".join(emitter.layouts.declarations())
 	                               + "\n\n" + "\n".join(prototypes) + "\n\n#endif\n", encoding="ascii")
 	write_sources(out, files, texts, "program.h")
 	write_table(program, flow, emitter, names, entries, out, named)
@@ -1743,10 +2275,94 @@ def write_c(program, args, out):
 	left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
 	gotos = sum(text.count("goto ") for text in texts.values())
 	print(f"functions:  {len(entries)} in {out}")
+	if DATA_MARKS:
+		# (the data's marks that the cleaning kept, by part, before anything prints them: step B's measure)
+		from v60 import ir
+		kept = [node.mark for function in built.values() for block in function.blocks.values()
+		        for statement in block.statements + [block.end] for expression in ir.statement_expressions(statement)
+		        for node in ir.walk(expression) if isinstance(node, ir.Const) and node.mark is not None]
+		parts = Counter(mark.part for mark in kept)
+		print("data marks: kept " + ", ".join(f"{parts[part]} {part}" for part in ("whole", "page", "low", "high"))
+		      + f" ({len(kept)} constants; {len(set(kept))} by instruction, label, offset and part; "
+		      + f"{len({mark.instruction for mark in kept})} of the instructions)")
 	print(f"statements: {left} ({before - left} dead ones removed)")
 	print(f"branches:   {flow.conditions_recovered} now compare values instead of flags")
 	print(f"gotos:      {gotos}")
+	if PLANT == "raw-read":
+		plant_raw_read(program, out)
+	write_facts(program, out)
 	return 0
+
+
+# beside table.c: what the generation takes from the data, and the hashes of the C it goes with
+FACTS = "facts.txt"
+# a planted fault, for the proof of facts.txt only (--plant raw-read): a byte of the data read around the reader, into
+# a comment of table.c. (The other planted fault, a line taken out of facts.txt, is made in the file --data-set reads)
+PLANT = None
+
+
+def c_hashes(out):
+	"""[(name, SHA-256)] of the generated C (program_*.c, program.h, table.c), each with its line ends made LF, in
+	the order of their names; and ('all', the SHA-256 of those lines)."""
+	names = sorted(path.name for path in out.glob("program_*.c")) + ["program.h", "table.c"]
+	lines = [(name, hashlib.sha256((out / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()) for name in sorted(names)]
+	return lines + [("all", hashlib.sha256("".join(f"{name} {sha}\n" for name, sha in lines).encode()).hexdigest())]
+
+
+def write_facts(program, out):
+	"""facts.txt: the hashes of the C, then the facts the generation took from the data, with no value of it:
+	'read ADDRESS LENGTH WHO' (the bytes of the data it read through the reader, and the functions that read them)
+	and 'code ADDRESS LENGTH WHAT' (the lines with an address of the code, and the asCalls). The pieces' tool
+	(tools/data_assets.py) refuses an edit of any of these bytes."""
+	read = program.dump.read
+	runs = []
+	for address in sorted(read):
+		who = " ".join(sorted(read[address]))
+		if runs and runs[-1][0] + runs[-1][1] == address and runs[-1][2] == who:
+			runs[-1][1] += 1
+		else:
+			runs.append([address, 1, who])
+	lines = ["# The facts the generation took from the data (tools/decompile_program.py): the hashes of the C it goes",
+	         "# with, then 'read ADDRESS LENGTH WHO' (what it read of the data, and which functions) and 'code ADDRESS",
+	         "# LENGTH WHAT' (the lines of the data with an address of the code, and the asCalls). No value of the data"]
+	lines += [f"hash {name} {sha}" for name, sha in c_hashes(out)]
+	lines += [f"read {address:06X} {length} {who}" for address, length, who in runs]
+	lines += [f"code {address:06X} {length} {what}" for address, length, what in program.code_lines]
+	partial = out / (FACTS + ".partial")
+	partial.write_text("".join(line + "\n" for line in lines), encoding="ascii", newline="\n")
+	partial.replace(out / FACTS)
+	print(f"facts:      {sum(length for _, length, _ in runs)} bytes of the data read in {len(runs)} lines, "
+	      f"{len(program.code_lines)} lines with an address of the code or an asCall")
+
+
+def plant_raw_read(program, out):
+	"""The planted read around the reader (--plant raw-read): the first byte of the data that nothing reads, taken
+	from the dump's bytes as they are and written into a comment at the end of table.c."""
+	address = min(program.dump.of_data - set(program.dump.read))
+	value = program.dump.everything.r8(address)
+	with (out / "table.c").open("a", encoding="ascii", newline="\n") as file:
+		file.write(f"/* planted: {address:06X} {value:02X} */\n")
+
+
+def names_printed(out, printed, declared):
+	"""The marked constants the C names by their labels (the core's emitter.printed_marks: {(function, id): (mark,
+	bits, value)}): names_printed.txt in 'out', a line each, 'FUNCTION INSTRUCTION LABEL OFFSET PART BITS', for
+	tools/check_marks.py; and program.h's '#define NAME_ADDRESS 0x...u' lines of the labels that 'declared' (its other
+	lines) does not define. With nothing printed, neither (and no file)."""
+	path = out / "names_printed.txt"
+	path.unlink(missing_ok=True)
+	if not printed:
+		return []
+	lines = sorted({f"{function} {mark.instruction:06X} {mark.label} {mark.offset} {mark.part} {bits}"
+	                for (function, _), (mark, bits, _) in printed.items()})
+	path.write_text("# the data's addresses the C names by their labels (tools/decompile_program.py, DATA_NAMES): FUNCTION "
+	                "INSTRUCTION LABEL OFFSET PART BITS\n" + "".join(line + "\n" for line in lines), encoding="ascii")
+	labels = {mark.label: mark.address for mark, _, _ in printed.values()}
+	added = [f"#define {label}_ADDRESS 0x{address:06X}u" for label, address in sorted(labels.items())
+	         if f"#define {label}_ADDRESS " not in declared]
+	print(f"data names: {len(printed)} constants by name in {len({function for function, _ in printed})} functions, "
+	      f"{len(labels)} labels ({len(added)} defined here)")
+	return (["", "/* the data's labels the C names the addresses of (DATA_NAMES) */"] + added) if added else []
 
 
 def words_of(text):
