@@ -5,7 +5,7 @@ Description: checks that the decompiled C has every target its own text and the 
              that what it finds missing or cannot follow is what was read and accepted, no more and no less
 Version:     0.2.1
 Created:     29-11-2026
-Modified:    01-12-2026
+Modified:    02-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -92,6 +92,10 @@ OBJECTS = ("PlayerObject",)
 # ngp_write32(x + n, N) was, and a narrower one holds no address (main fills WIDE_FIELDS from program.h)
 FIELD_STORE = r"([A-Z]+)\((.+)\)->(\w+)"
 WIDE_FIELDS = set()
+# each function's own variables by name (its parameters and the variables it declares), by its lines' identity: since
+# tools/variable_names.py names them, a variable of the function is not always a register's name, and is never the RAM's
+OWN_VARIABLES = {}
+DECLARED = re.compile(r"^\t(?:const )?(?:u?int(?:8|16|32|64)_t|bool)\b(.*);$")
 
 
 def field_kind(match):
@@ -112,14 +116,20 @@ NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_P
 def functions(folder):
     """{name: its lines, without the braces around them}."""
     found = {}
-    for path in sorted(Path(folder).glob("program_*.c")):
+    for path in sorted(path for path in Path(folder).glob("*.c") if path.name != "table.c"):
         lines = path.read_text(encoding="utf-8").splitlines()
         at = 0
         while at < len(lines):
             match = DEFINITION.match(lines[at])
             if match and at + 1 < len(lines) and lines[at + 1] == "{":
                 end = lines.index("}", at)
-                found[match.group(1)] = lines[at + 2:end]
+                found[match.group(1)] = body = lines[at + 2:end]
+                own = set(re.findall(r"(?:u?int(?:8|16|32|64)_t|bool) \*?(\w+)", match.group(2)))
+                for line in body:
+                    declared = DECLARED.match(line)
+                    if declared:
+                        own |= set(re.findall(r"(?:^|,)\s*\*?(\w+)", declared.group(1)))
+                OWN_VARIABLES[id(body)] = own
                 at = end
             at += 1
     return found
@@ -245,7 +255,8 @@ def use_of_variable(lines, at, variable):
     """The same, for what the line 'at' puts in 'variable'."""
     if variable in OBJECTS:
         return "routine"
-    if not re.fullmatch(r"\*p_\w+|x[a-z]+\d*(?:_\d+)?|t\d+|jump_target\w*|stack_\w+", variable):
+    if not re.fullmatch(r"\*p_\w+|x[a-z]+\d*(?:_\d+)?|t\d+|jump_target\w*|stack_\w+", variable) \
+            and variable not in OWN_VARIABLES.get(id(lines), ()):
         return "callback"
     for later in lines[at + 1:at + 12]:
         stored = re.fullmatch(rf"\t+ngp_write32\((.*), {re.escape(variable)}\);", later)

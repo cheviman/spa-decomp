@@ -5,7 +5,7 @@ Description: the program's data as the game's runtime loads it (assets/pieces/):
              the check that they are the cartridge's and the BIOS's bytes
 Version:     0.7.0
 Created:     29-11-2026
-Modified:    01-12-2026
+Modified:    02-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -706,7 +706,8 @@ def edit_report(edits, changed):
 def read_facts(folder):
 	"""({address: what} of the bytes of the data the generation took a fact from, None) from 'folder's facts.txt
 	(tools/decompile_program.py's, beside table.c), or (None, why) when there is none, it has a line it does not know,
-	or the C's files there are not the ones of its hashes (program_*.c, program.h and table.c, their line ends made LF,
+	or the C's files there are not the ones of its hashes (its .c files, table.c among them, and program.h, their line
+	ends made LF,
 	and 'all' over 'NAME SHA-256' lines in the order of their names)."""
 	path = os.path.join(folder, FACTS)
 	if not os.path.exists(path):
@@ -724,7 +725,7 @@ def read_facts(folder):
 				facts.setdefault(at, what)
 		else:
 			return None, f"{path}: a line it does not know: {line}"
-	names = sorted(os.path.basename(name) for name in glob.glob(os.path.join(folder, "program_*.c"))) + ["program.h", "table.c"]
+	names = sorted(os.path.basename(name) for name in glob.glob(os.path.join(folder, "*.c"))) + ["program.h"]
 	if sorted(set(hashes) - {"all"}) != sorted(names):
 		return None, f"{path}: the C's files in {folder} are not the ones it has the hashes of"
 	lines = []

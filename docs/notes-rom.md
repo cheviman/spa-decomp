@@ -1779,7 +1779,7 @@ The messages say what is wrong, and not how to put it right, as everywhere else 
   of 3 or 4 bytes cannot get such an address, or lose one, or change it**, but for asCall's, and no asCall can be added or taken away yet (its count
   is a fact);
 - **it has the hash of the C that it goes with, in facts.txt and not in table.c** (decided by the coordinator): a SHA-256 for each generated
-  file (`program_*.c`, `program.h` and `table.c`), and one over all of them, which is the SHA-256 of those lines in the order of their names.
+  file (its `.c` files by theme, `table.c` among them, and `program.h`), and one over all of them, which is the SHA-256 of those lines in the order of their names.
   Each one is worked out **with the line ends made the same** (CR LF as LF), so that a checkout with CR LF gives the same one;
 - **the generation takes facts.txt away before it writes the first file, and writes it last.** So one that was cut leaves none;
 - the pieces' tool works out the hashes from the C's folder. It stops when one is not the same, when a file is missing, or when the folder

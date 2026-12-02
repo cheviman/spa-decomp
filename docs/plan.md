@@ -1518,13 +1518,15 @@ one is closed, with nothing changed in them before that. SDL is built from a cop
 
 **How far the C is from the port's bar** (99% of the lines faithful by the core's rule, as the other games count them):
 **71.2%** for the C before the missing targets (41996 of 58986 lines), **85.5%** for s11's (2-12-2026: 46044 of 53884
-lines of code, 1154 of 3119 functions). By a stricter rule, in which a name taken from a register, a temporary, a stack
-slot or an address counts too, 16.8% at most before, 27.3% for s11's (14689 lines). The ceilings, each one on
+lines of code, 1154 of 3119 functions), **85.7%** for s13's (46172 lines, 1283 functions: the meter counts only the
+results copied back before an early return, and the variables have names). By a stricter rule, in which a name taken
+from a register, a temporary, a stack slot or an address counts too, 16.8% at most before, 27.3% for s11's (14689 lines)
+and 37.3% for s13's (20084 lines). The ceilings, each one on
 top of those before: the objects' type with the fields that have names 82.7%, each kind of object's own fields named
 91.3%, the hardware 92.4%, XIX's and XIY's types 95.4%, the BIOS's objects 95.8%. With no access by address left it would
-be 98.13%, and 99.22% with the results copied back gone too. Apart from that measure, the parameters and the local
-variables have no names (6564 in 1729 functions). The tool that puts them in is written, and they are to be named once
-the C no longer changes. `tools/noise_baseline.txt` is s11's since 2-12-2026 (it was rounds 20 to 23's).
+be 98.13%, and 99.22% with the results copied back gone too. The parameters, results and local variables have names
+since s13 (2-12-2026): 3366 of the 5067 that can have one (3571 lines of `names.txt`), given where the code shows the
+value's role and left as the register's name where it does not. `tools/noise_baseline.txt` is s13's (2-12-2026).
 
 ### The sound's timing model (30-11 and 1-12-2026)
 
@@ -1659,15 +1661,27 @@ of the scenarios, and a piece that cannot change what the game does (names, comm
    - What was read and closed with no change (spa-flags): `split_webs` (answered, not decided), Bios_ComTxInt's
      register 2, `exit_live` short after the context passes (nothing reaches the C), the scratch registers (what stays
      global really crosses: not made local), the 5872 partial writes (5722 in place, 150 mixed: per-part registers
-     would be step B's size for 1%). Open: the lost bits in 10 functions, the core's by-part model, the 74 functions
-     still with copies back.
+     would be step B's size for 1%). The three left open were closed on 2-12-2026 (spa-flags2, `shared_notes/flags2/`):
+     the lost bits in 10 functions are kept by `THROUGH_CALLS`, `CALLS_MUST_WRITE` and flags-20 (handed_in, 0 faults on
+     every generation that has 20, with these as its planted faults); the by-part model stays a remainder (5872 partial
+     writes, 5722 in place, 150 mixed: step B's size for no gain on the faithful measure); of the 74 functions with copies
+     back, 61 (128 lines) were a false count (copies at the function's one end) and the meter no longer counts them
+     (flags2-3a), and 13 (60 lines) are real: 8 would need a control variable, 5 a `break` the writer does not make
+     (`split_small_exits` stays off). The generation prints them ("ways out left", flags2-3b).
+   - **s12** (C only, 2-12-2026): the C in files by theme (`tools/program_files.py`: 56 files, each function in one,
+     0 in `misc.c`); each function's text is s11's. **s13**: the variables' names (spa-names-a and -b); its C is s12's
+     but for 16991 renamed tokens (`build/r25/scripts/renames_only.py`, a planted one found), so it was built (CTest 20
+     of 20, `spa` too) and not run. `check_code_targets.py` now knows a function's own variables by name.
 4. The types: done but for what the scenarios can't show. A wrong field's name is only found by reading: spa-types read
    s7 and s9 (one false name and two shared offsets, fixed in s8 and s11).
 5. The runtime: done (57 to 63; 1 to 9 of the round's list above), and `spa` built with 58 to 63 (2-12-2026, 9 of the round's list). The
-   data's addresses by name: done (s10, s10n2). Left: the variables' names.
+   data's addresses by name: done (s10, s10n2). The variables' names: done (s13).
 6. The closing: the whole reference and the scenarios again with the last programs, the two Z80s' functions in all of the
    scenarios (about 4 hours), `spa` built from a clean checkout and played, the noise explained and saved, the C in files by
-   theme, and the README's "Reading the C" with each remainder and its number.
+   theme, and the README's "Reading the C" with each remainder and its number. Done on 2-12-2026: `spa` built and played
+   (with s11's C), the noise explained and saved (s13's), the files by theme (s12) and "Reading the C" (s13's numbers).
+   Left: the whole reference and the 65 again with the last programs, the two Z80s' functions in all of them, and `spa`
+   from a clean checkout.
 
 ## The steps, each with its check
 

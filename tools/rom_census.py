@@ -4,7 +4,7 @@ Description: a census of the cartridge's and the BIOS's bytes the program reads 
              read, from ngpref --rom-reads, and of the decompiled C's reads by address and by name
 Version:     0.1.0
 Created:     29-11-2026
-Modified:    29-11-2026
+Modified:    02-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -84,7 +84,7 @@ def find(table, starts, byte):
 def scan_c(folder):
 	"""{function: Counter of the patterns}, and the distinct rom_ names over all files."""
 	found, names = {}, set()
-	for path in sorted(glob.glob(os.path.join(folder, "program_*.c"))):
+	for path in sorted(name for name in glob.glob(os.path.join(folder, "*.c")) if os.path.basename(name) != "table.c"):
 		with open(path, encoding="utf-8") as f:
 			lines = f.read().splitlines()
 		index = 0

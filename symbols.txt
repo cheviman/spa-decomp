@@ -15783,3 +15783,3577 @@ comment  PathMove_Fixed  Moves the player along the path's points at the speed i
 comment  r2B_Top5_Adv  Room 43: starts r0F_Top5_Browse's object, and gives it +3Fh and +39h.
 comment  r1C_TitleMain  Room 28: starts the title logo's object.
 
+# ======== the functions' parameters, results and variables (names.txt, tools/variable_names.py) ========
+
+local EntryPoint 200058 xbc3 clock_gear
+local EntryPoint 200067,20006E xde0 dest
+local EntryPoint 200060,20006E xhl0 src
+local EntryPoint 20006E t_sub16 bytes_left
+local EntryPoint 200081 t_sub16 vectors_left
+local VBlankInt 2000A2 sC saved_object
+local Gbl_SegaScreen 20018D s4 saved_object
+result CheckLanguage xwa0 is_english
+result CheckLanguage xbc0 lang_offset
+local CheckLanguage 20022A xbc0 lang_offset
+local CheckLanguage 200226 xwa0 is_english
+local SetVBlankCallbk entry xix callback
+local DoDelayedSound 200233 t_sub8 timer
+local Z80Int entry,200244,200247 xwa0 timer_period
+result CalcSRAMChkSum xwa0 checksum
+param CalcSRAMChkSum xhl0 cursor
+result CalcSRAMChkSum xhl0 cursor
+local CalcSRAMChkSum entry,23758C,237595,23759E,2375A7 xhl0 cursor
+local CalcSRAMChkSum 237587,23758C,237595,23759E,2375A7 xde0 data_byte
+local CalcSRAMChkSum 237585,23758F,237598,2375A1,2375AA xwa0 checksum
+local CalcSRAMChkSum 23757F,237591,23759A,2375A3,2375AC,2375B4 xbc0 count
+local WriteSRAM 2375BA s1 saved_tries
+local WriteSRAM 2375BC s5 saved_data_addr
+local WriteSRAMOnce 2375DA s6 saved_checksum
+local WriteSRAMOnce 2375DB sA saved_data_addr
+local WriteSRAMBlock 237634 xde3 flash_offset
+local WriteSRAMBlock 23762B xhl3 src
+local WriteSRAMBlock 237609,23760F,237623,237637 xwa3 flash_status
+local WriteSRAMBlock 237602,23761E,237642 s2 saved_checksum
+local WriteSRAMBlock 237688 s4 saved_block_addr
+local ReadConfigData entry,2376BE,2376C1 xwa0 status
+local ReadConfigData 2376B2,2376BC xbc0 count
+local ReadConfigData 2376B7,2376BC xde0 dest
+local ReadConfigData 2376AD,2376BC xhl0 src
+local ReadConfigData 2376BC t_sub16 remaining
+result GetSRAMAddress xhl0 block_addr
+param CheckSRAMBlock xhl0 block_addr
+param InitObjList xwa0 root_state
+local InitObjList entry,237729,237736 xbc0 count
+local InitObjList 23772D xwa0 next_record
+result AddObjToGblList xiy child
+local AddObjToGblList entry,23775E xix next_free
+local AddObjToGblList 237754,23776E xiy child
+param AddToGlobalList xwa0 new_state
+param AddToGlobalList xiy child
+local AddToGlobalList 23777A xwa0 next_object
+local AddToGlobalList 23778C,23778F,237794 xwa0 depth
+param AddToGlobalLst2 xiy child
+local RemoveObject 2377C4 xix prev_object
+result ChkNextIsChild xiy next_object
+local KillChildObjs 237815 xiy child
+local GetRemObjSlots entry,237826 xwa0 free_slots
+local ShowSRAMErrMsg 23AE45,23AE51 xix message_list
+local LoadMonoPalette entry,23AEFC,23AF00,23AF08,23AF0A xix dest
+local SegaScr_PlaySnd 23AFA1 xhl3 wave_data
+local SegaScr_Wait 23AFE4 t_load16 timer
+local DemoPlay_Wait 23B0B1 t_load16 timer
+local ShowDbgMenu 23B16A s4 text_pos
+local TitleAnim_Wait 23B19B t_load16 timer
+local TitleScr_Init 23B1E2 s1 saved_direct_entry
+local TitleScr_Wait 23B211 t_load16 timer
+local InitializeRNG 23B238 xhl3 rtc_buffer
+local InitializeRNG 23B238 s4 saved_rtc_buffer
+local DebugMenu 23B268 t_sub8 cursor_line
+local ShowLvlSelMenu 23B325 s4 text_pos
+local dbm_LvlSelMenu 23B37F t_sub8 cursor_line
+local SRInit_YourBest 23B758,23B760 xbc0 count
+local SRInit_YourBest 23B755,23B75D xhl0 adv_entry
+local SRInit_YourBest 23B752,23B75A xiy tt_entry
+local SRInit_YourBest 23B74D xwa0 slowest_time
+result SRInit_Top5 xwa0 slowest_time
+local SRInit_Top5 23B774,23B795 xbc0 count
+local SRInit_Top5 23B76E,23B78F xix entry
+local SRInit_Top5 23B776,23B779,23B77D,23B781,23B785 xiy name_dest
+local SRWorkRefresh entry,23B7EC,23B7F5 xhl0 src
+local SRWorkRefresh 23B7F2,23B7F5 xbc0 count
+local SRWorkRefresh 23B7E6,23B7F5,23B7F7 xde0 dest
+local SRWorkRefresh 23B7F5 t_sub16 remaining
+local SRWrite_CfgData 23B805,23B80A xbc0 count
+local SRWrite_CfgData 23B7FB,23B80A xde0 dest
+local SRWrite_CfgData 23B800,23B80A xhl0 src
+local SRWrite_CfgData 23B80A t_sub16 remaining
+param GetTop5Data xde0 trial_mode
+result GetTop5Data xix rank_name
+local GetTop5Data entry xwa0 act
+local GetTop5Data 23B816 xde0 mode
+local GetTop5Data 23B81A xwa0 act_index
+local GetTop5Data 23B812,23B835 xhl0 entry
+local GetTop5Data 23B83A,23B841 xwa0 rank_time
+local GetTop5Data 23B80D s1 saved_act
+local GetTop5Data 23B80E s2 saved_rank
+local GetTop5Data 23B810 s3 saved_trial_mode
+result GetRankGoalTime xhl0 best_time
+local GetRankGoalTime 23B85D xhl0 best_time
+local GetRankGoalTime 23B862 s4 saved_best_time
+param CompareRankTime xhl0 trial_time
+result CompareRankTime xbc0 rank
+local CompareRankTime entry xwa0 act
+local CompareRankTime entry xde0 trial_mode
+local CompareRankTime 23B882,23B88D,23B898,23B8A3,23B8AE xbc0 rank
+local CompareRankTime 23B886,23B891,23B89C,23B8A7 xde0 rank_time
+local CompareRankTime 23B880,23B886,23B891,23B89C,23B8A7 xix rank_entry
+local CompareRankTime 23B884,23B88F,23B89A,23B8A5,23B8B0 xwa0 rank_above_time
+param SetDifficultOpt xwa0 difficulty
+local GetDifficultOpt entry,23B8BD xwa0 difficulty
+param SetTimeOverOpt xwa0 time_over
+local GetTimeOverOpt entry,23B8C5 xwa0 time_over
+local SetLifeCntOpt entry,23B8CC xwa0 life_count
+local GetLifeCntOpt entry,23B8D5 xwa0 life_count
+param SetAutoPOffOpt xwa0 auto_power_off
+local GetAutoPOffOpt entry,23B8DF xwa0 auto_power_off
+local FramesToTimeBCD 23B8F0 s1 minutes
+param GetTop5Addr xwa0 act
+result GetTop5Addr xhl0 entry
+param GetTop5Addr xiy block_addr
+result GetTop5Addr xiy block_addr
+local GetTop5Addr 23B929 xwa0 act_index
+local GetTop5Addr 23B921,23B946 xhl0 entry
+local GetTop5Addr 23B91C s1 saved_act
+local GetTop5Addr 23B91D s2 saved_rank
+local GetTop5Addr 23B91F s3 saved_trial_mode
+local GetNextLevel entry,23B951,23B958,23B961,23B963,23B965 xbc0 next_level
+local GetNextLevel entry,23B94D xwa0 current_level
+local GetNextLevel 23B95B s1 saved_level
+local SaveActResult 23B9B7 s2 saved_level
+param SaveTop5Time xiy block_addr
+result SaveTop5Time xiy block_addr
+local SaveTop5Time entry xwa0 act
+local SaveTop5Time entry,23B9EA xiy block_addr
+local SaveTop5Time 23B9F3 xiy save_block
+local SaveTop5Time 23B9EF,23BA0E,23BA15 xwa0 clear_time
+local SaveTop5Time 23BA2D t_sub16 entry_bytes_left
+local SaveTop5Time 23BA45 t_sub16 name_bytes_left
+local FindTop5Entry entry,23BA69 xwa0 clear_time
+local FindTop5Entry entry,23BA5D,23BA6A,23BA6F xhl0 entry
+result FindTop5Entry xbc0 rank
+local FindTop5Entry 23BA52,23BA6B,23BA75 xbc0 rank
+local FindTop5Entry 23BA59 s1 saved_rank
+local FindTop5Entry 23BA5B s5 saved_entry
+local FindTop5Entry 23BA5C s9 saved_clear_time
+local FindTop5Entry 23BA75 t_sub8 remaining
+param SaveTrialTime xwa0 act
+local SaveTrialTime 23BA7C,23BA85,23BA97 xix time_entry
+local SaveTrialTime 23BA93 xwa0 clear_time
+local SaveTrialTime 23BA92 s4 saved_time_entry
+local GetClearedLevel entry,23BAAD xwa0 cleared_level
+local Get_byte_6A63 entry,23BAB2 xwa0 next_level
+param SetGameMode xwa0 game_mode
+local GetGameMode entry,23BABC xwa0 game_mode
+local SaveConfigData 23BAD3,23BADD,23BAE0,23BAE3 xbc0 count
+local SaveConfigData 23BAC7,23BADD,23BAE3 xde0 dest
+local SaveConfigData 23BAD8,23BADD,23BADF,23BAE3 xhl0 src
+local SaveConfigData 23BAD2 s4 top5_src
+local SaveConfigData 23BADD t_sub16 remaining
+local SaveConfigData 23BAE3 t_sub16 top5_remaining
+local GetPlrName 23BAF2 xix player_name
+param SetEmerald xwa0 emerald
+local SetEmerald entry,23BB15,23BB1B xbc0 emerald_bit
+local GetTop5Rank entry,23BB22 xwa0 top5_rank
+local GetEmeraldBMask entry,23BB2D xwa0 emerald_mask
+local IsDuelGameMode entry,23BB3D xwa0 game_mode
+local IsDuelGameMode 23BB48 t_or8 is_duel
+param PauseEnable_Set xwa0 enable
+local LoadPause_Duel 23BBDC,23BBDF xbc0 count
+local LoadPause_Duel 23BC29 xiy next_row_offset
+local LoadPause_Duel 23BBF1,23BC3F,23BC61 xwa0 map_offset
+local LoadPause_Duel 23BBD7,23BBDF,23BC11,23BC1B,23BC21 xde0 dest
+local LoadPause_Duel 23BBD2,23BBDF,23BC0F,23BC21 xhl0 src
+local LoadPause_Duel 23BBE7,23BBF5,23BBF9,23BC2D,23BC31,23BC52,23BC57,23BC6B,23BC70 xix row_addr
+local LoadPause_Duel 23BC0A xwa0 first_row
+local LoadPause_Duel 23BC51 s4 saved_text_addr
+local LoadPause_Duel 23BBDF t_sub16 remaining
+local LoadPause_Duel 23BC21 t_sub16 columns_left
+param CopyTilesByID xbc0 dest
+result CopyTilesByID xbc0 dest
+param CopyTilesByID xix text
+result CopyTilesByID xix text
+local CopyTilesByID 23BC76 xwa0 char_code
+local ShowPauseCursor 23BC9F,23BCA3,23BCA7,23BCAA,23BCAD xbc0 cursor_addr
+local ShowPauseCursor 23BCA5,23BCA7,23BCAA,23BCAD xde0 line
+param DoPauseCursor xbc0 cursor_addr
+result DoPauseCursor xbc0 cursor_addr
+param DoPauseCursor xde0 line
+result DoPauseCursor xde0 line
+local DoPauseCursor entry,23BCD0 xbc0 cursor_addr
+local DoPauseCursor entry,23BCD2 xde0 line
+param CopyPauseChars xwa0 first_tile
+result CopyPauseChars xwa0 first_tile
+local CopyPauseChars entry,23BCD9 xwa0 first_tile
+local CopyPauseChars 23BCEC,23BCEF xbc0 count
+local CopyPauseChars 23BCE7,23BCEF xde0 dest
+local CopyPauseChars 23BCDD,23BCEF xhl0 src
+local CopyPauseChars 23BCEF t_sub16 remaining
+local LoadPause_Spc 23BCF2,23BCF7 xbc0 map_addr
+local LoadPause_Story 23BCF9,23BCFB xwa0 first_tile
+param LoadPause_Box xbc0 map_addr
+result LoadPause_Box xbc0 map_addr
+local LoadPause_Box 23BD42 xiy next_row_offset
+local LoadPause_Box 23BD0E,23BD58 xwa0 map_offset
+local LoadPause_Box 23BD50,23BD5C,23BD60,23BD62,23BD6B xbc0 text_addr
+local LoadPause_Box 23BD2E,23BD34,23BD3A xde0 dest
+local LoadPause_Box 23BD2C,23BD3A xhl0 src
+local LoadPause_Box 23BD04,23BD12,23BD16,23BD46,23BD4A,23BD66,23BD6B xix row_addr
+local LoadPause_Box 23BD27 xwa0 first_row
+local LoadPause_Box 23BD3A t_sub16 columns_left
+local CheckPauseBtn 23BF9F t_trunc8 countdown
+local CheckPauseBtn 23BD77 t_load8 enabled
+local PauseMenu_Duel 23BE42 t_sub8 selection
+local PauseMenu_Duel 23BE62 t_and8 up_down
+local PModeDuel_Confirm 23BE81 s1 saved_selection
+local ScrollPlane2 23BEF2 xwa0 plane_pos
+local ScrollPlane2b 23BF34,23BF38 xwa0 plane_pos
+local ScrollPlane1 23BF70 xwa0 plane_pos
+local ClearSprites 23BFCF,23BFD4 xbc0 count
+local ClearSprites 23BFC8,23BFD1 xhl0 dest
+local ClearSprites 23BFCD xwa0 fill
+local CopySprToVDP 23BFE2,23C00A xwa0 tiles_left
+local CopySprToVDP 23C006,23C008,23C021,23C024,23C037,23C03A xbc0 count
+local CopySprToVDP 23BFEA,23C008,23C017,23C024,23C02D,23C03A xde0 dest
+local CopySprToVDP 23C004,23C008,23C01C,23C024,23C032,23C03A xhl0 src
+local CopySprToVDP 23BFF4,23BFFE xix tile_id_entry
+local CopySprToVDP 23BFEF xiy tiles_base
+local CopySprToVDP 23C008 t_sub16 words_left
+local CopySprToVDP 23C024 t_sub16 sprite_words_left
+local CopySprToVDP 23C03A t_sub16 pal_words_left
+local CopySprites 23C105 xde0 palette
+local CopySprites 23C19C s9 sprite_pal
+local CopySprites 23C131 s6 saved_spr_obj
+local CopySprites 23C11B t_load8 old_remaining
+local CopySprites 23C1E9 t_trunc8 unused_sprites
+local CopySprites 23C1F1 t_sub16 words_left
+local CopySprites 23C1F5 t_sub16 bytes_left
+local AddSprObjFromIZ 23C21E,23C221 xwa0 spr_attr
+param AddSpriteObject xde0 spr_key
+param AddSpriteObject xhl0 spr_frame
+param AddSpriteObject xwa0 spr_attr
+result AddSpriteObject xwa0 spr_attr
+local AddSpriteObject 23C245 t_and8 visibility
+local SetRNGState entry,23C28E xwa0 seed
+result AdvanceRNG xwa0 number
+local AdvanceRNG 23C2A0 xbc0 old_state
+local AdvanceRNG 23C29C,23C2A2,23C2AC xwa0 state
+local AdvanceRNG 23C2AA t_fits16 sum
+local AdvanceRNG 23C2AA t_add16 doubled
+local GetRandom entry xwa0 limit
+local GetRandom 23C2B9 xbc0 range
+local GetRandom 23C2B6,23C2BA,23C2BC xwa0 number
+local GetRandom 23C2B5 s2 saved_limit
+local InitAllJoypads 23C33E,23C346 xix joypad
+param InitJoypad xix joypad
+local ReadJoypad 23C37B xwa0 p2_keys
+local ReadJoypad 23C373,23C37F xix joypad
+local SetJoypadMask entry,23C388,23C38B,23C38D,23C39E,23C3AA xwa0 keys
+param SetJoypadMask xix joypad
+param DemoKeys_Proc xwa0 keys
+result DemoKeys_Proc xwa0 keys
+local DemoKeys_Proc entry,23C3C3,23C3D7 xwa0 keys
+local DemoKeys_Proc 23C3BF,23C3C3,23C3CC,23C3DA,23C3F4 xix record
+local DemoKeys_Proc 23C3C6 t_load8 old_delay
+param DemoKeys_Init xwa0 demo_id
+local DemoKeys_Init entry,23C433,23C43C xbc0 count
+local DemoKeys_Init entry,23C436,23C43C xhl0 src
+local DemoKeys_Init 23C419,23C438,23C43C xde0 dest
+local DemoKeys_Init 23C414,23C41B xix record
+local DemoKeys_Init 23C43C t_sub16 remaining
+local DemoKeys_Finish 23C44C xix record
+local ClearBackground 23C474,23C479 xwa0 plane
+local ClearBackground 23C46F,23C472 xbc0 count
+local ClearBackground 23C46B,23C472 xde0 dest
+local ClearBackground 23C464,23C472 xhl0 src
+local ClearBackground 23C472 t_sub16 remaining
+param ClearScrollMap xwa0 plane
+local ClearScrollMap 23C4AB,23C4AE xbc0 count
+local ClearScrollMap 23C4A4,23C4A6,23C4AE xde0 dest
+local ClearScrollMap 23C496,23C49F,23C4AE xhl0 src
+local ClearScrollMap 23C4AE t_sub16 remaining
+local FillTileMap entry,23C4C6,23C4DB xwa0 size
+param FillTileMap xde0 tile
+param FillTileMap xbc0 map_addr
+result FillTileMap xbc0 map_addr
+local FillTileMap entry,23C4B1,23C4C0,23C4C4,23C4C9,23C4D5,23C4D9 xbc0 map_addr
+local FillTileMap 23C4BC,23C4D1 xhl0 map_offset
+local FillTileMap 23C4B4 s2 saved_size
+local FillTileMap 23C4B5 s4 saved_row_addr
+local FlipTMapMonoPal 23C4E8 xde0 flip_mask
+local FlipTMapMonoPal 23C4F5,23C50A xhl0 map_offset
+local FlipTMapMonoPal entry,23C4FF,23C514 xwa0 size
+local FlipTMapMonoPal entry,23C4EA,23C4F9,23C4FD,23C502,23C50E,23C512 xbc0 map_addr
+local FlipTMapMonoPal 23C4ED s2 saved_size
+local FlipTMapMonoPal 23C4EE s4 saved_row_addr
+param DoSomethingVDP xwa0 size
+result DoSomethingVDP xwa0 size
+param DoSomethingVDP xbc0 map_addr
+result DoSomethingVDP xbc0 map_addr
+param DoSomethingVDP xde0 palette
+result DoSomethingVDP xde0 palette
+local DoSomethingVDP entry,23C53C,23C551 xwa0 size
+local DoSomethingVDP entry,23C520,23C536,23C53A,23C53F,23C54B,23C54F xbc0 map_addr
+local DoSomethingVDP entry,23C519,23C51B xde0 palette
+local DoSomethingVDP 23C523 s2 saved_size
+local DoSomethingVDP 23C524 s4 saved_row_addr
+local Comm_SendData 23C5A9 t_and8 busy
+local Comm_Init 23C618 t_and8 busy
+local Comm_Init 23C5E2 t_sub16 remaining
+local Comm_RecvWait 23C6C8 t_and8 errors
+local Comm_Receive 23C6FF t_and8 errors
+local Comm_MainGet 23C72F s4 saved_dest
+local Comm_MainGet 23C73A t_load8 old_count
+local ClearAllPals 23E14C,23E156,23E160,23E16A xbc0 count
+local ClearAllPals 23E147,23E14E,23E151,23E158,23E15B,23E162,23E165,23E16C xiy pal_slot
+local ApplyPalettes entry,23E1B0,23E1B4 xbc0 count
+local ApplyPalettes entry,23E1A2,23E1B2,23E1B4 xde0 dest
+local ApplyPalettes entry,23E1A7,23E1B4 xhl0 src
+local ApplyPalettes entry,23E1AC xiy line_words
+local ApplyPalettes 23E1B4 t_sub16 remaining
+local RefreshPalettes 23E1CD s1 lines_left
+param LoadPaletteLine xix pal_line
+result LoadPaletteLine xix pal_line
+local LoadPaletteLine 23E20C t_or8 any_fade
+param FadePalLine xwa0 src_pal
+result FadePalLine xwa0 src_pal
+param FadePalLine xix pal_line
+result FadePalLine xix pal_line
+local FadePalLine entry,23E259,23E25C,23E25F xwa0 src_pal
+local FadePalLine entry,23E259,23E25C,23E25F,23E262 xix pal_line
+local FadePalLine 23E228,23E232,23E238,23E23D,23E243,23E263 xwa0 pal_addr
+local FadePalLine 23E257 s4 saved_src_pal
+local FadePalLine 23E258 s8 saved_pal_line
+local FadePalLine 23E219 t_add8 progress
+param BlendColour xwa0 from_colour
+result BlendColour xwa0 from_colour
+param BlendColour xbc0 to_colour
+result BlendColour xbc0 to_colour
+param BlendColour xix out_colour
+result BlendColour xix out_colour
+local BlendColour entry,23E29F xwa0 from_colour
+local BlendColour entry,23E295 xbc0 to_colour
+local BlendColour entry,23E2AA xix out_colour
+param GetBlendDiff xiy pal_slot
+local GetBlendDiff entry xde0 from_channel
+local GetBlendDiff 23E2CE xhl0 diff
+local GetBlendDiff 23E2C9 xde0 lut
+param DoGlobalScrFade xix pal_line
+result DoGlobalScrFade xix pal_line
+local DoGlobalScrFade entry,23E2DA,23E2E2 xix colour_addr
+local DoGlobalScrFade 23E2ED xix line_start
+local DoGlobalScrFade 23E2D5,23E2D7,23E2DD,23E2DF,23E2E5,23E2E7 xwa0 colour
+local DoGlobalScrFade 23E2D4 s4 saved_line_start
+param GlobalFadeLine xwa0 colour
+result GlobalFadeLine xwa0 colour
+local GlobalFadeLine entry xwa0 colour
+local GlobalFadeLine 23E2F9,23E307,23E30D,23E323,23E336 xbc0 green
+local GlobalFadeLine 23E2FC,23E30F,23E315,23E32A,23E333 xde0 blue
+local GlobalFadeLine 23E2FF,23E305,23E31C,23E32C,23E339,23E33B xwa0 faded
+local GlobalFadeLine 23E2FF t_add8 red_sum
+local GlobalFadeLine 23E307 t_add8 green_sum
+local GlobalFadeLine 23E30F t_add8 blue_sum
+param SetPaletteObj xwa0 pal_id
+local SetPaletteObj entry,23E345 xbc0 pal_slot
+param SetGlobalFade xwa0 fade
+param SetGlobalFade2 xwa0 fade_red
+param SetGlobalFade2 xbc0 fade_green_blue
+param Pal_RefAdd xwa0 pal_id
+local Pal_RefAdd entry,23E377,23E385,23E38A xbc0 slot_index
+local Pal_RefAdd 23E372,23E383 xiy pal_slot
+param Pal_RefNew xwa0 pal_id
+result Pal_RefNew xbc0 slot_index
+local Pal_RefNew 23E391,23E39B,23E3A2 xbc0 slot_index
+local Pal_RefNew 23E38C,23E399 xiy pal_slot
+local Pal_RefNewExcl 23E3AC xiy pal_slot
+local AddObjPalette 23E3B6,23E3C4 xiy pal_place
+local AddObjPalette 23E3C0 s4 saved_pal_place
+local AddObjPaletteN 23E3D1 xiy pal_place
+local AddObjPaletteN 23E3DB s4 saved_pal_place
+local RemoveObjPal 23E3FB t_load8 users
+param SetPaletteFade xwa0 pal_id
+param SetPaletteFade xbc0 slot_index
+result SetPaletteFade xbc0 slot_index
+param SetPaletteFade xde0 speed
+result SetPaletteFade xde0 speed
+local SetPaletteFade entry,23E429 xbc0 slot_index
+local SetPaletteFade entry,23E41F xde0 speed
+local SetPaletteFade 23E42C xiy pal_slot
+param LoadFadePalList xde0 speed
+result LoadFadePalList xde0 speed
+param LoadFadePalList xix entry
+result LoadFadePalList xix entry
+local LoadFadePalList entry,23E447,23E44F xbc0 slot_index
+local LoadFadePalList entry,23E44F,23E453 xde0 speed
+local LoadFadePalList entry,23E43C,23E452 xix entry
+local LoadFadePalList 23E43C,23E44A xwa0 pal_id
+local LoadFadePalList 23E44D s2 saved_speed
+local LoadFadePalList 23E44E s6 saved_entry
+param SetPaletteList xix entry
+result SetPaletteList xix entry
+local SetPaletteList entry,23E46F,23E484 xix entry
+local SetPaletteList 23E46F,23E47D xwa0 pal_id
+local SetPaletteList 23E480 s4 saved_entry
+local ClearPlanePals 23E48D,23E497,23E4B0,23E4B8 xbc0 count
+local ClearPlanePals 23E488,23E48F,23E492,23E499,23E4AB,23E4B6 xiy pal_slot
+local ClearPalObjSect entry,23E4CF xbc0 count
+param ClearPalObjSect xiy pal_slot
+result ClearPalObjSect xiy pal_slot
+local ClearPalObjSect entry,23E4CD xiy pal_slot
+local ClearPalObjSect 23E4BE xde0 no_palette
+local SetAniScriptObj 23E4DD xwa0 speed
+param SetAnimScript xwa0 speed
+param SetAnimScript xix script
+param SetAnimScript xiy obj_anim
+local asJ1_SpriteWait 23E591 s4 saved_obj_anim
+local asJ1_SpriteWait 23E592 s8 saved_script
+local asJ5_Copy1 23E71A xhl0 field_addr
+local asJ6_Copy2 23E735 xhl0 field_addr
+local asJ8_SprFrame 23E768 xwa0 field_offset
+local asJ8_SprFrame 23E77B,23E79E s4 saved_script
+local asJ9_CallCode 23E5D8 s4 saved_obj_anim
+local asJ9_CallCode 23E5D9 s8 saved_script
+local asJB_PlaySound 23E81C s4 saved_script
+local asJD_ChgPalette 23E839 xix script
+local asJD_ChgPalette 23E830 s4 saved_obj_anim
+local asJD_ChgPalette 23E831 s8 saved_script
+param as_AddSpritePlr xix script
+result as_AddSpritePlr xix script
+param as_AddSpritePlr xiy obj_anim
+result as_AddSpritePlr xiy obj_anim
+local as_AddSpritePlr entry,23E642,23E645,23E648,23E650,23E664,23E66C,23E66D,23E670 xwa0 spr_attr
+local as_AddSpritePlr entry xix script
+local as_AddSpritePlr 23E64D,23E661,23E669 xhl0 spr_frame
+local as_AddSpritePlr entry,23E659,23E664,23E668,23E670 xde0 spr_key
+local as_AddSpritePlr 23E65C s9 saved_spr_flags
+local as_AddSpritePlr 23E65F sF saved_spr_frame
+local as_AddSpritePlr 23E660 s11 saved_spr_key
+local as_AddSpritePlr 23E640 s4 saved_obj_anim
+local as_AddSpritePlr 23E641 s8 saved_script
+param as_AddSprFlgPos xix script
+result as_AddSprFlgPos xix script
+param as_AddSprFlgPos xiy obj_anim
+result as_AddSprFlgPos xiy obj_anim
+local as_AddSprFlgPos entry xix script
+local as_AddSprFlgPos entry xiy obj_anim
+local as_AddSprFlgPos entry,23E69D,23E6A4 xbc0 offset_y
+local as_AddSprFlgPos 23E697 xhl0 spr_frame
+local as_AddSprFlgPos 23E6B6,23E6B9,23E6C0,23E6CD xbc0 offset_x
+local as_AddSprFlgPos 23E6B1,23E6CD xwa0 spr_attr
+local as_AddSprFlgPos 23E68A s4 saved_obj_anim
+local as_AddSprFlgPos 23E68B s8 saved_script
+param as_AddSpriteFlg xix script
+result as_AddSpriteFlg xix script
+param as_AddSpriteFlg xiy obj_anim
+result as_AddSpriteFlg xiy obj_anim
+local as_AddSpriteFlg entry xix script
+local as_AddSpriteFlg entry xiy obj_anim
+local as_AddSpriteFlg 23E6F4 xhl0 spr_frame
+local as_AddSpriteFlg 23E700,23E70E xwa0 spr_attr
+local as_AddSpriteFlg 23E6E7 s4 saved_obj_anim
+local as_AddSpriteFlg 23E6E8 s8 saved_script
+local as9_CondJump 23E7D2 xwa0 field_offset
+local as9_CondJump 23E7DA t_load8 compare_value
+local as9_CondJump 23E7DA t_sub8 difference
+local ApplyWindow 23E874,23E876 xbc0 count
+local ApplyWindow 23E86F,23E876 xde0 dest
+local ApplyWindow 23E86A,23E876 xhl0 src
+local ApplyWindow 23E876 t_sub16 remaining
+param SetCurWindow xwa0 window_pos
+param SetCurWindow xbc0 window_size
+local SetDefaultWindow entry,23E886,23E888 xbc0 window_size
+local SetDefaultWindow 23E884 xwa0 window_pos
+local SetEmptyWindow 23E892 xbc0 window_size
+local SetEmptyWindow 23E890 xwa0 window_pos
+param sub_23E898 xwa0 map_data
+param sub_23E898 xbc0 map_size
+param sub_23E898 xde0 map_offset
+param sub_23E898 xhl0 map_record
+param sub_23E898 xix scroll_pos
+param sub_23E898 xiy plane
+local sub_23E898 23E8D0 xbc0 scroll_x
+local sub_23E898 23E8D1 xix scroll_y
+local sub_23E898 23E89F,23E8AB xiy plane_scroll
+local DrawScrollMap 23E8F3,23E8FF,23E908 xiy plane_scroll
+local DrawScrollMap 23E904 s4 saved_plane_scroll
+local DrawMapColumns entry,23E914,23E921,23E945,23E948 xde0 step
+param DrawMapColumns xiy plane_scroll
+local DrawMapColumns 23E92F xbc0 old_scroll_x
+local DrawMapColumns 23E92B,23E949 xwa0 target_x
+local DrawMapColumns 23E917,23E923,23E947 xhl0 draw_routine
+local DrawMapColumns 23E942 s2 saved_target_x
+local DrawMapColumns 23E943 s4 saved_step
+local DrawMapColumns 23E944 s8 saved_draw_routine
+param DrawMapRows xiy plane_scroll
+local DrawMapRows entry,23E95E,23E96B,23E98F,23E992 xde0 step
+local DrawMapRows 23E979 xbc0 old_scroll_y
+local DrawMapRows 23E975,23E993 xwa0 target_y
+local DrawMapRows 23E961,23E96D,23E991 xhl0 draw_routine
+local DrawMapRows 23E98C s2 saved_target_y
+local DrawMapRows 23E98D s4 saved_step
+local DrawMapRows 23E98E s8 saved_draw_routine
+local DoMapQueue 23E9A1,23E9B3 xiy entry
+local DoMapQueue 23E9AF s4 next_entry
+local DoMapQueue 23E9A6 t_sub8 remaining
+local AddToMapQueue entry xix map_record
+local AddToMapQueue 23E9B9 xwa0 index
+param DrawMapRowBtm xix map_record
+local DrawMapRowBtm 23EA15 xwa0 column
+local DrawMapRowBtm 23E9F3,23E9F9,23E9FD,23E9FF,23EA07 xiy dest
+local DrawMapRow entry,23EA63 xwa0 column
+param DrawMapRow xbc0 row
+param DrawMapRow xix map_record
+local DrawMapRow entry,23EA5D,23EA61 xiy dest
+local DrawMapRow 23EA44 xhl0 src
+local DrawMapRow 23EA27 s1 saved_count
+param DrawMapRowTop xix map_record
+local DrawMapRowTop 23EAB2 xwa0 column
+local DrawMapRowTop 23EA90,23EA96,23EA9A,23EA9C,23EAA4 xiy dest
+param DrawMapColRight xix map_record
+local DrawMapColRight 23EB17 xwa0 column
+local DrawMapColRight 23EAF1,23EAF7,23EAFB,23EAFD,23EB05 xiy dest
+param DrawMapColumn xwa0 column
+param DrawMapColumn xix map_record
+local DrawMapColumn entry,23EB65,23EB69 xiy dest
+local DrawMapColumn 23EB29,23EB6B xbc0 row
+local DrawMapColumn 23EB4A xhl0 src
+local DrawMapColumn 23EB2D s1 saved_count
+param DrawMapColLeft xix map_record
+local DrawMapColLeft 23EBBA xwa0 column
+local DrawMapColLeft 23EB98,23EB9E,23EBA2,23EBA4,23EBAC xiy dest
+local DrawMapScreen 23EBEC,23EC30,23EC8B xbc0 row
+local DrawMapScreen 23EC22,23EC73,23EC7A xwa0 column
+local DrawMapScreen entry xix map_record
+local DrawMapScreen 23EBBF,23EBCB,23EC00,23EC06,23EC0A,23EC0C,23EC14,23EC6D,23EC71,23EC79,23EC85,23EC89 xiy dest
+local DrawMapScreen 23EC34 s2 saved_column
+local DrawMapScreen 23EC35 s4 saved_dest
+param CopyTileMap xbc0 dest
+result CopyTileMap xbc0 dest
+param CopyTileMap xix src
+result CopyTileMap xix src
+local CopyTileMap entry,23ECB6,23ECD0,23ECE8,23ECEC,23ECF2,23ED04,23ED08 xbc0 dest
+local CopyTileMap entry xde0 src_offset
+local CopyTileMap entry,23ECC3,23ECCE,23ECD7,23ECF5 xix src
+local CopyTileMap 23ECD5 s3 saved_dest
+local CopyTileMap 23ECD6 s7 saved_src
+param CopyTileMapBlk2 xix src
+result CopyTileMapBlk2 xix src
+local CopyTileMapBlk2 entry,23ED10,23ED13,23ED1A xhl0 map_size
+local CopyTileMapBlk2 entry,23ED18,23ED1A xix src
+param CopyTileMapDir xix src
+result CopyTileMapDir xix src
+param CopyTileBlk xde0 tile
+result CopyTileBlk xde0 tile
+param CopyTileBlk xhl0 src
+result CopyTileBlk xhl0 src
+local CopyTileBlk entry,23ED39,23ED3F xhl0 src
+local CopyTileBlk 23ED29 xwa0 next_tile
+local CopyTileBlk 23ED35,23ED39,23ED3F xbc0 count
+local CopyTileBlk 23ED39 t_sub16 remaining
+local CopyTMapOffset entry,23ED5A,23ED61 xde0 dest
+local CopyTMapOffset entry,23ED58,23ED5C xhl0 src
+param CopyTMapOffset xiy base_tile
+local CopyTMapOffset 23ED44 xwa0 width
+local CopyTMapOffset 23ED47,23ED56,23ED64 xbc0 count
+param LoadFontTiles xix char_list
+result LoadFontTiles xix char_list
+local LoadFontTiles 23ED79,23ED81 xde0 dest
+local LoadFontTiles 23ED71 s2 saved_first_tile
+local LoadFontTiles 23ED81 t_sub16 remaining
+param CopyFontTile xix char_list
+result CopyFontTile xix char_list
+local CopyFontTile 23EDAA,23EDAC xwa0 table_entry
+local CopyNumTiles entry,23EE4E xwa0 table_entry
+param CopyNumTiles xde0 dest
+result CopyNumTiles xde0 dest
+param CopyNumTiles xhl0 src
+result CopyNumTiles xhl0 src
+local CopyNumTiles 23EE53,23EE56 xbc0 count
+local CopyNumTiles 23EE56 t_sub16 remaining
+local CopyNumTilesInv entry,23EE5D xwa0 table_entry
+param CopyNumTilesInv xde0 dest
+result CopyNumTilesInv xde0 dest
+param CopyNumTilesInv xhl0 src
+result CopyNumTilesInv xhl0 src
+local CopyNumTilesInv entry,23EE6D,23EE7B,23EE89,23EE97,23EEA5,23EEB3,23EEC1,23EECF xde0 dest
+local CopyNumTilesInv entry,23EE6A,23EE78,23EE86,23EE94,23EEA2,23EEB0,23EEBE,23EECC xhl0 src
+local CopyNumTilesInv 23EE68,23EE76,23EE84,23EE92,23EEA0,23EEAE,23EEBC,23EECA,23EECC xbc0 tile_row
+local LoadTextFont 23EEEA,23EEF4,23EF0D,23EF14 xhl0 char_code
+local LoadTextFont 23EF19 s4 saved_text
+local LoadTextFont 23EF1A s8 saved_dest
+param WriteFontTile xwa0 tile_flags
+param WriteFontTile xbc0 dest
+result WriteFontTile xbc0 dest
+local WriteFontTile entry,23EF3F xbc0 dest
+local PrintTextChars 23EF56,23EF60,23EF85,23EF89,23EF9B,23EF9F,23EFA7,23EFAB,23EFAF xde0 char_code
+local PrintTextChars 23EF8C t_load16 chars_left
+local SetTextPos entry xbc0 line_start
+param DoTextCtrlCode xde0 ctrl_code
+local Txt_NewLine entry,23EFFB,23F009,23F00D xbc0 line_start
+local Txt_StoreByte entry,23F038 xix text
+result Txt_SetFlags xwa0 tile_flags
+param Txt_SetFlags xix text
+result Txt_SetFlags xix text
+local Txt_SetFlags 23F040 xwa0 tile_flags
+local PrintHexNum4 entry,23F063 xwa0 tile_flags
+local PrintHexNum4 entry,23F046,23F062 xix number
+local PrintHexNum4 23F044,23F067 xhl0 count
+local PrintHexNum4 23F050,23F059,23F05C,23F05F xde0 digit
+local PrintHexNum4 23F04B s1 saved_count
+local PrintHexNum4 23F04D s2 saved_tile_flags
+local PrintHexNum4 23F04F s4 saved_number
+local DrawLargeNumber entry,23F07A xwa0 tile_flags
+param DrawLargeNumber xbc0 dest
+result DrawLargeNumber xbc0 dest
+param DrawLargeNumber xde0 letter
+result DrawLargeNumber xde0 letter
+local DrawLargeNumber entry,23F06B,23F076,23F085,23F090,23F094 xbc0 dest
+local DrawLargeNumber entry,23F076,23F079,23F07C,23F083,23F096 xde0 letter
+local DrawLargeNumber 23F071 s7 saved_count
+local DrawLargeNumber 23F073 s8 saved_tile_flags
+local DrawLargeNumber 23F06E s2 line_dest
+local DrawLargeNumber 23F06F s4 saved_size
+local DrawLargeNumber 23F070 s6 line_letter
+local DrawLargeNumber 23F075 sA saved_letter
+param sub_23F09E xwa0 stored_byte
+local CmpStrings entry,23F0AB xhl0 other_text
+param CmpStrings xix text
+result CmpStrings xix text
+local CmpStrings 23F0AB xwa0 char_pair
+local r10_LinkWait 23F12F t_load16 old_timer
+local r10_LinkRecv 23F16B,23F177 xbc0 count
+local r10_LinkRecv 23F188 xwa0 received
+local r10_LinkRecv 23F177 t_sub16 remaining
+local r10_MergeTop5 23F1E4,23F201 xbc0 acts_left
+local r10_MergeTop5 23F1E6 s1 saved_acts_left
+param MergeTop5Act xde0 buffer
+local MergeTop5Act 23F21C,23F21F xbc0 count
+local MergeTop5Act 23F219,23F21F xde0 dest
+local MergeTop5Act 23F21A,23F21F xhl0 src
+local MergeTop5Act 23F211 s4 saved_object
+local MergeTop5Act 23F212 s8 saved_buffer
+local MergeTop5Act 23F213 sC saved_dest
+local MergeTop5Act 23F21F t_sub16 remaining
+local PickTop5Times entry,23F22A,23F232,23F23A,23F242,23F24A xde0 dest
+local PickTop5Times 23F227,23F22A,23F22F,23F232,23F237,23F23A,23F23F,23F242,23F247,23F24A xbc0 count
+local PickTop5Times 23F224,23F22A,23F22C,23F232,23F234,23F23A,23F23C,23F242,23F244,23F24A xhl0 src
+local PickTop5Times 23F222,23F224,23F22C,23F234,23F23C,23F244 xwa0 other_left
+local PickTop5Times 23F22A t_sub16 remaining_1
+local PickTop5Times 23F232 t_sub16 remaining_2
+local PickTop5Times 23F23A t_sub16 remaining_3
+local PickTop5Times 23F242 t_sub16 remaining_4
+local PickTop5Times 23F24A t_sub16 remaining_5
+param PickTop5Entry xwa0 other_left
+result PickTop5Entry xwa0 other_left
+result PickTop5Entry xhl0 picked
+param PickTop5Entry xix own_entry
+result PickTop5Entry xix own_entry
+param PickTop5Entry xiy other_entry
+result PickTop5Entry xiy other_entry
+local PickTop5Entry entry,23F251,23F25E xwa0 other_left
+local PickTop5Entry entry,23F251,23F271 xix own_entry
+local PickTop5Entry entry,23F251,23F267 xiy other_entry
+local PickTop5Entry 23F260,23F26A xhl0 picked
+param SkipTop5Dup xwa0 other_left
+result SkipTop5Dup xwa0 other_left
+param SkipTop5Dup xix own_entry
+result SkipTop5Dup xix own_entry
+param SkipTop5Dup xiy other_entry
+result SkipTop5Dup xiy other_entry
+local SkipTop5Dup entry,23F290,23F29B xiy other_entry
+local SkipTop5Dup 23F274,23F288,23F292,23F2A6 xhl0 list_entry
+local SkipTop5Dup 23F281 s6 saved_list_entry
+local SkipTop5Dup 23F282 sA saved_own_entry
+local SkipTop5Dup 23F283 sE saved_other_entry
+local r13_LinkWait 23F2CB t_load16 old_timer
+local r13_LinkRecv 23F30A s1 other_level
+local r13_LinkDelay 23F34F xwa0 outcome
+local r13_LinkDelay 23F34A t_load8 old_timer
+local Comm_SyncChoice 23F371,23F39A s1 saved_choice
+result GetPlr2Pos xwa0 pos_x
+result GetPlr2Pos xbc0 pos_y
+result GetPlr2Pos xhl0 facing
+local GetPlr2Pos 23F3B0 xbc0 pos_y
+local GetPlr2Pos 23F3B6 xhl0 facing
+local GetPlr2Pos 23F3AC,23F3B9 xwa0 pos_x
+local GetRings_OthPlr entry,23F3BD xwa0 ring_count
+local DoDuelLink 23F4E6 s4 saved_other_time
+result GetDuelResult xwa0 duel_result
+result GetDuelResult xbc0 ending_kind
+local GetDuelResult 23F5C6 xbc0 ending_kind
+local GetDuelResult 23F5BB xwa0 duel_result
+local ResetCameras 291073,29107B xix camera
+param ResetPlaneCam xix camera
+param SetCameraPos xix pos_x
+param SetCameraPos xiy pos_y
+local SetCameraPos 2910A1 xhl0 camera
+result GetCameraPos xix pos_x
+result GetCameraPos xiy pos_y
+local GetCameraPos 2910B6 xix pos_x
+local GetCameraPos 2910B9 xiy pos_y
+local GetCameraPos 2910B3 xhl0 camera
+param GetCameraPtr xwa0 plane
+local GetCameraPtr 2910BD,2910C6 xhl0 camera
+param SetCameraLimits xbc0 end_y
+result SetCameraLimits xbc0 end_y
+param SetCameraLimits xde0 start_y
+result SetCameraLimits xde0 start_y
+param SetCameraLimits xix start_x
+result SetCameraLimits xix start_x
+param SetCameraLimits xiy end_x
+result SetCameraLimits xiy end_x
+local SetCameraLimits entry,2910F9 xbc0 end_y
+local SetCameraLimits entry,2910F9 xde0 start_y
+local SetCameraLimits entry,2910F9 xix start_x
+local SetCameraLimits entry,2910F9 xiy end_x
+local SetCameraLimits 2910D4,2910F9 xhl0 camera
+result GetCameraLimits xbc0 end_y
+result GetCameraLimits xde0 start_y
+result GetCameraLimits xix start_x
+result GetCameraLimits xiy end_x
+local GetCameraLimits 291103 xbc0 end_y
+local GetCameraLimits 291106 xde0 start_y
+local GetCameraLimits 291100 xix start_x
+local GetCameraLimits 2910FD xiy end_x
+local GetCameraLimits 2910FA xhl0 camera
+param CamLimiterOnOff xwa0 enable_flags
+local ResetAllCamMove 291114,29111C xix camera
+param ResetCamMove xix camera
+local RefreshCameras entry,29113B,29114B xde0 limit_flags
+local RefreshCameras entry,291136,291142 xix camera
+param RefreshPlaneCam xde0 limit_flags
+param RefreshPlaneCam xix camera
+local RefreshPlaneCam 291161 t_trunc8 speed_x_frac
+local RefreshPlaneCam 291161 t_add8 pos_x_frac
+local RefreshPlaneCam 291190 t_trunc8 speed_y_frac
+local RefreshPlaneCam 291190 t_add8 pos_y_frac
+local RefreshScroll 2911BE,2911C3,2911CB xde0 scroll_reg
+local RefreshScroll 2911B9,2911C6 xix camera
+local RefreshScrReg entry,2911D3 xde0 scroll_reg
+param RefreshScrReg xix camera
+param SetCameraMove xix speed_x
+param SetCameraMove xiy speed_y
+local SetCameraMove 2911E2 xhl0 camera
+param SetCameraShake xix shake_table
+local DoShakeCamera 2911FE,291206 xwa0 offset_y
+local DoShakeCamera 2911F6,2911FE,291208 xbc0 shake_entry
+param DoSineLookup xix scale
+result DoSineLookup xbc0 sine
+local DoSineLookup entry xwa0 angle
+local DoSineLookup 2914A7,2914AB,2914AD xwa0 cosine
+result CalcAngle xwa0 angle
+param CalcAngle xix dist_x
+result CalcAngle xix dist_x
+param CalcAngle xiy dist_y
+result CalcAngle xiy dist_y
+local CalcAngle 2915B9,2915C3,2915CB xhl0 sign_flags
+local CalcAngle 2915B7,2915EA,2915F0,2915F3,2915F9,2915FC,291602 xwa0 angle
+local Obj_AddSpeedXY 29160D t_add8 pos_y_frac
+local Obj_AddSpeedX 291618 xbc0 speed_x_int
+local Obj_AddSpeedX 29161A t_add8 pos_x_frac
+local Obj_AddSpeedY 291621 xwa0 speed_y
+local Obj_AddSpeedY 291628 t_add8 pos_y_frac
+local FadeInBlk_Main 291679 t_sub8 delay
+local FadeOutBlk_Main 2916B7 t_sub8 delay
+local FadeInWht_Main 2916F5 t_sub8 delay
+local FadeOutWht_Main 291733 t_sub8 delay
+param DivMod xde0 divisor
+result DivMod xhl0 quotient
+local NumToDecStr 29176D,29178C xde0 divisor
+local NumToDecStr 291785,291797 xix power_entry
+local NumToDecStr entry,291773,29177A,291782,291796,29179D xiy dest
+local NumToDecStr 29178F s1 saved_count
+local NumToDecStr 29176C s4 saved_buffer
+local NumToDecStr 291791 s5 next_power
+local NumToDecStr 291792 s9 saved_dest
+param FadeInLevelPal xde0 fade
+result FadeInLevelPal xde0 fade
+local FadeInLevelPal entry xwa0 palette
+local FadeInLevelPal entry,2917AC xde0 fade
+local FadeInLevelPal 2917BA xwa0 level_palette
+local FadeInLevelPal 2917AA,2917AC,2917B8,2917C1,2917C9,2917DB,2917DF,2917E5,2917E9 xbc0 palette_index
+local FadeInLevelPal 2917B5,2917C5,2917E9 xiy palette_list
+local FadeInLevelPal 2917D2,2917E4 xwa0 player_palettes
+local FadeInLevelPal 2917BD s1 saved_palette_index
+local FadeInLevelPal 2917BF s3 saved_fade
+local FadeInLevelPal 2917C0 s7 next_entry
+param LoadLevelPal xwa0 plane
+local LoadLevelPal 291800 xwa0 level_palette
+local LoadLevelPal 2917F5,2917FE,291806,29180B,29180D xbc0 palette_index
+local LoadLevelPal 2917EE xix level_header
+local LoadLevelPal 2917F2,2917FB,29180A xiy palette_list
+local LoadLevelPal 291803 s1 saved_palette_index
+local LoadLevelPal 291805 s5 next_entry
+local ClearLevelRAM 29181D,291824 xbc0 count
+local ClearLevelRAM 291820,291824 xde0 dest
+local ClearLevelRAM 29181B,291824 xhl0 src
+local ClearLevelRAM 291824 t_sub16 remaining
+param InitLevel xix level_header
+local InitCamera 29187B,291883,291891 xbc0 end_y
+local InitCamera 29188E,291891 xde0 start_y
+local InitCamera 29187F,291887,291891 xiy end_x
+local LoadLevelTiles 2918A0,2918A3,2918B1,2918B4 xbc0 count
+local LoadLevelTiles 2918AC,2918B4 xde0 dest
+local LoadLevelTiles 29189D,2918B4 xhl0 src
+local LoadLevelTiles 291896 xix header
+local LoadLevelTiles 29189A,2918A5 xiy coll_entry
+local LoadLevelTiles 2918A5 t_load16 coll_word
+local LoadLevelTiles 2918B4 t_sub16 remaining
+param InitLvlPlane1 xix camera_x
+param InitLvlPlane1 xiy camera_y
+local InitLvlPlane1 2918C6 xiy draw_y
+local InitLvlPlane1 2918C7,2918CD xix draw_x
+local InitLvlPlane1 2918B7 s2 saved_camera_x
+local InitLvlPlane1 2918B8 s4 saved_camera_y
+local DrawLvlPlane2 entry,2918D1,2918D6 xbc0 map_addr
+param SomeLvlDraw2 xiy camera_y
+param SomeLvlDraw2 xbc0 map_addr
+result SomeLvlDraw2 xbc0 map_addr
+local SomeLvlDraw2 entry,2918E8,2918F8,29191F,291923,291939,29193D,291950,291954,29195A,29195D xbc0 map_addr
+local SomeLvlDraw2 entry xix camera_x
+local SomeLvlDraw2 2918E6,2918FE,29193F xiy block_row
+local SomeLvlDraw2 2918DE,2918ED s1 saved_plane
+local SomeLvlDraw2 291945 s2 saved_map_addr
+local SomeLvlDraw2 2918E0 s5 saved_camera_x
+local SomeLvlDraw2 2918E1 s7 saved_camera_y
+local SomeLvlDraw2 291925 t_trunc16 cols_left
+local SomeLvlDraw2 29193F t_fits16 rows_left
+local GetLvlHeader 29195F xix header
+param SomeLvlDraw3a xbc0 map_addr
+result SomeLvlDraw3a xbc0 map_addr
+local SomeLvlDraw3a entry,2919B3,2919C0,2919C4,2919C9,2919D6,2919DA,2919F0 xbc0 map_addr
+local SomeLvlDraw3a 2919F0 xhl0 area_size
+local SomeLvlDraw3a 2919EB xwa0 block_col
+param SomeLvlDraw3 xwa0 block_col
+local SomeLvlDraw3 entry,2919F9 xhl0 area_size
+param SomeLvlDraw3 xbc0 map_addr
+result SomeLvlDraw3 xbc0 map_addr
+param SomeLvlDraw3 xde0 row
+result SomeLvlDraw3 xde0 row
+local SomeLvlDraw3 entry,2919F6,2919F9,2919FE,291A0B,291A0E xbc0 map_addr
+local SomeLvlDraw3 entry,2919F9,2919FD,291A0E xde0 row
+local SomeLvlDraw3 2919FF xwa0 column
+local SomeLvlDraw3 2919FC,291A0E xhl0 area
+local SomeLvlDraw3 2919F2 s2 saved_block_col
+local SomeLvlDraw3 2919F3 s4 saved_map_addr
+local SomeLvlDraw3 2919F4 s6 saved_row
+local SomeLvlDraw3 2919F5 s8 saved_area_size
+param SomeLvlDraw3b xbc0 map_addr
+result SomeLvlDraw3b xbc0 map_addr
+local SomeLvlDraw3b entry,291A15,291A22,291A26,291A2B,291A40 xbc0 map_addr
+local SomeLvlDraw3b 291A3E xhl0 area_size
+local SomeLvlDraw3b 291A39 xwa0 block_col
+param SomeLvlDraw3c xbc0 map_addr
+result SomeLvlDraw3c xbc0 map_addr
+local SomeLvlDraw3c entry,291A47,291A54,291A58,291A5D,291A6A,291A6E,291A7A,291A7E,291A98 xbc0 map_addr
+local SomeLvlDraw3c 291A91 xhl0 area_size
+local SomeLvlDraw3c 291A96 xwa0 block_col
+param SomeLvlDraw3d xbc0 map_addr
+result SomeLvlDraw3d xbc0 map_addr
+local SomeLvlDraw3d entry,291A9F,291AAC,291AB0,291AB5,291AC2,291AC6,291ADE xbc0 map_addr
+local SomeLvlDraw3d 291ADC xhl0 area_size
+local SomeLvlDraw3d 291AD7 xwa0 block_col
+local DrawLvlBlock entry,291AEB,291AF3,291AF7,291AFA,291B00,291B08,291B0E,291B16 xbc0 dest
+local DrawLvlBlock entry,291AE8,291AEE,291AFD,291B03,291B0B,291B11,291B60,291B72,291B80,291B86,291BA9,291BBB xiy src
+local DrawLvlBlock 291B9E xwa0 bit_index
+local DrawLvlBlock 291B2F xde0 map_offset
+local DrawLvlBlock 291B46 xhl0 bitmap_col
+local DrawLvlBlock 291B70 xde0 right_mask
+local DrawLvlBlock 291B5C,291BA7 xix left_mask
+param SomeLvlDraw xwa0 block_col
+param SomeLvlDraw xbc0 map_addr
+result SomeLvlDraw xbc0 map_addr
+param SomeLvlDraw xhl0 area_size
+result SomeLvlDraw xhl0 area_size
+local SomeLvlDraw entry,291BDF,291BE3,291C24,291C43,291C56,291C5A,291C62,291C7B,291C7F xbc0 map_addr
+local SomeLvlDraw entry,291BE5,291C3F,291C45,291C5C,291C5F,291C81 xhl0 area_size
+local SomeLvlDraw 291C07,291C42,291C61 xix header
+local SomeLvlDraw 291C17,291C1F xwa0 block_list
+local SomeLvlDraw 291BE5 t_trunc8 rows_left
+local SomeLvlDraw 291BEA t_add16 next_row
+local ChkFGCellGone entry,291C85 xwa0 cell_x
+local ChkFGCellGone 291C95 xhl0 bitmap_col
+local SetFGCellGone 291CB3 xhl0 bitmap_col
+local GetTileOfsAt00 291CF2,291CF8 xbc0 map_addr
+local SetCameraLock 291D28 xix lock_x
+local SetCameraLock 291D13,291D27 xiy lock_y
+local SetCameraLock 291D1D,291D23 xde0 limit_start_y
+local SetCameraLock 291D16,291D23 xix limit_start_x
+local SetCameraLock 291D1F,291D23 xiy limit_end_x
+result GetLvlPalLists xix plane1_pals
+result GetLvlPalLists xiy plane2_pals
+local GetLvlRingCnt entry,291D3F xwa0 ring_count
+result GetLvlSizeY xbc0 size_y
+result GetLvlSizeY xix header
+local GetLvlSizeY 291D47 xbc0 size_y
+param GetPosY_Invert xbc0 pos_y
+result GetPosY_Invert xbc0 pos_y
+local GetPosY_Invert entry xbc0 pos_y
+local GetPosY_Invert 398608 xde0 bottom_up_y
+local GetLevelTileXY entry,39864B,39864E xwa0 pos_x
+param GetLevelTileXY xbc0 pos_y
+param GetLevelTileXY xde0 plane_select
+param GetLevelTileXY xix header
+local GetLevelTileXY 398651 xwa0 tile
+local GetCollValue entry,398659 xbc0 pos_y
+param GetCollValue xde0 plane_select
+local GetCollValue 39865C xde0 plane_arg
+local GetCollValue 3985F0,3985F9,398601 xiy coll_entry
+local GetCollValue 398657 s1 plane
+local GetPlnTileAddr 398664,39866B xhl0 map_addr
+local GetFGTileAddr 39866D xhl0 map_addr
+param CalcTileMapAddr xwa0 pos_x
+param CalcTileMapAddr xhl0 map_addr
+result CalcTileMapAddr xhl0 map_addr
+local CalcTileMapAddr entry,39868E,398692,39869C,3986A0 xhl0 map_addr
+local BreakFGCell 3986A5,3986B2,3986D0 s2 saved_pos_x
+local BreakFGCell 3986A6,3986B3,3986D1 s4 saved_pos_y
+local BreakFGCell 3986C6 t_and16 tile_id
+local RemoveFGCell 3986F5 s2 saved_pos_x
+local RemoveFGCell 3986F6 s4 saved_pos_y
+local Plr_ChkStandObj entry,3993E9,3993F4,399400,399405,399425,39942E xiy stand_object
+local Plr_GroundAccel 3995B9 xbc0 old_speed
+local Plr_GroundAccel 3995D0,3995DC xix speed_cap
+local Plr_GroundAccel 3995B7,3995C0 xwa0 friction
+local Plr_GroundAccel 399506,399571 s4 saved_ground_speed
+local Plr_IgnoreFwd entry,399482,399486 xde0 held_keys
+local Plr_ChkSkid 3994BF s4 saved_ground_speed
+local Plr_ChkBalance 399602,39961A s2 saved_pos_x
+local Plr_ChkBalance 399603,39961B s4 saved_pos_y
+local Plr_ChkBalance 39961C s6 saved_offset_x
+local Plr_CheckJump entry,399697,39969B xwa0 buttons
+local Plr_CheckJump 39969B t_and8 jump_buttons
+local Plr_InitRout 399756 s2 saved_pos_y
+local Plr_GA2Pause 3997F0 t_load8 timer
+local Plr_GA2Stand 399886 t_load8 timer
+local Plr_GA2LookUp 3998B3 t_load8 timer
+local Plr_GA2Delay 39990D t_load8 timer
+local Plr_SpdshCharge 399B6B t_load16 old_power
+local Plr_SpdshState 399BFA xwa0 quarter_speed
+result Plr_AngledSpr xhl0 sprite
+local Plr_AngledSpr 399C5C xde0 frame_offset
+local Plr_AngledSpr 399C7D xhl0 sprite
+local Plr_AngledSpr 399C3C,399C43 xwa0 abs_speed
+local Plr_AngledSpr 399C45,399C4F,399C57,399C63,399C78 xix anim_entry
+local Plr_AngledSpr 399C24 t_load8 frame_timer
+local Plr_SlopeSpeed 399C88,399C8B,399C8D xwa0 slope_angle
+local Plr_ApplySlope entry,399CB6,399CBD xwa0 slope_angle
+param Plr_ApplySlope xix slope_factor
+local Plr_CheckStop 399D11,399D18 xwa0 abs_speed
+local Plr_HBox_Roll 399D65 s4 saved_object
+local Plr_HBox_Spdash 399D86 xwa0 body_box
+local Plr_CalcXYSpeed 399E7B xix ground_speed
+local Plr_MoveWithObj 399E96,399EA5 xiy stand_object
+local Plr_MoveWithObj 399EBB s2 saved_speed_x
+param Plr_CScrewSetX xix sprite_table
+result Plr_CScrewSetX xhl0 sprite
+local Plr_CScrewSetX 39A178 xhl0 sprite
+local Plr_CScrewSkid 39A227 xwa0 next_state
+local Plr_CScrewFall 39A227 xwa0 next_state
+local Plr_CScrewJump 39A235 xwa0 next_state
+local Plr_WindBlown 39A446 xwa0 in_wind
+local Plr_ScnWalkInit 39A770 xwa0 facing
+local Plr_ScnWalkToX 39A786 s1 old_distance_hi
+local Plr_ScnWalkToX 39A794 t_xor8 sign_change
+local Plr_ThrownStart 39A861,39A86C xwa0 speed_x
+local Plr_PathMoving 39A8C2 s1 path_done
+local Plr_PathMoving 39A8C3 s2 rolled_up
+local Plr_Jump_Up 39AB98,39AB9D xwa0 speed_cap
+local Plr_ChkSlowWall entry,39ABB7,39ABBE xbc0 ground_speed
+local Plr_RotateTo0 39ABD5,39ABE1 xwa0 increase
+local Plr_RotateTo0 39ABD3 t_sub8 neg_angle
+local Plr_LandSpeed 39AC23 xbc0 angle_diff
+local Plr_LandSpeed 39AC0D,39AC14 xbc0 abs_speed_y
+local Plr_LandSpeed 39ABF6,39ABFD xde0 abs_speed_x
+local Plr_LandSpeed 39ABEF,39ABF2 xiy speed_y
+local Plr_LandSpeed 39ABF2 xwa0 motion_angle
+local Plr_LandSpeed 39AC23 t_sub8 perp_angle
+local PlrAirDrag entry,39AC66,39AC6B,39AC90 xde0 top_speed
+local PlrAirDrag 39AC6E,39AC7D,39AC83,39AC89,39AC9B,39ACA1,39ACA7,39ACBF,39ACC3,39ACC9,39ACCD xwa0 new_speed_x
+local PlrAirDrag 39ACB8 t_sar16 drag
+local DoSkidDust2 39ACD3 t_load8 timer
+local Plr_CSFly 39AF5C xwa0 pause_running
+local Plr_CSFly 39AF5E t_load8 pause
+local Plr_CSDash 39AFA7 t_load8 dash_timer
+local Plr_CSHurt 39AFD7 t_load8 hurt_timer
+result Plr_CSEndSpot xix spot_x
+result Plr_CSEndSpot xiy spot_y
+local Plr_CSEndSpot 39B040 xix spot_x
+local Plr_CSEndSpot 39B03D,39B044 xiy spot_y
+local Plr_CSEndFlyTo 39B093 xwa0 close_xy
+local Plr_CSEndPause 39B0BD t_load8 timer
+local Plr_CSEndOnPln 39B1A8 t_load8 timer
+local Plr_CSAddEmers 39B1F3 xbc0 pal_offset
+local Plr_CSAddEmers 39B1FA xde0 palette
+local Plr_CSAddEmers 39B1E4,39B1F0,39B205,39B208 xwa0 index_angle
+local Plr_CSAddEmers 39B1E6 s2 saved_index_angle
+local CSEmld_Wait 39B262 t_load8 timer
+local CSEmld_Orbit 39B2BD,39B2C4,39B2CC xwa0 depth
+local Plr_CSClampPos 39B2EE,39B2FE,39B30A,39B316 xwa0 limit
+local Plr_CSDpadMove 39B32D xix speed
+local Plr_CSViewX entry,39B33E,39B34D,39B350,39B360,39B364,39B36E,39B372,39B376 xix move_x
+local Plr_CSViewX 39B356 xde0 view_x
+result Plr_CSViewY xiy move_y
+local Plr_CSViewY 39B391,39B3A2,39B3A8,39B3B2 xix camera_y
+local Plr_CSViewY 39B38D,39B39E,39B3AC,39B3B6 xiy move_y
+local Plr_CSCamFollow 39B3CA,39B3D9 xix move_x
+local Plr_CSCamFollow 39B3C7,39B3D6 xiy move_y
+local Plr_CSCamFollow 39B3C6 s2 saved_move_x
+local Plr_CSDrawAni 39B42A s2 saved_pos_x
+local Plr_CSDrawAni 39B42D s4 saved_pos_y
+param Obj_LoadCollRad xiy object
+local CalcPlrMoveSpdX 39B4E5,39B4EC xwa0 moved_x
+local CalcPlrMoveSpdY 39B4F8,39B4FF xbc0 moved_y
+local Plr_GroundColl 39B539,39B545,39B59A,39B5A6 xde0 sensor_offset
+local Plr_GroundColl 39B5FC,39B6B1,39B708,39B784,39B7DB s1 saved_angle
+local Plr_GroundColl 39B5FE,39B6B3,39B70A,39B786,39B7DD s3 saved_push
+local Plr_GroundColl 39B556,39B5B7,39B5EE,39B6F6,39B748,39B7C9,39B81B s4 saved_sensor_y
+local Plr_GroundColl 39B528 t_and8 quadrant
+local ChkFloorSens 39B659 xbc0 first_angle
+local ChkFloorSens 39B658 xix first_push
+local ChkFloorSens 39B631,39B640,39B646,39B654 xbc0 sensor_y
+local ChkFloorSens 39B62B,39B639,39B640,39B64D,39B654 xwa0 sensor_x
+local ChkFloorSens 39B648 s1 saved_angle
+local ChkFloorSens 39B635 s2 saved_sensor_x
+local ChkFloorSens 39B64A s3 saved_push
+local ChkFloorSens 39B636 s4 saved_sensor_y
+local Plr_ChkCeilSens 39B692 xbc0 first_angle
+local Plr_ChkCeilSens 39B664,39B672,39B686 xwa0 sensor_x
+local Plr_ChkCeilSens 39B66A,39B679,39B67F,39B68D xbc0 sensor_y
+local Plr_ChkCeilSens 39B681 s1 saved_angle
+local Plr_ChkCeilSens 39B66E s2 saved_sensor_x
+local Plr_ChkCeilSens 39B683 s3 saved_push
+local Plr_ChkCeilSens 39B66F s4 saved_sensor_y
+local Plr_ProbeGround 39B877,39B8BD,39B903,39B94D s1 saved_angle
+local Plr_ProbeGround 39B868,39B8AE,39B8F2,39B93C s2 saved_sensor_x
+local Plr_ProbeGround 39B879,39B8BF,39B905,39B94F s3 saved_push
+local Plr_ProbeGround 39B869,39B8AF,39B8F3,39B93D s4 saved_sensor_y
+local Plr_ChkFloorAt 39B9A9 s1 saved_angle
+local Plr_ChkFloorAt 39B99A s2 saved_sensor_x
+local Plr_ChkFloorAt 39B9AB s3 saved_push
+local Plr_ChkFloorAt 39B99B s4 saved_sensor_y
+local Plr_StandWalls 39B9F8,39BA34 xix first_push
+local Plr_StandWalls 39B9D2,39B9DB,39B9E4,39B9EB,39B9F4,39BA0E,39BA17,39BA20,39BA27,39BA30 xbc0 sensor_y
+local Plr_StandWalls 39B9D5,39B9E4,39B9E9,39B9F4,39BA11,39BA20,39BA25,39BA30 xwa0 sensor_x
+local Plr_StandWalls 39B9DA,39BA16 s4 saved_sensor_y
+local Plr_StandFloor 39BA78 xix first_push
+local Plr_StandFloor 39BA68,39BA83 s1 saved_angle
+local Plr_StandFloor 39BA57 s2 saved_sensor_x
+local Plr_StandFloor 39BA6A,39BA85 s3 saved_push
+local Plr_StandFloor 39BA58 s4 saved_sensor_y
+local Plr_StandFloor 39BA91 s7 saved_head_y
+local Plr_IsOnGround 39BB04 s1 landed
+local Plr_HbWallR 39BB21,39BB2A,39BB35 xbc0 sensor_y
+local Plr_HbWallR 39BB3D xix first_push
+local Plr_HbWallR 39BB24,39BB33 xwa0 sensor_x
+local Plr_HbWallR 39BB2E,39BB39,39BB42 xhl0 push
+local Plr_HbWallR 39BB29 s4 saved_sensor_y
+local Plr_HbWallL 39BB4F,39BB58,39BB63 xbc0 sensor_y
+local Plr_HbWallL 39BB6B xix first_push
+local Plr_HbWallL 39BB52,39BB61 xwa0 sensor_x
+local Plr_HbWallL 39BB5C,39BB67,39BB70 xhl0 push
+local Plr_HbWallL 39BB57 s4 saved_sensor_y
+local Plr_HbCeiling 39BB80,39BB8E xbc0 sensor_y
+local Plr_HbCeiling 39BB99 xix first_push
+local Plr_HbCeiling 39BB7A,39BB86,39BB8F,39BB91 xwa0 sensor_x
+local Plr_HbCeiling 39BB8A,39BB95,39BB9E xhl0 push
+local Plr_HbCeiling 39BB85 s4 saved_sensor_y
+local Plr_HbFloor 39BBAE,39BBBC xbc0 sensor_y
+local Plr_HbFloor 39BBC7 xix first_push
+local Plr_HbFloor 39BBA8,39BBB4,39BBBD,39BBBF xwa0 sensor_x
+local Plr_HbFloor 39BBB8,39BBC3,39BBCC xhl0 push
+local Plr_HbFloor 39BBB3 s4 saved_sensor_y
+local Obj_AirBGColl 39BBFD s1 landed
+local AirCollFloor entry,39BC32,39BC39,39BC46,39BC4D,39BC5A xde0 angle
+local AirCollFloor 39BC52 xbc0 right_angle
+local AirCollFloor 39BC51 xix right_distance
+local AirCollFloor 39BC28,39BC39,39BC3D,39BC4D xbc0 sensor_y
+local AirCollFloor 39BC22,39BC2E,39BC39,39BC42,39BC4D xwa0 sensor_x
+local AirCollFloor 39BC3F s1 saved_right_angle
+local AirCollFloor 39BC2C s2 saved_pos_x
+local AirCollFloor 39BC41 s3 saved_right_distance
+local AirCollFloor 39BC2D s4 saved_sensor_y
+local AirCollCeil 39BCA9 xix push_distance
+local AirCollWallR entry,39BCB7,39BCBD,39BCCC,39BCD1,39BCDC xwa0 sensor_x
+local AirCollWallR entry,39BCBA,39BCC3,39BCCC,39BCD0,39BCD3,39BCDC xbc0 sensor_y
+local AirCollWallR 39BCC2 s4 saved_pos_y
+local AirCollWallL entry,39BCF4,39BCFA,39BD09,39BD0E,39BD19 xwa0 sensor_x
+local AirCollWallL entry,39BCF7,39BD00,39BD09,39BD0D,39BD10,39BD19 xbc0 sensor_y
+local AirCollWallL 39BCFF s4 saved_pos_y
+result Obj_GetHbCoords xwa0 corner
+result Obj_GetHbCoords xde0 spr_flags
+result Obj_GetHbCoords xix hitbox
+local Obj_HbWallChk 39BD8C,39BDB5 xix first_distance
+local Obj_HbWallChk 39BD73,39BD77,39BD84,39BD88,39BDA2,39BDA6,39BDAD,39BDB1 xde0 angle
+param Obj_HbFloorChk xde0 angle
+result Obj_HbFloorChk xde0 angle
+local Obj_HbFloorChk entry,39BDBD,39BDC5,39BDC9,39BDD8,39BDDC,39BDFD,39BE01 xde0 angle
+local Obj_HbFloorChk 39BDE0,39BE05 xix first_distance
+local Obj_HbFloorChk 39BDF2,39BDF6 xde0 ceil_angle
+param PushPlrOutOfBox xwa0 hitbox
+result PushPlrOutOfBox xwa0 hitbox
+param PushPlrOutOfBox xde0 spr_flags
+result PushPlrOutOfBox xde0 spr_flags
+param PushPlrOutOfBox xix pos_x
+result PushPlrOutOfBox xix pos_x
+param PushPlrOutOfBox xiy pos_y
+result PushPlrOutOfBox xiy pos_y
+local PushPlrOutOfBox entry,39BE7D xhl0 dest
+local PushPlrOutOfBox 39BE6E xde0 spr_flags
+local PushPlrOutOfBox 39BE3B,39BE40,39BE43,39BE45,39BE48,39BE56,39BE5B,39BE5E,39BE60,39BE63 xde0 mirrored_sides
+local PushPlrOutOfBox 39BE70 xhl0 pos_x
+local PushPlrOutOfBox 39BE2C xhl0 entry
+local PushPlrOutOfBox 39BE6D s4 saved_entry
+param ChkPushHbRight xwa0 point_x
+param ChkPushHbRight xbc0 point_y
+param ChkPushHbRight xde0 angle
+result ChkPushHbRight xde0 angle
+result ChkPushHbRight xhl0 push_distance
+param ChkPushHbRight xix box
+result ChkPushHbRight xix box
+local ChkPushHbRight entry,39BEE9,39BEF0,39BEFF xde0 edge
+local ChkPushHbRight entry,39BECB,39BED5 xix box
+local ChkPushHbRight 39BEC7,39BED9 xhl0 remaining
+local ChkPushHbRight 39BEBF,39BEDC,39BEFD xhl0 push_distance
+param ChkPushHbLeft xwa0 point_x
+param ChkPushHbLeft xbc0 point_y
+param ChkPushHbLeft xde0 angle
+result ChkPushHbLeft xde0 angle
+result ChkPushHbLeft xhl0 push_distance
+param ChkPushHbLeft xix box
+result ChkPushHbLeft xix box
+local ChkPushHbLeft entry,39BF2C,39BF33,39BF42 xde0 edge
+local ChkPushHbLeft entry,39BF0E,39BF18 xix box
+local ChkPushHbLeft 39BF0A,39BF1C xhl0 remaining
+local ChkPushHbLeft 39BF02,39BF1F,39BF40 xhl0 push_distance
+param ChkPushHbBottom xwa0 point_x
+param ChkPushHbBottom xbc0 point_y
+param ChkPushHbBottom xde0 angle
+result ChkPushHbBottom xde0 angle
+result ChkPushHbBottom xhl0 push_distance
+param ChkPushHbBottom xix box
+result ChkPushHbBottom xix box
+local ChkPushHbBottom entry,39BF6F,39BF76,39BF85 xde0 edge
+local ChkPushHbBottom entry,39BF51,39BF5B xix box
+local ChkPushHbBottom 39BF4D,39BF5F xhl0 remaining
+local ChkPushHbBottom 39BF45,39BF62,39BF83 xhl0 push_distance
+param ChkPushHbTop xwa0 point_x
+param ChkPushHbTop xbc0 point_y
+param ChkPushHbTop xde0 angle
+result ChkPushHbTop xde0 angle
+result ChkPushHbTop xhl0 push_distance
+param ChkPushHbTop xix box
+result ChkPushHbTop xix box
+param ChkPushHbTop xiy owner
+result ChkPushHbTop xiy owner
+local ChkPushHbTop entry,39BFB2,39BFB9,39BFC8 xde0 edge
+local ChkPushHbTop entry,39BF94,39BF9E xix box
+local ChkPushHbTop 39BF90,39BFA2 xhl0 remaining
+local ChkPushHbTop 39BF88,39BFA5,39BFC6 xhl0 push_distance
+param GetCollDataPtr xwa0 point_x
+result GetCollDataPtr xwa0 point_x
+param GetCollDataPtr xbc0 point_y
+result GetCollDataPtr xbc0 point_y
+result GetCollDataPtr xde0 horiz_map
+result GetCollDataPtr xiy tile_coll
+local GetCollDataPtr entry xwa0 point_x
+local GetCollDataPtr entry xbc0 point_y
+local GetCollDataPtr 39BFD8 xbc0 restored_y
+local GetCollDataPtr 39BFD0 xde0 plane
+local GetCollDataPtr 39BFE4,39BFE6 xhl0 pixel_index
+local GetCollDataPtr 39BFD9 xwa0 restored_x
+local GetCollDataPtr 39BFD4 xiy tile_coll
+local GetCollDataPtr 39BFCE s2 saved_point_x
+local GetCollDataPtr 39BFCF s4 saved_point_y
+param BGCollChk1 xwa0 point_x
+result BGCollChk1 xwa0 point_x
+param BGCollChk1 xbc0 point_y
+result BGCollChk1 xbc0 point_y
+param BGCollChk1 xde0 angle
+result BGCollChk1 xde0 angle
+result BGCollChk1 xiy tile_coll
+local BGCollChk1 entry,39C026,39C046,39C062,39C066 xwa0 point_x
+local BGCollChk1 entry,39C026,39C06A xbc0 point_y
+local BGCollChk1 entry xde0 plane
+local BGCollChk1 39C026,39C029,39C044,39C06E,39C079 xde0 coll_entry
+local BGCollChk1 39C056 t_load8 old_reach
+local BGCollChk1 39C03E t_load8 prev_reach
+local BGCollChk1 39C04C t_sub8 tile_pixel
+param BGCollChk2 xwa0 point_x
+result BGCollChk2 xwa0 point_x
+param BGCollChk2 xbc0 point_y
+result BGCollChk2 xbc0 point_y
+param BGCollChk2 xde0 angle
+result BGCollChk2 xde0 angle
+result BGCollChk2 xiy tile_coll
+local BGCollChk2 entry,39C095,39C0B6,39C0D2,39C0D6 xwa0 point_x
+local BGCollChk2 entry,39C095,39C0DA xbc0 point_y
+local BGCollChk2 entry xde0 plane
+local BGCollChk2 39C079,39C095,39C098,39C0A9,39C0DE xde0 coll_entry
+local BGCollChk2 39C0C6 t_load8 old_reach
+local BGCollChk2 39C0B0 t_load8 prev_reach
+local BGCollChk2 39C0BC t_sub8 tile_pixel
+local BGCollChk3 entry,39C0FA xwa0 point_x
+param BGCollChk3 xbc0 point_y
+result BGCollChk3 xbc0 point_y
+param BGCollChk3 xde0 angle
+result BGCollChk3 xde0 angle
+result BGCollChk3 xiy tile_coll
+local BGCollChk3 entry,39C0FA,39C11A,39C136 xbc0 point_y
+local BGCollChk3 entry xde0 plane
+local BGCollChk3 39C13E xbc0 start_y
+local BGCollChk3 39C13A xwa0 start_x
+local BGCollChk3 39C0FD,39C118,39C142,39C14D xde0 coll_entry
+local BGCollChk3 39C12A t_load8 old_reach
+local BGCollChk3 39C112 t_load8 prev_reach
+local BGCollChk3 39C120 t_sub8 tile_pixel
+param BGCollChk4 xwa0 point_x
+result BGCollChk4 xwa0 point_x
+param BGCollChk4 xbc0 point_y
+result BGCollChk4 xbc0 point_y
+param BGCollChk4 xde0 angle
+result BGCollChk4 xde0 angle
+param BGCollChk4 xiy tile_coll
+result BGCollChk4 xiy tile_coll
+local BGCollChk4 entry xwa0 point_x
+local BGCollChk4 entry xbc0 point_y
+local BGCollChk4 39C16D,39C17D,39C181,39C1A3,39C1BF xbc0 scan_y
+local BGCollChk4 39C169,39C179,39C181 xwa0 scan_x
+local BGCollChk4 39C1B3 t_load8 old_reach
+local BGCollChk4 39C19B t_load8 prev_reach
+local BGCollChk4 39C1A9 t_sub8 tile_pixel
+local GetLifeCounter entry,39C20C,39C215 xwa0 lives
+local Death_ChkBelow 39C21E xbc0 screen_y
+local GetDeathMode entry,39C230 xwa0 death_mode
+local AddRings 39C239 t_sub16 rings_left
+local AddRings 39C249 t_add16 new_ring_count
+local Plr_ResetVars entry,39C2A9,39C2B1 xde0 screen_y
+local Plr_ResetVars entry,39C2A5 xwa0 level_id
+local Plr_InitRings50 39C331 xwa0 ring_count
+param SetPlrScrPosX xwa0 screen_x
+param SetPlrScrPosY xwa0 screen_y
+local Plr_MoveScrPosY 39C352 xbc0 level_id
+local Plr_MoveScrPosY 39C36E,39C377 xbc0 limit_y
+local Plr_MoveScrPosY 39C354 xwa0 delta_y
+local Plr_MoveScrPosY 39C34D s2 saved_delta_y
+result GetPlrPlane2Pos xwa0 pos_x
+result GetPlrPlane2Pos xbc0 pos_y
+local GetPlrPlane2Pos 39C38E xbc0 pos_y
+local GetPlrPlane2Pos 39C38A xwa0 pos_x
+local GetRingCounter entry,39C393 xwa0 ring_count
+result GetRingTotal xwa0 total
+result GetRingTotal xbc0 lost_rings
+local GetRingTotal 39C3A3 xbc0 lost_rings
+local GetRingTotal entry,39C398,39C39B,39C3A9 xwa0 total
+local CheckInvinc 39C3B3 t_load16 old_timer
+local SpeedUpTimeout 39C425 t_load8 old_timer
+param DoDeath xwa0 death_mode
+local Plr_LockScrX entry,39C496,39C49D xbc0 limit_x
+local Plr_LockScrX 39C481,39C4B3 xix screen_x
+local Plr_LockScrX 39C48D xiy screen_y
+local CheckBG1 39C518,39C51E,39C528,39C52F,39C539,39C553,39C559,39C563,39C56A,39C574 xbc0 sensor_y
+local CheckBG1 39C522,39C528,39C533,39C539,39C55D,39C563,39C56E,39C574 xde0 angle
+local CheckBG1 39C516,39C528,39C52D,39C539,39C551,39C563,39C568,39C574 xwa0 sensor_x
+local CheckBG1 39C558 s6 saved_pos_y
+local CheckBG2 39C58C,39C59C,39C5AB,39C5AD xwa0 sensor_x
+local CheckBG2 39C598,39C5A6,39C5AA,39C5B7,39C5D3,39C5E1,39C5E5,39C5F2 xbc0 sensor_y
+local CheckBG2 39C5A0,39C5A6,39C5B1,39C5B7,39C5DB,39C5E1,39C5EC,39C5F2 xde0 angle
+local CheckBG2 39C5C7,39C5D7,39C5E1,39C5E6,39C5E8,39C5F2 xwa0 feet_sensor_x
+local CheckBG2 39C5D6 s6 saved_sensor_y
+local CheckWater 39C630 t_xor8 crossed
+local DoPlrPal_Normal 39C6BD,39C6C6,39C6CB,39C6D1 xbc0 pal_slot
+local DoPlrPal_Normal 39C6BA,39C6CA xwa0 palette
+local DoPlrPal_Normal 39C6C3 s2 second_palette
+result GetPlrPalette xwa0 palettes
+local GetPlrPalette 39C6DE xbc0 water_level
+local GetPlrPalette 39C6D9,39C6F2 xix pal_table
+local GetPlrPalette entry,39C6D6 xwa0 character
+local DoPlrPal_SpDsh 39C715 xbc0 water_level
+local DoPlrPal_SpDsh 39C73F xwa0 palette
+local DoPlrPal_SpDsh 39C735,39C73B,39C740,39C746 xbc0 pal_slot
+local DoPlrPal_SpDsh 39C710,39C728 xix pal_table
+local DoPlrPal_SpDsh 39C732 s2 second_palette
+local CheckBGMRestart 39C76F t_load8 old_counter
+local ShowTailsTails 39C7BF,39C7C7 xhl0 frame_list
+local ShowTailsTails 39C7D9 s1 saved_spr_flags
+local DoPlrMainActSpr 39C82F s1 saved_spr_flags
+local DoPlrMainActSpr 39C832 s3 saved_pos_x
+local DoPlrMainActSpr 39C835 s5 saved_pos_y
+local DoPlrMainAction 39C887 s2 saved_pos_x
+local DoPlrMainAction 39C88A s4 saved_pos_y
+local DoPlrMainAction 39C896 s6 pre_anim_pos_x
+local DoPlrMainAction 39C899 s8 pre_anim_pos_y
+result CamFollowPlrY xiy move_y
+local CamFollowPlrY 39C960,39C970,39C989,39C999,39C9A7 xiy move_y
+param SetPlrPlane2Pos xix move_x
+param SetPlrPlane2Pos xiy move_y
+param sub_39C9C4 xix move_x
+param sub_39C9C4 xiy move_y
+local CamFollowPlrX 39CA37 xde0 cam_x
+local CamFollowPlrX 39CA69,39CA72 xiy move_y
+local CamFollowPlrX 39CA75 s2 saved_move_x
+local CamFollowPlrX 39CA76 s4 saved_move_y
+local CamFollowPlrX 39CA11 t_load16 scr_x
+local CamFollowPlrX 39CA11 t_fits16 target_x
+local CamFollowPlrX 39CA89 t_load16 scr_y
+local CamFollowPlrX 39CA89 t_trunc16 target_y
+local TileRingSparkle 39CAA9 xwa0 block_x
+local Plr_TakeHit 39CB43,39CB5E s2 saved_ring_count
+local DoSpring 39CBCD,39CBDB xwa0 spring_kind
+local DoSpring 39CBC7 s2 saved_spring_kind
+local DoSpring 39CBCB t_trunc8 death_mode
+param DoSpring_Up xwa0 spring_kind
+param DoSpring_Up xiy player
+param DoSpring_Left xiy player
+param DoSpring_Horiz xiy player
+local DoSpring_Horiz 39CC3C,39CC46 xde0 new_state
+param DoSpring_Right xiy player
+param DoSpring_Down xwa0 spring_kind
+param DoSpring_Down xiy player
+param DoSpring_LU xwa0 spring_kind
+param DoSpring_LU xiy player
+param DoSpring_RU xwa0 spring_kind
+param DoSpring_RU xiy player
+local InitRemLvlRings entry,39CCE2 xwa0 level_rings
+local AddScore entry,39CCEB xwa0 points
+param AddScoreLong xwa0 points
+local AddScoreLong 39CCF1 xbc0 score_limit
+local GetScore 39CD01 xwa0 score
+local Plr_CScrewStart entry,39CD11 xiy player
+local Plr_CScrewStart 39CD0D xbc0 path_data_hi
+local Plr_CScrewStart 39CD0E xwa0 path_data_lo
+local Plr_CScrewStart 39CD06 s2 saved_path_data_lo
+local Plr_CScrewStart 39CD07 s4 saved_path_data_hi
+local Plr_CScrewStart 39CD0B t_trunc8 death_mode
+param o14_MoveChk xbc0 path_param
+param o14_MoveChk xhl0 path_data
+local o14_MoveChk 39CD7A,39CD88 xhl0 path
+local o14_MoveChk 39CD82 s2 saved_param
+local o14_MoveChk 39CD84 s6 saved_path
+local o14_MoveChk 39CD74 s7 saved_path_data
+local o14_MoveChk 39CD78 t_trunc8 death_mode
+param CompareMoveDir xwa0 direction
+result CompareMoveDir xiy player
+local CompareMoveDir 39CDA0,39CDAB xde0 move_dir
+local CompareMoveDir 39CD91 xiy player
+param o14_MoveChkRun xbc0 path_param
+param o14_MoveChkRun xhl0 path_data
+local o14_MoveChkRun 39CDD3 xiy player
+local o14_MoveChkRun 39CDBE,39CDD6 xhl0 path
+local o14_MoveChkRun 39CDD0 s2 saved_param
+local o14_MoveChkRun 39CDD2 s6 saved_path
+local o14_MoveChkRun 39CDB8 s7 saved_path_data
+local o14_MoveChkRun 39CDBC t_trunc8 death_mode
+param o14_StartPath xbc0 path_param
+param o14_StartPath xhl0 path_data
+param o14_StartPath xiy player
+local PathSwap_Plane0 39CE0C t_load8 old_path
+result GetPlayerPos xwa0 pos_x
+result GetPlayerPos xbc0 pos_y
+local GetPlayerPos 39CE24 xbc0 pos_y
+local GetPlayerPos 39CE20 xwa0 pos_x
+result GetSavedPlrPos xwa0 pos_x
+result GetSavedPlrPos xbc0 pos_y
+local GetSavedPlrPos 39CE2D xbc0 pos_y
+local GetSavedPlrPos 39CE29 xwa0 pos_x
+result GetPlrSpeed xwa0 speed_x
+result GetPlrSpeed xbc0 speed_y
+local GetPlrSpeed 39CE36 xbc0 speed_y
+local GetPlrSpeed 39CE32 xwa0 speed_x
+param SetPlrSpeed xwa0 speed_x
+param SetPlrSpeed xbc0 speed_y
+local Obj0C_PlrBelow 39CE44 xiy player
+local PowerUp_Invinc 39CF05 s1 saved_frame
+local PowerUp_Invinc 39CF08 s2 saved_angle
+local PowerUp_3Stars 39CF3E,39CF49,39CF4C,39CF57,39CF5A xwa0 frame_angle
+local PowerUp_Star 39CF73 xhl0 trail_point
+local PowerUp_Star 39CF62 s1 frame
+local PowerUp_InvLoop 39CF05 s1 saved_frame
+local PowerUp_InvLoop 39CF08 s2 saved_angle
+local Obj0C_BumpUp entry,39D075,39D078 xbc0 box_top
+local PowerUp_Init 39CF05 s1 saved_frame
+local PowerUp_Init 39CF08 s2 saved_angle
+local PowerUp_Wait 39CF05 s1 saved_frame
+local PowerUp_Wait 39CF08 s2 saved_angle
+param sub_39D0AA xwa0 raise_priority
+local CalcPlayerScrX entry,39D0D5,39D0D9 xwa0 screen_x
+local PlrSpeedBoost 39D117 xwa0 to_left
+local PlrSpeedBoost 39D111 s1 saved_to_left
+local PlrSpeedBoost 39D115 t_trunc8 death_mode
+local ClrPlrPowerUps 39D156 xiy player
+local DrownJingle_End 39D1EA t_load8 timer
+local ResetLifeCntr entry,39D20D xwa0 lives
+local Obj35_LaunchPlr 39D23C xwa0 to_left
+local Obj35_LaunchPlr 39D22E,39D237 s1 saved_to_left
+local Obj35_LaunchPlr 39D232 t_trunc8 death_mode
+local Obj32_SetPlrSpd entry,39D270,39D276 xwa0 speed
+param Obj32_SetPlrSpd xbc0 speed_y
+local Obj32_SetPlrSpd 39D261 xiy player
+local IsPlayerInWater entry,39D296,39D29A xwa0 check_y
+local SetInvulTimeMin entry,39D2A3 xwa0 frames
+local Obj44_LaunchUp 39D2BD xde0 strength
+local Obj44_LaunchUp 39D2BF,39D2C6,39D2CD xbc0 speed_y
+local Obj44_LaunchUp 39D2B0,39D2B9 s1 saved_strength
+local Obj44_LaunchUp 39D2B4 t_trunc8 death_mode
+local Obj4F_LaunchUp entry,39D2E8 xbc0 speed_y
+local Obj4F_LaunchUp 39D2E6 xwa0 speed_x
+local Obj4F_LaunchUp 39D2E1 t_trunc8 death_mode
+local Obj50_LaunchPlr 39D2FE xde0 to_left
+local Obj50_LaunchPlr 39D30B xbc0 speed_y
+local Obj50_LaunchPlr 39D302,39D309 xwa0 speed_x
+local Obj50_LaunchPlr 39D2F8 s1 saved_to_left
+param SetPlayerChr xwa0 character
+local LockPlayerX 39D32A s2 saved_pos_x
+param PlacePlrAtObj xwa0 offset_x
+param PlacePlrAtObj xbc0 offset_y
+result PlacePlrAtObj xbc0 offset_y
+local PlacePlrAtObj entry,39D354 xbc0 offset_y
+param Plr_StartFan xiy player
+result Plr_StartFan xiy player
+local Plr_StartFan entry,39D370 xwa0 death_mode
+local SetPlrLeaveGnd entry,39D395 xwa0 death_mode
+local Plr_FanPush entry,39D3A6 xwa0 death_mode
+param Obj74_GrabPlr xiy player
+result Obj74_GrabPlr xiy player
+local Obj74_GrabPlr entry,39D3DD xwa0 death_mode
+local SwitchPlrMove 39D416 s4 saved_state
+local Boss5_PlrLookUp 39D429 xwa0 new_state
+param Boss5_PlrWalkTo xwa0 speed_x
+param Boss5_PlrWalkTo xbc0 target_x
+local Boss5_PlrWalkTo 39D432 xwa0 new_state
+local Boss5_PlrWalkTo 39D430 s2 saved_speed_x
+local Boss5_PlrWalkTo 39D431 s4 saved_target_x
+local Boss5_PlrStop 39D447 xwa0 new_state
+param Boss6_HoldPlr xix pos_x
+result Boss6_HoldPlr xix pos_x
+param Boss6_HoldPlr xiy pos_y
+result Boss6_HoldPlr xiy pos_y
+local Boss6_HoldPlr entry,39D462 xhl0 player
+local Boss6_HoldPlr entry xix pos_x
+local Boss6_HoldPlr entry xiy pos_y
+local Boss6_HoldPlr 39D45D xbc0 frame_facing
+local Boss6_HoldPlr 39D455 s2 saved_frame_facing
+local Boss6_HoldPlr 39D456 s4 saved_pos_x
+local Boss6_HoldPlr 39D457 s6 saved_pos_y
+local Boss6_ThrowPlr 39D47B xwa0 new_state
+local sub_39D482 39D482 xwa0 new_state
+local DoSpriteAnimat 39D511 s2 saved_pos_x
+local DoSpriteAnimat 39D514 s4 saved_pos_y
+local ShowHUD_Path 39D572,39D579 xhl0 tile
+local ShowHUD_Path 39D580,39D58C xwa0 sprite_attr
+local Coll_AtkByPlr_B entry xde0 pos_x
+local Coll_AtkByPlr_B 39D64A,39D666 xde0 player
+local Coll_TouchPlr entry,39D67F,39D693,39D696 xbc0 sprite_flags
+local Coll_AtkPlr_Box entry,39D6AF,39D6C3,39D6C6 xbc0 sprite_flags
+local DrawAtkBox entry,39D76A,39D781 xhl0 box
+local DrawAtkBox 39D771 s4 saved_box
+local DrawBodyBox entry,39D78F,39D7A6 xhl0 box
+local DrawBodyBox 39D796 s4 saved_box
+param DrawHitBoxes xhl0 box
+local DrawHitBoxes 39D7B9 xde0 sprite_flags
+local DrawHitBoxes 39D7FA,39D83C xhl0 tile
+local DrawHitBoxes 39D7D0,39D7DB xwa0 sprite_attr
+local DrawHitBoxes 39D7BD xbc0 second_corner
+local DrawHitBoxes 39D7DD sC saved_sprite_attr
+local DrawHitBoxes 39D7C3 s6 saved_first_corner
+local DrawHitBoxes 39D7C4 sA saved_second_corner
+param ConvertToScrPos xix pos_x
+result ConvertToScrPos xix pos_x
+param ConvertToScrPos xiy pos_y
+result ConvertToScrPos xiy pos_y
+local ConvertToScrPos entry,39D84D xix pos_x
+local ConvertToScrPos entry xiy pos_y
+local ConvertToScrPos 39D855 xiy screen_y
+local ConvertToScrPos 39D849 xwa0 camera_x
+local Obj_ChkOffScrn 39D858,39D85B xde0 pos_x
+param ChkPosOffScrn xbc0 margin_y
+result ChkPosOffScrn xbc0 margin_y
+param ChkPosOffScrn xde0 pos_x
+result ChkPosOffScrn xde0 pos_x
+param ChkPosOffScrn xhl0 pos_y
+result ChkPosOffScrn xhl0 pos_y
+local ChkPosOffScrn entry,39D87C xbc0 margin_y
+local ChkPosOffScrn entry,39D86A xde0 pos_x
+local ChkPosOffScrn entry xhl0 pos_y
+local ChkPosOffScrn 39D862 xix camera_x
+local ChkPosOffScrn 39D862 xiy camera_y
+local ChkPosOffScrn 39D85E s2 saved_pos_y
+local ChkPosOffScrn 39D85F s4 saved_margin_x
+local ShowHUD_P2Pos 39D8D6 s2 saved_spr_key
+local ShowPlr2Shadow entry,39D8F1,39D8F5,39D92D,39D938,39D93E,39D976,39D9D1 xix pos_x
+local ShowPlr2Shadow entry,39D8F3,39D8F5,39D93E,39D976,39D9C0,39D9CB,39D9D1 xiy pos_y
+local ShowPlr2Shadow 39D8FC,39D942,39D947 xhl0 sprite_flags
+local ShowPlr2Shadow 39D959,39D962 xhl0 walk_sprites
+param GetOffScrDist xix screen_x
+param GetOffScrDist xiy screen_y
+result GetOffScrDist xwa0 dist_x
+result GetOffScrDist xbc0 dist_y
+local GetOffScrDist 39D9F3,39DA01,39DA0C xbc0 dist_y
+local GetOffScrDist 39D9D5,39D9E3,39D9EF xwa0 dist_x
+local ShowHUD_TimeMS 39DAC4 s1 saved_high_digits
+local ShowHUD_TimeMS 39DA9E,39DAB6 s2 saved_digits
+local ShowHUD_TimeMS 39DA90 s4 saved_time
+local DoAirInWater 39DB6F xwa0 palette
+local DoHUD_Main 39DC55 xwa0 time_routine
+local ShowHUD_Rings entry,39DD05 xwa0 ring_count
+local ShowRingCounter 39DD58 xwa0 ring_count
+local ShowRingCounter 39DD33,39DD4E s2 saved_ring_count
+local Draw2DigitNum 39DD70 xwa0 units
+local Draw2DigitNum 39DD59 s2 saved_number
+local ShowPlayerPos entry,39DD79,39DD81,39DD89 xbc0 number
+local ShowPlayerPos entry,39DD7D,39DD81,39DD84,39DD85,39DD89 xiy screen_y
+local ShowPlayerPos 39DD80 s2 saved_screen_y
+local ShowDebugNum entry,39D53C,39D53F,39D549,39D54C,39D559,39D55D xbc0 number
+local ShowDebugNum entry,39D559,39D560,39D564,39DD8D xix screen_x
+local ShowDebugNum entry,39D559,39D55F xiy screen_y
+local ShowDebugNum 39D568,39DD90 xhl0 remaining
+local ShowDebugNum 39D554 xhl0 tile
+local ShowDebugNum 39D544 s3 saved_sprite_attr
+local ShowDebugNum 39D545 s5 saved_screen_x
+local ShowDebugNum 39D546 s7 saved_screen_y
+local ShowDebugNum 39D548 sB saved_number
+param AddObjectSprA xwa0 digit
+local ShowHUD_RingsL 39DE0D xwa0 ring_goal
+local ShowHUD_RingsL entry,39DDDE,39DDE8 xwa0 ring_count
+result Game_GetOverTxt xhl0 text_sprite
+result Game_StartCam xde0 offset_y
+result Game_StartCam xix cam_x
+result Game_StartCam xiy cam_y
+local Game_StartCam 39E121,39E129 xde0 offset_y
+local Game_StartCam 39E12C,39E13D xix cam_x
+local Game_StartCam 39E130,39E13A,39E143 xiy cam_y
+local Game_StartCam entry,39E11E xwa0 level_id
+local InitDuel_Recv 39E177 s2 received_goal
+local MakeScreenWhite 39E1A1,39E1A6 xix pal_list
+local Game_StartLvl 39E231 xiy level_entry
+local Game_DeathWait 39E48A t_load8 old_timer
+local Game_OverWait 39E4C3 t_load8 old_timer
+local Game_FadeOut 39E4EA t_sub8 fade_delay
+local Game_ClearPose 39E6B9 xiy player
+local DoRingAnimation entry,39E71D,39E725 xde0 dest
+local DoRingAnimation entry,39E718,39E725 xhl0 src
+local DoRingAnimation 39E708 t_and8 frame_phase
+local DoRingAnimation 39E725 t_sub16 remaining
+param GetBGPalIDs xwa0 pal_id
+result GetBGPalIDs xde0 pal_slots
+local GetBGPalIDs 39E81F,39E821 xbc0 index
+local GetBGPalIDs 39E81D,39E828,39E82A,39E832,39E834 xde0 pal_slots
+local GetBGPalIDs 39E81A xwa0 wanted_pal_id
+local GetBGPalIDs 39E815 s2 saved_pal_id
+local GetBGPalIDs 39E823 t_load16 plane1_pal
+local GetBGPalIDs 39E82D t_load16 plane2_pal
+param InitLvlPalAni xwa0 pal_id_1
+param InitLvlPalAni xbc0 pal_id_2
+result InitLvlPalAni xbc0 pal_id_2
+param InitLvlPalAni xix pal_list_1
+result InitLvlPalAni xix pal_list_1
+param InitLvlPalAni xiy pal_list_2
+result InitLvlPalAni xiy pal_list_2
+local InitLvlPalAni entry xbc0 pal_id_2
+local InitLvlPalAni 39E857 xwa0 second_pal_id
+local InitLvlPalAni 39E84A,39E858 xde0 pal_slots
+local InitLvlPalAni 39E849 s2 saved_pal_id_2
+param StepLvlPalAni xde0 pal_slots
+param StepLvlPalAni xix cursor_addr
+param StepLvlPalAni xiy timer_addr
+param StepLvlPalAni xhl0 list_start_addr
+result StepLvlPalAni xhl0 list_start_addr
+local StepLvlPalAni entry xhl0 list_start_addr
+local StepLvlPalAni 39E8AC xhl0 next_pal
+local StepLvlPalAni 39E8B4,39E8C0 xwa0 pal_id
+local StepLvlPalAni 39E896,39E89C,39E8A5,39E8A7 xwa0 entry
+local StepLvlPalAni 39E8B1 s1 plane2_slot
+local StepLvlPalAni 39E8B3 s3 saved_next_pal
+local StepLvlPalAni 39E892 t_load8 old_timer
+local CalcClearTime 39E986,39E98A,39E992 xbc0 clamped_distance
+local CalcClearTime 39E99D s1 extra_hundredths
+local CalcClearTime 39E986 t_sub16 distance
+local GetLevelTime entry,39EA3B xwa0 level_time
+local GetClearTime 39EA8B xwa0 clear_time
+param Obj0E_ChkPassed xwa0 post_id
+local GetLampPostID entry,39EA9A xwa0 post_id
+param ActivateLmpPost xwa0 post_id
+param ActivateLmpPost xbc0 facing
+param ActivateLmpPost xix pos_x
+param ActivateLmpPost xiy pos_y
+result ActivateLmpPost xiy pos_y
+local ActivateLmpPost entry,39EAB3 xiy pos_y
+local Get_byte_67D3 entry,39EAC5 xwa0 level_state
+param Set_byte_67D3 xwa0 level_state
+param IsPosInWater xwa0 pos_y
+local IsPosInWater 39EACF xbc0 water_level
+param ChkDuelRings xbc0 rating
+result ChkDuelRings xbc0 rating
+local ChkDuelRings entry,39EB09,39EB13,39EB26,39EB2A,39EB32 xbc0 rating
+local GetDuelRingGoal entry,39EB35 xbc0 ring_goal
+local LvlCS_DeathWait 39EB66 t_load8 old_timer
+local Game_DelayBGM 39EB91 t_load8 old_delay
+local GetDifficltMode 39EBF6 t_trunc8 game_mode
+local LvlCS_GoodEnd 39EE68 t_load8 old_timer
+local LvlCS_DeathTime 39EEC4 t_load8 old_timer
+local LvlCS_DeathFade 39EEF8 t_sub8 fade_delay
+param ChkBoxOverlap xde0 other_top_right
+param ChkBoxOverlap xhl0 other_bottom_left
+param ChkBoxOverlap xwa0 top_right
+result ChkBoxOverlap xwa0 top_right
+param ChkBoxOverlap xbc0 bottom_left
+result ChkBoxOverlap xbc0 bottom_left
+local ChkBoxOverlap entry,39EF72 xwa0 top_right
+local ChkBoxOverlap entry,39EF7A xbc0 bottom_left
+param CheckCollision xwa0 pos1
+result CheckCollision xwa0 pos1
+param CheckCollision xhl0 pos2
+result CheckCollision xhl0 pos2
+param CheckCollision xix hitbox1
+result CheckCollision xix hitbox1
+param CheckCollision xiy hitbox2
+result CheckCollision xiy hitbox2
+local CheckCollision entry,39EFA2,39EFA7 xix hitbox1
+local CheckCollision entry,39EF8E,39EF9D,39EFA4 xde0 flip_flags
+local CheckCollision entry,39EF9A,39EFA1 xhl0 pos2
+local CheckCollision entry,39EF98,39EFA0 xiy hitbox2
+local CheckCollision 39EF90 s2 saved_flip_flags
+local CheckCollision 39EF91 s6 saved_pos1
+local CheckCollision 39EF92 sA saved_hitbox1
+local CheckCollision 39EF93 sE saved_pos2
+local CheckCollision 39EF94 s12 saved_hitbox2
+local ChkHitBoxList entry,39EFC6,39EFC7 xwa0 top_right
+local ChkHitBoxList entry,39EFCB xhl0 pos2
+local ChkHitBoxList entry,39EFCA,39EFCF xiy hitbox2
+param ChkHitBoxList xbc0 bottom_left
+result ChkHitBoxList xbc0 bottom_left
+local ChkHitBoxList 39EFC2 xhl0 other_bottom_left
+local ChkHitBoxList 39EFB9 xix box
+local ChkHitBoxList 39EFB1 s2 saved_flip_flags
+local ChkHitBoxList 39EFB2 s6 saved_pos2
+local ChkHitBoxList 39EFB3 sA saved_hitbox2
+local ChkHitBoxList 39EFB4 sE saved_top_right
+local ChkHitBoxList 39EFB5 s12 saved_bottom_left
+param GetHitBoxCoords xde0 flip_flags
+param GetHitBoxCoords xix box
+result GetHitBoxCoords xbc0 bottom_left
+local GetHitBoxCoords 39EFDC xbc0 offset_x
+local GetHitBoxCoords 39EFE3 xhl0 extent_x
+local GetHitBoxCoords 39EFEC,39EFF8,39EFFD,39F00A,39F00D,39F00F,39F013,39F026 xbc0 bottom_left
+local GetHitBoxCoords 39EFFA t_trunc16 right_x
+param WriteHitboxData xwa0 offsets
+param WriteHitboxData xbc0 sizes
+local WriteHitboxData entry,39F02B,39F02E xde0 dest
+local LoadLvlObjects 39F03A,39F041 xhl0 flag_cursor
+local LoadObjects 39F0E7 xwa0 obj_index
+local LoadObjects 39F0FC,39F13E,39F169,39F186 xhl0 flag_entry
+local LoadObjects 39F0DE sA saved_counters
+local LoadObjects 39F104 s14 saved_obj_count
+local LoadObjects 39F0CA s4 saved_block_y
+local LoadObjects 39F0CB s8 saved_start_x
+local LoadObjects 39F0DF sE saved_block_x
+local LoadObjects 39F0E0 s12 saved_block_entry
+local LoadObjects 39F135,39F15D s18 saved_flag_entry
+local LoadObjects 39F136,39F15E s1C saved_lvl_data
+local LoadObjects 39F18C t_trunc8 objs_left
+local LoadObjects 39F198 t_trunc8 columns_left
+local LoadObjects 39F1A1 t_trunc8 rows_left
+local GetCurLvlBlock 39F1A9,39F1AD,39F1B1 xix pos_x
+local GetCurLvlBlock 39F1A9,39F1B1 xiy pos_y
+result PixPos2LvlBlock xbc0 block
+param PixPos2LvlBlock xix pos_x
+result PixPos2LvlBlock xix pos_x
+param PixPos2LvlBlock xiy pos_y
+result PixPos2LvlBlock xiy pos_y
+local PixPos2LvlBlock entry,39F1B5 xix pos_x
+local PixPos2LvlBlock entry,39F1B9 xiy pos_y
+local PixPos2LvlBlock 39F1C0 xbc0 block
+local InitializeObj 39F20B xhl0 ani_script
+local InitializeObj 39F212,39F223 s4 saved_obj_type
+local BadnikDestroy 39F2F3 s1 saved_color
+local BadnikFlicky 39F3AC t_load8 old_timer
+local Obj_OffScrnLeft 39F3E8 t_add16 rel_x
+local DeactivateObj entry,39F400 xhl0 flag_entry
+local SomeObjDestruct entry,39F41E xhl0 flag_entry
+local IsInObjectRange 39F46C xde0 screen_block
+local IsInObjectRange 39F462,39F468 xix pos_x
+local IsInObjectRange 39F465,39F468 xiy pos_y
+local IsInObjectRange 39F461 s2 saved_screen_block
+local IsInBlockRange 39F491 xde0 screen_block
+local IsInBlockRange 39F493,39F495,39F497 xwa0 range
+local IsInBlockRange 39F487,39F48D xix pos_x
+local IsInBlockRange 39F48A,39F48D xiy pos_y
+local IsInBlockRange 39F481 s1 saved_range_size
+local IsInBlockRange 39F486 s3 saved_screen_block
+local IsOnScreen 39F4AE xix cam_x
+local IsOnScreen 39F4AE xiy cam_y
+param InitObjSpdX xde0 obj_type
+param InitObjSpdX xhl0 lvl_data
+local InitObjSpdX 39F4D5,39F4DF xbc0 speed_x
+local Obj_AddSpdXY_2 39F4F1 t_add8 frac_x
+local Obj_AddSpdXY_2 39F4FE t_add8 frac_y
+param InitObjPatrol xde0 obj_type
+param InitObjPatrol xhl0 lvl_data
+local InitObjPatrol 39F505,39F50F xbc0 speed_x
+local InitObjPatrol 39F51C xwa0 patrol_range
+local DoObjPatrol 39F558 t_add8 frac_x
+local Obj04_Load 39F7E3 xwa0 strength
+local Obj01_Load 39F9F8,39F9FC,39FA00 xde0 solid_sides
+local Obj14_Load 39FB3A xwa0 enter_dir
+local Obj38_Main 39FD73 s4 saved_body_box
+local PathMove_InitWk 39FF61,39FF68 xde0 path_speed
+local PathMove_InitWk 39FF58 xbc0 point_x
+local PathMove_InitWk 39FF58 xde0 point_y
+local PathMove_InitWk entry,39FF6D xwa0 character
+local PathMove_Walk 39FF99,39FF9B,39FFD6,39FFD8 xiy delta_y
+local PathMove_Walk 39FFD8 xwa0 new_angle
+local PathMove_Walk 3A0007 t_add8 frac_x
+local PathMove_Walk 3A0014 t_add8 frac_y
+local PathMove_Roll 3A0092,3A0094,3A00D0,3A00D2 xiy delta_y
+local PathMove_Roll 3A0141 t_add8 frac_x
+local PathMove_Roll 3A014E t_add8 frac_y
+local PathMove_Roll 3A010C t_add16 new_speed
+local PathMove_Fixed 3A01E8 t_add8 frac_x
+local PathMove_Fixed 3A01F5 t_add8 frac_y
+result GetPathData xbc0 point_x
+result GetPathData xde0 point_y
+local GetPathData 3A02D3,3A02DD xbc0 point_x
+local GetPathData 3A02D6,3A02DA xde0 point_y
+local GetPathData 3A02C8,3A02D3,3A02DA,3A02DD xhl0 cursor
+result PathMove_NextPt xbc0 point_x
+result PathMove_NextPt xde0 point_y
+local PathMove_NextPt 3A02EE,3A02F9 xbc0 point_x
+local PathMove_NextPt 3A02F1,3A02F6 xde0 point_y
+local PathMove_NextPt 3A02E3,3A02EE,3A02F1,3A02F6,3A02F9 xhl0 cursor
+local Obj_PltfrmMain 3A03C9,3A03D0,3A03EF,3A03F6 xwa0 range
+local Obj_PltfrmMain 3A044B t_load8 old_timer
+local Obj_PltfrmMain 3A041C t_add8 frac_x
+local Obj_PltfrmMain 3A0429 t_add8 frac_y
+local BossObjPrgm 3A0617 xwa0 boss_id
+local SetBossHits entry,3A06B9 xwa0 hit_count
+param DoBossCam_X xix left_x
+result DoBossCam_X xix left_x
+local DoBossCam_X entry xix left_x
+local DoBossCam_X entry xiy width
+local DoBossCam_X 3A06D9,3A06E2 xix min_x
+local DoBossCam_X 3A06DE,3A06E2 xiy max_x
+local DoBossCam_X 3A06D0 s2 saved_left_x
+local DoBossCam_X 3A06D1 s4 saved_width
+param DoBossCam_Y xbc0 height
+param DoBossCam_Y xde0 top_y
+local DoBossCam_Y 3A06F5,3A06F9 xbc0 max_y
+local DoBossCam_Y 3A06EF,3A06F9 xde0 min_y
+local DoBossCam_Y 3A06E7 s2 saved_height
+local DoBossCam_Y 3A06E8 s4 saved_top_y
+local ChkObjInCamX 3A070E,3A0713 xix min_x
+local ChkObjInCamX 3A070B s2 saved_margin
+local ChkObjInCamX 3A071E t_sub16 rel_x
+local NegIfFaceLeft entry,3A0733 xwa0 amount
+param PlrKnockAway xwa0 speed
+result PlrKnockAway xwa0 speed
+local PlrKnockAway entry xwa0 speed
+local PlrKnockAway 3A0743,3A0745 xiy delta_y
+local PlrKnockAway 3A0736 s2 saved_speed
+local InitBossPlane 3A0757 xwa0 map_id
+local LoadBossTiles 3A0767 xwa0 map_size
+local LoadBossTiles 3A0773,3A0776 xde0 tile_index
+local LoadBossTiles 3A0761,3A0770,3A0776 xhl0 src
+local LoadBossPalette 3A077E,3A0781 xix pal_list
+local LoadBossCamera 3A07A2,3A07A8 xix pos_x
+local LoadBossCamera 3A07A5,3A07A8 xiy pos_y
+local DrawBossTileMap 3A07DB,3A07E9 xhl0 lvl_data
+local ClrBossTileMap entry,3A07FF,3A0802 xwa0 map_size
+local ClrBossTileMap 3A0805 xde0 blank_tile
+local BossPalFlash 3A083B t_sub8 remaining
+local Boss_Eggface 3A087D xwa0 boss_flags
+local Eggface_Main 3A08F1,3A090D xix parent
+local BossEscapeWait 3A09A3 t_load8 old_timer
+local BossEscapeGo 3A09C9 t_load8 old_timer
+local BossEscapeEnd 3A09F3 t_load8 old_timer
+local Boss6_PartMain 3A0ABC xix parent
+local Boss0_WaitDrop 3A0F97 t_load8 old_timer
+local Boss0_WaitShake 3A0FF9 t_load8 old_timer
+local Boss0_WaitLaugh 3A100D t_load8 old_timer
+local boss0_main 3A1058 t_load8 old_hits
+local boss0_main 3A1128 t_add8 frac_x
+local boss0_main 3A1135 t_add8 frac_y
+local Boss0_Update 3A1140 t_load8 old_invuln
+local Boss0_Defeated 3A11C3 t_load8 old_timer
+local Boss0_Defeated 3A1224 t_load8 old_invuln
+local Boss0_WreckLoad 3A125C xix parent
+local Boss0_HammerPos 3A139D xix parent
+local Boss1_WaitIn 3A19E1 t_load8 old_timer
+local Boss1_WaitLaugh 3A1A2F t_load8 old_timer
+local Boss1_StartAtk 3A1A43 t_load8 old_timer
+local Boss1_Main 3A1B4E s8 saved_shot_speed
+local Boss1_Main 3A1A91 t_load8 old_hits
+local Boss1_Main 3A1AFE t_load8 old_delay
+local Boss1_Main 3A1B04 t_load8 old_shot_count
+local Boss1_Update 3A1B98 t_load8 old_sway_delay
+local Boss1_Update 3A1BBE t_load8 old_invuln
+local Boss1_DefWait 3A1C51 t_load8 old_timer
+local Boss1_Escape 3A1C61 t_load8 old_timer
+local Boss1_PltfmLoad 3A1CBB xix parent
+local Boss1_Pltfm2Ld 3A1DF7 xix parent
+local Boss1_Pltfm2Mn 3A1EB5 xix parent
+local Boss1_PltfmSwng 3A1EE2,3A1F31 xde0 new_speed
+local Boss1_PltfmSwng 3A1F00,3A1F4F xbc0 old_angle
+local Boss1_PltfmSwng 3A1F02,3A1F11,3A1F16,3A1F51,3A1F66,3A1F6B xde0 speed
+local Boss1_PltfmSwng 3A1F76 xix radius
+local Boss1_PltfmSwng 3A1F79,3A1F80 xbc0 pos_y
+local Boss1_PltfmOpp 3A1F97 xde0 speed
+local Boss1_PltfmOpp 3A1FA2,3A1FA9 xbc0 pos_y
+local Boss2_WaitIn 3A2160 t_load8 old_timer
+local Boss2_WaitLaugh 3A21B6 t_load8 old_timer
+local Boss2_StartAtk 3A21CA t_load8 old_timer
+local Boss2_Main 3A23E3,3A242F s1 angle
+local Boss2_Main 3A224D t_load8 old_hits
+local Boss2_Main 3A22CE t_load8 old_stop_timer
+local Boss2_Main 3A22BF t_load16 old_charge_timer
+local Boss2_Update 3A2445 t_load8 old_invuln
+local Boss2_DefWait 3A2511 t_load8 old_timer
+local Boss2_DefWait2 3A2521 t_load8 old_timer
+local Boss2_Escape 3A2561 t_load8 old_timer
+local Boss2_PalScrWt 3A2597 t_load16 old_timer
+local Boss4_WaitIntro 3A274A t_load8 old_timer
+local Boss4_PalFade 3A2774 t_load8 old_timer
+local Boss4_StartAtk 3A2792 t_load8 old_timer
+local Boss4_NextMove 3A2800 xwa0 move
+local Boss4_NextMove 3A27FD,3A2800 xhl0 cursor
+local Boss4_NextMove 3A27F8 t_load8 old_timer
+local Boss4_Update 3A2882 t_load8 old_invuln
+param Boss4_Shot xhl0 ani_script
+local Boss4_Shot 3A29A7,3A29D6,3A29E0 xiy shot
+local Boss4_Shot 3A2986 s2 saved_direction
+local Boss4_Shot 3A2987 s6 saved_ani_script
+local Boss4_ChargeSnd 3A2A72 t_load8 old_timer
+local Boss4_ChargeUp 3A2AA0 t_load8 old_timer
+local Boss4_ChargeDn 3A2AF0 t_load8 old_timer
+local Boss4_ChargeEnd 3A2B0D t_load8 old_timer
+local Boss4_DashGo 3A2B4C t_load8 old_timer
+local Boss4_Dash 3A2B75 t_load8 old_timer
+local Boss4_DashGo2 3A2BFF t_load8 old_timer
+local Boss4_Dash2 3A2C28 t_load8 old_timer
+local Boss4_DashEnd 3A2CAF t_load8 old_timer
+local Boss4_TurnGo 3A2CEE t_load8 old_timer
+local Boss4_TurnDash 3A2D17 t_load8 old_timer
+local Boss4_TurnSkid 3A2D3D t_load8 old_timer
+local Boss4_TurnWait 3A2D85 t_load8 old_timer
+local Boss4_TurnDash2 3A2DAE t_load8 old_timer
+local Boss4_TurnStop 3A2DD4 t_load8 old_timer
+local Boss4_TurnEnd 3A2E10 t_load8 old_timer
+local Boss4_SJumpSnd 3A2E42 t_load8 old_timer
+local Boss4_SJumpUp 3A2E70 t_load8 old_timer
+local Boss4_SJumpDash 3A2E97 t_load8 old_timer
+local Boss4_SJumpDown 3A2F28 t_load8 old_timer
+local Boss4_SJumpEnd 3A2F45 t_load8 old_timer
+local Boss4_JumpUp 3A2F73 t_load8 old_timer
+local Boss4_JumpDash 3A2FC6 t_load8 old_timer
+local Boss4_JumpDown 3A3011 t_load8 old_timer
+local Boss4_JumpEnd 3A302E t_load8 old_timer
+local Boss4_DefBurst 3A3099 t_load8 old_timer
+local Boss4_DefBurst 3A3265 t_load8 old_invuln
+local Boss4_ActClear 3A30E8 t_load8 old_timer
+local Boss4_ActClear 3A3265 t_load8 old_invuln
+local Boss4_ClearPose 3A310F t_load8 old_timer
+local Boss4_ClearPose 3A3265 t_load8 old_invuln
+local Boss4_ClearEnd 3A3265 t_load8 old_invuln
+local Boss4_WaitTally 3A3265 t_load8 old_invuln
+local Boss4_Flee 3A3165 t_load8 old_timer
+local Boss4_Flee 3A3265 t_load8 old_invuln
+local Boss4_FleeRun 3A3191 t_load8 old_timer
+local Boss4_FleeRun 3A3265 t_load8 old_invuln
+local Boss4_FleeBrake 3A3265 t_load8 old_invuln
+local Boss4_FleeTurn 3A3265 t_load8 old_invuln
+local Boss4_FleeOut 3A3265 t_load8 old_invuln
+local Boss4_EndWait 3A3234 t_load8 old_timer
+local Boss4_End 3A3250 t_load8 old_timer
+local Boss5_Appear 3A361D t_load8 old_timer
+local Boss5_WaitLaugh 3A3680 t_load8 old_timer
+local Boss5_StartAtk 3A3694 t_load8 old_timer
+local Boss5_Main 3A372A t_load8 old_count
+local Boss5_Main 3A37A2 t_load8 old_spawn_timer
+local Boss5_Main 3A37CC t_load8 old_shot_timer
+local Boss5_Shot 3A3814,3A3847,3A3851 xiy shot
+local Boss5_Shot 3A37F9 s1 saved_direction
+local Boss5_DiveWait 3A3878 t_load8 old_timer
+local Boss5_DiveLow 3A38A4 t_load8 old_timer
+local Boss5_Update 3A3904 t_load8 old_invuln
+local Boss5_ChkHit 3A3974 t_load8 old_hits
+local Boss5_DefWait 3A39DF t_load8 old_timer
+local Boss5_DefWait2 3A39EF t_load8 old_timer
+local Boss5_FreeCam 3A3A59 t_load8 old_timer
+local Boss5_ActClear 3A3AB4 t_load8 old_timer
+local Boss5_ClearPose 3A3AD6 t_load8 old_timer
+local Boss5_BombWait 3A3B7D t_load8 old_timer
+local Boss5_BombUp 3A3BA7 t_load8 old_timer
+local Boss5_BombDown 3A3BBB t_load8 old_timer
+local Boss5_BombLet 3A3BCE t_load8 old_timer
+local Boss5_BombDrop 3A3C12 t_load8 old_timer
+local Boss5_Blast 3A3D1E xix boss
+local Boss5_Blast 3A3D3A s1 saved_flags
+local Boss5_Blast 3A3D3A s11 anim_done
+local Boss5_Blast 3A3CBF t_load8 old_timer
+result Boss5_BombAnchr xbc0 pos_x
+result Boss5_BombAnchr xde0 pos_y
+local Boss5_BombAnchr 3A3D5B,3A3D66,3A3D6C xbc0 pos_x
+local Boss5_BombAnchr 3A3D5E,3A3D70 xde0 pos_y
+local Boss5_BombAnchr 3A3D55 xix boss
+local Boss5_Burst 3A3DBE s1 saved_flags
+local Boss5_Burst 3A3DBE s11 anim_done
+local Boss6_Load 3A3F60,3A3F67 xix cam_left
+local Boss6_Load 3A3F64,3A3F67 xiy cam_width
+local Boss6_LockCam 3A3FFE t_load8 old_timer
+local Boss6_Appear 3A4022 t_load8 old_timer
+local Boss6_PartOn 3A4099 t_load8 old_timer
+local Boss6_Wait 3A4100 t_load8 old_timer
+local Boss6_StartAtk 3A4136 t_load8 old_timer
+local Boss6_PickAtk 3A41D2 xwa0 table_entry
+local Boss6_PickAtk 3A4196 s1 air_row
+local Boss6_PickAtk 3A41BA s4 atk_row
+local Boss6_PickAtk 3A4181 t_load8 old_timer
+local Boss6_Update 3A4272 t_load8 old_invuln
+local Boss6_DashGo 3A435F t_load8 old_timer
+local Boss6_Shake 3A440E t_load8 old_timer
+local Boss6_Spin 3A4506 t_load8 old_timer
+local Boss6_SpinDown 3A4552 t_load8 old_timer
+local Boss6_GrabWait 3A45BD t_load8 old_timer
+local Boss6_GrabGo 3A45E2 t_load8 old_timer
+local Boss6_GrabLnge 3A4609 t_load8 old_timer
+local Boss6_GrabMiss 3A4641 t_load8 old_timer
+local Boss6_GrabHold 3A4684 t_load8 old_timer
+local Boss6_DefWait 3A479B t_load8 old_timer
+local Boss6_DefWait2 3A47AB t_load8 old_timer
+local Boss6_ClearPose 3A48CD t_load8 old_timer
+local Boss6_BadExpSnd 3A49DA t_load8 old_timer
+local Boss6_BadDebris 3A49F5 t_load8 old_timer
+local Boss6_BadShkEnd 3A4A0F t_load8 old_timer
+local Boss6_BadFlick 3A4A5C t_load8 old_timer
+local sub_3A4A85 3A4A85,3A4A98 xix pos_x
+local sub_3A4A85 3A4A8B xiy pos_y
+local Boss6_BadShake 3A4AA9,3A4AB0 xix shake_table
+local Boss6_PreSuper 3A4B0C t_load8 old_timer
+local Boss6_Arm 3A4BCD xix boss
+result Boss6_ArmPos xbc0 pos_x
+result Boss6_ArmPos xde0 pos_y
+local Boss6_ArmPos 3A4C50 xwa0 sprite_flags
+local Boss6_ArmPos 3A4C56,3A4C61,3A4C67 xbc0 pos_x
+local Boss6_ArmPos 3A4C59,3A4C6B xde0 pos_y
+local Boss6_ArmPos 3A4C47 xix boss
+local Boss6_FistUpd 3A4D88 xix arm
+result Boss6_FistPos xbc0 pos_x
+result Boss6_FistPos xde0 pos_y
+local Boss6_FistPos 3A4DF5,3A4E21 xbc0 pos_x
+local Boss6_FistPos 3A4DF8,3A4E23 xde0 pos_y
+local Boss6_FistPos 3A4E17 xhl0 offset_y
+local Boss6_FistPos 3A4DE3 xix arm
+local Boss6_FistPos 3A4E0B xix entry
+local Boss6_FistWait 3A4EB8 t_load8 old_timer
+local Boss6_FistGrab 3A4F21 t_load8 old_timer
+local Boss6_HoldPos 3A4FAB,3A4FB0,3A4FB9 xbc0 hold_offset_x
+local Boss6_HoldPos 3A4FB2 xde0 hold_offset_y
+local Boss6_HoldPos 3A4F8A xhl0 offset_y
+local Boss6_HoldPos 3A4F65 xix arm
+local Boss6_HoldPos 3A4F9A,3A4FBD,3A4FC7 xiy hold_y
+param Boss6_SetPose xwa0 pose
+param LoadBoss6Script xix script
+local DoBoss6Script 3A50C2 t_load8 old_timer
+local Boss6_SpinSpr 3A51B2 xix boss
+local Boss6_SpinSpr 3A5184 t_and8 body_frame
+local Boss6_EmrWait 3A526D t_load8 old_timer
+local Boss6_EmrUp 3A5287 t_load8 old_timer
+local Boss6_EmrRight 3A52A6 t_load8 old_timer
+local Boss6_EmrDown 3A52C5 t_load8 old_timer
+local Boss6_EmrSet 3A52F6 t_load8 old_timer
+local Boss6_EmrHit 3A536C t_load8 old_hits
+local Boss6_EmrMain 3A539A t_load8 old_invuln
+result Boss6_EmrGetPos xbc0 pos_x
+result Boss6_EmrGetPos xde0 pos_y
+local Boss6_EmrGetPos 3A5492,3A54C1 xbc0 pos_x
+local Boss6_EmrGetPos 3A5495,3A54C3 xde0 pos_y
+local Boss6_EmrGetPos 3A54B7 xhl0 offset_y
+local Boss6_EmrGetPos 3A5483 xix boss
+local Boss6_EmrGetPos 3A54AB xix entry
+local Boss6_LoadTiles 3A5511,3A551F xwa0 body_frame
+local Boss6_LoadTiles 3A552F,3A5534,3A553C xde0 dest_tile
+local Boss6_LoadTiles 3A5522,3A5537,3A553C xhl0 src
+local Boss6_ShowBody 3A55FB t_trunc16 pos_x
+param LoadBoss6sScript xix script
+local DoBoss6sScript 3A56CC t_trunc16 ani_timer
+local SetTmr0Callback 3A599A s4 saved_object
+local ClearTmr0Callbk 3A59B4 xwa0 callback
+local Tmr0_Plane2Spl1 3A59E2,3A59E6,3A59E8,3A59EB xwa0 scroll_x
+local LoadSpcStage 3C8E5C,3C8E67 xwa0 stage
+local SpcStg_ShowGoal 3C9002 xiy display
+local SpcStg_Main 3C903F,3C904D xwa0 enough_rings
+local SpcStg_Main 3C9057 s1 saved_enough_rings
+local SpcStg_EachFrm 3C933F xwa0 requests
+local SpcStg_EachFrm 3C932D t_load8 old_timer
+local CopyReqTiles 3C9396,3C93A8,3C93AB,3C93AD,3C93BF,3C93C2 xbc0 count
+local CopyReqTiles 3C93A0,3C93AB,3C93B7,3C93C2 xde0 dest
+local CopyReqTiles 3C93A4,3C93AB,3C93BB,3C93C2 xhl0 src
+local CopyReqTiles 3C93AB t_sub16 remaining
+local CopyReqTiles 3C93C2 t_sub16 remaining_2
+local DoSSTubeScript 3C941F t_load16 old_timer
+param stc00_BGData xix cursor
+result stc00_BGData xix cursor
+local stc00_BGData entry,3C944E,3C946C,3C9499,3C94BA xix cursor
+local stc00_BGData 3C946F,3C948A,3C949C,3C94B7 xhl0 tile_map
+local SSTube_PutTMap entry,3C94DB,3C94FE xde0 dest
+local SSTube_PutTMap entry,3C94C3,3C94C9,3C94D6,3C94EC,3C94F5,3C9504 xhl0 src
+local SSTube_PutTMap 3C94D9,3C94FB xiy tile
+local SSTube_LdTiles2 entry xix cursor
+local SSTube_LdTiles2 3C951A xde0 dest_start
+local SSTube_LdTiles2 3C950F xhl0 src
+local SSTube_LdTiles2 3C951F,3C9533 xix dest_end
+local SSTube_LdTiles1 entry xix cursor
+local SSTube_LdTiles1 3C9541 xde0 dest_start
+local SSTube_LdTiles1 3C9537 xhl0 src
+local SSTube_LdTiles1 3C9546,3C9557 xix dest_end
+local SSTube_CopyTile entry,3C9581 xde0 dest
+local SSTube_CopyTile entry,3C956B,3C9581,3C958F,3C95AC,3C95C1,3C95C8 xhl0 src
+param SSTube_CopyTile xiy request
+local SSTube_CopyTile entry xix dest_end
+local SSTube_CopyTile 3C9564 xiy space
+local SSTube_CopyTile 3C956B,3C958F xwa0 tile_count
+local SSTube_CopyTile 3C95B1,3C95C3,3C95C8 xde0 back_dest
+local SSTube_CopyTile 3C95C8 t_sub16 remaining
+local SSTube_CopyTile 3C9581 t_sub16 remaining_2
+param stc01_DirJump xix cursor
+result stc01_DirJump xix cursor
+local stc01_DirJump 3C95CD xwa0 next_dir
+local stc01_DirJump 3C95D1 t_load8 wanted_dir
+param stc02_Jump xix cursor
+result stc02_Jump xix cursor
+param stc03_ChangePal xix cursor
+result stc03_ChangePal xix cursor
+local stc03_ChangePal entry,3C9427,3C9438,3C95E7,3C95F6,3C95FB,3C9603 xix palette_list
+local stc03_ChangePal 3C95EC s4 next_cursor
+param stc04_CurDir xix cursor
+result stc04_CurDir xix cursor
+local stc04_CurDir 3C9607 xwa0 cur_dir
+local DoSpcStgScript 3C9BC0 t_load16 old_timer
+param ssc00_Wait xiy cursor
+result ssc00_Wait xiy cursor
+local ssc00_Wait entry,3C9C22 xiy cursor
+param ssc01_TubeDir xiy cursor
+result ssc01_TubeDir xiy cursor
+param ssc02_Ring xiy cursor
+result ssc02_Ring xiy cursor
+local ssc02_Ring 3C9C3F xiy ring
+local ssc02_Ring 3C9C39 s4 saved_cursor
+param ssc03_RingWait xiy cursor
+result ssc03_RingWait xiy cursor
+local ssc03_RingWait entry xiy cursor
+local ssc03_RingWait 3C9C61 xiy ring
+local ssc03_RingWait 3C9C5B s4 saved_cursor
+param ssc04_Bomb xiy cursor
+result ssc04_Bomb xiy cursor
+local ssc04_Bomb 3C9C8A xiy bomb
+local ssc04_Bomb 3C9C84 s4 saved_cursor
+param ssc05_BombWait xiy cursor
+result ssc05_BombWait xiy cursor
+local ssc05_BombWait entry xiy cursor
+local ssc05_BombWait 3C9CAC xiy bomb
+local ssc05_BombWait 3C9CA6 s4 saved_cursor
+param ssc06_Flower xiy cursor
+result ssc06_Flower xiy cursor
+local ssc06_Flower 3C9CD5 xiy flower
+local ssc06_Flower 3C9CCF s4 saved_cursor
+param ssc07_FlowerWait xiy cursor
+result ssc07_FlowerWait xiy cursor
+local ssc07_FlowerWait entry xiy cursor
+local ssc07_FlowerWait 3C9CF7 xiy flower
+local ssc07_FlowerWait 3C9CF1 s4 saved_cursor
+param ssc08_GoTo xiy cursor
+result ssc08_GoTo xiy cursor
+param ssc0B_GoSub xiy cursor
+result ssc0B_GoSub xiy cursor
+param ssc09_Checkpoint xiy cursor
+result ssc09_Checkpoint xiy cursor
+local ssc09_Checkpoint entry,3C9D42 xiy cursor
+param ssobj_ChkSonic xix pos_x
+param ssobj_ChkSonic xiy pos_y
+local ssobj_ChkSonic 3C9F96,3C9FAE xhl0 sonic
+param ssobj_GetSize xbc0 depth
+local ssobj_GetSize 3C9FD9,3C9FDE,3C9FE3,3C9FE7 xwa0 entry
+local ssobj_GetSize 3C9FDE t_load16 limit
+local SSSonic_Idle 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_Idle 3CA3FE t_load8 old_slide_timer
+local SSSonic_Idle 3CA594 t_load8 old_hurt_timer
+local SSSonic_Idle 3CA3F1 t_sar16 slowdown
+local SSSonic_Stand 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_Stand 3CA3FE t_load8 old_slide_timer
+local SSSonic_Stand 3CA594 t_load8 old_hurt_timer
+local SSSonic_Stand 3CA3F1 t_sar16 slowdown
+local SSSonic_RunPad 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_RunPad 3CA594 t_load8 old_hit_timer
+local SSSonic_RunPad 3CA3FE t_load8 old_stand_timer
+local SSSonic_RunPad 3CA3F1 t_sar16 brake_step
+local SSSonic_SlipSet 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_SlipSet 3CA3FE t_load8 old_stand_timer
+local SSSonic_SlipSet 3CA594 t_load8 old_hit_timer
+local SSSonic_SlipSet 3CA3F1 t_sar16 brake_step
+local SSSonic_Slip 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_Slip 3CA4FB xwa0 angle
+local SSSonic_Slip 3CA594 t_load8 old_hit_timer
+local SSSonic_Slip 3CA3FE t_load8 old_stand_timer
+local SSSonic_Slip 3CA3F1 t_sar16 brake_step
+local SSSonic_ToBottm 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_ToBottm 3CA594 t_load8 old_hit_timer
+local SSSonic_ToBottm 3CA3FE t_load8 old_stand_timer
+local SSSonic_ToBottm 3CA3F1 t_sar16 brake_step
+local SSSonic_HitWait 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_HitWait 3CA594 t_load8 old_hit_timer
+local SSSonic_HitWait 3CA3FE t_load8 old_stand_timer
+local SSSonic_HitWait 3CA3F1 t_sar16 brake_step
+local SSSonic_EmrAnim 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_EmrAnim 3CA5C3 t_load8 old_emerald_timer
+local SSSonic_EmrAnim 3CA594 t_load8 old_hit_timer
+local SSSonic_EmrAnim 3CA3FE t_load8 old_stand_timer
+local SSSonic_EmrAnim 3CA3F1 t_sar16 brake_step
+local SSSonic_Air 3CA48C,3CA491 xbc0 sine_entry
+local SSSonic_Air 3CA3FE t_load8 old_stand_timer
+local SSSonic_Air 3CA594 t_load8 old_hit_timer
+local SSSonic_Air 3CA3F1 t_sar16 brake_step
+local SSSonic_ChkLand entry,3CA730,3CA733,3CA744 xwa0 offset_x
+local SSSonic_ChkLand entry,3CA737,3CA73A,3CA742 xbc0 offset_y
+local SSSonic_ChkLand 3CA73A t_trunc16 pos_y
+local SSSonic_SetAngl entry,3CA752,3CA758,3CA762 xix offset_x
+local SSSonic_SetAngl 3CA760,3CA762 xiy offset_y
+local SSSonic_SetAngl 3CA762 xwa0 angle
+local SSSonic_Upright 3CA76A xwa0 angle
+local SSSonic_Upright 3CA772,3CA778,3CA780 xwa0 rel_angle
+local SSSonic_HurtTmr 3CA7A6 t_load8 old_blink_timer
+local SSShadow_Main 3CA7F7 s4 saved_sonic
+param SubSSRings xwa0 count
+local SubSSRings 3CA854 t_sub16 remaining
+local CalcArcCos entry,3CA970,3CA978,3CA980 xwa0 numerator
+local CalcArcCos entry,3CA968 xbc0 denominator
+local CalcArcCos 3CA96C xde0 is_negative
+local CalcArcCos 3CA988,3CA991,3CA994 xwa0 angle
+local SSSonic_DropRng 3CAC0F sA saved_pos_y
+local SSSonic_DropRng 3CAC13 sC sonic_angle
+local SSLostRing_Fly 3CACE9 t_load8 old_flicker_timer
+local SSLostRing_Fly 3CACB8 t_load16 old_life_timer
+param SSTubeBend xwa0 pos_x
+result SSTubeBend xwa0 pos_x
+param SSTubeBend xbc0 pos_y
+result SSTubeBend xbc0 pos_y
+param SSTubeBend xde0 depth
+result SSTubeBend xde0 depth
+local SSTubeBend entry,3CAD5B,3CAD5F,3CAD61,3CAD7A,3CAD7E,3CADAD,3CADB1,3CADB3,3CADCC,3CADFA,3CADFE,3CAE00,3CAE19,3CAE1D,3CAE21,3CAE4B,3CAE4F,3CAE51,3CAE6A,3CAE70 xwa0 pos_x
+local SSTubeBend entry,3CAD5D,3CAD64,3CAD6D,3CAD80,3CADAF,3CADB6,3CADBF,3CADD0,3CADFC,3CAE03,3CAE0C,3CAE1F,3CAE4D,3CAE54,3CAE5D,3CAE6E xbc0 pos_y
+local SSTubeBend entry,3CAD76,3CADC8,3CAE15,3CAE66 xde0 depth
+local SSTubeBend 3CAD16 xhl0 tube_dir
+local SSTubeBend 3CADD6,3CAE27 xix radius_x
+local SSTubeBend 3CAD39,3CAD8B,3CADDB,3CAE2C xiy radius_y
+local SSTubeBend 3CAD4A,3CAD4E,3CAD9C,3CADA0,3CADE9,3CADED,3CAE3A,3CAE3E xbc0 sine_entry
+local SSTubeBend 3CAD30,3CAD82,3CADD2,3CAE23 s2 unbent_coord
+param SSProjectPos xde0 depth
+param SSProjectPos xwa0 pos_x
+result SSProjectPos xwa0 pos_x
+param SSProjectPos xbc0 pos_y
+result SSProjectPos xbc0 pos_y
+local SSProjectPos entry,3CAE7F,3CAE8F xwa0 pos_x
+local SSProjectPos entry,3CAE89,3CAE8B,3CAE93,3CAE95 xbc0 pos_y
+local SSProjectPos 3CAE77 xix distance
+local ssobj_ChkHidden entry,3CAEBE xwa0 angle
+param ssobj_ChkHidden xde0 depth
+local SSSonic_GetPad entry,3CAEFE,3CAF04 xwa0 buttons
+local DrawDecNumber entry,3CAF11 xwa0 number
+param DrawDecNumber xix pos_x
+result DrawDecNumber xix pos_x
+local DrawDecNumber entry,3CAF33,3CAF36 xix pos_x
+local DrawDecNumber 3CAF22 xwa0 digit
+local DrawDecNumber 3CAF07,3CAF18,3CAF22,3CAF33 xde0 cursor
+param DrawDigitSpr xwa0 digit
+param DrawDigitSpr xhl0 sprite_table
+result DrawDigitSpr xhl0 sprite_table
+param DrawDigitSpr xix pos_x
+result DrawDigitSpr xix pos_x
+param DrawDigitSpr xiy pos_y
+result DrawDigitSpr xiy pos_y
+local DrawDigitSpr entry xhl0 sprite_table
+local DrawDigitSpr 3CAF44 xhl0 digit_sprite
+local DrawDigitSpr 3CAF4B,3CAF53 xwa0 sprite_attr
+local OptScr_Main 3CC783,3CC789 xwa0 option_bit
+local OptScr_SetCam 3CC94C,3CC966 xix cam_x
+local OptScr_SetCam 3CC94E,3CC968 xiy cam_y
+local OptScr_SetCam 3CC942,3CC948,3CC95A,3CC962 xbc0 max_y
+local OptScr_SetCam 3CC944,3CC948,3CC95D,3CC962 xde0 min_y
+local OptScr_SetCam 3CC93E,3CC948,3CC956,3CC962 xix min_x
+local OptScr_SetCam 3CC940,3CC948,3CC958,3CC962 xiy max_x
+local ShowVal_Diffclt 3CC98C xwa0 fill_size
+local ShowVal_TmOver 3CC9C4 xwa0 fill_size
+local ShowVal_AutoPO 3CC9FC xwa0 fill_size
+local OptScr_DrawSel 3CCA54 xiy parent
+local OptScr_DrawSel 3CCA57,3CCA5A xde0 cursor_line
+local sub_3CCA73 3CCA8A xde0 sprite_key
+local sub_3CCA73 3CCA8D xhl0 sprite
+local sub_3CCA73 3CCA73,3CCA92 xix pos_x
+local sub_3CCA73 3CCA80,3CCA92 xiy pos_y
+local sub_3CCA73 3CCA87,3CCA92 xwa0 sprite_attr
+local ActSel_NoRkShow 3CD557,3CD5C1 xwa0 act
+local ActSel_NoRkShow 3CD520,3CD526 s1 saved_act
+local ActSel_RankShow 3CD69D,3CD714,3CD78B xwa0 act
+local ActSel_RankShow 3CD672,3CD674,3CD6B2,3CD6B4,3CD6B7,3CD6E9,3CD6EB,3CD729,3CD72B,3CD72E,3CD760,3CD762,3CD7A0,3CD7A2,3CD7A5 xbc0 mark_offset
+local ActSel_RankShow 3CD667,3CD66D,3CD6E4,3CD75B s1 saved_act
+local ActSel_BrnzShow 3CD860 xwa0 act
+local ActSel_BrnzShow 3CD835,3CD837,3CD875,3CD877,3CD87A xbc0 mark_offset
+local ActSel_BrnzShow 3CD82A,3CD830 s1 saved_act
+local ActSel_SetCam 3CD958,3CD971 xix cam_x
+local ActSel_SetCam 3CD95A,3CD973 xiy cam_y
+local ActSel_SetCam 3CD94D,3CD954,3CD967,3CD96D xbc0 max_y
+local ActSel_SetCam 3CD94F,3CD954,3CD969,3CD96D xde0 min_y
+local ActSel_SetCam 3CD948,3CD954,3CD963,3CD96D xix min_x
+local ActSel_SetCam 3CD94A,3CD954,3CD965,3CD96D xiy max_x
+local ActSel_ShowCur 3CDC88,3CDC92,3CDC9A,3CDCA2 xix x_entry
+local ActSel_ShowCur 3CDC76,3CDC82 xiy y_entry
+local ActSel_RngsCur 3CDCDC,3CDCE8,3CDCF5 xhl0 y_entry
+local ActSel_DrawCur 3CDCFE xde0 sprite_key
+local ActSel_DrawCur 3CDCFB,3CDD06 xwa0 sprite_attr
+local StartFadeIn 3CDD86 xiy fader
+local StartFadeOut 3CDD98 xiy fader
+local ScatterRings 3CDDF9 xbc0 speed_y
+local ScatterRings 3CDDBA sA saved_pos_y
+local ScatterRings 3CDDF3 sC saved_speed_x
+local ScatterRings 3CDDF4 sE saved_speed_y
+local LostRing_Main 3CDED6 t_add8 frac_x
+local LostRing_Main 3CDEE3 t_add8 frac_y
+local LostRing_Main 3CDEED t_load8 old_flicker_timer
+local LostRing_Main 3CDE53 t_load16 old_life_timer
+local DbgOpt_Main 3CE042 s1 saved_count
+local DbgOpt_Main 3CE043 s5 saved_palette
+local DbgOpt_ShowMenu 3CE1BA s4 first_line_addr
+local SwapPalRedBlue entry,3CE2A2 xhl0 palette_entry
+local SwapPalRedBlue 3CE2A0,3CE2BE xbc0 count
+local SwapPalRedBlue 3CE2A4,3CE2AA,3CE2B3 xwa0 colour
+local sub_3CE2C5 entry,3CE2C7 xhl0 palette_entry
+local sub_3CE2C5 3CE2C5,3CE2D0 xbc0 count
+local sub_3CE2C5 3CE2C9 xwa0 colour
+local DbgOpt_ShowVals 3CE407 s4 line_addr
+local Obj0F_Wait 3CE4B3 t_load8 old_wait_timer
+local TCard_Wait 3CE6CF t_load8 timer
+local TCard_Tally 3CE6F7 xwa0 time_bonus
+local TCard_Tally 3CE717 xwa0 rings_left
+local TCard_Tally 3CE721,3CE727 xbc0 ring_step
+local TCard_Tally 3CE6FE,3CE706,3CE723,3CE729 xwa0 bonus_left
+local TCard_Tally 3CE6FE t_load16 time_step
+local TCard_Finish 3CE792 t_load8 timer
+local TCard_ShowTime 3CE88D,3CE899,3CE89E xiy digits
+local TCard_ShowRings 3CE8AC,3CE8B8,3CE8BD xiy digits
+local TCard_ShowScore 3CE8C8,3CE8D4,3CE8D9 xiy digits
+param TCard_ChkBand xwa0 band_pos
+result TCard_ChkBand xbc0 bounds
+local TCard_ChkBand 3CE8E0 xbc0 bounds
+local TCard_GetTimeBn entry,3CE901 xbc0 bonus_entry
+local TCard_GetTimeBn 3CE8F8 xde0 time_limit
+local TCard_GetTimeBn 3CE8EE,3CE8F8 xhl0 limit_ptr
+local TCard_GetTimeBn 3CE8F3,3CE901 xiy bonus_ptr
+local TCard_GetTimeBn entry,3CE8EA xwa0 level_time
+local TCard_SetAni 3CE91A,3CE91C xbc0 pal_place
+local TCard_SetAni 3CE934 xhl0 ani_index
+local TCard_BlankNum entry,3CE985 xde0 tile
+local TCard_BlankNum 3CE983 xwa0 block_size
+result PrintBCDNum xde0 digit
+param PrintBCDNum xiy digits
+result PrintBCDNum xiy digits
+local PrintBCDNum 3CEADE,3CEAE1,3CEAE6,3CEAE9,3CEAF7 xde0 digit
+param PrintBCDDigit xde0 digit
+result PrintBCDDigit xde0 digit
+local PrintBCDDigit entry,3CEB01,3CEB07,3CEB0A,3CEB0C xde0 digit
+local ConvToBCD8 entry,3CEB13 xwa0 number
+param ConvToBCD8 xiy digits
+local ConvToBCD8 3CEB1C,3CEB35 xde0 quot_rem
+local ConvToBCD8 3CEB1F,3CEB21,3CEB27,3CEB29,3CEB38,3CEB3A,3CEB40,3CEB42 xhl0 pair
+result ByteToBCD xbc0 tens
+param ByteToBCD xhl0 value
+result ByteToBCD xhl0 value
+local ByteToBCD entry,3CEB4E,3CEB56 xhl0 value
+local ByteToBCD 3CEB49,3CEB4B xbc0 tens
+param GetCountStep xwa0 count
+result GetCountStep xbc0 step
+param GetCountStep xhl0 table
+result GetCountStep xhl0 table
+local GetCountStep entry,3CEB59,3CEB60 xbc0 step
+local GetCountStep entry,3CEB5B,3CEB60 xhl0 table
+local GetCountStep 3CEB5B t_load16 limit
+local SubBCDLong entry,3CEB6D,3CEB6F,3CEB71,3CEB73,3CEB7F xwa0 value
+param SubBCDLong xbc0 amount
+param Draw16x24Num xwa0 digit
+local Draw16x24Num 3CEB92,3CEB97 xde0 letter
+local Draw16x24Num 3CEB94,3CEB97 xhl0 block_size
+param WriteBigDigit xwa0 digit
+local WriteBigDigit 3CEBB1 xwa0 flags
+local WriteBigDigit 3CEBA9 s4 saved_letter
+local SoundTest_Main 3CF5B9,3CF5BC,3CF5E1,3CF5E4 xwa0 sound_index
+local SndTst_CyclePal 3CF6FD,3CF711 xwa0 count
+local SndTst_CyclePal 3CF6FF,3CF70B xhl0 palette
+local SndTst_CyclePal 3CF704 s1 saved_count
+local SndTst_CyclePal 3CF705 s5 saved_palette
+local sub_3CF718 entry,3CF71A xhl0 palette
+local sub_3CF718 3CF718,3CF723 xbc0 count
+local sub_3CF718 3CF71C xwa0 color
+local SndTst_PalStep entry,3CF72C xhl0 palette
+local SndTst_PalStep 3CF72A,3CF741 xbc0 count
+local SndTst_PalStep 3CF732,3CF736 xde0 color
+local SndTst_DrawSpr 3CF74D xde0 priority
+local SndTst_DrawSpr 3CF750 xhl0 sprite
+local TitleCard_Wait 3CF81D xwa0 timer
+local TitleCard_Slide 3CF831 t_add8 slide_pos
+local TitleCard_Hold 3CF8B6 t_load8 timer
+local TitleCard_Hold2 3CF8D2 t_load8 timer
+result TitleCard_Cam xix cam_x
+result TitleCard_Cam xiy cam_y
+local TitleCard_Cam 3CF980 xix cam_x
+local TitleCard_Cam 3CF979 xiy cam_y
+local TCardAct_Wait 3CF9E3 t_load8 timer
+local TCardAct_Wait2 3CFA45 t_load8 timer
+local GetTCardTileMap 3CFAAC xix tile_map
+local Obj1C_Load 3CFC3C xbc0 step_y
+local Obj1C_Load 3CFB7B,3CFB80 xwa0 block_count
+local Obj1C_Load 3CFC34 xix step
+local Obj1C_Load 3CFC24 t_load8 blocks_left
+local Obj1C_Main 3CFC3C xbc0 step_y
+local Obj1C_Main 3CFC34 xix step
+local Obj1C_Main 3CFBE6 s2 block_x
+local Obj1C_Main 3CFBE7 s4 block_y
+local Obj1C_Main 3CFC24 t_load8 blocks_left
+param Obj1C_SetPiece xwa0 offset_x
+local Obj1C_SetPiece entry,3CFC53 xbc0 piece_y
+param Obj1C_SetPiece xix piece
+local Obj1C_SetPiece 3CFC5C,3CFC65 xwa0 speed_x
+local Obj1C_SetPiece 3CFC74 xix kept_piece
+local Obj1C_SetPiece 3CFC70,3CFC81 xwa0 random_value
+local Obj1C_SetPiece 3CFC6F,3CFC80 s4 saved_piece
+param Obj1C_MovPiece xix piece
+local Obj1C_MovPiece 3CFCA5 xhl0 speed_y
+local Obj1C_MovPiece 3CFCC9 xix kept_piece
+local Obj1C_MovPiece 3CFCB4 s4 saved_piece
+local Obj1C_DebrMove 3CFD54 t_load8 timer
+result InitChargeSprng xbc0 still_ani
+result InitChargeSprng xde0 charge_ani
+local InitChargeSprng 3CFDF3,3CFE0C xhl0 angle
+local InitChargeSprng 3CFDEE,3CFE06 xix offset_x
+local InitChargeSprng 3CFDF0,3CFE09 xiy offset_y
+local InitChargeSprng 3CFDE4,3CFDFC xbc0 still_ani
+local InitChargeSprng 3CFDE9,3CFE01 xde0 charge_ani
+local InitChargeSprng 3CFDDF,3CFDF7 xwa0 body_box
+local Obj4A_Launch 3CFF46 xwa0 distance
+local Obj4A_Launch 3CFF2D t_load8 timer
+local Obj4A_Catch 3CFFB4 xbc0 fraction_y
+result Obj4A_SlowDown xbc0 step_y
+result Obj4A_SlowDown xix magnitude
+local Obj4A_SlowDown 3CFFF1 xix magnitude
+result Obj4A_GetPull xwa0 pull_x
+result Obj4A_GetPull xbc0 pull_y
+param Obj4A_GetPull xix charge
+result Obj4A_GetPull xix charge
+local Obj4A_GetPull entry,3D0002,3D000E xix charge
+local Obj4A_GetPull 3D0011,3D0018,3D001D xbc0 pull_y
+local Obj4A_Draw 3D0020 s2 saved_pos_x
+local Obj4A_Draw 3D0023 s4 saved_pos_y
+local Obj4C_SetAngle 3D00BB xix magnitude
+local Obj4C_SetAngle 3D00BE xbc0 push_y
+local Obj4C_ChkPlr 3D00CF t_load8 cooldown
+local Obj4C_PlacePlr entry,3D013E,3D015F,3D0162,3D0164,3D0168 xbc0 player_y
+local Obj4C_PlacePlr 3D014C,3D0156,3D0178 xwa0 distance
+local Obj4C_PlacePlr 3D013E xwa0 player_x
+local Obj4D_Load 3D02AB,3D02B0 xwa0 length
+local Obj4E_ChkGrab 3D071B s1 angle
+result Obj4E_DrawReels xiy reel_y
+local Obj4E_DrawReels 3D0770,3D0774,3D0779,3D07A8,3D07B3 xiy reel_y
+local Obj4E_DrawReels 3D0765,3D07A4 s2 saved_tile_addr
+param Obj4E_ReelPal xbc0 tile_addr
+result Obj4E_ReelPal xbc0 tile_addr
+local Obj4E_ReelPal entry,3D07ED,3D07F1 xbc0 tile_addr
+local Obj4E_ReelPal entry xde0 symbol
+local Obj4E_ReelPal 3D07E5,3D07ED xde0 palette
+local Obj4E_ReelPal 3D07DD s2 saved_tile_addr
+local Obj4E_Main 3D0871,3D0876 xwa0 count
+local Obj4E_Main 3D0851 t_trunc8 character
+local Obj4E_GivePts 3D088D t_load8 timer
+local Obj4E_GivePts 3D0892 t_load8 times_left
+local Obj4E_PayPrize 3D09D2 s4 saved_count
+local Obj4E_PayPrize 3D09D3 s6 saved_angle
+local Obj4E_PayPrize 3D09D4 s8 saved_radius
+param Obj4E_CmpReels xwa0 first_stop
+param Obj4E_CmpReels xde0 second_stop
+result Obj4E_GetSyms xwa0 first_syms
+result Obj4E_GetSyms xbc0 third_sym
+result Obj4E_GetSyms xde0 stop
+result Obj4E_GetSyms xix strip
+local Obj4E_GetSyms 3D0BAA xbc0 third_sym
+local Obj4E_GetSyms 3D0B6A,3D0B6D,3D0B82,3D0B85,3D0B9A,3D0B9D xde0 stop
+local Obj4E_GetSyms 3D0B7A,3D0B92 xwa0 first_syms
+result Obj4E_ChkTriple xbc0 third_sym
+local Obj4E_ChkTriple 3D0BB0 xbc0 third_sym
+result Obj4E_ChkPair xbc0 third_sym
+local Obj4E_ChkPair 3D0BCB xbc0 third_sym
+local Obj4E_PalDown entry,3D0BF6,3D0BFA xwa0 tile_addr
+local Obj4E_PalDown entry,3D0BEA,3D0BFE xiy tile
+local Obj4E_PalDown 3D0BF2 xhl0 row_offset
+local Obj4E_SetRowPal entry,3D0C4D,3D0C51,3D0C67,3D0C6B xbc0 tile_addr
+param Obj4E_SetRowPal xix reel
+local Obj4E_SetRowPal 3D0C34 xhl0 palette
+local Obj4E_SetRowPal 3D0C49,3D0C63 xwa0 column
+param Obj4E_TurnReel xix reel
+local Obj4E_TurnReel entry,3D0D6B,3D0D73,3D0DC1,3D0DCA,3D0E18,3D0E21 xhl0 source
+local Obj4E_TurnReel 3D0D0F,3D0D15,3D0D2A xwa0 phase
+local Obj4E_TurnReel 3D0D8C,3D0D8F,3D0DE3,3D0DE6 xbc0 count
+local Obj4E_TurnReel 3D0C86,3D0C9B,3D0CAB,3D0CC0,3D0CD0,3D0CEA,3D0CFF xhl0 wrapped
+local Obj4E_TurnReel 3D0D88,3D0D8F,3D0DDF,3D0DE6 xhl0 shift_source
+local Obj4E_TurnReel 3D0C7E,3D0C8A,3D0C8E,3D0C93,3D0C9F,3D0CA3,3D0CAF,3D0CB3,3D0CB8,3D0CC4,3D0CC8,3D0CD4,3D0CD8,3D0CDD,3D0CE2,3D0CEE,3D0CF2,3D0CF7,3D0D03,3D0D07 xwa0 tile_addr
+local Obj4E_TurnReel 3D0D81,3D0DD8 s4 saved_dest
+local ShowCorkscrFrame 3D0E72 s4 saved_sprite
+local Obj61_Load 3D0EDF xwa0 next_state
+local Obj61_Main 3D0F0C s2 old_offset_x
+local Obj61_Ride 3D0F91 xwa0 max_y
+local Obj61_Ride 3D0FA7 xwa0 min_y
+local Obj74_Break 3D1226 t_load8 timer
+local ABBox_Delay 3D1306 t_load8 delay
+local ABBox_FlyAway 3D1332 t_load8 timer
+local Obj7A_Load 3D144D,3D145A xwa0 offset
+local Obj7A_Load 3D144F s1 saved_offset
+local Obj7A_Crumble 3D1492 t_load8 timer
+local Obj79_Delay 3D14F6 t_load8 delay
+local Boss3_StartCut 3D18B5 s2 min_x
+local Boss3_StartCut 3D18B6 s4 max_x
+local Boss3_StartCut 3D18B7 s6 max_y
+local Boss3_StartCut 3D18B8 s8 min_y
+local KnuxCutscn_Clps 3D1BD5 t_load8 timer
+local KnuxCutscn_EgLd 3D1D2E t_load8 timer
+local KnuxCutscn_EgTk 3D1D5C t_load8 timer
+local KnuxCutscn_EgSh 3D1DBC t_load8 timer
+local KnuxCutscn_Shk 3D1E5C xix shake
+local Knux_DoFrame 3D1F12 s1 anim_done
+result Knux_ChkEdge xix pos_x
+result Knux_ChkEdge xiy pos_y
+local Knux_ChkEdge 3D1F27,3D1F2D xix pos_x
+local Knux_ChkEdge 3D1F2A,3D1F2D xiy pos_y
+local Knux_SetSpdX entry,3D1F81 xwa0 speed
+local LoadKnuxPalette 3D1F8A,3D1F8C,3D1F93,3D1F95 xbc0 pal_place
+local objKnuckles 3D1FC9 s2 saved_pos_y
+local Knux_Intro 3D1FEF,3D1FF7 xwa0 step
+local Knux_Wait 3D203D t_load8 timer
+local Knux_LockCam 3D206A s2 min_x
+local Knux_LockCam 3D206B s4 max_x
+local Knux_LockCam 3D206C s6 max_y
+local Knux_LockCam 3D206D s8 min_y
+local Knux_StandMain 3D20C1 t_load8 timer
+local Knux_Next 3D211B xwa0 random_value
+local Knux_MoveCount 3D2165 t_load8 timer
+local Knux_PrePunch 3D21D0 t_load8 timer
+local Knux_PunchNext 3D21FF s1 in_air
+local Knux_FacePlr 3D221D xwa0 player_x
+param Knux_SetKOSpd xwa0 speed
+local Knux_SetKOSpd 3D226A,3D2271 xwa0 speed_x
+local Knux_SetKOSpd 3D2260,3D2266 xix pos_x
+local Knux_SetKOSpd 3D2263,3D2266 xiy pos_y
+local Knux_SetKOSpd 3D225F s2 saved_speed
+local Knux_SpinRel 3D23FF t_load8 timer
+local Knux_EmrldFall 3D249C xwa0 half_speed_x
+local b7_Init 3D2682 t_load8 timer
+local b7_Bob 3D27B8,3D27BB,3D27BF,3D27C3,3D27D8,3D27DB,3D27DF xwa0 speed_y
+local b7_EndFall 3D290B s2 saved_pos_x
+local b7_EndFall 3D290E s4 saved_pos_y
+local b7_Expl 3D2A02 t_load8 timer
+local b7_DragScroll 3D2A32,3D2A3C xwa0 step
+result b7_PlacePlane xix plane_x
+result b7_PlacePlane xiy plane_y
+local b7_PlacePlane 3D2A68,3D2A74 xix plane_x
+local b7_PlacePlane 3D2A6B,3D2A74 xiy plane_y
+local b7_PlacePlane 3D2A4D s2 saved_pos_x
+result b7_CyclePal xwa0 palette
+local b7_CyclePal 3D2A90,3D2A94,3D2A96,3D2A98,3D2A9F xwa0 palette
+result b7_ChkGone xix pos_x
+param b7_ChkGone xiy pos_y
+result b7_ChkGone xiy pos_y
+local b7_ChkGone entry,3D2B89,3D2B8C,3D2B90 xiy pos_y
+local b7_ChkGone 3D2B82,3D2B8C xix pos_x
+local b7_ShotInit 3D2BFA s1 aim_angle
+local b7_RktInit 3D2C7F xwa0 angle_aim
+local b7_RktFire 3D2CF8 xwa0 offset_x
+local b7_RktFire 3D2D03 xwa0 next_state
+local b7_RktHitBoss 3D2DD1 t_load8 hits_left
+local b7_RktFlip 3D2E22 xwa0 flips
+result b7_RktBoxes xbc0 hit_box
+result b7_RktBoxes xix box_table
+local b7_RktBoxes 3D2E3F xbc0 hit_box
+local b7_ShowRocket 3D2E61 s2 second_sprite
+result b7_AimGun xwa0 aim
+result b7_AimGun xbc0 angle
+local b7_AimGun 3D2EF6,3D2F10 xbc0 angle
+local b7_AimGun 3D2F08 xix aim_entry
+local b7_AimGun 3D2EF4,3D2EF6,3D2EFA,3D2EFC,3D2EFF,3D2F01,3D2F0D xwa0 aim
+local CS_RingRow entry,3D2F35,3D2F49,3D2F61 xbc0 ring_y
+local CS_RingRow 3D2F31 xwa0 ring_x
+local CS_RingRow 3D2F29,3D2F45,3D2F5D xiy ring
+local CS_RingRow 3D2F3E s2 saved_ring_x
+local CS_RingRow 3D2F3F s4 saved_ring_y
+local Obj1D_Main 3D32C7 s4 saved_distance_x
+local Obj1D_Main 3D32C8 s8 saved_distance_y
+local Obj1D_NextClimb 3D3372 xwa0 step
+local Obj21_Load 3D343E xwa0 flight_time
+local Obj21_TurnWait 3D347C t_load8 timer
+local Obj21_Fly 3D34CD t_load8 timer
+local Obj21_PreTurn 3D34E9 t_load8 timer
+local Obj21_Shoot 3D3514 t_load8 timer
+local Obj21_ShotWait 3D356F t_load8 timer
+result AddPlrSprObjXIZ xde0 spr_key
+param AddPlrSprObjXIZ xix pos_x
+result AddPlrSprObjXIZ xix pos_x
+param AddPlrSprObjXIZ xiy pos_y
+result AddPlrSprObjXIZ xiy pos_y
+local AddPlrSprObjXIZ entry,3D3A40,3D3A45 xhl0 sprite_id
+local AddPlrSprObjXIZ 3D3A4C xhl0 sprite
+local AddPlrSprObjXIZ 3D3A37,3D3A43,3D3A51 xbc0 sprite_list
+local AddPlrSprObjXIZ 3D3A26,3D3A51 xwa0 sprite_attr
+local AddPlayerSprObj entry,3D3A40,3D3A45 xhl0 sprite_id
+local AddPlayerSprObj entry,3D3A1D,3D3A51 xix pos_x
+local AddPlayerSprObj entry,3D3A20,3D3A51 xiy pos_y
+param AddPlayerSprObj xde0 spr_key
+result AddPlayerSprObj xde0 spr_key
+local AddPlayerSprObj entry,3D3A26,3D3A51 xwa0 sprite_attr
+local AddPlayerSprObj entry,3D3A29 xde0 spr_key
+local AddPlayerSprObj 3D3A4C xhl0 sprite
+local AddPlayerSprObj 3D3A37,3D3A43,3D3A51 xbc0 sprite_list
+local ShotInitAngle 3D3A62 xiy parent
+param SetShotMaxFall xwa0 max_fall
+param SetShotMaxFall xiy shot
+local PlaceShot entry,3D3B19 xwa0 offset_x
+param PlaceShot xiy shot
+local SetShotPal2 entry xde0 palette_id
+local SetShotPal2 entry xiy shot
+local LoadShotPals 3D3B44,3D3B46,3D3B4F,3D3B51 xbc0 slot
+param SetShotSpdGrav xde0 speeds
+param SetShotSpdGrav xix gravity
+param SetShotSpdGrav xiy shot
+param SetShotSpdAng xde0 speed_angle
+param SetShotSpdAng xiy shot
+local SSMsg_StartEnd 3D3B8F t_load8 timer
+local SSLtr_Wait 3D3C84 t_load8 timer
+param SSMsg_AddLtrs xhl0 script
+result SSMsg_AddLtrs xhl0 script
+param SSMsg_AddLtrs xix table
+result SSMsg_AddLtrs xix table
+param SSMsg_AddLtrs xiy letter
+result SSMsg_AddLtrs xiy letter
+local SSMsg_AddLtrs entry,3D3D1B,3D3D21 xhl0 script
+local SSMsg_AddLtrs entry,3D3D31 xix table
+local SSMsg_AddLtrs entry,3D3CD6,3D3CEA,3D3D27 xiy letter
+local SSMsg_AddLtrs 3D3CC4 xwa0 kind
+local SSMsg_AddLtrs 3D3CCB,3D3D24 s4 saved_table
+local SSRes_Slide 3D3FCE s6 saved_emeralds
+local SSRes_Slide 3D3FCD s4 saved_dest
+local SSRes_TallyGo 3D40C5 t_load8 timer
+local SSRes_Tally 3D40EE xwa0 ring_bonus
+local SSRes_Tally 3D4114 xwa0 clear_bonus
+local SSRes_Tally 3D40F7,3D40FE xbc0 step
+local SSRes_Tally 3D40FA,3D4100 xwa0 remaining
+local SSRes_Continue 3D4148 t_load8 timer
+local SSRes_Wait 3D417A t_load8 timer
+local SSRes_DrawRings 3D41FA,3D4206,3D420B xiy buffer
+local SSRes_DrawClear 3D4218,3D4224,3D4229 xiy buffer
+local SSRes_DrawScore 3D4232,3D423E,3D4243 xiy buffer
+param SSRes_InRange xwa0 position
+param SSRes_InRange xbc0 range
+local SSRes_InRange 3D4273 xwa0 offset
+local SSChkpt_Shake 3D4439 t_load8 timer
+local SSChkpt_Show 3D4452 t_load8 timer
+local SSChkpt_End 3D4462 t_load8 timer
+local SSClrMsg1_Wait 3D44F4 t_load8 timer
+local SSClrMsg2_Wait 3D454D t_load8 timer
+local Obj0C_Load 3D459F xwa0 item
+local Obj0C_Load 3D45E8 xwa0 next_state
+local Obj0C_IconInit 3D4739 xiy monitor
+local Obj0C_ShellInit 3D47FD xiy monitor
+result DrawSSSelMenu xhl0 letter_entry
+result DrawSSSelMenu xiy camera_y
+local DrawSSSelMenu 3D4B64,3D4B7E xiy camera_y
+local DrawSSSelMenu 3D4BB8,3D4BC3 xhl0 letter_entry
+local DrawSSSelMenu 3D4BA3 s4 first_row
+result r03_Duel_CamRst xix camera_x
+result r03_Duel_CamRst xiy camera_y
+local r03_Duel_CamRst 3D4E4D,3D4E65 xix camera_x
+local r03_Duel_CamRst 3D4E4F,3D4E67 xiy camera_y
+param r03_DuelSpr1 xix pos_x
+result r03_DuelSpr1 xix pos_x
+param r03_DuelSpr1 xiy pos_y
+result r03_DuelSpr1 xiy pos_y
+local r03_DuelSpr1 3D4E7B xde0 spr_key
+local r03_DuelSpr1 3D4E7E xhl0 sprite
+local r03_DuelSpr1 3D4E78,3D4E83 xwa0 sprite_attr
+result r03_DuelSpr2 xde0 spr_key
+result r03_DuelSpr2 xhl0 sprite
+param r03_DuelSpr2 xix pos_x
+result r03_DuelSpr2 xix pos_x
+param r03_DuelSpr2 xiy pos_y
+result r03_DuelSpr2 xiy pos_y
+local r03_DuelSpr2 3D4E93 xde0 spr_key
+local r03_DuelSpr2 3D4E90,3D4E9B xwa0 sprite_attr
+local r03_Duel_PalRst 3D4EC0,3D4EC5 xix palette_list
+local r03_Duel_HiLite entry,3D4EE8,3D4F06 xwa0 last_palette
+local r03_Duel_HiLite entry,3D4EEB,3D4EF0,3D4F09,3D4F0E xbc0 last_slot
+local r03_Duel_HiLite entry,3D4EED,3D4EF0,3D4F0B,3D4F0E xde0 last_speed
+local r03_Duel_HiLite 3D4ED0,3D4EDC,3D4EFA xwa0 palette
+local r03_Duel_HiLite 3D4ED3,3D4ED8,3D4EDF,3D4EE4,3D4EFD,3D4F02 xbc0 slot
+local r03_Duel_HiLite 3D4ED5,3D4ED8,3D4EE1,3D4EE4,3D4EFF,3D4F02 xde0 speed
+local r03_Duel_Blink entry,3D4F4E,3D4F57,3D4F88,3D4F91 xwa0 last_palette
+local r03_Duel_Blink entry,3D4F5A,3D4F5F,3D4F94,3D4F99 xbc0 last_slot
+local r03_Duel_Blink entry,3D4F5C,3D4F5F,3D4F96,3D4F99 xde0 last_speed
+local r03_Duel_Blink 3D4F1E,3D4F23,3D4F34,3D4F39,3D4F6E,3D4F73 xwa0 palette
+local r03_Duel_Blink 3D4F26,3D4F2B,3D4F3C,3D4F41,3D4F76,3D4F7B xbc0 slot
+local r03_Duel_Blink 3D4F28,3D4F2B,3D4F3E,3D4F41,3D4F78,3D4F7B xde0 speed
+local Obj22_Main 39CD52,39CD5C xwa0 player_state
+local Obj22_Main 3D5040 s1 speed_x_high
+local Puzzle_Wait 3D5141 t_load8 timer
+local Puzzle_Buttons 3D5264 s1 saved_slot
+local Puzzle_Buttons 3D5273 s2 saved_cursor
+local Puzzle_SwapView 3D5319 t_load8 timer
+local Puzzle_ExitWait 3D537D t_load8 timer
+local Puzzle_Slide 3D53F1 t_load8 timer
+local Puzzle_BtnWait 3D547F t_load8 timer
+local Puzzle_BtnLeave 3D54AD t_load8 timer
+param Puzzle_KeepCur xwa0 board
+local PuzHeld_Main 3D55BE xiy puzzle
+local PuzHeld_Main 3D55D2,3D55D8 xde0 part_entry
+local PuzHeld_Main 3D5591,3D5594,3D559A xhl0 pal_entry
+local PuzHeld_Main 3D55A3 s4 next_pal_entry
+local Puzzle_GetCur entry,3D564E,3D5652 xwa0 cursor
+param Puzzle_SetCur xwa0 cursor
+local Puzzle_GetPage entry,3D566A,3D566E xwa0 page
+param Puzzle_SetPage xwa0 page
+local Puzzle_SwapPart 3D5685 xbc0 held_part
+local Puzzle_SwapPart 3D5680 xde0 slot
+local Puzzle_SwapPart 3D5682 xhl0 part_addr
+param Puzzle_CurMove xwa0 cursor
+result Puzzle_CurMove xwa0 cursor
+result Puzzle_CurMove xde0 cur_entry
+local Puzzle_CurMove entry,3D56B5 xwa0 cursor
+result KeyMask2Dir xix dir_entry
+local KeyMask2Dir entry,3D56BB,3D56BD xbc0 keys
+local KeyMask2Dir 3D56C7 xbc0 direction
+result Puzzle_CurPos xbc0 position
+result Puzzle_CurPos xde0 entry
+local Puzzle_CurPos 3D56CF,3D56D5 xbc0 position
+param Puzzle_CurEntry xwa0 cursor
+result Puzzle_CurEntry xde0 entry
+result Puzzle_CurEntry xhl0 table
+local Puzzle_CurEntry 3D56EE,3D56F9 xde0 entry
+local Puzzle_CurEntry 3D56DC,3D56E7 xhl0 table
+result Puzzle_1stSlot xbc0 slot_count
+local Puzzle_1stSlot 3D5704,3D570C xbc0 slot_count
+local Puzzle_DrawTab 3D571D,3D5722,3D572A,3D572D,3D5735,3D5775,3D577A,3D5782,3D5785,3D578D xhl0 tab_entry
+local Puzzle_DrawTab 3D571A s1 saved_page
+local Puzzle_DrawTab 3D5795 s4 board_tab_map
+local Puzzle_DrawTab 3D573D s5 stock_tab_map
+local ClearScrollMaps 3D57BA,3D57C0 xwa0 plane
+local Puzzle_BoardCam 3D57CC,3D57D6 xhl0 tile_map
+local Puzzle_BoardCam 3D57DD s4 saved_tile_map
+param Puzzle_SetCamX xix camera_x
+result Puzzle_SetCamX xix camera_x
+result Puzzle_SetCamX xiy camera_y
+local Puzzle_SetCamX entry xix camera_x
+local Puzzle_SetCamX 3D57FB xix restored_x
+local Puzzle_SetCamX 3D57F4,3D57FE xiy camera_y
+local Puzzle_SetCamX 3D57F6 s2 saved_camera_x
+result Puzzle_FadePals xbc0 slot
+param Puzzle_FadePals xde0 speed
+result Puzzle_FadePals xde0 speed
+param Puzzle_FadePals xix list
+result Puzzle_FadePals xix list
+local Puzzle_FadePals entry,3D581C,3D5820 xde0 speed
+local Puzzle_FadePals entry,3D5805,3D5821 xix list
+local Puzzle_FadePals 3D5817 xwa0 palette
+local Puzzle_FadePals 3D5805,3D5814,3D581C xbc0 slot
+local Puzzle_FadePals 3D581B s6 saved_speed
+local Puzzle_FadePals 3D581A s4 saved_list
+param InitPuzzleMem xbc0 count
+result InitPuzzleMem xbc0 count
+param InitPuzzleMem xde0 fill
+result InitPuzzleMem xde0 fill
+result InitPuzzleMem xhl0 dest
+local InitPuzzleMem entry,3D5832,3D5837,3D584C,3D5853 xbc0 count
+local InitPuzzleMem entry,3D582F xde0 fill
+local InitPuzzleMem 3D584A,3D5851 xwa0 part
+local InitPuzzleMem 3D582A,3D5834,3D5845,3D584E xhl0 dest
+local Puzzle_DrawPage 3D585C s1 saved_slot
+local Puzzle_DrawPage 3D585D,3D5862 s3 saved_counter
+local Puzzle_DrawSlot entry,3D587F xwa0 part
+local Puzzle_DrawSlot 3D589B,3D58BE xde0 source
+local Puzzle_DrawSlot 3D5887,3D5889 xhl0 part_offset
+local Puzzle_DrawSlot 3D58A9 s6 saved_tile
+local Puzzle_DrawSlot 3D588C s4 saved_part_offset
+result Puzzle_SlotMap xbc0 map_place
+result Puzzle_SlotMap xhl0 table
+local Puzzle_SlotMap 3D597D,3D598D xbc0 map_place
+local Puzzle_SlotMap 3D5973,3D5986 xhl0 table
+result GetPuzSlotPart xbc0 count
+result GetPuzSlotPart xhl0 part_addr
+local GetPuzSlotPart 3D5995,3D5998 xbc0 count
+local GetPuzSlotPart 3D5990,3D5998,3D59A1 xhl0 part_addr
+param CheckPuzzlePart xwa0 part
+result CheckPuzzlePart xhl0 part_addr
+local SetPuzzlePart 3D59B4 xhl0 part_addr
+param StockPuzPart xwa0 part
+local StockPuzPart 3D59C2 xix part_addr
+local StockPuzPart 3D59C8 xwa0 slot
+local KeepGotPuzParts 3D59E4 s1 saved_count
+local KeepGotPuzParts 3D59E6 s5 saved_part_addr
+result GetFreePuzSlot xwa0 slot
+result GetFreePuzSlot xbc0 count
+result GetFreePuzSlot xhl0 part_addr
+local GetFreePuzSlot 3D5A13,3D5A16 xbc0 count
+local GetFreePuzSlot 3D5A0C,3D5A1A,3D5A1C,3D5A1F xwa0 slot
+local GetDonePuzzles entry,3D5A26,3D5A2F xwa0 count
+local GetPuzzleMask entry,3D5A35 xwa0 mask
+param ChkPuzBoardDone xwa0 board
+param PuzPartByLang xbc0 lang_offset
+local PuzPartByLang 3D5A4B xde0 piece
+local PuzPartByLang 3D5A5C,3D5A5E,3D5A61 xwa0 lang_part
+result ActMenu_SetCams xbc0 max_y
+result ActMenu_SetCams xde0 min_y
+result ActMenu_SetCams xix cam_x
+local ActMenu_SetCams 3D684F,3D6869 xix cam_x
+local ActMenu_SetCams 3D6851,3D686B xiy cam_y
+local ActMenu_SetCams 3D6847,3D684B,3D685E,3D6865 xbc0 max_y
+local ActMenu_SetCams 3D6849,3D684B,3D6860,3D6865 xde0 min_y
+local ActMenu_SetCams 3D6843,3D684B,3D6859,3D6865 xix min_x
+local ActMenu_SetCams 3D6845,3D684B,3D685B,3D6865 xiy max_x
+result ActMenu_DrawCur xde0 priority
+result ActMenu_DrawCur xhl0 sprite
+local ActMenu_DrawCur 3D687A xde0 priority
+local r02_TrialRoom 3D6963 xiy name_entry
+local r05_ActSel_Trial 3D69E9 xwa0 mode
+result r07_Trial_ActDetails xbc0 mode
+result r07_Trial_ActDetails xiy object
+local r07_Trial_ActDetails 3D6A14 xwa0 act
+local r07_Trial_ActDetails 3D6A1D xbc0 mode
+local r08_Trial_StartAct 3D6A2B s1 act
+result r28_Best_Adv xiy object
+local TrialShortcut 3D6B93 xwa0 act
+local r17_Duel_StartAct 3D6C87 xwa0 act
+local r18_Duel_ActMenu 3D6CA6 xiy object
+local r1F_Trial_EndAct entry,3D6D7F xwa0 rank
+local BadEnd_Main 3D6EC9 t_load8 timer
+local GoodEnd_Main 3D6F56 t_load8 timer
+local DoDelayedBGM 3D6F79 t_sub8 delay
+local GetLastTrialAct entry,3D7000,3D700E,3D7017,3D701A,3D7020 xwa0 level
+local r07_Dtl_Load 3D7680,3D76A8,3D76BB,3D76CE,3D76E1 xbc0 rank
+local r07_Dtl_Load 3D7630 s2 advanced
+local r07_Dtl_Load 3D7637 s7 saved_rank
+local r07_Dtl_Load 3D764E s5 saved_best_time
+local r07_Dtl_Load 3D7636 s6 best_time
+result r07_Dtl_SetCams xbc0 max_y
+result r07_Dtl_SetCams xde0 min_y
+result r07_Dtl_SetCams xix cam_x
+local r07_Dtl_SetCams 3D7852,3D786B xix cam_x
+local r07_Dtl_SetCams 3D7854,3D786D xiy cam_y
+local r07_Dtl_SetCams 3D7847,3D784E,3D7861,3D7867 xbc0 max_y
+local r07_Dtl_SetCams 3D7849,3D784E,3D7863,3D7867 xde0 min_y
+local r07_Dtl_SetCams 3D7842,3D784E,3D785D,3D7867 xix min_x
+local r07_Dtl_SetCams 3D7844,3D784E,3D785F,3D7867 xiy max_x
+local TimeTr_ShowZone entry,3D78B3,3D78BD,3D78C7,3D78D1,3D78DB,3D78E5,3D78EE xwa0 zone
+local TimeTr_ShowZone 3D78FA,3D78FE,3D7905 xwa0 act
+result r07_Dtl_NoRank xde0 priority
+result r07_Dtl_NoRank xhl0 sprite
+local r07_Dtl_NoRank 3D798A xde0 priority
+result r07_Dtl_RankSpr xde0 priority
+result r07_Dtl_RankSpr xhl0 sprite
+local r07_Dtl_RankSpr 3D79BB xde0 priority
+result r07_Dtl_ShowRnk xwa0 mark_x_table
+result r07_Dtl_ShowRnk xde0 priority
+local r07_Dtl_ShowRnk 3D79DB,3D79E0 xde0 priority
+result TimeTr_BGCam xbc0 max_y
+result TimeTr_BGCam xde0 min_y
+result TimeTr_BGCam xix cam_x
+result TimeTr_BGCam xiy cam_y
+local TimeTr_BGCam 3D7A1D xix cam_x
+local TimeTr_BGCam 3D7A1F xiy cam_y
+local TimeTr_BGCam 3D7A12,3D7A19 xbc0 max_y
+local TimeTr_BGCam 3D7A14,3D7A19 xde0 min_y
+local TimeTr_BGCam 3D7A0D,3D7A19 xix min_x
+local TimeTr_BGCam 3D7A0F,3D7A19 xiy max_x
+local TrClr_Wait 3D7BB2 t_load8 timer
+local TrClr_RankUp 3D7BD7 t_load8 timer
+local PrintNum_Digit entry,3D7C0D xde0 digits
+local PrintNum_Do8x8 3D7C22,3D7C24 xde0 tile
+local PrintNum_Do16x8 3D7C2D,3D7C32 xde0 tile
+param TrClr_BlinkTime xde0 palette
+result TrClr_BlinkTime xde0 palette
+local TrClr_BlinkTime 3D7C80,3D7C87 xwa0 blink_timer
+local TrClr_BlinkTime entry,3D7C7B,3D7C90,3D7C9B xde0 palette
+local ShowRankText 3D7CB2 xde0 rank
+local Obj1E_Main 3D7EB4,3D7F08,3D7F63,3D7FAC s4 distance_x
+local Obj1E_Main 3D7EB5,3D7F09,3D7F64,3D7FAD s8 player_y
+local Obj1F_Main 3D8110,3D8178 s4 distance_x
+local Obj1F_Main 3D8111,3D8179 s8 player_y
+local r0C_Best_Load 3D849E xwa0 mode
+local r0C_Best_Load 3D8567,3D8623 s1 act
+result r0C_Best_SetCam xbc0 max_y
+result r0C_Best_SetCam xde0 min_y
+result r0C_Best_SetCam xix cam_x
+result r0C_Best_SetCam xiy cam_y
+local r0C_Best_SetCam 3D8AA9,3D8AC2 xix cam_x
+local r0C_Best_SetCam 3D8AAB,3D8AC4 xiy cam_y
+local r0C_Best_SetCam 3D8A9E,3D8AA5,3D8AB8,3D8ABE xbc0 max_y
+local r0C_Best_SetCam 3D8AA0,3D8AA5,3D8ABA,3D8ABE xde0 min_y
+local r0C_Best_SetCam 3D8A99,3D8AA5,3D8AB4,3D8ABE xix min_x
+local r0C_Best_SetCam 3D8A9B,3D8AA5,3D8AB6,3D8ABE xiy max_x
+local sub_3D8ADE 3D8AE3,3D8AF6 xhl0 count
+local sub_3D8ADE 3D8AEE s1 remaining
+local sub_3D8ADE 3D8AF0 s5 map_pos
+local sub_3D8B04 3D8B09,3D8B1C xhl0 count
+local sub_3D8B04 3D8B14 s1 remaining
+local sub_3D8B04 3D8B16 s5 map_pos
+local r0C_Best_Goals 3D8B4E,3D8B67 s4 map_pos
+local r0C_Best_GoalRw 3D8B90 xhl0 act
+local r0C_Best_TimeRw 3D8BE1,3D8BF6 xbc0 map_pos
+local sub_3D8C3D 3D8C3D,3D8C6D xbc0 map_pos
+local sub_3D8C3D 3D8C47,3D8C65 s4 saved_map_pos
+local sub_3D8C7D 3D8C7D,3D8CA6 xbc0 map_pos
+local sub_3D8C7D 3D8C87,3D8CA0 s4 saved_map_pos
+local GoalMarkN_Main 3D8CE9 xwa0 act
+local GoalMarkN_Main 3D8CF0,3D8CF2 xbc0 mark_y_offset
+local GoalMarkN_Main 3D8CE4,3D8CEA s1 saved_act
+local GoalMarkR_Main 3D8DBA,3D8DF3,3D8E2C xwa0 act
+local GoalMarkR_Main 3D8DC0,3D8DC2,3D8DF9,3D8DFB,3D8E32,3D8E34 xbc0 mark_y_offset
+local GoalMarkR_Main 3D8DB5,3D8DBB,3D8DF4,3D8E2D s1 saved_act
+local GoalMarkB_Main 3D8EC8 xwa0 act
+local GoalMarkB_Main 3D8ECE,3D8ED0 xbc0 mark_y_offset
+local GoalMarkB_Main 3D8EC3,3D8EC9 s1 saved_act
+local BestMarkN_Main 3D8F46,3D8F91,3D8F92 xwa0 act
+local BestMarkN_Main 3D8F5A,3D8F6D s1 saved_act
+local BestMarkR_Main 3D8FF1,3D9042,3D907F,3D90B8,3D90B9 xwa0 act
+local BestMarkR_Main 3D900D,3D900F,3D904A,3D904C,3D9085,3D9087 xbc0 mark_y_offset
+local BestMarkR_Main 3D9006,3D9043,3D9080 s1 saved_act
+local BestMarkR_Main 3D9007,3D9044 s2 rank
+local BestMarkB_Main 3D9105,3D9151,3D9152 xwa0 act
+local BestMarkB_Main 3D911E,3D9120 xbc0 mark_y_offset
+local BestMarkB_Main 3D9119 s1 saved_act
+local sub_3D9188 3D9192,3D9199 xde0 count
+local sub_3D9188 3D918D xix labels
+local sub_3D91E1 3D91EB,3D91F2 xde0 count
+local sub_3D91E1 3D91E6 xix labels
+local sub_3D91E1 3D91FD s4 map_pos
+local sub_3D91E1 3D921D s8 name_text
+result r0C_Best_GetRnk xhl0 best_time
+result r0C_Best_GetRnk xix rank_slot
+local r0C_Best_GetRnk 3D9252 xde0 mode
+local r0C_Best_GetRnk 3D924F,3D925C s1 act
+local Obj0E_Turn 3D92FE xwa0 angle
+local obj0D_Blink 3D9326,3D9330 xwa0 blink_timer
+local r0F_Top5_Load 3D9507 s1 show_new_time
+result r0F_Top5_SetCam xbc0 max_y
+result r0F_Top5_SetCam xde0 min_y
+result r0F_Top5_SetCam xix cam_x
+result r0F_Top5_SetCam xiy cam_y
+local r0F_Top5_SetCam 3D98DE,3D98F7 xix cam_x
+local r0F_Top5_SetCam 3D98E0,3D98F9 xiy cam_y
+local r0F_Top5_SetCam 3D98D3,3D98DA,3D98ED,3D98F3 xbc0 max_y
+local r0F_Top5_SetCam 3D98D5,3D98DA,3D98EF,3D98F3 xde0 min_y
+local r0F_Top5_SetCam 3D98CE,3D98DA,3D98E9,3D98F3 xix min_x
+local r0F_Top5_SetCam 3D98D0,3D98DA,3D98EB,3D98F3 xiy max_x
+local r0F_Top5_Names 3D99F0 xbc0 place
+local r0F_Top5_Names 3D99DD,3D99F2 s1 saved_place
+local r0F_Top5_Times 3D9A27 xbc0 place
+local r0F_Top5_Times 3D9A14,3D9A29 s1 saved_place
+local r0F_Top5_Ranks 3D9A79 xbc0 place
+local r0F_Top5_Ranks 3D9A4D,3D9A7B s1 saved_place
+local r0F_Top5_Ranks 3D9A55 s2 act
+local r0F_Top5_Ranks 3D9A56 s3 mode
+local Top5MarkN_Main 3D9ACD xwa0 place
+local Top5MarkN_Main 3D9AAF,3D9AC8,3D9ACE s1 saved_place
+local Top5MarkR_Main 3D9B4A,3D9B87,3D9BC4 xwa0 place
+local Top5MarkR_Main 3D9B52,3D9B54,3D9B8F,3D9B91,3D9BCA,3D9BCC xbc0 mark_y_offset
+local Top5MarkR_Main 3D9B32,3D9B4B,3D9B88,3D9BC5 s1 saved_place
+local Top5MarkR_Main 3D9B4C,3D9B89 s2 rank
+local Top5MarkB_Main 3D9C4C xwa0 place
+local Top5MarkB_Main 3D9C52,3D9C54 xbc0 mark_y_offset
+local Top5MarkB_Main 3D9C34,3D9C4D s1 saved_place
+local sub_3D9C8E 3D9C99 xhl0 best_time
+local sub_3D9C8E 3D9C90 s1 place
+local sub_3D9C8E 3D9C92 s2 act
+local sub_3D9C8E 3D9C93 s3 mode
+local r0F_Top5_PrRow 3D9CE9 xhl0 place
+local CircPlat_Main 3D9D7C xwa0 pos
+local CircPlat_Main 3D9D64 s4 saved_pos
+local Obj3D_Child 3D9DD2 xiy parent
+local CircPlat_Init entry,3D9E35 xwa0 speed
+param CircPlat_Init xix lvl_data
+local Obj3E_Main 3D9F03,3D9F07,3D9F14,3D9F1C,3D9F1E xbc0 swing_angle
+local Obj3E_Main 3D9EE1 xwa0 counter
+local Obj3E_Main 3D9EB1 s1 saved_angle
+local AR_StepSwing 3D9F36,3D9F3E xwa0 counter
+result DrawPlatChain xde0 priority
+local DrawPlatChain 3D9F73 xde0 priority
+local DrawPlatChain 3D9F7C xhl0 sprite
+local DrawPlatChain 3D9F6B,3D9F6F,3D9F81 xix link_x
+local DrawPlatChain 3D9F53 s2 links_left
+local DrawPlatChain 3D9F54 s4 link_step
+result SetPlatOnCircle xbc0 offset_y
+result SetPlatOnCircle xix new_x
+result SetPlatOnCircle xiy new_y
+local SetPlatOnCircle 3D9FA0 xiy new_y
+local Obj54_Load 3DA078,3DA081 xwa0 speed
+local Obj54_Slide 3DA0BE t_load8 timer
+local Obj54_Wait 3DA0DA t_load8 timer
+local Obj55_Main 3DA138,3DA13C xwa0 step
+local Obj55_Main 3DA141,3DA145,3DA14B,3DA150 xwa0 stage
+local Obj55_PlrAbove 3DA178 xbc0 player_y
+local GAPlat_Draw 3DA197 xde0 priority
+local GAPlat_Draw 3DA19A xhl0 sprite
+result Obj54_GetPos xix pos_x
+result Obj54_GetPos xiy pos_y
+local Obj54_GetPos 3DA1B4 xix pos_x
+local SP_StepCounters 3DA2D8,3DA2E0,3DA2EB,3DA2F3 xwa0 counter
+local SP_StepCounters 3DA2D1 xhl0 counter_ptr
+result Obj26_PathPos xix stage_ptr
+local Obj26_PathPos 3DA301,3DA309,3DA315 xwa0 path_pos
+local Obj26_Side1 entry,3DA370 xde0 progress
+local Obj26_SlideLt entry,3DA382 xde0 progress
+local Obj26_SlideUp entry,3DA394 xde0 progress
+local Obj26_SlideRt entry,3DA3A2 xde0 progress
+local Obj26_SetPos entry,3DA3B0,3DA3B3,3DA3BA,3DA3CF,3DA3D2,3DA3D9 xbc0 center
+local Obj26_SetPos 3DA3BD,3DA3C2,3DA3DC,3DA3E1 xwa0 pos
+local Obj26_SetPos2 entry,3DA3F4,3DA3F7,3DA401,3DA406,3DA408,3DA413,3DA416,3DA420,3DA425 xhl0 pos
+result Obj26_SetPos2 xbc0 offset_y
+result Obj26_SetPos2 xiy object
+local Obj43_Main 3DA5D5 t_sub16 dx
+local Obj57_Main 3DA700 t_load8 timer
+local Obj57_Main 3DA6B7 t_sub16 dy
+local Obj56_Main 3DA771 t_sub16 dy
+local Obj28_Load 3DA89F,3DA8AB xwa0 spacing_x
+local Obj28_Load 3DA8BE s2 saved_counters
+local Obj28_Delay 3DA91E t_load8 timer
+local Obj28_Sink 3DA952,3DA967,3DA96C xwa0 sink_y
+local Obj28_Sink 3DA974 t_load8 timer
+local Obj28_BlkSink 3DAA57,3DAA66,3DAA6B xwa0 sink_y
+param Obj28_PushPlr xbc0 sides
+result Obj28_PushPlr xbc0 sides
+param Obj28_PushPlr xde0 flags
+result Obj28_PushPlr xde0 flags
+param Obj28_PushPlr xix pos_x
+result Obj28_PushPlr xix pos_x
+result Obj28_PushPlr xiy pos_y
+local Obj28_PushPlr entry,3DAA8A,3DAA92,3DAAA0 xbc0 sides
+local Obj28_PushPlr entry,3DAA9A,3DAAA0 xde0 flags
+local Obj28_PushPlr 3DAA97,3DAAA0 xiy pos_y
+local Obj28_PushPlr 3DAA9D,3DAAA0 xwa0 body_box
+local Obj2D_Load 3DABA0 xwa0 speed
+local Obj2D_Shoot 3DAC07,3DAC0E xix hitbox_list
+local Obj2D_Shoot 3DAC49 s2 saved_count
+local Obj2D_Shoot 3DAC4A s4 saved_bullet_y
+local Obj2D_Shoot 3DAC58 s6 attributes
+local Obj2D_Shoot 3DAC59 s8 saved_priority
+local Obj2D_Pull 3DAD17,3DAD1E xix hitbox_list
+local Obj2D_Pull 3DAD55 s2 saved_count
+local Obj2D_Pull 3DAD56 s4 saved_bullet_y
+local Obj2D_Pull 3DAD64 s6 attributes
+local Obj2D_Pull 3DAD65 s8 saved_priority
+local Obj2E_Wait 3DAE38 t_load8 timer
+local Obj2E_Arch 3DAE48 xwa0 end_x
+local Obj2E_Arch 3DAE97 s1 saved_count
+local Obj2E_Arch 3DAE98 s3 saved_bullet_x
+local Obj2E_Arch 3DAEBA s5 hit_x
+local Obj2E_Arch 3DAEBB s7 hit_y
+param ShowSPBullet xde0 priority
+local ShowSPBullet 3DAEF8 xde0 sprite_priority
+local ShowSPBullet 3DAEF9 xhl0 sprite
+local ShowSPBullet 3DAF00,3DAF03 xwa0 attributes
+local ShowSPBullet 3DAEF3 s2 saved_priority
+local Obj29_Load 3DAFA2 xwa0 next_state
+local Obj29_Main 3DAFAC,3DAFB3 xwa0 cycle_frame
+local Obj29_Main 3DAFC9,3DAFDA,3DAFE2,3DAFE9 xhl0 frame_entry
+local Obj29_Main 3DAFC4 s1 saved_count
+local Obj29_Main 3DAFE8 s5 saved_phase_x
+local Obj29_Main 3DB032 t_fits16 phase
+local Obj11_Load 3DB0F6 t_load8 timer
+local Obj11_ChkRings 3DB0F6 t_load8 timer
+local Obj11_WaitClear 3DB0F6 t_load8 timer
+local Obj11_Show 3DB0F6 t_load8 timer
+local Obj11_Flicker 3DB118 xhl0 pattern
+local Obj11_Flicker 3DB106 t_load8 timer
+result CanShowSSRing xwa0 ring_count
+local CanShowSSRing entry,3DB16D xwa0 ring_count
+local ContScr_TimeOut 3DB409 t_load8 timer
+local ContScr_Follow 3DB46E,3DB492 xiy character
+local ContScr_ShowCnt 3DB4B2 xwa0 continues
+local Obj2B_Load 3DB75A xbc0 frames
+local Obj2B_Wait 3DB78A t_load8 timer
+local Obj2C_Load 3DB7FE t_fits8 facing
+local Obj2C_Main 3DB83A,3DB83E,3DB845 xwa0 step
+local Obj2C_Main 3DB83A t_add8 raw_step
+local NameEnt_Main 3DC460,3DC54C xwa0 page
+local NameEnt_RunPg0 3DC75D,3DC7D2 xiy parent
+local NameEnt_RunPg1 3DC879,3DC8EE xiy parent
+local NameEnt_RunABC 3DC995,3DCA0A xiy parent
+local NameEnt_RunDel 3DCAB1,3DCB26 xiy parent
+local NameEnt_RunEnd 3DCBCD,3DCC42 xiy parent
+local NameEnt_KeyEnd2 3DCCDE xiy parent
+local NameEnt_KeyDel2 3DCD7A xiy parent
+local NameEnt_KeyCur 3DCE5A,3DCE61 xhl0 key_x_table
+param NameEnt_DrawCur xhl0 sprite
+result NameEnt_DrawCur xhl0 sprite
+param NameEnt_DrawCur xix cursor_x
+result NameEnt_DrawCur xix cursor_x
+param NameEnt_DrawCur xiy cursor_y
+result NameEnt_DrawCur xiy cursor_y
+result NameEnt_ClrCams xbc0 max_y
+result NameEnt_ClrCams xde0 min_y
+result NameEnt_ClrCams xix cam_x
+local NameEnt_ClrCams 3DCEDF,3DCEF7 xix cam_x
+local NameEnt_ClrCams 3DCEE1,3DCEF9 xiy cam_y
+local NameEnt_ClrCams 3DCED5,3DCEDB,3DCEED,3DCEF3 xbc0 max_y
+local NameEnt_ClrCams 3DCED7,3DCEDB,3DCEEF,3DCEF3 xde0 min_y
+local NameEnt_ClrCams 3DCED1,3DCEDB,3DCEE9,3DCEF3 xix min_x
+local NameEnt_ClrCams 3DCED3,3DCEDB,3DCEEB,3DCEF3 xiy max_x
+local Obj10_Main 3DCF43,3DCF4E,3DCF53,3DCF85 xhl0 cell
+local Obj10_Main 3DCF74,3DCF80 s4 next_cell
+local Obj10_Burst 3DD050 t_load8 timer
+local Obj10_Free 3DD181 t_load8 animal_delay
+local Obj10_Free 3DD19F t_load8 clear_delay
+local Obj10_RndDelay 3DD1E0 xwa0 rnd
+local Obj10_AddAnimal 3DD1EE s1 saved_delay
+local Obj10_PartWait 3DD2DD t_load8 delay
+local Obj10_AnmlHop 3DD328 t_load8 timer
+local Obj10_PartFade 3DD34B t_trunc8 timer
+local TrlShct_Main 3DD4D3 xwa0 act_index
+local TrlShct_Main 3DD4DB s1 saved_act_index
+local TrlShct_Leave 3DD56E,3DD576 xwa0 next_room
+local YesNo_NoWait 3DD626 t_load8 timer
+local YesNo_ShowPick 3DD65B xix layout
+local YesNo_ShowPick 3DD655,3DD65E,3DD663,3DD666 xwa0 entry
+param AddYesNoMenu xhl0 layout
+param AddYesNoMenu xbc0 answer
+result AddYesNoMenu xbc0 answer
+result AddYesNoMenu xiy menu
+local AddYesNoMenu entry xbc0 first_answer
+local AddYesNoMenu 3DD6E0 xbc0 cursor_answer
+local AddYesNoMenu 3DD6D3 xiy menu
+local AddYesNoMenu 3DD6CB s3 saved_first_answer
+local AddYesNoMenu 3DD6CD s7 saved_layout
+local DataRst_Wait 3DD972 t_load8 timer
+local TlsPln_ChkStand 3DDDEF xwa0 next_state
+local TlsPln_ToEnd 3DDE29 s2 saved_min_x
+local TlsPln_ToEnd 3DDE2A s4 saved_max_x
+result TlsPln_Dip xwa0 step
+result TlsPln_Dip xde0 limit
+local TlsPln_Dip 3DDE7D,3DDE86 xde0 limit
+local TlsPln_Dip 3DDE7A,3DDE84,3DDE8C xwa0 step
+local TlsPln_Steer 3DDEBB,3DDECA xwa0 speed_y
+param TlsPln_Solid xbc0 sides
+result TlsPln_Solid xbc0 sides
+param TlsPln_Solid xde0 flags
+result TlsPln_Solid xde0 flags
+param TlsPln_Solid xix pos_x
+result TlsPln_Solid xix pos_x
+result TlsPln_Solid xiy pos_y
+local TlsPln_Solid entry,3DDF04,3DDF06 xde0 flags
+local TlsPln_Solid 3DDEFB,3DDF06 xiy pos_y
+local TlsPln_Solid 3DDF01,3DDF06 xwa0 body_box
+local TlsPln_CSLoad 3DDF8E xwa0 next_state
+local Obj31_Load 3DE073,3DE07D xwa0 speed_y
+local Obj31_Wait 3DE0A8 t_trunc16 player_x
+local Obj31_Delay 3DE0F5 t_load8 timer
+local Obj31_Step 3DE152 t_sub16 travel_left
+local Need50_MsgWait 3DE26D t_load8 timer
+param Need50_ChkX xwa0 slide_x
+local Obj32_Load 3DE2ED xwa0 options
+local Obj32_Main 3DE3A0 xhl0 options
+local Obj32_Main 3DE3B6 t_load8 range_end
+local Obj32_Main 3DE363 t_trunc16 player_x
+result GetPlrSpdAngle xwa0 angle
+param GetPlrSpdAngle xix speed_x
+result GetPlrSpdAngle xix speed_x
+result GetPlrSpdAngle xiy speed_y
+local GetPlrSpdAngle 3DE40B xbc0 player_speed_y
+local GetPlrSpdAngle 3DE411,3DE413 xiy speed_y
+local GetAngleToPlr 3DE418 xbc0 player_y
+local GetAngleToPlr 3DE422,3DE426 xix dist_x
+local GetAngleToPlr 3DE424,3DE426 xiy dist_y
+param CalcBumpSpd xiy push_speed
+local CalcBumpSpd 3DE442 xbc0 bounce_y
+local CalcBumpSpd 3DE437 s1 saved_face_angle
+local CalcBumpSpd 3DE438 s3 saved_push_speed
+local CalcBumpSpd 3DE452 s4 half_bounce
+local Obj33_Main 3DE530 t_fits8 timer
+local Obj33_Bounce 3DE571,3DE576,3DE57D xhl0 side_entry
+local Obj33_Bounce 3DE5DD,3DE5E3,3DE5E9 xwa0 wobble_entry
+local Obj33_Bounce 3DE59C,3DE5AB s4 next_entry
+result Obj33_CornerAng xde0 corner_entry
+param Obj33_CornerAng xix dist_x
+result Obj33_CornerAng xix dist_x
+local Obj33_CornerAng entry xwa0 corner
+local Obj33_CornerAng entry,3DE609,3DE60E,3DE614,3DE61A xix dist_x
+local Obj33_CornerAng 3DE5FE,3DE603,3DE609 xde0 corner_entry
+local Obj33_CornerAng 3DE617,3DE61A xiy dist_y
+local Obj33_CornerAng 3DE61A xwa0 angle
+param Obj33_Wobble xwa0 shake
+result Obj33_Wobble xwa0 shake
+param Obj33_Wobble xbc0 step
+result Obj33_Wobble xbc0 step
+local Obj33_Wobble entry,3DE629 xwa0 shake
+local Obj33_Wobble entry,3DE625 xbc0 step
+local Top5Upd_MarkRun 3DEB78,3DEBA1,3DEBBD xwa0 count
+local Top5Upd_MarkRun 3DEB82 xiy parent
+local Top5Upd_MarkRun 3DEB7F,3DEBA2 s1 saved_count
+local Obj34_Main 3DEC54 s1 saved_angle
+local Obj34_Main 3DEC35 s4 player_pos
+local Obj34_Hit 3DECA6 t_load8 anim_timer
+local Obj34_Hit 3DEC97 t_fits8 box_timer
+local ShowPtsSprite 3DF11A xiy parent
+local Obj39_WalkToPlr 3DF2A4,3DF2AC xwa0 dist_x
+local Obj39_WalkToPlr 3DF2A4 t_sub16 delta_x
+local Obj3A_Load 3DF348 xwa0 swim_time
+local Obj3A_TurnWait 3DF37E t_load8 timer
+local Obj3A_Swim 3DF3C5 t_load8 timer
+local Obj3A_Pause 3DF3D8 t_load8 timer
+param ChkPlrInFront xhl0 distance
+param ChkPlrInFront xde0 height
+result ChkPlrInFront xde0 height
+local ChkPlrInFront entry xde0 height
+local ChkPlrInFront 3DF3FA xhl0 max_dist
+local ChkPlrInFront 3DF3F3 s2 saved_distance
+local ChkPlrInFront 3DF3F4 s4 saved_height
+local ChkPlrInFront 3DF406 t_fits16 full_height
+local ChkPlrInFront 3DF413 t_trunc16 player_x
+local Obj3B_Swoop 3DF504 t_load8 timer
+local Obj3B_Rest 3DF517 t_load8 rest_timer
+local Obj3B_Rest 3DF51F t_load8 swoops_left
+local Obj3B_FacePlr 3DF54E,3DF552 xbc0 sprite_flags
+local Obj3B_FacePlr 3DF547 xwa0 player_x
+local Obj3C_InitBub 3DF64F xix spout_x
+local Obj3C_InitBub 3DF64C xiy spout
+local Obj3F_Rise 3DF80A,3DF81A xwa0 step_frame
+local Obj3F_Rise 3DF81F t_load8 rise_timer
+local Obj3F_Crumble 3DF8D3 xhl0 sprite
+local Obj3F_Crumble 3DF8D7,3DF8DD,3DF8E4,3DF8ED xwa0 offset_x
+local Obj3F_Crumble 3DF8F7,3DF8FA xde0 heights
+local Obj3F_Crumble 3DF906 s9 saved_flags
+local Obj3F_Crumble 3DF8C7 s2 count_and_flags
+local Obj3F_Crumble 3DF8DF s8 spread
+local Obj3F_Crumble 3DF8D6 s6 next_piece
+local Obj3F_Crumble 3DF908 sD saved_sprite
+local Obj3F_Crumble 3DF925 t_load8 timer
+local Obj3F_PiecesRun 3DF959,3DF96F xwa0 pieces_left
+local r13_Conn_Leave 3DFD6D t_load8 timer
+local Obj41_WaitPlr 3E03B2 t_sub16 distance_x
+local Obj40_Main 3E056D t_sub16 wake_distance
+local Obj40_Main 3E058A t_sub16 open_distance
+param Obj49_DrawPcs xbc0 count_and_frame
+result Obj49_DrawPcs xbc0 count_and_frame
+local Obj49_DrawPcs entry,3E06FD,3E06FF,3E0708,3E070C,3E0753,3E0760,3E0767,3E0772 xbc0 count_and_frame
+local Obj49_DrawPcs 3E0748,3E0757 xhl0 sprite
+local Obj49_DrawPcs 3E0728,3E072C xwa0 fall
+local Obj49_DrawPcs 3E06F0,3E0720,3E0765,3E076E xhl0 delays
+local Obj49_DrawPcs 3E075A,3E0760 xwa0 attributes
+local Obj49_DrawPcs 3E0702 s2 kept_count_frame
+local Obj49_DrawPcs 3E073D sA saved_delays
+local Obj49_DrawPcs 3E074B sE saved_sprites
+local Obj49_DrawPcs 3E0752 s12 saved_sprite
+local Obj49_DrawPcs 3E0708 t_sub8 piece_frame
+local Obj4F_Main 3E08E3 xwa0 offset_entry
+local Obj53_Load 3E0B24 xwa0 way_speeds
+local Obj53_Load 3E0B0F,3E0B12,3E0B15 xhl0 way
+local Obj53_Load 3E0B56 t_load8 shoot_timer
+local Obj53_Load 3E0B66 t_load8 hold_timer
+local Obj53_Load 3E0B8A t_load8 return_timer
+local Obj53_Load 3E0B03 t_trunc16 turn
+local Obj53_Wait 3E0B24 xwa0 way_speeds
+local Obj53_Wait 3E0B0F,3E0B12,3E0B15 xhl0 way
+local Obj53_Wait 3E0B56 t_load8 shoot_timer
+local Obj53_Wait 3E0B66 t_load8 hold_timer
+local Obj53_Wait 3E0B8A t_load8 return_timer
+local Obj53_Wait 3E0B03 t_trunc16 turn
+local Obj53_Shoot 3E0B24 xwa0 way_speeds
+local Obj53_Shoot 3E0B0F,3E0B12,3E0B15 xhl0 way
+local Obj53_Shoot 3E0B56 t_load8 shoot_timer
+local Obj53_Shoot 3E0B66 t_load8 hold_timer
+local Obj53_Shoot 3E0B8A t_load8 return_timer
+local Obj53_Shoot 3E0B03 t_trunc16 turn
+local Obj53_Hold 3E0B24 xwa0 way_speeds
+local Obj53_Hold 3E0B0F,3E0B12,3E0B15 xhl0 way
+local Obj53_Hold 3E0B56 t_load8 shoot_timer
+local Obj53_Hold 3E0B66 t_load8 hold_timer
+local Obj53_Hold 3E0B8A t_load8 return_timer
+local Obj53_Hold 3E0B03 t_trunc16 turn
+local Obj53_Return 3E0B24 xwa0 way_speeds
+local Obj53_Return 3E0B0F,3E0B12,3E0B15 xhl0 way
+local Obj53_Return 3E0B56 t_load8 shoot_timer
+local Obj53_Return 3E0B66 t_load8 hold_timer
+local Obj53_Return 3E0B8A t_load8 return_timer
+local Obj53_Return 3E0B03 t_trunc16 turn
+local GA_CycleTimer 3E0BB5,3E0BBD xwa0 cycle_timer
+local Obj62_Load 3E0C44,3E0C50 xwa0 sprite_flags
+local Obj62_Load 3E0C1B,3E0C2B xbc0 walk_speed
+local Obj62_Walk 3E0CAD t_load8 walk_timer
+local Obj62_PrepClaw 3E0CD1 t_load8 timer
+local Obj62_ClawExt 3E0D0A t_load8 timer
+local Obj62_ClawHold 3E0D22 t_load8 timer
+local Obj62_Frame 3E0DA6 s2 saved_pos_x
+local Obj62_Frame 3E0DA7 s6 saved_claw_x
+local Obj63_Load 3E0E9C,3E0EA8 xwa0 sprite_flags
+local Slider_Blades 3E0EFF xix slicer_x
+local Slider_Blades 3E0EFC xiy slicer
+local Slider_Blades 3E0F4A xwa0 next_state
+local Obj63_BladeHome 3E0F58,3E0F5E xbc0 angle_and_step
+local Obj63_BladeHome 3E0F7F t_load8 home_timer
+local Obj64_Chase 3E1120 t_load8 chase_timer
+local Obj64_Explode 3E1140 t_load8 flash_timer
+local Obj5A_Load_5A 3E13DC,3E13E5 xwa0 move_speed
+local Obj5A_Load_5A 3E13B6 xiy switch_object
+local Obj5A_PlatWait 3E1445 xwa0 start_delay
+local Obj5A_PlatDelay 3E145B t_load8 delay_timer
+local Obj5A_PlatMove 3E1479 t_load8 move_timer
+local Obj5A_PlatHold 3E14B0 t_load8 hold_timer
+result Obj5A_PlatSolid xiy switch_object
+local Obj5A_PlatSolid 3E14F7,3E1501 xiy switch_object
+local Obj5A_PlatSolid 3E14CE,3E14EB xiy pos_y
+local Obj5A_Load_5B 3E150B xiy switch_object
+local Obj5A_PlatDraw 3E157D s2 saved_pos_x
+local r19_ResSonic 3E193B s2 first_palette
+local r19_GetMapIdx 3E1988 xhl0 index_table
+local ActClr_DuelEnd 3E1ABB t_load8 timer
+local Obj5C_Main 3E1B62 xbc0 centre_y
+local Obj5C_Main 3E1B12,3E1B2D s2 end_x
+local Obj5C_Main 3E1B13,3E1B2E s4 end_y
+local Obj5D_Load 3E1CA7,3E1D6E xwa0 centre_x
+local Obj5D_Load 3E1C13,3E1C1D,3E1C27,3E1C7B,3E1CEC,3E1D42 xwa0 distance
+local Obj5D_Straight1 3E1E4B t_sub16 offset_y
+local Obj5D_PlatSt1 3E1EBA t_sub16 offset_y
+local Obj5D_End1 3E1F07 xbc0 centre_y
+local Obj5D_PlatEnd1 3E1FBA xbc0 centre_y
+local Obj5D_Straight2 3E205D t_sub16 offset_y
+local Obj5D_PlatSt2 3E20CC t_sub16 offset_y
+local Obj5D_End2 3E2119 xbc0 centre_y
+local Obj5D_PlatEnd2 3E21CC xbc0 centre_y
+local RngDuel_RingArc 3E25ED,3E2649,3E26A7,3E2703 s2 saved_radius
+local RngDuel_SndLoop 3E28FA t_load8 timer
+result ShowRingSprite xde0 sprite_base
+result ShowRingSprite xhl0 sprite
+local ShowRingSprite 3E2910 xde0 sprite_base
+local ShowRingSprite 3E290D,3E2918 xwa0 attributes
+local Obj67_Main 3E29C1 s6 attributes
+local Obj67_Main 3E29C0 s4 sprite
+local Obj68_Load 3E2A0C s1 box_width
+local Obj68_Main 3E2A75 t_load8 end_frame
+local Obj68_Draw 3E2AB4 s1 spikes_left
+local Obj68_Draw 3E2AC0 s7 screen_y
+local Obj68_Draw 3E2AC1 s9 screen_x
+local Obj68_Draw 3E2AB6 s5 sprite
+local Obj68_Cycle 3E2B17,3E2B1E xwa0 cycle_frame
+local SetObjScrX 3E2CFA,3E2D00 xix screen_x
+local ABPropPlfrm_H 3E2F26 xde0 sprite_base
+local ABPropPlfrm_H 3E2F25 xhl0 sprite
+local ABPropPlfrm_H 3E2F2D,3E2F3B xde0 sprite_flags
+local ABPropPlfrm_H 3E2F0C s2 saved_timer
+local ABPropPlfrm_H 3E2F1F s8 attributes
+local ABPropPlfrm_H 3E2F1E s6 kept_sprite
+local ABPropPlfrm_V 3E2F5B xde0 sprite_base
+local ABPropPlfrm_V 3E2F5A xhl0 sprite
+local ABPropPlfrm_V 3E2F59,3E2F5E xwa0 attributes
+local ABPropPlfrm_V 3E2F41 s2 saved_timer
+local ABPropPlfrm_V 3E2F54 s8 kept_attributes
+local ABPropPlfrm_V 3E2F53 s6 kept_sprite
+local ABPropPlfrm_D 3E2F82 xde0 sprite_base
+local ABPropPlfrm_D 3E2F81 xhl0 sprite
+local ABPropPlfrm_D 3E2F80,3E2F85 xwa0 attributes
+local ABPropPlfrm_D 3E2F64 s2 saved_timer
+local ABPropPlfrm_D 3E2F7B s8 kept_attributes
+local ABPropPlfrm_D 3E2F7A s6 kept_sprite
+local Obj_OscInit 3E301A,3E3024,3E302C xwa0 step_x
+local Obj_OscMove 3E3055,3E3068,3E3071 xwa0 swing
+local Obj_OscMove 3E3047 xwa0 swing_length
+local Obj_OscMove 3E30C2 xwa0 moved_pos
+local Obj_OscMove 3E30AA s4 saved_pos
+local Obj_OscLoad_SP 3E30D0 xwa0 second_timer
+local CC_CycleTimer 3E310D,3E3115 xwa0 cycle_timer
+local dbm_DirectCurD 3E333F xiy menu
+local dbm_DirectCurD 3E3342,3E3345 xde0 choice
+local Boss4_PanelInit 3E3372 xiy silver_sonic
+local Boss4_PanelWait 3E33A3 t_load8 timer
+local Boss4_PanelRise 3E33C2 t_load8 timer
+local Boss4_PanelHold 3E33D7 t_load8 timer
+local Boss4_PanelDone 3E33FD t_load8 timer
+local Boss4_PanelBrk 3E3427,3E342C xwa0 pieces_left
+local Boss4_FleeDbr 3E3470 s4 debris
+local Boss4_FleeDbr 3E3483 t_load8 pieces_left
+local Boss4_ExplSpawn 3E34AA t_load8 delay_timer
+local Boss4_ExplSpawn 3E34DE t_load8 explosions_left
+local Boss4_Debris 3E3571 t_trunc8 flicker_timer
+local Boss6_DebrisTmr 3E359B t_load8 timer
+param Boss4_DbrPhys xde0 slowdown
+result Boss4_DbrPhys xde0 slowdown
+local Boss4_DbrPhys entry xbc0 gravity
+local Boss4_DbrPhys entry,3E3655 xde0 slowdown
+local SetDebrisShape 3E366E xhl0 shape_entry
+local SetDebrisShape 3E3661 xwa0 random_value
+result TitleMenu_Curs xde0 sprite_base
+result TitleMenu_Curs xhl0 sprite
+local TitleMenu_Curs 3E39A8 xde0 sprite_base
+local TitleMenu_Curs 3E3987 s4 line_ys
+result ShowPressA_Text xde0 sprite_base
+result ShowPressA_Text xhl0 sprite
+local ShowPressA_Text 3E39C0 xde0 sprite_base
+local ShowPressA_Text 3E39BD,3E39C8 xwa0 attributes
+result ChkObjInView xde0 p_offset
+result ChkObjInView xix p_camera_x
+local ChkObjInView 3E3C7B,3E3C86 xde0 offset
+local ChkObjInView 3E3C74 xix camera_x
+local ChkObjInView 3E3C74 xiy camera_y
+local Obj75_PartInit 3E3CC0 xiy turret
+local Obj76_Load 3E3DD5,3E3DDD xwa0 run_length
+local Obj76_Hidden 3E3E01 t_load16 timer
+local Obj76_Appear 3E3E2B t_load8 timer
+local Obj76_Move 3E3E54 t_load16 timer
+local Obj76_Vanish 3E3E78 t_load8 timer
+local Obj76_Solid 3E3E9C s2 saved_pos_y
+local AB_CycleTimer 3E3F87,3E3F8F,3E40DF,3E40E7 xwa0 cycle_frame
+local AB_CycleTimer 3E3F68,3E3F74,3E3F80 xhl0 counter_address
+local Obj79_GetFrame 3E40B6,3E40BF xwa0 cycle_frame
+local Obj79_GetFrame 3E40C3,3E40C8,3E40CD,3E40D1 xhl0 entry
+local Obj79_GetFrame 3E40C8 t_load16 limit
+local CopyPalTileSet 3E4223 s2 next_tile
+local CopyPalTileSet 3E41F7,3E4214 s4 read_pos
+local CopyPalTileSet 3E4237 s6 map_read_pos
+local PuzzView_Redraw 3E43D1 t_load8 timer
+local PuzzView_Wait 3E43F4 t_load8 timer
+local PuzzView_Init2 3E4401,3E4406 xix palette_list
+local PuzzView_ToBld 3E4473 t_load8 timer
+local PuzzView_ShowWt 3E449F t_load8 timer
+param PuzzView_Step xbc0 step
+local PuzzView_Step 3E44FA,3E4500,3E4507 xwa0 picture
+local PuzzView_DrwPic 3E451A,3E4523 s1 picture
+param PuzzView_PicGfx xwa0 picture
+local PuzzView_PicGfx 3E4579 xwa0 bank
+local PuzzView_PicGfx 3E458C,3E458D,3E4590,3E45A6 xhl0 entry
+local PuzzView_PicGfx 3E457C,3E4596 s4 saved_entry
+local PuzzView_GetPic entry,3E45B4 xwa0 picture
+local PuzzView_GetPic 3E45CA xhl0 entry
+local PuzzView_PicSpr 3E45CD s1 picture
+local PuzzView_PicSpr 3E45F5 s8 saved_read_pos
+param PuzzView_SprDat xwa0 picture
+result PuzzView_SprDat xhl0 entry
+result PuzzView_SprDat xiy sprite_data
+local PuzzView_SprDat 3E462F,3E4634 xhl0 entry
+local ContSel_Draw 3E4BA4 s1 table_offset
+local ContSel_Run 3E4D23,3E4D7A,3E4DA6,3E4DD8 xde0 level
+result ContSel_Flash xbc0 map_address
+result ContSel_Flash xde0 palette
+local ContSel_Flash 3E4E91,3E4E9A,3E4EA5,3E4EB0,3E4EB9,3E4EC4 xbc0 map_address
+local ContSel_Flash 3E4EA1,3E4EA5,3E4EC0,3E4EC4 xde0 palette
+local ContSel_Flash 3E4E96,3E4E9F,3E4EA3,3E4EA5,3E4EB5,3E4EBE,3E4EC2,3E4EC4 xwa0 block_size
+local ContSel_ZoneRun 3E4EDB xiy parent
+local ContSel_LblRun 3E4F13 xiy parent
+local ContSel_CurRun 3E4FDC xde0 parent
+local ContSel_CurRun 3E4F98 t_load8 timer
+local ContSel_BlnkRun 3E5024 t_load8 timer
+result RoomMenu_Init xix min_x
+result RoomMenu_Init xiy max_x
+local RoomMenu_Init entry xbc0 back_target
+local RoomMenu_Init entry xde0 no_animation
+local RoomMenu_Init 3E507B,3E507F,3E5089,3E508D xbc0 max_y
+local RoomMenu_Init 3E507D,3E507F,3E508B,3E508D xde0 min_y
+local RoomMenu_Init 3E5077,3E507F,3E5085,3E508D xix min_x
+local RoomMenu_Init 3E5079,3E507F,3E5087,3E508D xiy max_x
+local DoRoomSelection 3E5140 s4 saved_button
+param SetPalList_IX3 xix button
+local SetPalList_IX3 3E51B9 s4 saved_button
+param SetPalList_IX0 xix button
+local SetPalList_IX0 3E51C3 s4 saved_button
+result RoomMenu_GetBtn xhl0 entry
+result RoomMenu_GetBtn xix button
+local RoomMenu_GetBtn 3E51D5,3E51D8 xhl0 entry
+local Boss5_EggThink 3E521B t_load8 timer
+local Boss5_EggSurpr 3E5239 t_load8 timer
+local Boss6_EggUp 3E5312,3E531B xwa0 stop_x
+local Boss6_EggHit 3E53C5 s2 saved_pos_x
+local Boss6_EggShake 3E544D t_load8 timer
+local Boss6_EggPart 3E54C5 xiy eggman
+result Boss6_EggBob xwa0 pos_y
+result Boss6_EggBob xbc0 bob_offset
+local Boss6_EggBob 3E54DE xwa0 phase
+local Boss6_EggBob 3E54FC xwa0 pos_y
+local AllClear_Init 3E56D3,3E56DF,3E5708 xwa0 emerald
+local AllClear_Init 3E56F2,3E56F4 xde0 pal_offset
+local AllClear_Init 3E56D5 s1 saved_emerald
+local AllClear_EmrRun 3E579A,3E57AD s2 saved_x
+local AllClear_EmrRun 3E579B,3E57AE s4 saved_y
+local SndTest_Keys 3E5C32 t_load16 song_timer
+local SndTest_Press 3E5DD7 xwa0 song
+local SndTest_Press 3E5DEE xwa0 song_index
+local SndTest_CurRun 3E5EEF xiy parent
+local SndTest_CharRun 3E5F5C xiy parent
+local SndTest_CharRun 3E5F89 t_load8 timer_1
+local SndTest_CharRun 3E5F6C t_load8 timer_2
+local SndTest_CharRun 3E5FDF t_load8 timer_3
+local SndTest_CharRun 3E5FC5 t_load8 timer_4
+local SndTest_CharRun 3E5FAA t_load8 timer_5
+local BadEnd_Fall 3E696F t_load8 draw_timer
+local BadEnd_Fall 3E69B6 t_load8 explode_timer
+local BadEnd_ExplWin 3E6A45 t_load8 timer
+local Credits_SlideIn 3E6BF0 t_load8 bob_timer
+local Credits_Roll 3E6D53,3E6D5F,3E6D62,3E6D82,3E6D90 xwa0 line
+local Credits_Roll 3E6D56,3E6D5C xbc0 line_bit
+local Credits_Roll 3E6D55,3E6D63 s1 saved_line
+local Credits_Roll 3E6C8B t_load8 bob_timer
+local Credits_Roll 3E6D9A t_load16 roll_timer
+local Credits_SlidOut 3E6DA7 t_load8 bob_timer
+local Credits_CongWt 3E6E60 t_load8 timer
+local Credits_Blink 3E6F25 xwa0 map_offset
+local Credits_Blink 3E6F2E,3E6F35 xhl0 map_list
+local Credits_Blink 3E6F11 t_load8 pose_timer
+local Credits_Blink 3E6F16 t_load8 blink_timer
+local Credits_End 3E6F73 t_load8 timer
+local TitleAnim_Scrl 3E7AA9 t_load8 timer
+local TitleAnim_Frame 3E7C0E t_load8 timer
+local Boss6_SupRise 3E7EC9 t_mul8 shift
+local Boss6_SupHover 3E7F0D t_load8 timer
+local Boss6_SupReady 3E7F31 t_load8 timer
+local Boss6_SupBob 3E7F7B xwa0 phase
+local Boss6_SupBob 3E7F91 xbc0 bob_offset
+local Boss6_SupFlash 3E7FA0,3E7FA8,3E7FAA xde0 pal_pair
+result Boss6_SupSetPal xbc0 slot
+param Boss6_SupSetPal xde0 pal_pair
+result Boss6_SupSetPal xde0 pal_pair
+local Boss6_SupSetPal entry xde0 pal_pair
+local Boss6_SupSetPal 3E7FC0,3E7FC2,3E7FD3,3E7FD5 xbc0 slot
+local Boss6_SupSetPal 3E7FC6 xde0 entry
+local Boss6_SupSetPal 3E7FC9 s2 second_pal
+local Boss6_SupSetPal 3E7FB6 s6 first_pal
+local Boss6_SupSetPal 3E7FB5 s4 saved_entry
+local CSIntro_Frame 3E8154 t_load8 timer
+local CSIntro_End 3E818B t_load8 timer
+local CSIntro_PalCyc 3E82EA t_load8 timer
+local Obj51_Load 3E8372 xwa0 count
+local Obj51_Pause 3E83D9 t_load8 timer
+param DoCrusherSprite xix crusher_x
+result DoCrusherSprite xix crusher_x
+param DoCrusherSprite xiy crusher_y
+result DoCrusherSprite xiy crusher_y
+local DoCrusherSprite entry,3E8461,3E846B,3E8478,3E847D,3E8480,3E8487 xix crusher_x
+local DoCrusherSprite 3E844E,3E8459,3E847C xhl0 sprite
+local DoCrusherSprite 3E8472,3E8478 xwa0 sprite_attr
+local DoCrusherSprite 3E8464 s1 count
+local DoCrusherSprite 3E8466 s3 saved_x
+local DoCrusherSprite 3E8467 s7 saved_sprite
+result Obj51_OffScrn xbc0 margin_y
+result Obj51_OffScrn xde0 pos_x
+result Obj51_OffScrn xhl0 pos_y
+local Obj51_OffScrn 3E8494,3E84A7 xbc0 margin_y
+local Obj51_OffScrn 3E849D,3E84A7 xde0 pos_x
+param SlideBands_In xbc0 speed
+result SlideBands_In xbc0 speed
+result SlideBands_In xix band
+local SlideBands_In entry,3E84E2 xbc0 speed
+local SlideBands_In 3E84C4,3E8502 xix band
+result SlideBands_Out xix band
+local SlideBands_Out 3E850D,3E8542 xix band
+local ScrlBands_Int 3E8589 xhl0 band
+local PlaySound 3F18BA s7 command
+local PlaySound 3F18D1 s9 kept_command
+local PlaySound 3F1883 s2 sound
+local PlaySound 3F18D0 s8 saved_sr
+local PlaySound 3F18C9 t_load8 read_pos
+local PlaySound 3F18C9 t_trunc8 next_pos
+local ProcessSndQueue 3F1909,3F1913 xwa0 comm_value
+local WriteZ80CmdWait 3F1950 t_reg32 tries
+local CalcSoundGroup entry,3F1988 xwa0 group
+local LoadSoundGroup 3F1A71,3F1A77 xbc0 count
+local LoadSoundGroup 3F1B17 xbc0 raw_size
+local LoadSoundGroup 3F1B0D xde0 head_size
+local LoadSoundGroup 3F1A67,3F1A74,3F1ADB,3F1B05 xix seq_id_ptr
+local LoadSoundGroup 3F1AE0 xiy seq_count_addr
+local LoadSoundGroup 3F1A23 s20 saved_flags
+param WriteSndQueue xwa0 command
+result WriteSndQueue xwa0 command
+local WriteSndQueue entry,3F1B96,3F1B9D,3F1BA4 xwa0 command
+local WriteSndQueue 3F1B93 s2 saved_command
+local WriteSndQueue 3F1B8F t_trunc8 kind
+local CalcZ80SndCmdID 3F1BF8,3F1BFE xbc0 remaining
+local CalcZ80SndCmdID 3F1BE0,3F1BE8,3F1BF0 xde0 priority
+param CopyZ80Data xbc0 count
+result CopyZ80Data xbc0 count
+result CopyZ80Data xde0 dest
+param CopyZ80Data xhl0 source
+result CopyZ80Data xhl0 source
+local CopyZ80Data entry,3F1C1E xbc0 count
+local CopyZ80Data 3F1C19,3F1C1E xde0 dest
+param SetZ80DestAddr xde0 dest
+local RefreshZ80Timer entry,3F1C3F,3F1C4A xwa0 period
+local RefreshZ80Timer 3F1C53 xwa0 kept_period
+local RefreshZ80Timer 3F1C26 s4 saved_period
+result LoadSoundDriver xhl0 source
+local LoadSoundDriver 3F1C55,3F1C77,3F1C7A xde0 dest
+local WaitForZ80Tick 3F1CA4 t_reg32 tries
+local SerialCommInit 3F1CD9 t_zext32 copy_size
+local SerialComm_Int 3F1CE2 xbc0 old_state
+local Serial_RecvData 3F1D03 t_and8 error_bits
+local SYSTEM_CALL 3F1D40 s2 saved_sr
+local WAVE_OUT entry,3F1D64,3F1D6D xwa3 timer_index
+param WAVE_OUT xhl3 sample
+local WAVE_OUT 3F1D84,3F1D92,3F1D9A,3F1DA2,3F1DC7,3F1DCE xde3 reg_addr
+local WAVE_OUT 3F1D5D s2 saved_sr
+local DoDACStream 3F1E33 xwa0 sample_byte
+local DoDACStream 3F1E2F,3F1E33 xhl0 data_ptr
+local DoDACStream 3F1E50 xiy stop_setup
+local StopDACStream 3F1EA9 xde3 timer_bit
+local StopDACStream 3F1EC7,3F1EE2 xde3 reg_addr
+local StopDACStream 3F1ECF sB table_offset
+local WRITE_FLASH_RAM entry,3F1F3B xde3 dest
+param WRITE_FLASH_RAM xhl3 source
+local WRITE_FLASH_RAM 3F1F57 xhl3 src
+local WRITE_FLASH_RAM 3F1F0B s2 saved_sr
+local WRITE_FLASH_RAM 3F1F44 s1B saved_dest
+local WRITE_FLASH_RAM 3F1F45 s1F saved_source
+local FlashWriteData entry,3F1F8E,3F1FA2 xbc3 count
+local FlashWriteData entry,3F1F9B xde3 dest
+local FlashWriteData entry,3F1F93 xhl3 source
+param FlashWriteData xix chip_base
+local FlashWriteData 3F1F96 xiy poll_count
+param FlashWriteByte xde3 dest
+param FlashWriteByte xix chip_base
+local FlashWriteByte entry,3F1FD7 xiy poll_count
+local CLR_FLASH_RAM 3F202F xbc3 code_size
+local CLR_FLASH_RAM 3F1FEC s2 saved_sr
+local CLR_FLASH_RAM 3F2023 s1E block_addr
+param FlashGetBlkAddr xbc3 block
+param FlashGetBlkAddr xde3 chip
+param FlashGetBlkAddr xix chip_base
+local FlashGetBlkAddr 3F2082 xde3 block_addr
+local FlashEraseBlk entry,3F21E2 xwa3 status
+param FlashEraseBlk xde3 block_addr
+param FlashEraseBlk xix chip_base
+local FlashEraseBlk entry,3F21CF xiy poll_count
+local INT_LV_SET 3F226D xwa3 reg_value
+local INT_LV_SET 3F225D xiy level_reg
+local INT_LV_SET 3F222C s2 saved_sr
+result CalcIntLvlBits xde3 mask
+local CalcIntLvlBits 3F2292,3F2295 xde3 mask
+local Bios_ClockGear FF1067 xhl3 int_level
+result Bios_IntLvSet xwa3 reg_value
+local Bios_IntLvSet FF125C xwa3 reg_value
+local Bios_IntLvSet FF122F,FF1239 xde3 level
+local Bios_IntLvSet FF123D xde3 mask
+result Bios_IntLvHalf xde3 mask
+local Bios_IntLvHalf FF127E,FF1281 xde3 mask
+param Bios_RTCGet xhl3 buffer
+local Bios_RTCGet FF1442 xbc3 first_second
+local Bios_RTCGet FF1445,FF144D xwa3 year
+local Bios_RTCGet FF1452,FF145A,FF1460,FF1468,FF146E,FF1476 xwa3 reading
+local Bios_ReadBatt FF1E7A s2 saved_sr
+local Bios_Z80Int FF228F xwa0 period
+local Bios_ReadJoypad FF26FF t_load8 previous
+local Bios_SysCallInt entry xwa3 call_number
+local sub_FF2B26 FF2B29 t_load8 previous
+local sub_FF2B26 FF2B42 t_load8 count
+local Bios_ComInit FF2BDC xwa3 tx_vector
+local Bios_ComTxNext FF2C27,FF2C2F xwa3 send_index
+local Bios_ComRxByte FF2C50 t_and8 error_bits
+result Bios_ComMakeDat xwa3 status
+local Bios_ComMakeDat FF2CA8,FF2CAE xwa3 status
+result Bios_ComGetDat xwa3 status
+local Bios_ComGetDat FF2CE5,FF2CEF xwa3 status
+local Bios_ComRxInt FF2D0C xwa0 count
+param Bios_ComMakeBuf xhl3 source
+result Bios_ComMakeBuf xhl3 source
+local Bios_ComMakeBuf FF2D79 t_trunc8 remaining
+local Bios_BattADCInt FF2DDF xwa3 voltage
+local Bios_BattADCInt FF2DCE s2 saved_sr
+local Bios_BattRdHigh entry,FF2E51,FF2E55,FF2E58 xwa0 int_levels
+local Bios_BattRdLow entry,FF2E5D,FF2E61,FF2E64 xwa0 int_levels
+local Bios_IdFlash FF309F xix chip_base
+local Bios_IdFlash2B FF30B5 xix chip_base
+local Bios_IdFlash2B entry,FF30BA xwa0 flash_id
+param Bios_GetFlashID xix chip_base
+local Bios_SetTimer3 entry,FF3369,FF3374 xwa0 period
+param Bios_FlashReset xix chip_base
+param Bios_FlashIDCmd xix chip_base
+

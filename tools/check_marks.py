@@ -4,7 +4,7 @@ Description: the check of the data's addresses by name (step B): the C that name
              with DATA_NAMES) against the same C without the names, its names_printed.txt and the listing
 Version:     0.2.0
 Created:     01-12-2026
-Modified:    01-12-2026
+Modified:    02-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -106,7 +106,8 @@ def as_numbers(text, addresses):
 
 
 def files_of(folder):
-    return sorted(path.name for path in folder.glob("program_*.c")) + ["program.h", "table.c"]
+    # (the program's files by theme, tools/program_files.py: every .c but table.c)
+    return sorted(path.name for path in folder.glob("*.c") if path.name != "table.c") + ["program.h", "table.c"]
 
 
 def check_same(named, plain, texts=None):
@@ -133,7 +134,7 @@ def functions_text(folder, texts=None):
     """{function: its C} of the program's files."""
     found = {}
     for name in files_of(folder):
-        if not name.startswith("program_"):
+        if name in ("program.h", "table.c"):
             continue
         lines, current = ((texts or {}).get(name) or (folder / name).read_text(encoding="ascii")).splitlines(), None
         for number, line in enumerate(lines):
@@ -284,12 +285,14 @@ def plant(named, plain, operands, symbols, rows):
     texts = {name: (named / name).read_text(encoding="ascii") for name in files_of(named)}
     addresses = {**defines(plain), **defines(named)}
     missed = 0
-    target = next(name for name in texts if name.startswith("program_") and re.search(r"\(\w+_ADDRESS \+ 0x", texts[name]))
+    target = next(name for name in texts
+                  if name not in ("program.h", "table.c") and re.search(r"\(\w+_ADDRESS \+ 0x", texts[name]))
     whole = re.search(rf"\b({NAME})_ADDRESS\b(?! [+-])", texts[target])
     other = next(label for label, address in addresses.items() if address != addresses.get(whole.group(1)))
     # (the first file with a low word by name: mark_text's form, a name or a name and its offset, & 0xFFFFu)
     low_form = re.compile(rf"\(({NAME}_ADDRESS|\({NAME}_ADDRESS [+-] {LITERAL}\)) & 0xFFFFu\)")
-    low = next((name for name in texts if name.startswith("program_") and low_form.search(texts[name])), None)
+    low = next((name for name in texts if name not in ("program.h", "table.c") and low_form.search(texts[name])),
+               None)
     faults = [
         ("a mark lost: a name in the C put back as a number (and its line out of names_printed.txt)",
          {target: texts[target].replace(whole.group(0), literal(addresses[whole.group(1)]), 1)}, None),

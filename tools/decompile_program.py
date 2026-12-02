@@ -4,7 +4,7 @@ Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, thro
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
 Version:     0.9.0
 Created:     29-11-2026
-Modified:    01-12-2026
+Modified:    02-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -62,6 +62,7 @@ from decompiler import conditions, cpu, dataflow, memory, preserved, signatures,
 from tlcs900 import disassembler as dis, lift, profile  # noqa: E402
 from tlcs900.analysis import Program  # noqa: E402
 from tlcs900.function import Builder  # noqa: E402
+import program_files  # noqa: E402
 import variable_names  # noqa: E402
 
 BUILDER = None
@@ -77,6 +78,9 @@ DATA_NAMES = True
 # it writes them back once, and that way is kept where it writes them back before fewer returns, with no more control
 # variables and no gotos (decompile.ways_out_joined and keep_joined_ways, as arcade-decomp's write_c does)
 JOIN_EXITS = True
+# and, for each of them that still writes results back before an early return, what each of its other ways was found
+# to be (the log's "ways out left:" lines): only printed, the C does not change
+JOINED_REASONS = True
 OBJECT_CALL = 0x23774B        # RunObjList: CALL T,XWA, the object's routine from (XIZ+0)
 # the calls of the code the program copies to 6E00 (tools/recompile.py's OVERLAYS): to the copy's source
 REDIRECTS = {0x3F1F59: 0x3F1F79, 0x3F203B: 0x3F2195}
@@ -2047,11 +2051,86 @@ def fixed_read(program):
 	return read
 
 
+def early_copy_backs(text):
+	"""(lines, runs) of a function's C that write results back before a return that is not its last line: what
+	noise_report.py counts as copy_backs by the core's rule, the function's one end left out."""
+	from decompile import WRITE_BACK
+	lines = text.split("\n")
+	found = runs = 0
+	for index, line in enumerate(lines):
+		if WRITE_BACK.match(line) and not WRITE_BACK.match(lines[index - 1]):
+			end = index
+			while end < len(lines) and WRITE_BACK.match(lines[end]):
+				end += 1
+			last = end + 1 < len(lines) and lines[end].startswith("\treturn") and lines[end + 1] == "}"
+			if end < len(lines) and lines[end].strip().startswith("return") and not last:
+				found += end - index
+				runs += 1
+	return found, runs
+
+
+def keep_joined_noted(ways, texts, writers, write_way):
+	"""decompile.keep_joined_ways, and what it asked of each way, for JOINED_REASONS: (the entries kept another way,
+	{entry: [[the way's writer, (decompile.write_backs of its text, of the text kept then, fewer_write_backs' answer),
+	or None where it was never asked: the way was refused]]}). It only looks: every answer is the core's."""
+	import decompile
+	tried, trying = {}, []
+
+	def noted_way(entry, way):
+		writer = write_way(entry, way)
+		trying[:] = [entry]
+		tried.setdefault(entry, []).append([writer, None])
+		return writer
+
+	chosen = decompile.fewer_write_backs
+
+	def fewer(text, other):
+		answer = chosen(text, other)
+		tried[trying[0]][-1][1] = (decompile.write_backs(text), decompile.write_backs(other), answer)
+		return answer
+	decompile.fewer_write_backs = fewer
+	try:
+		return decompile.keep_joined_ways(ways, texts, writers, noted_way), tried
+	finally:
+		decompile.fewer_write_backs = chosen
+
+
+def print_joined_reasons(ways, texts, writers, tried, changed, names):
+	"""For each function written both ways (JOIN_EXITS) whose C still writes results back before an early return, a
+	line: those lines and runs, which way was kept, and each other way as keep_joined_ways found it: refused (the
+	structure or the writer did not take it), or decompile.write_backs' (early, control variables, lines) of it
+	against the text kept at that moment, and whether fewer_write_backs took it (one it took that is not kept had
+	more gotos, or a later way took its place)."""
+	left, total = [], 0
+	for entry in sorted(ways):
+		if entry not in texts:
+			continue
+		lines, runs = early_copy_backs(texts[entry])
+		if not lines:
+			continue
+		total += lines
+		parts = []
+		for number, (writer, found) in enumerate(tried.get(entry, ()), 1):
+			if found is None:
+				parts.append(f"{number} refused")
+				continue
+			(early, controls, size), (early_kept, controls_kept, size_kept), answer = found
+			parts.append(f"{number} {early}/{controls}/{size} against {early_kept}/{controls_kept}/{size_kept} "
+			             + ("kept" if writers[entry] is writer else "taken, not kept" if answer else "not fewer"))
+		kept = "the first way" if entry not in changed else "another way"
+		left.append(f"  {names.get(entry, f'{entry:06X}')}: {lines} lines in {runs} runs, {kept}; " + "; ".join(parts))
+	print(f"ways out left: {len(left)} functions, {total} lines "
+	      "still written back before an early return (each way: early/control variables/lines against the text kept "
+	      "then)")
+	for line in left:
+		print(line)
+
+
 def write_c(program, args, out):
 	"""The C: the data flow's results cleaned (decompile_sound.write_c's passes), the names of symbols.txt on the
 	console's memory map, each function written by tlcs900/emit.py's Writer, into out/."""
 	import disassemble
-	from decompile import IDENTIFIER, call_results, global_users, grouped_prototypes, source_files, write_sources
+	from decompile import IDENTIFIER, call_results, global_users, grouped_prototypes, write_sources
 	from decompile import keep_joined_ways, ways_out_joined
 	from decompiler import cleanup, expressions, knownbits, pointers
 	from tlcs900 import emit
@@ -2191,8 +2270,12 @@ def write_c(program, args, out):
 		if emitter.shared_results.get(emitter.names.get(entry)):
 			texts[entry] = writers[entry].write()
 	if ways:
-		changed = keep_joined_ways(ways, texts, writers, lambda entry, way: emit.Writer(
-			emitter, way, live_after[entry], fields[entry], live_at_start[entry]))
+		write_way = lambda entry, way: emit.Writer(    # noqa: E731
+			emitter, way, live_after[entry], fields[entry], live_at_start[entry])
+		if JOINED_REASONS:
+			changed, tried = keep_joined_noted(ways, texts, writers, write_way)
+		else:
+			changed = keep_joined_ways(ways, texts, writers, write_way)
 		# (and the shared results again, with the texts of the other ways: what they change is written again)
 		shared = emitter.shared_results
 		emitter.shared_results = emit.emit.shared_results(texts.values())
@@ -2202,6 +2285,8 @@ def write_c(program, args, out):
 				texts[entry] = writers[entry].write()
 		print(f"ways out:   {len(changed)} of {len(ways)} functions that hand results back written with their ways back "
 		      f"at one end")
+		if JOINED_REASONS:
+			print_joined_reasons(ways, texts, writers, tried, changed, emitter.names)
 	handed.run(texts, writers)
 	print("\n".join(handed.report()))
 	given.run(texts, writers)
@@ -2244,8 +2329,8 @@ def write_c(program, args, out):
 	if problems:
 		return 1
 	entries = sorted(texts)
-	files = source_files(ROOT / "symbols.txt", entries, lambda entry: entry, "program_{number:02}",
-	                     "the program's functions, part {number:02} (in the order of their addresses)")
+	# (the files by theme: tools/program_files.py's rule, from the functions' names and addresses)
+	files = program_files.source_files(entries, names)
 	# the variables' names (names.txt's param, result and local lines), once everything else is done with the text
 	variables = {entry: variable_names.variables_of(entry, writers[entry], emitter, texts[entry], lift.NAMES)
 	             for entry in entries}
@@ -2302,9 +2387,9 @@ PLANT = None
 
 
 def c_hashes(out):
-	"""[(name, SHA-256)] of the generated C (program_*.c, program.h, table.c), each with its line ends made LF, in
-	the order of their names; and ('all', the SHA-256 of those lines)."""
-	names = sorted(path.name for path in out.glob("program_*.c")) + ["program.h", "table.c"]
+	"""[(name, SHA-256)] of the generated C (its .c files by theme, table.c and program.h), each with its line ends
+	made LF, in the order of their names; and ('all', the SHA-256 of those lines)."""
+	names = sorted(path.name for path in out.glob("*.c")) + ["program.h"]
 	lines = [(name, hashlib.sha256((out / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()) for name in sorted(names)]
 	return lines + [("all", hashlib.sha256("".join(f"{name} {sha}\n" for name, sha in lines).encode()).hexdigest())]
 

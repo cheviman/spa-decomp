@@ -2,9 +2,9 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.1.3
+Version:     0.1.4
 Created:     29-11-2026
-Modified:    29-11-2026
+Modified:    02-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -563,7 +563,11 @@ def line_leftovers(lines, index, name, own, shared, hardware):
 		end = index
 		while end < len(lines) and WRITTEN_BACK_RE.match(lines[end]):
 			end += 1
-		if end < len(lines) and lines[end].strip().startswith("return"):
+		# (before an early return only: the function's own last line, 'return carry;' then its closing brace, is its
+		# one end, where they are written once, as at the end of a function that returns nothing)
+		last = lines[end].startswith("\treturn") and end + 1 < len(lines) and lines[end + 1] == "}" \
+			if end < len(lines) else False
+		if end < len(lines) and lines[end].strip().startswith("return") and not last:
 			kinds.add("copy_backs")
 	return kinds
 
