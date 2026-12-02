@@ -1470,7 +1470,7 @@ they come from is the same). The 65 run 39108 of the listing's 49979 instruction
    cartridge and where its map has nothing (0) is MAME's core, not read here. A stop over the bus in a real scenario is
    only checked by CTest, at the board.
 
-6. **`spa` (`game/`) was changed and not played since** (the save's file, the messages, the speed of its sound). It was built
+6. **`spa` (`game/`) was changed and not played since** (played by Sebas on 2-12-2026, with s11's C: "anda perfecto") (the save's file, the messages, the speed of its sound). It was built
    after the sound's change (30-11-2026) and, with no window, its picture and its samples are the reference's in every
    frame from the hand-over on, in 7 scenarios (attract, boss_1-2, chaotic_space, debug_menu, neo_south_island,
    rooms_options and true_ending). The other 58 were not run with it.
@@ -1501,7 +1501,12 @@ they come from is the same). The 65 run 39108 of the listing's 49979 instruction
    ids16` line, `table_FF50B5` in `assets/tables/bios.txt`), or it does not start. **Anyone with older extracted assets
    has to extract them again.** CTest 20 of 20 (`ngp_bios` new: each of the 16 bytes changed alone changes only its 8
    writes; with `mono_palette[0]` in place of `mono_palette[index]` it fails). `ngpref --boot` on neo_south_island:
-   "unlike 0", its picture and sound ref_26's. `spa` was not built with it: its three runs go with the closing.
+   "unlike 0", its picture and sound ref_26's. `spa` built with it (2-12-2026, s11's C, the local SDL), on
+   neo_south_island without `--handover-state`: its state, picture and sound hashes the same as the `spa` before 61
+   (30-11) in all 2546 frames, its picture and its sound samples ref_26's. Planted: the first byte of `table_FF50B5`
+   changed in a copy of the assets and the pieces made again: the state's hash differs from frame 455 in all 2546
+   frames, the picture and the sound do not (the K2GE's monochrome palette is not shown in this mode); the piece taken
+   out: `spa` does not start, with the message above.
 
 **The decisions of 30-11-2026**: the power off is the host's (`setup` is compared up to the frame before it); the wait for
 the battery's reading will take time, in a stage of its own (done on 1-12-2026, 8 above); the 16 bytes of the BIOS's
@@ -1512,13 +1517,14 @@ one is closed, with nothing changed in them before that. SDL is built from a cop
 (`SPA_SDL_SOURCE`): nothing is downloaded.
 
 **How far the C is from the port's bar** (99% of the lines faithful by the core's rule, as the other games count them):
-**71.2%** for the C before the missing targets (41996 of 58986 lines; not measured since). By a stricter rule, in which a
-name taken from a register, a temporary, a stack slot or an address counts too, 16.8% at most. The ceilings, each one on
+**71.2%** for the C before the missing targets (41996 of 58986 lines), **85.5%** for s11's (2-12-2026: 46044 of 53884
+lines of code, 1154 of 3119 functions). By a stricter rule, in which a name taken from a register, a temporary, a stack
+slot or an address counts too, 16.8% at most before, 27.3% for s11's (14689 lines). The ceilings, each one on
 top of those before: the objects' type with the fields that have names 82.7%, each kind of object's own fields named
 91.3%, the hardware 92.4%, XIX's and XIY's types 95.4%, the BIOS's objects 95.8%. With no access by address left it would
 be 98.13%, and 99.22% with the results copied back gone too. Apart from that measure, the parameters and the local
 variables have no names (6564 in 1729 functions). The tool that puts them in is written, and they are to be named once
-the C no longer changes. `tools/noise_baseline.txt` has not been saved again.
+the C no longer changes. `tools/noise_baseline.txt` is s11's since 2-12-2026 (it was rounds 20 to 23's).
 
 ### The sound's timing model (30-11 and 1-12-2026)
 
@@ -1657,7 +1663,7 @@ of the scenarios, and a piece that cannot change what the game does (names, comm
      still with copies back.
 4. The types: done but for what the scenarios can't show. A wrong field's name is only found by reading: spa-types read
    s7 and s9 (one false name and two shared offsets, fixed in s8 and s11).
-5. The runtime: done (57 to 63; 1 to 9 of the round's list above), but for `spa`, which was not built with 58 to 62. The
+5. The runtime: done (57 to 63; 1 to 9 of the round's list above), and `spa` built with 58 to 63 (2-12-2026, 9 of the round's list). The
    data's addresses by name: done (s10, s10n2). Left: the variables' names.
 6. The closing: the whole reference and the scenarios again with the last programs, the two Z80s' functions in all of the
    scenarios (about 4 hours), `spa` built from a clean checkout and played, the noise explained and saved, the C in files by

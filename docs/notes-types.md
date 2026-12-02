@@ -112,6 +112,8 @@ do not have the strict measure, so they cannot be compared with it.
 - 7 lines more: `CalcSRAMChkSum`, `CopyZ80Data`, `ClearLevelRAM` and `Bios_ClrObjRec` work on memory by its address
   (`MEMORY_ROUTINES`). They are the core's own exception, which needs a list for each game. All four were read in the
   C, the first three in the listing too, and the BIOS's one in a disassembly of the dump.
+  (That C was the one before the missing targets. From s2 on the C has no BIOS boot, which the runtime does, so
+  `Bios_ClrObjRec` is not there and was taken out of the list on 2-12-2026: the three others are left.)
 
 On the 5427 lines where the core sees a partial write, `in_place` agrees with the core's. It now also reads masks one
 after the other and one partial write inside another, as in `x = (((x & ~0xFFu) | y) & ~0xFF00u) | z`. Before this,

@@ -370,11 +370,12 @@ def listed_names(src_dir, list_name):
 
 # The routines that work on memory by its address, whatever is there, and why. It has to be all the routine does: one
 # that clears or copies as a step among others is not one of these. A name the C has no function of is an error.
+# (Bios_ClrObjRec, a clear of a BIOS object's 40h bytes, was here: the C has had no BIOS boot since s2, when the
+# runtime's boot took it, so it is not in this list any more.)
 MEMORY_ROUTINES = {
 	"CalcSRAMChkSum": "a checksum: adds up the bytes from the address it is given (and resets the watchdog, by its number)",
 	"CopyZ80Data": "a copy (an LDIR): as many bytes as it is given, from the address it is given to the Z80's RAM",
 	"ClearLevelRAM": "a clear: zeroes the first byte at 509A and copies each byte onto the next (an LDIR)",
-	"Bios_ClrObjRec": "a clear: writes 10h longs of zeroes from the record's address, all of its 40h bytes",
 }
 
 REGISTER = r"(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz|sp)|sr_rest|f_alt_rest|memory_sp)"
