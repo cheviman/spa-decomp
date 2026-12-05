@@ -1682,6 +1682,32 @@ of the scenarios, and a piece that cannot change what the game does (names, comm
    (with s11's C), the noise explained and saved (s13's), the files by theme (s12) and "Reading the C" (s13's numbers).
    Left: the whole reference and the 65 again with the last programs, the two Z80s' functions in all of them, and `spa`
    from a clean checkout.
+   - **The clean checkout** (4-12-2026): a clone of GitHub (b7fd01f, the core at 444da67, the console at 5b5d0b1), with
+     only the dumps and Valley Bell's release brought in, and the README's steps, each against the working copy's.
+     The listing the same but for its dates; `symbols.txt` and `assets.txt` as committed; `setup.nv`, the assets and
+     the pieces (5235 files) the same; the program's C from scratch (no cache, no traces) s13's but for the dates (and
+     `facts.txt`'s hashes of the files, each side's own); 0 warnings, CTest 20 of 20, `spa` built. **The whole reference
+     made again by the clean `ngpref` is `ref_62` in every file of hashes, and the clean C is the same as it in 65 of 65
+     scenarios.** The clean `spa` gives the hashes of the `spa` that was checked and played on 2-12-2026.
+   - It found two faults, both fixed: the README had no step for the disassembly (`build/asm/`, which the decompiler,
+     the assets' tools and the checks read), and the sound's C took the targets of the `JP (HL)` at 05E5 from the
+     runs' records (`build/runs/*.sound_jumps`), which a clean checkout does not have: without 050B (from the table at
+     09FB, in the sound data the game loads) the C had 68 functions and `timing.txt` three blocks less, and `attract`
+     and `objects_1-2` would stop. `tools/decompile_sound_program.py` keeps the 14 now (`RECORDED`); its C is the same
+     with and without the runs, and the same as before.
+   - **The two Z80s' functions in all 65** (4-12-2026, on the clean checkout): MAME's under the timing model and the C's
+     write the functions they start (note 23's pair test, every scenario whole). The traces change no hash. Note 23's
+     rule fails in every scenario, at the first interrupt taken at the loop's top: today's runtime takes it there
+     before it starts the turn (`sound_cpu.c`, `ngp_sound_run`), as MAME goes on from the top after the handler; note 23
+     was written for the loop before fix A, which started the turn first. With one rule more (such a turn is the
+     model's 026B after the return, after what the handler started, and the C starts it at exactly that time) and one
+     gap read in the listing (06FA falls into 0705 by a `JR Z`: 10 clocks, a path no old trace had), **all 65 are the
+     same: 199854254 pairs, the same functions and turns in the same order, each at an allowed time; 1914159 turns
+     after an interrupt, all at the model's exact time.** The rule was written after seeing `setup`'s difference, so it
+     was tried on `setup`'s real trace with 21 planted faults (a moved turn 10 later, 2 earlier, in the old order or
+     left out; a turn 2 later or twice; a function left out or another): all found. Limits: 04BA, 0507, 069A and 06FA
+     still let any of the four gaps pass (no old trace had them); the times between two starts are not seen.
+   - So the closing is done: the C, the sound and `spa` are what the reference is, from a clean checkout.
 
 ## The steps, each with its check
 

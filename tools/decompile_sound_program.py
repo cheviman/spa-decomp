@@ -114,11 +114,18 @@ from z80 import analysis as z80_analysis  # noqa: E402
 _decode_all = z80_analysis.Program.decode_all
 
 
+# What the 54 scenarios' runs recorded (build/runs/*.sound_jumps, in the order they give them), kept here so that a
+# checkout with no runs makes the same C and timing.txt: without 050B, the C has no case for it at 05E5 and the model
+# no block there (0507, 050B, 0511), and attract and objects_1-2 stop (the closing, 4-12-2026)
+RECORDED = [(0x05E5, int(target, 16)) for target in
+            "0297 02E8 0454 034A 03FB 06D8 0504 033C 03C3 03E8 04BA 050B 02DE 06EF".split()]
+
+
 def recorded_jumps():
 	"""Where the runs saw the JP (HL)s go (ngpref --sound-timing with NGP_SOUND_JUMPS: build/runs/*.sound_jumps),
 	as (the jump's address, its target): 05F5's commands of C0h and up take the address out of the table at 09FB,
-	in the sound data the game loads, which no table of the driver's says."""
-	found = []
+	in the sound data the game loads, which no table of the driver's says. RECORDED first, then any new ones."""
+	found = list(RECORDED)
 	for path in sorted((ROOT / "build" / "runs").glob("*.sound_jumps")):
 		for line in path.read_text(encoding="ascii").split(NL):
 			if line.strip():

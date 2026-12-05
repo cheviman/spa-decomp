@@ -100,10 +100,10 @@ As of 2026-12-01 (the twenty-fourth round):
       code. The tool takes edits of the same length ("Editing the assets"), but a form cannot grow or move yet. A read
       where the assets have nothing gives 0 (19445 in one scenario, the first test stage; 0 in the others)
 - [x] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): the scenarios above
-      are run with it. In two of them, its functions started at the same times as the reference's Z80's
-      (before the sound's fix of 30-11-2026; to be compared again)
-- [ ] `spa`, the game on SDL 3 for Windows (`game/`, `docs/notes-sdl.md`): built and run in a working copy before the last merges; not yet built from a
-      clean checkout
+      are run with it. In all 65 scenarios its functions start in the same order and at the same times as the
+      reference's Z80's (4-12-2026, with the sound's fix of 30-11-2026; `docs/plan.md`, "Where it was closed")
+- [x] `spa`, the game on SDL 3 for Windows (`game/`, `docs/notes-sdl.md`): built from a clean checkout of this
+      repository (4-12-2026), with its hashes the reference's, and played
 
 ## Layout
 
@@ -151,6 +151,19 @@ C++20 compiler and Python 3:
 
 The first run sets the console up as a new one is (its BIOS asks once) and keeps its NVRAM; the second plays to
 Neo South Island and writes frame 1700 as `build/frame_1700.bmp`. `ngpref --help` lists the rest.
+
+The decompiler, the assets' tools and the checks read AS's listing of Valley Bell's disassembly (Thanks, below),
+which is not in this repository. Extract his release into `external/spa-disassembly`, then (on Windows: its `asw`
+is a Windows program; this is its `build.bat` with `-L`, the listing):
+
+    cp -r external/spa-disassembly/disassembly build/asm
+    cd build/asm
+    AS_MSGPATH=win32 USEANSI=n win32/asw -xx -c -A -L -E error.log Main.asm
+    cd ../..
+    py tools/listing_map.py
+
+`build/asm/Main.lst` is the listing, and `listing_map.py` writes its map, `build/asm/cartridge_map.tsv`. It also
+writes `symbols.txt` and `assets.txt`, which come out as they are committed.
 
     py tools/extract_assets.py            (again after symbols.txt changes: the pointer tables name functions)
     py tools/extract_assets.py --check
@@ -201,6 +214,9 @@ frame. With `py tools/check_structure.py OUT` in its place (the same options), t
 function as it is written; `--faults` plants a fault of each kind and looks for it. A jump to a target with no code
 always stops the program, and `--trace-functions` with `NGP_TRACE_FUNCTIONS=FILE` writes each function as it starts, to
 compare with the function entries of `ngpref --log`. `py tools/noise_report.py` counts what is left to clean.
+CMake makes `ngpref_decompiled` only when it finds the C in `build/decompiled` and the translation
+(`py tools/recompile.py`, above) in `build/generated`, whose runtime's board it uses. Configure again after writing
+either one.
 
     py tools/run_scenarios.py build/scenarios/c --jobs 2
     py tools/scenario_coverage.py report build/scenarios/*/*.trace
