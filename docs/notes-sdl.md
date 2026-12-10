@@ -42,14 +42,14 @@ cmake --build build/sdl --config Release --target test_data_assets test_insert t
 ctest --test-dir build/sdl -C Release --output-on-failure
 ```
 
-**The boot's palette comes from the assets.** The BIOS's boot (`ngp/bios.h`) puts 16 bytes of the BIOS's, from FF50B5, 8
-times in 008380-0083FF. `bios.c` no longer has them: the host gives them. `spa` takes them from the assets as it loads
-them (`spa_load`), and does not start if any is missing. `ngpref --boot` takes them from the dump. So **the assets
-must have those 16 bytes with no gap, in every mode of `data_assets.py`**. They are a table of `tools/forms/records.txt`
-(file `bios`, `table_FF50B5`), so they are in the pieces in every mode, and `--check` covers them. Assets extracted
-before it do not have its form: extract them again. `test_bios` (CTest's `ngp_bios`) checks,
-with a made-up palette, that the boot writes the host's bytes and none of its own. The commits from before this
-have the 16 bytes in `bios.c`.
+**The boot's palette is in the code.** The BIOS's boot (`ngp/bios.h`) puts 16 bytes of the BIOS's, from FF50B5, 8
+times in 008380-0083FF. They are the BIOS's first set of 8 monochrome colours (12-bit words 0FFF, 0DDD, 0BBB, 0999,
+0777, 0444, 0333, 0000). `bios.c` has them as a constant table, `ngp_bios_mono_palette`, and the host gives nothing
+for them: `ngp_boot` has no palette, and `spa` reads nothing from the assets for it. So `spa` needs no byte of the
+BIOS, not even to extract the assets. `ngpref --boot` compares the constants with its dump's 16 bytes at FF50B5 each
+time it runs the boot, and stops with a message that has both if they differ. `test_bios` (CTest's `ngp_bios`)
+checks that the boot writes the constants 8 times, and that nothing the host gives changes those writes. The commits
+from before this took the 16 bytes from the assets (and, before that, had them in `bios.c`).
 
 ## Playing
 

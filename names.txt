@@ -830,9 +830,9 @@ FFFFFF  data   BiosLastByte     u8    # the BIOS's last byte, a table the analys
 3E8C7E  data  SndDrv_Patch3    -                # tables/sound_driver.txt
 3E8C81  data  SndDrv_Patch4    -                # tables/sound_driver.txt
 3E8C84  data  SndDrv_Patch5    -                # tables/sound_driver.txt
-FF1284  data  BiosIntLvRegs    -                # tables/bios.txt
-FFFE00  data  BiosCallTable    -                # tables/bios.txt
-FFFF00  data  BiosVectors      -                # tables/bios.txt
+FF1284  data  BiosIntLvRegs    -                # no asset: the C defines it by its names (table.c), from the BIOS's dump when it is generated
+FFFE00  data  BiosCallTable    -                # no asset: the C defines it by its names (table.c), from the BIOS's dump when it is generated
+FFFF00  data  BiosVectors      -                # no asset: the C defines it by its names (table.c), from the BIOS's dump when it is generated
 
 # ======== the functions that start at a code label of Valley Bell's (the naming round, 29-11-2026) ========
 # the decompiled C's functions (build/decompiled/entries.txt) at a label he named: his name is the function's
@@ -1126,6 +1126,47 @@ FF2D33  func  Bios_ComOffRTS   -                # VECT_COMOFFRTS (16h)
 FF2D3A  func  Bios_ComTxStat   -                # VECT_COMSENDSTATUS (17h)
 FF2D4E  func  Bios_ComRxStat   -                # VECT_COMRECEIVESTATUS (18h)
 FF2D6C  func  Bios_ComMakeBuf  -                # VECT_COMCREATEBUFDATA (19h)
+
+# the BIOS's routines its tables hold (BiosCallTable, BiosVectors, SysCallRetAddr), which the C defines by these names
+# (tools/decompile_program.py, table.c): the system calls with no routine above, by the SDK's names where it has one
+# (VECT_...), and the interrupts' handlers by the TMP95C061's vectors. The C has no function at any: no scenario goes
+# there; the code rows only name the addresses (10-12-2026, the port without the BIOS's dump)
+
+FF1032  code  Bios_NoCall0F   -                # system call 0Fh, which has no SDK name: a RET
+FF1033  code  Bios_NoCall0A   -                # system call 0Ah, which has no SDK name: a RET
+FF1487  code  Bios_AlarmDown   -                # VECT_ALARMDOWNSET (0Bh): sets the alarm that turns the console on (6C46 = FFh)
+FF149B  code  Bios_AlarmSet    -                # VECT_ALARMSET (9): sets the alarm (GameAlarm_Day = FFh)
+FF17C4  code  Bios_GEModeSet   -                # VECT_GEMODESET (0Eh): writes K2GEMode (0 or 10h)
+FF279D  code  Bios_SysCallRet  -                # a RETI: where a system call's routine returns to, and the dispatcher's RETI comes next (Bios_SysCallInt)
+FF2D85  code  Bios_ComGetBuf   -                # VECT_COMGETBUFDATA (1Ah): reads bytes with Bios_ComGetDat into a buffer
+FF6FD8  code  Bios_FlashWrite  -                # VECT_FLASHWRITE (6)
+FF7042  code  Bios_FlashAllEr  -                # VECT_FLASHALLERS (7)
+FF70CA  code  Bios_FlashProt   -                # VECT_FLASHPROTECT (0Dh): a flash routine (push SR, EI 7, calls FF755D)
+FF731F  code  Bios_Flash0C    -                # system call 0Ch, which has no SDK name: a flash routine (push SR, EI 7, calls FF755D)
+
+FF2202  code  Bios_VecSwi3     -                # vector 0C, SWI 3: pushes the RAM word pair 6FB8 and RETs through it (the user's SWI 3 vector)
+FF220B  code  Bios_VecSwi4     -                # vector 10, SWI 4: the same through 6FBC
+FF2214  code  Bios_VecSwi5     -                # vector 14, SWI 5: the same through 6FC0
+FF221D  code  Bios_VecSwi6     -                # vector 18, SWI 6: the same through 6FC4
+FF2226  code  Bios_VecSwi7     -                # vector 1C, SWI 7: EI 7, checks XSP is in the RAM or the cartridge's stack
+FF22A4  code  Bios_VecRsv3C    -                # vector 3C (reserved): a RETI
+FF22AE  code  Bios_VecTimer1   -                # vector 44, INTT1: pushes the RAM word pair 6FD8 and RETs through it (the user's vector)
+FF22C0  code  Bios_VecTimer3   -                # vector 4C, INTT3: the same through 6FE0
+FF22C9  code  Bios_VecTR4      -                # vector 50, INTTR4 (the 16-bit timer 4's first match): a RETI
+FF22CA  code  Bios_VecTR5      -                # vector 54, INTTR5 (the 16-bit timer 4's second match): a RETI
+FF22CB  code  Bios_VecTR6      -                # vector 58, INTTR6 (the 16-bit timer 5's first match): a RETI
+FF22CC  code  Bios_VecTR7      -                # vector 5C, INTTR7 (the 16-bit timer 5's second match): a RETI
+FF22DF  code  Bios_VecRx1      -                # vector 68, INTRX1: a RETI
+FF22E0  code  Bios_VecTx1      -                # vector 6C, INTTX1: a RETI
+FF22E1  code  Bios_VecTC0      -                # vector 74, INTTC0: pushes the RAM word pair 6FF0 and RETs through it (the user's vector)
+FF22EA  code  Bios_VecTC1      -                # vector 78, INTTC1: the same through 6FF4
+FF22F3  code  Bios_VecTC2      -                # vector 7C, INTTC2: the same through 6FF8
+FF22FC  code  Bios_VecTC3      -                # vector 80, INTTC3: the same through 6FFC
+FF2305  code  Bios_VecSwi2     -                # vector 08, SWI 2: EI 7, sets the watchdog and the interrupt mode (WDMOD, WDCR, IIMC)
+FF2856  code  Bios_VecInt0     -                # vector 28, INT0: checks XSP, then 6C7C against 5AA5h
+FF2B25  code  Bios_VecInt6     -                # vector 34, INT6: a RETI
+FF2D98  code  Bios_VecWDog     -                # vector 24, INTWD: the watchdog: XSP = 6C00, clears 6F84-6F86 and goes to Bios_Sleep
+FF2DB6  code  Bios_VecInt7     -                # vector 38, INT7: sets the level IntLv_67 of INTE67
 
 # ======== the work RAM (the BIOS's where only its code uses them): names only (the naming round, 29-11-2026) ========
 # the widths are the code's own; the types their code suggests are in docs/notes-names.md

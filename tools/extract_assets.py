@@ -3,7 +3,7 @@ Name:        extract_assets.py
 Description: the cartridge's binary files (the ones Valley Bell's disassembly includes whole) and the data the
              listing holds that has a form of its own, cut from the player's own cartridge dump, as they are and
              in forms one can edit, and the check that the edited forms build the cartridge's bytes back exactly
-Version:     0.14.0
+Version:     0.15.0
 Created:     28-11-2026
 Modified:    10-12-2026
 Author:      Sebastian Toyos
@@ -52,9 +52,8 @@ at), the sound groups LoadSoundGroup reads, the sequences' headers and the drive
 consecutive labels of one kind is still built as a whole, its sections taken from their themes' files. A run
 never holds a binary file's bytes, and the save area and the system's block (3F8000-3FFFFF) have no form.
 The small tables and records that are left are tables/FILE.txt, a section a table, by subject (tools/forms/records.py;
-tools/forms/records.txt says where each one is, its layout, what reads it, and the bytes nothing reads), and so are
-the BIOS's few that the game reads after the BIOS hands over to it, from the player's BIOS dump (64 KB, CRC32
-6EEB6F40).
+tools/forms/records.txt says where each one is, its layout, what reads it, and the bytes nothing reads). Only the
+cartridge's dump is needed.
 An extraction is written to --out/.extracting first, then moved in, and extracted.txt is written last, beside the
 forms: the list's format, the versions of this tool and of tools/forms' modules, records.txt's SHA-256, then each file
 it wrote as 'file SHA-256 SIZE PATH' (all of them but pieces/; nothing of the dump). It is how an edited form is told
@@ -68,7 +67,7 @@ copy, a run of the listing's data from its sections or PNG). A file missing, a p
 that does not parse, any byte that differs, and a file in the folders of the listing's forms that is none of them
 (an older extraction's, which nothing reads) are each a failure, printed as PATH: what, at most 20 of them, then the
 count of each form and of the failures. It exits 1 if there is any failure, else 0.
-  py tools/extract_assets.py [--rom FILE] [--bios FILE] [--assets assets.txt] [--symbols symbols.txt]
+  py tools/extract_assets.py [--rom FILE] [--assets assets.txt] [--symbols symbols.txt]
                              [--names asset_names.txt] [--out assets] [--check]
 """
 import argparse
@@ -108,9 +107,6 @@ SHEET_PALETTE = TILE_PALETTE + [(255, 0, 255)]   # (4 is the lines between a she
 ROM_SIZE = 2097152
 ROM_CRC = (0x356F0849, 0x8BD22145)
 CARTRIDGE_BASE = 0x200000
-BIOS_SIZE = 0x10000
-BIOS_CRC = 0x6EEB6F40
-BIOS_BASE = 0xFF0000
 SYMBOL_ADDRESS = re.compile(r"[0-9A-F]{6}")
 SEGA_VOICE_RATE = 8000  # timer 2 on T1 (the clock / 128, 48000 Hz) with TREG2 6, as WAVE_OUT sets it
 HEADERLESS_TILES = re.compile(r"^(sprites/Tiles|level/.*_TileData|art/.*_Tiles)\.bin$")
@@ -184,21 +180,8 @@ def find_rom(rom_dir):
 	return None
 
 
-def find_bios(rom_dir):
-	"""The Neo Geo Pocket Color's BIOS in rom_dir (64 KB, CRC32 6EEB6F40), or None."""
-	for name in sorted(os.listdir(rom_dir)):
-		path = os.path.join(rom_dir, name)
-		if os.path.isfile(path) and os.path.getsize(path) == BIOS_SIZE:
-			with open(path, "rb") as f:
-				if zlib.crc32(f.read()) & 0xFFFFFFFF == BIOS_CRC:
-					return path
-	return None
-
-
-def dump_bytes(rom, bios, address, length):
-	"""The bytes the dumps have at an address: the BIOS's from FF0000 on, the cartridge's below."""
-	if address >= BIOS_BASE:
-		return bios[address - BIOS_BASE:address - BIOS_BASE + length]
+def dump_bytes(rom, address, length):
+	"""The bytes the cartridge's dump has at an address."""
 	return rom[address - CARTRIDGE_BASE:address - CARTRIDGE_BASE + length]
 
 
@@ -324,7 +307,7 @@ def read_symbol_rows(path):
 
 
 def read_cartridge_symbols(path):
-	"""The cartridge's labels of symbols.txt (func, code and data; none of the BIOS's, which it also has): a list of
+	"""The cartridge's labels of symbols.txt (func, code and data): a list of
 	(address, name), by address."""
 	return sorted((address, name) for address, kind, name in read_symbol_rows(path)
 		if kind in ("func", "code", "data") and CARTRIDGE_BASE <= address < CARTRIDGE_BASE + ROM_SIZE)
@@ -426,7 +409,7 @@ def table_names(tables, names):
 	return {table.address: names.get(table.address, f"table_{table.address:06X}") for table in tables}
 
 
-def tables_to_text(rom, bios, tables, names, sprites):
+def tables_to_text(rom, tables, names, sprites):
 	"""The tables of records.txt with a layout of records.py, as their files' lines: ({file: lines}, [the names of
 	the ones whose bytes do not fit their layout])."""
 	called = table_names(tables, names)
@@ -436,7 +419,7 @@ def tables_to_text(rom, bios, tables, names, sprites):
 	for table in tables:
 		if table.layout in OTHER_FORMS:
 			continue
-		data = dump_bytes(rom, bios, table.address, table.length)
+		data = dump_bytes(rom, table.address, table.length)
 		lines = record_to_text(table.layout, called[table.address], table.address, data, table.unread, pointed, sprites)
 		if lines is None:
 			unfit.append(called[table.address])
@@ -1098,7 +1081,6 @@ def compare(failures, path, built, expected):
 def main():
 	parser = argparse.ArgumentParser(description="The cartridge's binary files cut from the dump, and the check that the edited forms build the bytes back.")
 	parser.add_argument("--rom", help="the cartridge dump")
-	parser.add_argument("--bios", help="the BIOS's dump")
 	parser.add_argument("--assets", default=None, help="the assets list (default: the repository's assets.txt)")
 	parser.add_argument("--symbols", default=None, help="the symbols (default: the repository's symbols.txt)")
 	parser.add_argument("--names", default=None, help="the files' names (default: the repository's asset_names.txt)")
@@ -1119,15 +1101,8 @@ def main():
 	symbols_path = args.symbols or os.path.join(root, "symbols.txt")
 	out_dir = args.out or os.path.join(root, "assets")
 
-	bios_path = args.bios or find_bios(rom_dir)
-	if not bios_path:
-		print(f"no Neo Geo Pocket Color BIOS in {rom_dir} with CRC32 {BIOS_CRC:08X} and size {BIOS_SIZE}", file=sys.stderr)
-		sys.exit(1)
-
 	with open(rom_path, "rb") as f:
 		rom = f.read()
-	with open(bios_path, "rb") as f:
-		bios = f.read()
 	entries = read_assets(assets_path)
 	names_path = args.names or os.path.join(root, NAMES)
 	asset_names = read_asset_names(names_path)
@@ -1212,9 +1187,9 @@ def main():
 		failures += stray_run_sections(out_dir, runs, themes, read_runs)
 		for table, name, data in tables_back(out_dir, tables, names, sprite_addresses, failures):
 			counts["table"] = counts.get("table", 0) + 1
-			compare(failures, name, data, dump_bytes(rom, bios, table.address, table.length))
+			compare(failures, name, data, dump_bytes(rom, table.address, table.length))
 		failures += [f"{name}: its bytes do not fit its layout"
-			for name in tables_to_text(rom, bios, tables, names, sprites)[1]]
+			for name in tables_to_text(rom, tables, names, sprites)[1]]
 		failures += [f"{path}: a file no form is in"
 			for path in stray_files(out_dir, runs, tables, entries, asset_names, themes)]
 		failures += [f"raw/{path}: a raw copy of a file that has a form" for path in raw_copies(out_dir)
@@ -1308,7 +1283,7 @@ def main():
 		with open(path, "w", encoding="utf-8" if family == "text" else "latin-1", newline="\n") as f:
 			f.write("\n".join([f"# {theme}: {RUN_HEADERS[family]}"] + lines) + "\n")
 
-	table_files, unfit = tables_to_text(rom, bios, tables, names, sprites)
+	table_files, unfit = tables_to_text(rom, tables, names, sprites)
 	for group, lines in table_files.items():
 		path = os.path.join(out_dir, "tables", group + ".txt")
 		os.makedirs(os.path.dirname(path), exist_ok=True)

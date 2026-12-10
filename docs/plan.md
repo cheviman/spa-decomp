@@ -1850,6 +1850,31 @@ what it is.
   (`--save`). Left for step 7: the two Z80s in the 65 and `spa`, from a clean checkout, and `spa` played. The sound's
   C and its data did not change in this round (the pieces are the same memory), so the two Z80s are expected the same.
 
+**The port without the BIOS's dump, done 10-12-2026 (s18g, built and run).** Sebas: the port must not ask the player
+for the console's BIOS, not even to extract the assets ("otherwise it looks like an encapsulated emulation"). Playing
+`spa` already read no dump; the extraction read 318 bytes of the BIOS's (`tools/forms/records.txt`'s `file bios`).
+- The four tables the program reads after the hand-over are written by the generator in `table.c` as arrays of names,
+  read from the BIOS's dump when the C is generated: `BiosCallTable` (the system calls' routines), `BiosVectors` (the
+  interrupts' handlers), `BiosIntLvRegs` (each level's register and the BIOS's RAM copy of it) and `SysCallRetAddr`
+  (the routine a system call returns to). A value with no name stops the generation; so does any other read of the
+  BIOS's space through the assets. The runtime serves reads inside them from those arrays (`ngp_code_tables`, ngp/game.h),
+  before the assets. 34 `code` rows in `names.txt` name the routines they hold that had no name (the SDK's names where it
+  has one, `VECT_ALARMSET`..., and the TMP95C061's vectors); the C has no function at any of them.
+- The boot's palette (FF50B5, 16 bytes, put 8 times in 008380-0083FF) is constants of the boot in C
+  (`ngp_bios_mono_palette`, ngp/bios.h): the host gives nothing. `ngpref --boot` compares them with its BIOS dump each
+  time and stops on a difference; `test_bios` checks the boot writes them.
+- `tools/extract_assets.py` 0.15.0 and `tools/data_assets.py` 0.12.0 need only the cartridge's dump: `records.txt` has
+  no `file bios`, the assets no `tables/bios.txt`, the pieces nothing at FF0000 or above. With both dumps in `rom/`, an
+  audit hook sees each tool open `sonic.ngc` alone. The BIOS stays for the developer's tools: `ngpref` and the runs on
+  it, generating the C, `recompile.py`, `lift_check.py`, `rom_census.py`.
+- Checked: the C changed in `table.c` and `program.h` only (0 functions differ); the structure test 3117 functions, 0
+  problems; the assets extracted again with no BIOS, `--check` 0 failures, the same files but `tables/bios.txt`; the
+  pieces `--exact` and `--check` (5282 pieces, 0 failures); CTest 20 of 20 (build/msvc) and build/sdl's; `ngpref --boot`
+  with the constants (neo_south_island: picture and sound ref_26's, 0 unlike); the 65 against ref_62: 65 of 65 the same
+  in state, picture and sound; `spa` on neo_south_island: its state, picture and sound hashes the closing's spa's, the
+  picture and the samples the reference's from the hand-over on. The meter did not move (99.3% faithful).
+
+
 How it is run: as in the closing, one coordinator alone generates, builds and runs the scenarios, one heavy load at a
 time; the other sessions have their own files and send frozen patches. Every session but the coordinator runs on
 Sonnet (Sebas, 9-12-2026).

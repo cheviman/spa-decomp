@@ -4,8 +4,10 @@ A decompilation of Sega's 1999 Neo Geo Pocket Color game *Sonic the Hedgehog Poc
 program, with a Z80 running its own sound driver) into readable C that does exactly what the original does,
 checked frame by frame against MAME's cores.
 
-**This repository contains no game data.** You bring your own cartridge dump (and, for the reference tool only,
-the console's BIOS); the tools check them, and everything they take from them stays on your computer.
+**This repository contains no game data.** You bring your own cartridge dump. Extracting the assets and playing
+`spa` need only that. The tools that run the original program (the reference, generating the C and the checks against
+the original code) also need the console's BIOS dump, and "Building and running" says which. The tools check the dumps,
+and everything they take from them stays on your computer.
 
 Work in progress. What is verified and what is not is in `docs/plan.md` ("What the twenty-fourth round found",
 "Where it was closed" and "Before the port: 99% faithful").
@@ -36,6 +38,11 @@ As of 2026-12-10 (the push to 99%, its second round):
 - [x] The BIOS's boot in C (console-decomp's `ngp/bios.h`): put in place of the BIOS at the hand-over
       (`ngpref --boot`), the console it leaves is the BIOS's in every register and byte the program reads, and
       the pictures, the sound and the program's bus are the same in every frame of both scenarios
+- [x] No BIOS for the player (10-12-2026): extracting the assets and playing `spa` need only the cartridge's dump. The
+      four tables of the BIOS's that the program reads after the hand-over (the system calls' routines, the interrupts'
+      handlers, their levels' registers and the system call's return) are written in the C by names (`table.c`), and
+      the boot's palette is the boot's constants (`ngp/bios.h`), which `ngpref --boot` checks against the BIOS's dump.
+      The developer's tools that run the original code still need it ("Building and running")
 - [x] The scenarios (`tests/controls`, 65): the attract, the debug menu, the endings, every zone and act, every
       act's star posts and one object of each kind in each act (`tools/object_scenarios.py`), every boss beaten and
       its act ended, the special stage from an act's ring, the rooms (a time trial to its signpost and the ranking,
@@ -121,7 +128,8 @@ As of 2026-12-10 (the push to 99%, its second round):
 - `tools/sound_driver.py`: the Z80 sound driver's listing, and its decoder's check against MAME's (`oracle_z80`)
 - `tools/console/`: [console-decomp](https://github.com/cheviman/console-decomp), the TLCS-900/H and the Neo Geo
   Pocket Color (submodule)
-- `runtime/`: the reader of your cartridge and BIOS (`rom_set.c`), for the tools that run the original code
+- `runtime/`: the reader of your cartridge and BIOS (`rom_set.c`), for the tools that run the original code (they need
+  `rom/ngpcbios.rom`)
 - `tests/controls/`: the scenarios, controls scripts for `ngpref` (format in console-decomp's `ngp/script.h`);
   `tests/scenarios.txt`, their list and order; `tests/coverage/`, what they leave, by how the game gets there
 - `tools/run_scenarios.py`: runs them on the reference and on the C, and compares the two (its checks:
@@ -136,7 +144,7 @@ As of 2026-12-10 (the push to 99%, its second round):
 - `tools/decompile_sound_program.py`, `sound_symbols.txt`: the Z80's sound program decompiled to C, into
   `build/decompiled_sound/`, with its timing model
 - `tools/data_assets.py`: the data the C reads, from the assets, into `assets/pieces/`
-- `tools/rom_census.py`: what of the cartridge and the BIOS the C reads
+- `tools/rom_census.py`: what of the cartridge and the BIOS the C reads (needs `rom/ngpcbios.rom`)
 - `game/`: `spa`, the game on SDL 3
 - `tools/noise_report.py`: what is left of the CPU and of the decompiler in the decompiled C, against
   `tools/noise_baseline.txt`
@@ -147,13 +155,20 @@ As of 2026-12-10 (the push to 99%, its second round):
   the effects are extracted under, by theme, level, object and song, each sheet's animations and the theme of the
   listing's data at each address (names and places only), written by `tools/asset_names.py` from the listing
 - `assets/`: the binary files cut from your dump by `tools/extract_assets.py` (ignored by git)
-- `rom/`: your dumps (ignored by git)
+- `rom/`: your dumps (ignored by git): the cartridge's, and the console's BIOS where a tool says it needs it
 - `external/`: other people's work read for reference (ignored by git)
 
 ## Building and running
 
-With `rom/sonic.ngc` and `rom/ngpcbios.rom` in place (any name: they are known by their CRC32), CMake 3.20, a
-C++20 compiler and Python 3:
+**What needs which dump.** Only `rom/sonic.ngc` (any name: it is known by its CRC32): `tools/listing_map.py`,
+`tools/asset_names.py`, `tools/extract_assets.py` (and its `--check`), `tools/data_assets.py` (and its `--check` and
+`--exact`), and so running `spa`, which reads `assets/pieces/` and opens no dump. The assets hold nothing of the
+BIOS. `rom/ngpcbios.rom` (also known by its CRC32) is needed by the tools that run or read the original code, the
+developer's: the reference `ngpref` and every run that uses it, `tools/recompile.py`, `tools/lift_check.py`,
+`tools/decompile_program.py` (generating the C: building `spa` needs that C), `tools/run_scenarios.py` and the checks
+that run the original code, and `tools/rom_census.py`. To extract the assets, skip to "Editing the assets".
+
+With `rom/sonic.ngc` and `rom/ngpcbios.rom` in place, CMake 3.20, a C++20 compiler and Python 3, the reference is:
 
     cmake -S . -B build/msvc
     cmake --build build/msvc --config Release --target ngpref
@@ -258,25 +273,24 @@ run every scenario of `tests/scenarios.txt` on the reference and on the C with t
 options they need, and compare them in state, picture and sound (a run is kept, and used again only while everything
 it comes from is the same). Then say what their traces run, function by function. They need `build/setup.nv`, the
 decompiled sound with its `timing.txt` and the C's data in `assets/pieces/`, made with
-`py tools/data_assets.py --exact` (with no `--from-dump`: the pieces have zeros where the Z80's driver has its code,
-and both sides are told where).
+`py tools/data_assets.py --exact`, which needs only the cartridge's dump too (with no `--from-dump`: the pieces have
+zeros where the Z80's driver has its code, and both sides are told where).
 
 ## Editing the assets
 
 The game reads its data from `assets/pieces/`, which `tools/data_assets.py` builds from the forms in `assets/`. An edit
 is a change to one of those forms: a picture, a map, a script, a table, a text, a song.
 
-**Extracting.** `py tools/extract_assets.py` writes the forms, and `assets/extracted.txt` last: each file it wrote,
-with its size and SHA-256, and the versions of the tools that wrote it (nothing of the dump). It never writes over an
-edit. If a file in `assets/` is not as that list says it was extracted, nothing is written and it names the file. That
-also happens when there is no list and a file is not the same as the new one: an `assets/` from before the list,
-which a newer version of the tools writes otherwise, stops the first extraction even with no edit. Extract it into
-another folder (`--out`), compare the two (only the files the new tools write otherwise may differ), and put the new
-one in the place of `assets/`. Once there is a list, a file that is as it says is written over, whatever the new
-version writes. To extract again after an edit, for
-example with a newer version of the tools, extract into another folder (`--out`) and carry your edited files over by
-hand. A form that changed can read an old file wrongly, or give it another meaning, and the checks below do not see
-all of that.
+**Extracting.** `py tools/extract_assets.py` needs only the cartridge's dump, with no BIOS. It writes the forms, and
+`assets/extracted.txt` last: each file it wrote, with its size and SHA-256, and the versions of the tools that wrote it
+(nothing of the dump). It never writes over an edit. If a file in `assets/` is not as that list says it was extracted,
+nothing is written and it names the file. That also happens when there is no list and a file is not the same as the new
+one: an `assets/` from before the list, which a newer version of the tools writes otherwise, stops the first extraction
+even with no edit. Extract it into another folder (`--out`), compare the two (only the files the new tools write
+otherwise may differ), and put the new one in the place of `assets/`. Once there is a list, a file that is as it says is
+written over, whatever the new version writes. To extract again after an edit, for example with a newer version of the
+tools, extract into another folder (`--out`) and carry your edited files over by hand. A form that changed can read an
+old file wrongly, or give it another meaning, and the checks below do not see all of that.
 
 **Building the pieces with edits.** `py tools/data_assets.py` (with no `--exact`) takes edits. It needs:
 - `assets/extracted.txt`, from the same versions of the tools. It is how an edited file is told from a form that the

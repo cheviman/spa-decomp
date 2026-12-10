@@ -2,7 +2,7 @@
 Name:        decompile_program.py
 Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, through arcade-decomp's decompiler
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
-Version:     0.13.0
+Version:     0.14.0
 Created:     29-11-2026
 Modified:    10-12-2026
 Author:      Sebastian Toyos
@@ -340,6 +340,20 @@ TRACE_FUNCTIONS = False
 # the cartridge's save area and the system's block after it: the flash the board keeps in its RAM (ngp/machine.h),
 # not data of the game's assets
 SAVE_AREA = (0x3F8000, 0x400000)
+
+# The BIOS's tables the game reads after the BIOS hands over to it, which the C defines itself (table.c, by names): the
+# C never reads the BIOS's space (FF0000-FFFFFF) from the assets. (name, address, bytes, kind): level_registers is rows
+# of 'register copy' (the hardware register's address and the BIOS's RAM copy of it, 4 bytes each); code_words is a
+# routine's address as 16-bit words, the low one first (as the bytes lie); handlers4 is routines' addresses, 4 bytes
+# each. The BIOS's other labels (BiosLogoOfs, BiosHdrStart, BiosHdrCatalog, BiosHdrVersion, BiosLastByte) are read by no C
+BIOS_BASE = 0xFF0000
+BIOS_TABLES = (
+	("BiosIntLvRegs", 0xFF1284, 48, "level_registers"),
+	("SysCallRetAddr", 0xFF279E, 4, "code_words"),
+	("BiosCallTable", 0xFFFE00, 108, "handlers4"),
+	("BiosVectors", 0xFFFF00, 132, "handlers4"),
+)
+BIOS_RETURN_TABLE = "SysCallRetAddr"    # (the one the C reads as an array of words, NAME[0], NAME[1]: it is defined, not a macro)
 
 
 class DataReader:
@@ -2783,6 +2797,7 @@ def write_c(program, args, out):
 		raise SystemExit(f"{len(rom_written)} writes into records of the cartridge (struct NAME SIZE rom), listed above: "
 		                 "the C would not build, and a record the code writes is in the work RAM")
 	context = ", ".join(emitter.context_name(index) for index in signatures.CONTEXT)
+	left_out = drop_bios_tables(named, texts.values())
 	unused = drop_unused_tables(named, texts.values())
 	declarations = list(named.declarations())
 	marked_labels = names_printed(out, emitter.printed_marks, "\n".join(declarations))
@@ -2800,12 +2815,18 @@ def write_c(program, args, out):
 		texts = {entry: routine_names.by_name(text, labels, routines_used) for entry, text in texts.items()}
 		marked_labels += routine_names.defines(routines_used)
 		print(f"routine names: {len(routines_used)} routines whose address the C writes by name")
+	# (the BIOS's tables by names, from the dump's bytes; the names they need that program.h does not define yet)
+	bios_tables, bios_defines = bios_code_tables(program.dump.data, ROOT / "symbols.txt", "\n".join(declarations + marked_labels))
+	marked_labels += bios_defines
+	check_bios_reads(texts.values(), "\n".join(declarations + marked_labels), emitter.table_labels, bios_tables)
+	print(f"BIOS tables: {len(bios_tables)} defined by names in table.c ({sum(len(table.values) for table in bios_tables)} elements)"
+	      + (f"; left out of the assets: {', '.join(left_out)}" if left_out else ""))
 	(out / "program.h").write_text("#ifndef SPA_PROGRAM_H\n#define SPA_PROGRAM_H\n\n#include \"ngp/game.h\"\n\n"
 	                               + f"/* the registers the whole program shares (table.c) */\nextern uint32_t {context};\n\n"
 	                               + "\n".join(declarations + marked_labels) + "\n\n" + "\n".join(emitter.layouts.declarations())
 	                               + "\n\n" + "\n".join(prototypes) + "\n\n#endif\n", encoding="ascii")
 	write_sources(out, files, texts, "program.h")
-	write_table(program, flow, emitter, names, entries, out, named)
+	write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 	check_unused_tables(out, unused)
 	left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
 	gotos = sum(text.count("goto ") for text in texts.values())
@@ -2924,7 +2945,177 @@ def check_unused_tables(out, unused):
 	print(f"tables:     {len(unused)} that no function uses, left out" + (": " + ", ".join(unused) if unused else ""))
 
 
-def write_table(program, flow, emitter, names, entries, out, named):
+def drop_bios_tables(named, texts):
+	"""Takes the BIOS's tables (BIOS_TABLES) out of the assets' tables 'named': the C defines them (bios_code_tables), not
+	the assets (no table of theirs at FF0000 or above). Stops if the C reads another one of the BIOS's by its name.
+	[names] of the ones left out that no table of BIOS_TABLES is."""
+	words = set().union(*map(words_of, texts))
+	mine = {name for name, *_ in BIOS_TABLES}
+	left_out = []
+	for address in sorted(item for item in named.tables if item >= BIOS_BASE):
+		item = named.tables.pop(address)
+		if item.name in mine:
+			continue
+		if {item.name, f"{item.name}_ADDRESS"} & words:
+			raise SystemExit(f"{item.name} ({address:06X}): the C reads it from the BIOS's space through the assets, which "
+			                 "must not (BIOS_TABLES: the four tables the C defines itself)")
+		left_out.append(item.name)
+	return left_out
+
+
+def code_symbols(path):
+	"""{address: name} of symbols.txt's routines and code labels (func and code lines; the first name of an address)."""
+	found = {}
+	for line in Path(path).read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if len(words) >= 3 and words[1] in ("func", "code") and re.fullmatch(r"[0-9A-F]{6}", words[0]) \
+				and re.fullmatch(r"[A-Za-z_]\w*", words[2]):
+			found.setdefault(int(words[0], 16), words[2])
+	return found
+
+
+BiosTable = namedtuple("BiosTable", "name address size kind values")    # values: [(C expression, number)]
+
+
+def bios_code_tables(bios, symbols, header, extra=()):
+	"""[BiosTable] of BIOS_TABLES, read from the BIOS's dump ('bios': the image of the whole 16 MB space, or the BIOS's 64 KB)
+	with every element a name, and program.h's lines the names need ([str]; 'header' is the text it has so far, 'extra'
+	more symbols' files). A routine is NAME_ADDRESS (symbols.txt's func and code lines), a hardware register its name in
+	program.h, a RAM variable its NAME_ADDRESS; a value that has none stops the generation: which table, which entry."""
+	bios = bytes(bios[BIOS_BASE:] if len(bios) > 0x10000 else bios)
+	routines = code_symbols(symbols)
+	for path in extra:
+		routines.update(code_symbols(path))
+	declared = {}
+	for name, value in re.findall(r"^#define (\w+)_ADDRESS 0x([0-9A-F]+)u", header, re.M):
+		declared.setdefault(name, int(value, 16))
+	variables = {}
+	for name, address in declared.items():
+		variables.setdefault(address, name)
+	registers = {}
+	for name, value in re.findall(r"^#define (\w+) 0x([0-9A-F]{6})u\s*$", header, re.M):
+		if not name.endswith("_ADDRESS") and int(value, 16) < 0x100:
+			registers.setdefault(int(value, 16), name)
+	needed = {}
+
+	def fail(table, index, what, value):
+		raise SystemExit(f"{table} (entry {index}, {what}): the value 0x{value:X} has no name (a routine or code label of "
+		                 "symbols.txt, a register or a variable of program.h): names.txt needs a row for it")
+
+	def routine(table, index, value):
+		name = routines.get(value)
+		if name is None:
+			fail(table, index, "a routine's address", value)
+		if declared.get(name, value) != value or needed.get(name, value) != value:
+			raise SystemExit(f"{table} (entry {index}): {name}_ADDRESS is defined for another address than {value:06X}")
+		needed[name] = value
+		return f"{name}_ADDRESS"
+
+	def register(table, index, value):
+		name = registers.get(value)
+		if name is None:
+			fail(table, index, "a hardware register", value)
+		return name
+
+	def variable(table, index, value):
+		name = variables.get(value)
+		if name is None:
+			fail(table, index, "a RAM variable", value)
+		return f"{name}_ADDRESS"
+
+	tables = []
+	for name, address, size, kind in BIOS_TABLES:
+		data = bios[address - BIOS_BASE:address - BIOS_BASE + size]
+		if len(data) != size:
+			raise SystemExit(f"{name}: {size} bytes at {address:06X} are not all in the BIOS's dump")
+		if kind == "code_words":
+			words = [int.from_bytes(data[at:at + 2], "little") for at in range(0, size, 2)]
+			value = words[0] | words[1] << 16
+			if size != 4:
+				raise SystemExit(f"{name}: a code_words table is 4 bytes")
+			expression = routine(name, 0, value)
+			values = [(f"{expression} & 0xFFFFu", words[0]), (f"{expression} >> 16", words[1])]
+		else:
+			longs = [int.from_bytes(data[at:at + 4], "little") for at in range(0, size, 4)]
+			if kind == "level_registers":
+				values = [(register(name, index, value) if index % 2 == 0 else variable(name, index, value), value)
+				          for index, value in enumerate(longs)]
+			else:
+				values = [(routine(name, index, value), value) for index, value in enumerate(longs)]
+		tables.append(BiosTable(name, address, 2 if kind == "code_words" else 4, kind, values))
+	lines = ["", "/* the BIOS's tables the game reads (table.c's ngp_code_tables: the elements are names) */",
+	         f"#define {BIOS_RETURN_TABLE}_ADDRESS 0x{dict((n, a) for n, a, *_ in BIOS_TABLES)[BIOS_RETURN_TABLE]:06X}u",
+	         f"extern const uint16_t {BIOS_RETURN_TABLE}[2];"]
+	lines += [f"#define {name}_ADDRESS 0x{value:06X}u" for name, value in sorted(needed.items(), key=lambda item: item[1])
+	          if name not in declared]
+	return tables, lines
+
+
+def bios_table_lines(tables):
+	"""table.c's C of the BIOS's tables: an array of names each (the bytes the BIOS has, by their widths) and the registry
+	the runtime serves the program's reads from (ngp/game.h's ngp_code_tables)."""
+	lines = ["/* the BIOS's tables the program reads after the BIOS hands over to it, defined here by names: the bytes the",
+	         "   BIOS has (each element little-endian, its width), which the runtime serves in place of the BIOS's space",
+	         "   (ngp_code_tables); the C reads SysCallRetAddr as the array it is, the others by TABLE32 */"]
+	for table in tables:
+		kind = {"level_registers": "the hardware register and the BIOS's RAM copy of it, a row each",
+		        "code_words": "the routine the system call returns to: its low word, then its high one",
+		        "handlers4": "the routines' addresses"}[table.kind]
+		ctype = "uint16_t" if table.size == 2 else "uint32_t"
+		static = "const" if table.name == BIOS_RETURN_TABLE else "static const"
+		array = table.name if table.name == BIOS_RETURN_TABLE else f"{table.name}_values"
+		lines += [f"/* {table.name} ({table.address:06X}): {kind} */",
+		          f"{static} {ctype} {array}[{len(table.values)}] =", "{"]
+		per_row = 2 if table.kind == "level_registers" else 1
+		for index in range(0, len(table.values), per_row):
+			row = table.values[index:index + per_row]
+			lines.append("\t" + " ".join(f"{expression}," for expression, _ in row) + f"    /* +{index * table.size:02X} */")
+		lines += ["};", ""]
+	lines += ["const ngp_code_table ngp_code_tables[] =", "{"]
+	for table in tables:
+		array = table.name if table.name == BIOS_RETURN_TABLE else f"{table.name}_values"
+		lines.append(f"\t{{ \"{table.name}\", 0x{table.address:06X}u, {table.size}, {len(table.values)}, {array} }},")
+	lines += ["};", "", f"const size_t ngp_code_table_count = {len(tables)};"]
+	return lines
+
+
+BIOS_READ = re.compile(r"\b(DATA(?:8|16|32)S?|TABLE(?:8|16|32)|ngp_read(?:8|16|32))\(")
+
+
+def check_bios_reads(texts, header, table_labels, tables):
+	"""Stops if the C would read a place of the BIOS's space (FF0000-FFFFFE) through the assets: a DATA or ngp_read of one of
+	its addresses (a number, or the NAME_ADDRESS of something there), or a TABLE of a table of it, but the BIOS_TABLES'. FFFFFF
+	alone is the mask of an address."""
+	mine = {table.name for table in tables}
+	declared = {name: int(value, 16) for name, value in re.findall(r"^#define (\w+)_ADDRESS 0x([0-9A-F]+)u", header, re.M)}
+
+	def inside(value):
+		return BIOS_BASE <= value < 0xFFFFFF
+
+	for text in texts:
+		text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+		for match in BIOS_READ.finditer(text):
+			depth, at = 1, match.end()
+			while depth and at < len(text):
+				depth += {"(": 1, ")": -1}.get(text[at], 0)
+				at += 1
+			arguments = text[match.end():at - 1]
+			if match.group(1).startswith("TABLE"):
+				label = arguments.split(",")[0].strip()
+				address = declared.get(label, table_labels.get(label))
+				if label not in mine and address is not None and inside(address):
+					raise SystemExit(f"{match.group(0)}{arguments}): the table {label} is in the BIOS's space, and the C "
+					                 "reads it through the assets")
+				continue
+			numbers = [int(number, 16) for number in re.findall(r"\b0x([0-9A-F]{6})u\b", arguments)]
+			numbers += [declared[name] for name in re.findall(r"\b(\w+)_ADDRESS\b", arguments)
+			            if name in declared and name not in mine]
+			if any(inside(number) for number in numbers):
+				raise SystemExit(f"{match.group(0)}{arguments}): a read of the BIOS's space through the assets, which "
+				                 "only the BIOS_TABLES' may have (defined by the C)")
+
+
+def write_table(program, flow, emitter, names, entries, out, named, bios_tables):
 	"""table.c: the registers the whole program shares; the code the runtime calls by address (the interrupts'
 	handlers the BIOS's vectors start, the objects' routines the object loop's call finds in the object, and the
 	link's interrupt at its copy's address in the RAM), through a wrapper where it takes parameters; the entry, the
@@ -2971,8 +3162,14 @@ def write_table(program, flow, emitter, names, entries, out, named):
 	parts += ["/* the code the runtime calls by address: the interrupts' handlers and the objects' routines */",
 	          "const ngp_code_entry ngp_game_code[] =", "{"] + rows + ["};", "",
 	          f"const unsigned ngp_game_code_count = {len(rows)};", ""] + entry
+	loaded = named.loaded_tables()
+	for address, name in loaded:
+		if address >= BIOS_BASE:
+			raise SystemExit(f"{name} ({address:06X}) is in the registry of the assets' tables: the BIOS's tables are defined "
+			                 "by the C (BIOS_TABLES)")
 	parts += ["", "/* the tables the C reads by name: each one's pointer, which the runtime sets to its copy of the piece of",
-	          "   the game's assets of that name (ngp_game_load_data) */"] + memory.table_registry(named.loaded_tables(), 6)
+	          "   the game's assets of that name (ngp_game_load_data) */"] + memory.table_registry(loaded, 6)
+	parts += [""] + bios_table_lines(bios_tables)
 	(out / "table.c").write_text("\n".join(parts) + "\n", encoding="ascii")
 	print(f"code table: {len(rows)} addresses ({len(wrappers)} through wrappers), entry {names[start]}")
 

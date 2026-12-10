@@ -1246,6 +1246,13 @@ is not written.**
 
 ## The BIOS
 
+**From 10-12-2026 the assets hold nothing of the BIOS** (the port must not need its dump, not even to extract the
+assets). `tools/forms/records.txt` has no `file bios` section: `assets/tables/bios.txt` and the pieces `assets/pieces/bios.txt` are
+gone. The C defines the four tables it reads (BiosCallTable, BiosVectors, BiosIntLvRegs and SysCallRetAddr) by their
+names, the runtime's boot has the boot's palette (FF50B5), and no C reads the other five. `extract_assets.py` 0.15.0 and
+`data_assets.py` 0.12.0 need only the cartridge's dump. The table below, and the notes that follow, say what was in
+those files and why; they are history for the generator, whose tools still read the BIOS.
+
 The traces say which bytes were read, not when. An earlier version of this section used the C's own calls, and that
 graph comes in part from what the scenarios ran. **It does not rest on it any more: "What is kept, with no trace" has the
 evidence.** What still rests on a trace, a run or the model is marked there.
@@ -2019,7 +2026,8 @@ the XIY of the object before them. f7k has the shared one there.
   `names.txt` (607 data rows), `symbols.txt` (regenerated with them) and these notes.
 - `tools/rom_census.py` and `assets.txt` were not changed. `rom_census.py` was not run again.
 
-Both tools now find the BIOS's dump in `rom/` by its size and CRC32, and `extract_assets.py` needs it. To repeat the
+Both tools now find the BIOS's dump in `rom/` by its size and CRC32, and `extract_assets.py` needs it (until 10-12-2026:
+they need only the cartridge's now, see "The BIOS"). To repeat the
 checks, into an empty `assets/` (delete the old one: its stray files fail):
 
 ```

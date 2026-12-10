@@ -2,36 +2,34 @@
 Name:        data_assets.py
 Description: the program's data as the game's runtime loads it (assets/pieces/): built from the editable assets
              tools/extract_assets.py writes, cut into named pieces at the addresses the program has them at, and
-             the check that they are the cartridge's and the BIOS's bytes
-Version:     0.11.0
+             the check that they are the cartridge's bytes
+Version:     0.12.0
 Created:     29-11-2026
 Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
-The decompiled C reads the cartridge's and the BIOS's data by name (its tables: build/decompiled/table.c's
+The decompiled C reads the cartridge's data by name (its tables: build/decompiled/table.c's
 registry) and by the address the program works out or keeps (data_at, and its reads over the console's bus): both
 through the index of the pieces (console-decomp's ngp/data_assets.h), never a dump. This writes those pieces.
 
 Every byte comes from a form of tools/extract_assets.py: each binary file of assets.txt from its PNG, text or WAV, the
-listing's palettes, scripts, texts, tables, records and tile data, and the BIOS's tables, from theirs. Of the Z80
+listing's palettes, scripts, texts, tables, records and tile data, from theirs. Of the Z80
 driver (sound/SoundDriver.bin, records.txt's "z80" line) only its data is there, from its tables: the rest, its code
 and its variables, is zeros, and z80_code.txt says where the dump has anything else (the bytes of the Z80's RAM, FIRST
 LAST, with none of the dump's): the C has that code, and the reference's RAM is compared with zeros there.
 Which bytes are the program's data: the listing's data and binary files (build/asm/cartridge_map.tsv's data and
 binclude rows) below the save area, which is the flash the board keeps (3F8000-3FFFFF), but for what
-tools/forms/records.txt says nothing reads; and records.txt's other tables: the BIOS's that the game reads after the
-hand-over, and the few places the program takes as numbers past the end of a table, where its code is. What else
+tools/forms/records.txt says nothing reads; and records.txt's other tables: the few places the program takes as
+numbers past the end of a table, where its code is. What else
 the scenarios read of the dumps (ngpref --rom-reads: build/runs/*.reads) is no data:
   - the code the program copies to the RAM (records.txt's "copied" lines), which the C has as functions;
   - the byte after a stretch of data, which a reader takes and drops (PAST_READERS): a byte of zero is there in its
     place, after every stretch, as no scenario goes through them all. Not after the numbers past a table's end:
     nothing but a wrong index reads there, and a zero would hide it;
-  - in the BIOS, what it reads before it hands over to the game, and after the game turns the console off (the
-    reads' files do not say when: docs/notes-rom.md has how it was found, from the C's calls).
-A read of any other byte of the cartridge fails. --from-dump also writes the first and the last, and the Z80's code, as the dumps have
-them, and counts them, for a C that still copies its code and goes on to the BIOS's power off, or for the driver on a
-Z80 core: a step on the way, as the pieces must hold none of the program's code.
+A read of any other byte of the cartridge fails. --from-dump also writes the code copied to the RAM and the Z80's
+code, as the dump has them, and counts them, for a C that still copies its code, or for the driver on a Z80 core: a
+step on the way, as the pieces must hold none of the program's code.
 
 A piece starts where the data does, at every label of symbols.txt, every binary file, every table of records.txt and
 every one of the registry, and takes the name there (the registry's, the label's, the one asset_names.txt gives the
@@ -53,7 +51,7 @@ FIRST): what the forms' last lines say (tools/forms/order.py), each sequence's h
 neighbours, but for the byte after a piece that a reader takes and drops.
 
 Written, in --out: pieces.txt (a piece a line: NAME ADDRESS FILE) and FILE.txt by subject (a theme's tile maps,
-maps_THEME; a level's files, levels_ZONE; sprites, sound, script, text, data, tiles, tables, listing, bios...): each
+maps_THEME; a level's files, levels_ZONE; sprites, sound, script, text, data, tiles, tables, listing...): each
 piece's [NAME], its bytes as hex lines and its pointers as above; code.txt (the code places the pointers name: NAME
 ADDRESS); and follows.txt. All in the order of the names. They are a build of the assets for the runtime, not a form
 to edit: an edited form reaches the game when this runs again.
@@ -74,7 +72,7 @@ forms build (the pointers worked out from their names, as the loader does), what
 says, every table of the registry is a piece of its name at its address, every byte of the program's data has
 a form, none of the save area's is in a piece, and none of a code row is, but the numbers past a table's end; it
 exits 1 on any failure.
-  py tools/data_assets.py [--rom FILE] [--bios FILE] [--forms assets] [--out assets/pieces] [--map FILE]
+  py tools/data_assets.py [--rom FILE] [--forms assets] [--out assets/pieces] [--map FILE]
                           [--names asset_names.txt] [--table FILE] [--reads FILE...] [--from-dump] [--no-refs]
                           [--exact] [--check]
 """
@@ -93,7 +91,8 @@ from asset_names import ADDRESSY  # noqa: E402
 from forms import bounds  # noqa: E402
 from forms.order import goes_on, read_follows, sections_of  # noqa: E402
 
-BIOS_BASE = xa.BIOS_BASE
+# the console's own addresses (its code, which a pointer may name): the pieces have no bytes there
+CONSOLE_BASE = 0xFF0000
 # The readers that take the byte after their data, whose value does not matter: a 3-byte address read as 4 bytes and
 # cut to 3 (the animation script's jump, and the last script of boss 6's spin), and the look at the letter after a
 # text's end for a voicing mark (JIS X 0201's DE and DF: --check finds that none is there).
@@ -300,7 +299,7 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, names, themes, 
 		failures.extend(bounds.check_script(file_of(path), xa.read_lines(path), label_addresses))
 	going_on = []
 	for table, name, data in xa.tables_back(forms, records, pointed, sprite_addresses, failures, refs, going_on):
-		put(table.address, data, "tables" if table.address < BIOS_BASE else "bios", table.length, name,
+		put(table.address, data, "tables", table.length, name,
 			f"tables/{table.file}.txt", name)
 		if table.address in going_on:
 			follows.add((table.address, table.address + table.length))
@@ -358,7 +357,6 @@ def cut(addresses, starts, named, first_name):
 def main():
 	parser = argparse.ArgumentParser(description="The program's data as the game loads it, from the assets.")
 	parser.add_argument("--rom")
-	parser.add_argument("--bios")
 	parser.add_argument("--assets", default=os.path.join(ROOT, "assets.txt"))
 	parser.add_argument("--symbols", default=os.path.join(ROOT, "symbols.txt"))
 	parser.add_argument("--forms", default=os.path.join(ROOT, "assets"))
@@ -368,7 +366,7 @@ def main():
 	parser.add_argument("--reads", nargs="*", default=sorted(glob.glob(os.path.join(ROOT, "build", "runs", "*.reads"))))
 	parser.add_argument("--out", default=os.path.join(ROOT, "assets", "pieces"))
 	parser.add_argument("--from-dump", action="store_true", help="also what a C that still copies its code to the RAM "
-		"and goes on to the BIOS's power off reads, as the dumps have it")
+		"reads, as the dump has it")
 	parser.add_argument("--no-refs", action="store_true", help="every byte as hex, for a loader that only knows ref")
 	parser.add_argument("--check", action="store_true")
 	parser.add_argument("--exact", action="store_true", help="every byte the forms build has to be the dump's: no "
@@ -379,13 +377,8 @@ def main():
 	rom_path = args.rom or xa.find_rom(os.path.join(ROOT, "rom"))
 	if not rom_path:
 		sys.exit("no cartridge dump in rom/ (Sonic Pocket Adventure, World)")
-	bios_path = args.bios or xa.find_bios(os.path.join(ROOT, "rom"))
-	if not bios_path:
-		sys.exit("no BIOS dump in rom/ (Neo Geo Pocket Color)")
 	with open(rom_path, "rb") as f:
 		rom = f.read()
-	with open(bios_path, "rb") as f:
-		bios = f.read()
 	entries = xa.read_assets(args.assets)
 	asset_names = xa.read_asset_names(args.names)
 	themes = xa.read_themes(args.names)
@@ -420,7 +413,7 @@ def main():
 	failures.extend(bounds.check_bytes(built, source))
 
 	def dumped(address):
-		return xa.dump_bytes(rom, bios, address, 1)[0]
+		return xa.dump_bytes(rom, address, 1)[0]
 
 	# the Z80's driver: what is in no table of it is zeros, where the dump has its code or a zero
 	z80 = {at for address, length, _ in drivers for at in range(address, address + length)}
@@ -459,13 +452,10 @@ def main():
 	past = {at for at in data if at in code}
 	copied = {at for address, length, _ in copies for at in range(address, address + length)}
 	after = {at + 1 for at in data - past if at < xa.SAVE_AREA} - data - {xa.SAVE_AREA}
-	boot = set()
 	for at in sorted(reads):
 		if at in data or at in copied or xa.SAVE_AREA <= at < xa.CARTRIDGE_BASE + xa.ROM_SIZE:
 			continue
-		if at >= BIOS_BASE:
-			boot.add(at)
-		elif xa.CARTRIDGE_BASE <= at < xa.SAVE_AREA and not (at in after and reads[at] <= set(PAST_READERS)):
+		if xa.CARTRIDGE_BASE <= at < xa.SAVE_AREA and not (at in after and reads[at] <= set(PAST_READERS)):
 			failures.append(f"{at:06X}: a scenario reads it ({', '.join(f'{pc:06X}' for pc in sorted(reads[at]))}), and "
 				"it is no data of the program's")
 	for at in sorted(data - set(built)):
@@ -477,10 +467,10 @@ def main():
 	formed = len(data - z80_code)
 	from_dump = set()
 	if args.from_dump:
-		from_dump = ((copied | boot) - data) | z80_code
+		from_dump = (copied - data) | z80_code
 		for at in from_dump:
 			built[at] = dumped(at)
-			source.setdefault(at, "bios" if at >= BIOS_BASE else "dump")
+			source.setdefault(at, "dump")
 		data |= from_dump
 	after -= from_dump
 	for at in after:
@@ -509,7 +499,7 @@ def main():
 			or called.get(address))
 
 	def first_name(address, last_name, last_start):
-		return f"bios_{address:06X}" if address >= BIOS_BASE else f"data_{address:06X}"
+		return f"data_{address:06X}"
 
 	pieces = cut(sorted(data), starts, named, first_name)
 
@@ -532,7 +522,7 @@ def main():
 		if address in data and address not in after:
 			start = first[k]
 			return piece_names[start] + (f"+0x{address - start:X}" if address > start else "")
-		if address in all_names and (address in code or address >= BIOS_BASE):
+		if address in all_names and (address in code or address >= CONSOLE_BASE):
 			code_places[all_names[address]] = address
 			return all_names[address]
 		return None
@@ -567,7 +557,7 @@ def main():
 		return f"{at:06X} ({file}" + (f" [{section}]" if section is not None else "") + ")"
 
 	def is_code(address):
-		return address in code or address >= BIOS_BASE
+		return address in code or address >= CONSOLE_BASE
 
 	for at, size, how in refs if edited else []:
 		changed_at = next((k for k in range(at, at + size) if k in edited), None)
@@ -633,9 +623,9 @@ def main():
 	if not failures:
 		raw = sum(length for _, length, path, _ in entries if xa.form_of(path) == "raw")
 		print(f"{formed} bytes from the forms, {raw} of them raw and {len(past)} numbers past a table's end; "
-			f"{len(after)} of zero after the data; {len(from_dump)} from the dumps. Left out: "
+			f"{len(after)} of zero after the data; {len(from_dump)} from the dump. Left out: "
 			f"{len(z80_code - from_dump)} of the Z80's code (zeros), {len(copied - from_dump)} of code copied to the RAM, "
-			f"{len(unread)} nothing reads, and {len(boot - from_dump)} of the BIOS's the scenarios read outside the game")
+			f"{len(unread)} nothing reads")
 	z80_lines = []
 	for at in sorted(z80_code - from_dump):
 		at -= drivers[0][0]

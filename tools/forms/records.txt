@@ -1,9 +1,14 @@
-# Sonic Pocket Adventure - the small tables and records of the listing, and the BIOS's the game reads: their layouts
+# Sonic Pocket Adventure - the small tables and records of the listing: their layouts
 #
 # Addresses, lengths and what each is, from the code that reads it: no game data lives in this file.
 # tools/extract_assets.py reads it (tools/forms/records.py): each table goes to tables/FILE.txt as the rows of its
 # layout, under its name in symbols.txt, and --check builds it back. tools/data_assets.py takes from it what of the
 # dumps is not the game's data.
+#
+# The console's BIOS has no tables here, and the assets need only the cartridge's dump: its few tables the program
+# uses are no assets. The C defines the four it reads by their names (BiosCallTable, BiosVectors, BiosIntLvRegs,
+# SysCallRetAddr), and the runtime's boot has the boot's palette (FF50B5) as constants. No code reads the other
+# five (FF5741, FFE1DA, FFE242, FFE244, FFFFFF): they were the BIOS's logo and header bytes. Do not add them back.
 #
 # Format:  file FILE                                the tables after it are in tables/FILE.txt
 #          ADDRESS LENGTH LAYOUT [UNREAD]  # what   LENGTH in decimal; LAYOUT one of records.py's, or "text" or
@@ -750,18 +755,6 @@ file past_the_tables
 39F868    4 offsets32          # the same for its object BBh (LoadObjects)
 39F87C    4 offsets32          # the same for its object C0h (LoadObjects)
 3A4E24    2 offsets8           # Boss6_FistOfs before its start, for the pose -1 boss 6 has in its fight: the end of the routine there, taken as the fist's place (Boss6_FistPos)
-
-file bios
-FF1284   48 level_registers    # the registers of the interrupts' levels, and the BIOS's copy of each in the RAM, by the number the game gives (Bios_IntLvSet)
-FF279E    4 ids16              # the address the system calls push as their return's: its high word, then its low one (Bios_SysCallInt)
-FF50B5   16 ids16              # the BIOS's first set of monochrome palettes, 8 colours, which its boot puts 8 times in 008380-0083FF (Bios_LoadPalSet): the runtime's boot takes them from here (ngp/bios.h)
-FF5741    2 numbers16          # two bytes of the logo's: the C of the BIOS's boot has them as a table, which it does not read
-FFE1DA    4 pointers4          # the start address in the BIOS's own header, which it takes with no cartridge: before the hand-over only (Bios_UseBiosHdr)
-FFE242    2 ids16              # its catalog number (Bios_UseBiosHdr, Bios_SameCart)
-FFE244    1 numbers8           # its version (Bios_UseBiosHdr)
-FFFE00  108 handlers4          # the system calls' routines, by their number (Bios_SysCallInt, SYSTEM_CALL)
-FFFF00  132 handlers4          # the interrupts' handlers, by their vectors (the interrupts)
-FFFFFF    1 bits8              # the BIOS's last byte: the C of the BIOS's boot has it as a table, which it does not read
 
 file none
 20009B    5 none  # code the program never gets to: a jump comes before it and nothing points at it

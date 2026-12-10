@@ -6719,6 +6719,40 @@ FF95F5  func  Bios_FillPlane2
 3F224C  code  loc_3F224C
 3F228A  code  loc_3F228A
 3F2295  code  loc_3F2295
+FF1032  code  Bios_NoCall0F
+FF1033  code  Bios_NoCall0A
+FF1487  code  Bios_AlarmDown
+FF149B  code  Bios_AlarmSet
+FF17C4  code  Bios_GEModeSet
+FF2202  code  Bios_VecSwi3
+FF220B  code  Bios_VecSwi4
+FF2214  code  Bios_VecSwi5
+FF221D  code  Bios_VecSwi6
+FF2226  code  Bios_VecSwi7
+FF22A4  code  Bios_VecRsv3C
+FF22AE  code  Bios_VecTimer1
+FF22C0  code  Bios_VecTimer3
+FF22C9  code  Bios_VecTR4
+FF22CA  code  Bios_VecTR5
+FF22CB  code  Bios_VecTR6
+FF22CC  code  Bios_VecTR7
+FF22DF  code  Bios_VecRx1
+FF22E0  code  Bios_VecTx1
+FF22E1  code  Bios_VecTC0
+FF22EA  code  Bios_VecTC1
+FF22F3  code  Bios_VecTC2
+FF22FC  code  Bios_VecTC3
+FF2305  code  Bios_VecSwi2
+FF279D  code  Bios_SysCallRet
+FF2856  code  Bios_VecInt0
+FF2B25  code  Bios_VecInt6
+FF2D85  code  Bios_ComGetBuf
+FF2D98  code  Bios_VecWDog
+FF2DB6  code  Bios_VecInt7
+FF6FD8  code  Bios_FlashWrite
+FF7042  code  Bios_FlashAllEr
+FF70CA  code  Bios_FlashProt
+FF731F  code  Bios_Flash0C
 
 # ======== data labels ========
 

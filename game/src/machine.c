@@ -1,9 +1,9 @@
 /**
  *    Name:        machine.c
  *    Description: Sonic the Hedgehog Pocket Adventure's console from the hand-over on: machine.h
- *    Version:     0.1.0
+ *    Version:     0.1.1
  *    Created:     29-11-2026
- *    Modified:    29-11-2026
+ *    Modified:    10-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -240,21 +240,13 @@ void spa_stop(void)
 	longjmp(run_jump, 1);
 }
 
-/* The palette that the BIOS's boot writes, from the assets */
-static uint8_t mono_palette[NGP_BIOS_MONO_PALETTE_SIZE];
-
 const char *spa_load(const char *assets)
 {
 	const char *problem = ngp_game_load_data(assets);
-	uint32_t index;
 
 	loaded = 0;
 	if (problem)
 		return problem;
-	if (ngp_assets_run(NGP_BIOS_MONO_PALETTE, sizeof(mono_palette)) != sizeof(mono_palette))
-		return "the assets do not have all of the BIOS's 16 bytes at FF50B5, the palette that its boot writes";
-	for (index = 0; index < sizeof(mono_palette); index++)
-		mono_palette[index] = *ngp_assets_data_at(NGP_BIOS_MONO_PALETTE + index);
 	loaded = 1;
 	return NULL;
 }
@@ -303,7 +295,6 @@ static void start_console(const uint8_t *nvram, const uint8_t *flash, uint8_t co
 	boot.ad_frames = nvram ? RESTART_AD_FRAMES : FIRST_AD_FRAMES;
 	boot.language = nvram ? ngp_board.main_ram[0x6F87 - 0x4000] : 0x01;
 	memcpy(boot.date, first_date, sizeof(boot.date));
-	boot.mono_palette = mono_palette;
 	boot.run = bios_run;
 	ngp_bios_boot(&boot, DATA32(0x20001Cu) & 0xFFFFFFu, ngp_write8, &cpu);
 	ngp_bios_leave(&boot, &cpu, &chip, k2ge);
