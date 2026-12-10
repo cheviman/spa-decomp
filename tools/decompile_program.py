@@ -2,9 +2,9 @@
 Name:        decompile_program.py
 Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, through arcade-decomp's decompiler
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
-Version:     0.9.0
+Version:     0.10.0
 Created:     29-11-2026
-Modified:    02-12-2026
+Modified:    09-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -19,7 +19,9 @@ arcade-decomp's decompile_sound.py runs them for a Z80: the stack, the data flow
 keeps, the conditions, then the names, the structures and the C (tlcs900/emit.py). The object loop's call
 (RunObjList's CALL T,XWA) is a handler's call through the object's slot 0, and XIZ, the object, is the program's
 context (a global variable of the C). symbols.txt's var lines with no type take the widest the code reads or
-writes them with (build/decompiled/symbols_typed.txt), its io lines a byte.
+writes them with (build/decompiled/symbols_typed.txt), its io lines a byte. The object a function runs on is its
+family's (the objects' own variables, scoped lines): by its name, by a family line of symbols.txt, or as a state
+the family's code puts in its own object (object_families; the last two in build/decompiled/families.txt).
   py tools/decompile_program.py [--check] [--out build/decompiled] (with recompile.py's --trace --jumps --banks)
 --check builds every function's IR and runs the analysis, and reports, writing nothing.
 The analysed program is kept in build/cache/, under a key of everything it comes from (analysis_key: the sources the
@@ -1881,11 +1883,58 @@ def made_up(name):
 	return first in MADE_UP_NAMES or re.fullmatch(r"[0-9A-F]{6}", rest) is not None
 
 
-def object_families(names, known):
+def family_lines(path=ROOT / "symbols.txt"):
+	"""symbols.txt's family lines (names.txt's, by tools/listing_map.py): {function's name: family}. The core's
+	load_names does not read them (typed_symbols leaves them out): object_families does."""
+	found = {}
+	for line in path.read_text(encoding="utf-8").splitlines():
+		words = line.partition("#")[0].split()
+		if words[:1] == ["family"]:
+			found[words[1]] = words[2]
+	return found
+
+
+def state_stores(built):
+	"""{routine: the functions that put it in their own object's State}: a 32-bit store of a function's entry at XIZ
+	(the State, LD (XIZ),XWA after LD XWA,loc_...), the value a constant or a register a constant was put in earlier
+	in the block, in a function none of whose statements writes XIZ, so that XIZ is still the object it runs on. (Its
+	callees are not looked at: the data flow's summaries say that PlaySound writes XIZ, which it saves, uses and puts
+	back, and so do 1091 of the 1254 functions that store a state. The list of what this finds is families.txt.)"""
+	from v60 import ir
+	stores = defaultdict(set)
+	for entry, function in built.items():
+		if any(isinstance(statement, ir.SetReg) and statement.index == lift.XIZ
+		       for block in function.blocks.values() for statement in block.statements):
+			continue
+		for block in function.blocks.values():
+			values = {}
+			for statement in block.statements:
+				if isinstance(statement, ir.SetReg):
+					values[statement.index] = statement.value.value & 0xFFFFFF \
+						if isinstance(statement.value, ir.Const) else None
+				elif isinstance(statement, (ir.Call, ir.Effect)):
+					values.clear()
+				elif isinstance(statement, ir.Store) and statement.bits == 32 and statement.address == ir.Reg(lift.XIZ):
+					value = statement.value
+					target = value.value & 0xFFFFFF if isinstance(value, ir.Const) \
+						else values.get(value.index) if isinstance(value, ir.Reg) else None
+					if target in built:
+						stores[target].add(entry)
+	return stores
+
+
+def object_families(names, known, built=None, flow=None, out=None):
 	"""{function: its family} for the objects' own variables (OBJECT_OWN), and the families: what comes before the
 	first '_' of the function's name in the game's code (Boss6_Main's is Boss6), and those of symbols.txt's scoped
 	lines (the longest whose name starts the function's, as emit.py's family_of has it). A made up name gives none
-	and is of none (family_of would take Boss6_3A4999 as Boss6's: such a name is refused)."""
+	and is of none (family_of would take Boss6_3A4999 as Boss6's: such a name is refused).
+	A family line (family_lines) gives a function its family, over the one its name gives (Plr_TakeHit runs on the
+	object that hits the player, not on the player). A function with none takes, with 'built', the family of the
+	functions that put it in their own object's State (state_stores): a state of the object the family's code runs
+	on is that family's code. Every function that stores it has to have a family, the same one (a state two families
+	store is either's: it has none); a family found so goes on to the states it stores. 'out' gets the list of the
+	functions whose family is not their names' (families.txt). Returns ({function: family}, {function: how, for
+	those})."""
 	declared = {family for struct, family in known.scoped if struct == OBJECT}
 	if wrong := sorted(filter(made_up, declared)):
 		raise SystemExit(f"symbols.txt: scoped lines of a made up name: {' '.join(wrong)}")
@@ -1899,7 +1948,44 @@ def object_families(names, known):
 		family = next((family for family in ordered if name == family or name.startswith(family + "_")), None)
 		if family is not None:
 			found[entry] = family
-	return found
+	entries = {name: entry for entry, name in names.items()}
+	how = {}
+	for name, family in sorted(family_lines().items()):
+		entry = entries.get(name)
+		if entry is None:
+			raise SystemExit(f"symbols.txt: a family line for {name}, which is no function of the C")
+		if found.get(entry) == family:
+			raise SystemExit(f"symbols.txt: {name}'s family line: its name makes it {family}'s already")
+		if made_up(family):
+			raise SystemExit(f"symbols.txt: {name}'s family line: {family} is a made up name")
+		how[entry] = "line" if entry not in found else f"line, over its name's {found[entry]}"
+		found[entry] = family
+	if built is not None:
+		stores = state_stores(built)
+		while True:
+			added = {}
+			for routine, storers in sorted(stores.items()):
+				if routine in found:
+					continue
+				families = {found.get(storer) for storer in storers}
+				if len(families) == 1 and None not in families:
+					added[routine] = families.pop()
+			if not added:
+				break
+			for routine, family in added.items():
+				found[routine] = family
+				how[routine] = "stored by " + ",".join(sorted(names[storer] for storer in stores[routine]))
+		mixed = sum(1 for routine, storers in stores.items() if routine not in found
+		            and len({found.get(storer) for storer in storers} - {None}) > 1)
+		print(f"families:   {len(found) - len(how)} functions by their names, "
+		      f"{sum(1 for way in how.values() if way.startswith('line'))} by their family lines "
+		      f"({sum(1 for way in how.values() if way.startswith('line, over'))} over their names'), "
+		      f"{sum(1 for way in how.values() if not way.startswith('line'))} by the states their objects store "
+		      f"({mixed} states two families store, which have none)")
+	if out is not None:
+		out.write_text("".join(f"{entry:06X} {names[entry]} {found[entry]} {how[entry]}\n" for entry in sorted(how)),
+		               encoding="ascii")
+	return found, how
 
 
 def typed_symbols(widths, out):
@@ -1914,6 +2000,8 @@ def typed_symbols(widths, out):
 		words = body.split()
 		if words[:1] and words[0] in variable_names.KINDS:
 			continue    # (the variables' names are put in the C once it is written: nothing before may know them)
+		if words[:1] == ["family"]:
+			continue    # (object_families reads them: the core's load_names has no such line)
 		if len(words) >= 3 and words[1] == "bios":
 			words[1] = "var"    # (the BIOS's work RAM, 6C00-6FFF, is RAM the program reads and writes as its own)
 		if len(words) >= 4 and words[1] == "var":
@@ -2010,6 +2098,12 @@ def main():
 	# (the structures and fields have Valley Bell's CamelCase names: a local that points at an Object or holds a
 	# field's value is object or pos_x, in the case of the C's other locals, not Object or PosX)
 	core_emit.LOCAL_CASE = core_emit.snake_case
+	from decompiler import pointers as core_pointers
+	# (the animation scripts' commands jump to each other: XIZ, which none of them writes, is still the object, of its
+	# family, after DoSpriteAnimat; and WriteSRAMOnce pops the XIZ it pushed in another block)
+	core_pointers.KEEPS_CYCLES = True
+	# (KillObjectTree never comes back: its object ends in KilledObjState; ContSel_Leave's way into it keeps XIZ)
+	core_pointers.ENDING_EFFECTS = ("object_end",)
 	from decompiler import cprint
 	if not args.no_read_once:
 		cprint.READ_ONCE = ("ngp_read",)
@@ -2200,11 +2294,11 @@ def write_c(program, args, out):
 		           and statement.index == register for function in built.values()
 		           for block in function.blocks.values() for statement in block.statements):
 			raise SystemExit(f"NO_KIND_SITES: no instruction at {site:06X} writes {lift.NAMES.get(register, register)}")
+	families, family_ways = object_families(names, known, built, flow, out / "families.txt")
 	typing = pointers.Program(built, flow, found,
 	                          {entry: call_results(function, found, flow) for entry, function in built.items()},
 	                          signatures.CONTEXT, known.targets, {}, dict.fromkeys(NO_KIND_SITES, pointers.NO_KIND),
-	                          known.scoped_targets,
-	                          object_families(names, known))
+	                          known.scoped_targets, families)
 	fields, accesses = typing.run()
 	for family, places in OBJECT_OWN_FIELDS.items():
 		# (a place the family's code never reaches would be a line out of date: it stops the generation)
@@ -2212,10 +2306,12 @@ def write_c(program, args, out):
 		           if struct == OBJECT and owner == family}
 		declared = known.scoped.setdefault((OBJECT, family), {})
 		for offset, kind in places.items():
-			if offset not in own_reached or offset in declared:
+			# (names.txt's scoped line names the place, with its width; with none, it is unk_XX)
+			if offset not in own_reached or offset in declared and declared[offset][1][1:] != kind[1:]:
 				raise SystemExit(f"OBJECT_OWN_FIELDS: {family} at {offset:X}: " + (
-					"its code reaches no Object there" if offset not in own_reached else "it has a field there already"))
-			declared[offset] = (f"unk_{offset:02X}", kind)
+					"its code reaches no Object there" if offset not in own_reached
+					else f"its scoped line is {declared[offset][1]}, not {kind}"))
+			declared.setdefault(offset, (f"unk_{offset:02X}", kind))
 	print(f"objects:    {pointers.own_fields(fields, known, OBJECT_OWN)} of the objects' own variables with no name")
 	through = [(hit[1], hit[2]) for found_fields in fields.values() for hit in found_fields.values() if hit[0] == "global"]
 	reached = memory.accesses_of(built.values()) + through
@@ -2225,6 +2321,16 @@ def write_c(program, args, out):
 	      + " ".join(f"{address:04X}" for address in left))
 	always = {entry: set(summary.always) for entry, summary in flow.summaries.items()}
 	emitter = emit.Emitter(built, found, names, named, always, pointers.Layouts(accesses, known), signatures.CONTEXT)
+	# (the object a function runs on is the family object_families found, where that is not its name's: the core's
+	# family_of reads the name alone, the types the whole of it)
+	by_name = emitter.family_of
+
+	def family_of(entry, struct):
+		if struct == pointers.OBJECT and entry in family_ways:
+			return families[entry] if families[entry] in emitter.layouts.families(struct) else None
+		return by_name(entry, struct)
+
+	emitter.family_of = family_of
 	# (step B's printing: the marked constants by their labels' names)
 	from decompiler import emit as core_printing
 	core_printing.MARK_NAMES = DATA_NAMES and DATA_MARKS

@@ -1709,6 +1709,106 @@ of the scenarios, and a piece that cannot change what the game does (names, comm
      still let any of the four gaps pass (no old trace had them); the times between two starts are not seen.
    - So the closing is done: the C, the sound and `spa` are what the reference is, from a clean checkout.
 
+## Before the port: 99% faithful (the plan, 9-12-2026)
+
+The closing proved that the C is the game. It did not make it the C that the descompilado-prolijo standard asks for
+before a port (its rule 10): the faithful measure at 99% of the lines or more, each remainder counted and explained,
+the assets by name, nothing of the ROM's layout. Sebas, 9-12-2026: "lleguemos como en todos al 99, y que quede ese 1%
+que es el mas largo de todos". What is left after 99% (the shared scratch registers, which the strict measure counts,
+and the C free of the CPU) goes on beside the port, as with OutRunners.
+
+**Where it starts** (`tools/noise_report.py --kinds`, s13's C):
+- Faithful: 46172 of 53884 lines (85.7%), 1283 of 3119 functions (41.1%). 99% leaves at most 539 lines that are not;
+  today 7712 are not.
+- What keeps a line from being faithful when it is the only kind there: unk_fields 5504, bus_access 1620, data_reads
+  120, mixed_partial_writes 79, invalid_jump 71, copy_backs 60, unk_names 28, control_variables 12. 218 lines have two
+  kinds or more.
+
+**What the meter did not count** (noise_report 0.1.5, 9-12-2026, in the baseline from then on). Each was planted in a
+copy of the C and the count went up by exactly one, and not at all for a call inside an if, a `sub_` name, a number that
+is no routine's address and an address in a comment (7 of 7):
+- `chained_functions`, 829: a function whose last statement, at its own level, calls the function at the next address.
+  In the listing, 809 of them are one piece of code that goes on into the next (765 straight on, 43 after a call, 1 by a
+  jump to it). The other 20 reach it another way (10 end with a RET, 10 jump elsewhere): a tail the writer copied. Each
+  entry is a state that an object keeps (`BadnikDestroy`, `BadnikExplode`, `BadnikFlicky`, `BadnikRemove`,
+  `BadnikWaitFar`), and C can only say it as a call at the end: it has no function with two entries.
+- `address_names`, 687 distinct: names made of an address, but the `sub_` functions (their own count, 98). 469 labels
+  with an address in their name (`HbBdy_3D0FD0`), 77 `byte_`, 76 `off_`, 41 `word_`, 9 `dword_`, 7 `nullsub_`, 6
+  `asc_`, 2 `stru_`.
+- `code_numbers`, 3578: a routine's address written as a number, which the listing writes by its name (`LD XWA,
+  loc_3D3121`; the C has `OBJECT(xiz)->State = 0x3D3121u`): 1722 in a `->State =`, 1199 in a register, 21 as a call's
+  argument, 11 in a compare, 625 elsewhere.
+
+**The rounds, in order.** Each one: measure, change the tool or `names.txt`, generate, verify, measure, `--save`. Two
+steps for each build (as in the closing); a round of names alone is compared, not built.
+
+1. **The objects' fields** (unk_fields: up to 5504 lines, to about 95.9%). 4448 of the uses are offsets of every object
+   read as `OBJECT(xiz)->unk_NN`: 21 offsets, 18h and 38h to 4Bh (most in 3Dh, 38h, 3Eh, 3Fh, 42h), the bytes each kind
+   of object uses its own way. 1249 are a family's own (`Obj20.unk_3E`) with no name yet. By file: bosses.c,
+   special_stage_objects.c, boss_last_utopia.c, badniks.c, zone_gigantic_angel.c, objects_common.c, time_trial.c.
+   1. The tool: each object routine's family, taken from what its object is (the states its loader and its states
+      store), not from its name alone, so that an every-object offset in a family's routine is read as the family's
+      field. A routine several kinds share (`DoBadnikFrame`, a badnik's end) gets the field of the record they share.
+      It changes the C's types: built and run.
+   2. The names: each family's fields in `names.txt`, by file. Names only: compared.
+   **Done 10-12-2026 (s14b, built and run):** faithful 51433 of 53877 lines (**95.5%**, from 85.7%) and 2182 of 3119
+   functions (70.0%, from 41.1%); strict 24101 lines (44.7%, from 37.3%); the unnamed fields from 277 offsets on 5693
+   lines to 20 on 253.
+   - The tool (`tools/decompile_program.py` 0.10.0): a routine's family is its name's, a `family FUNCTION FAMILY` line's
+     where its object is another kind's (87 lines), or the family of the objects that store it as their state. A
+     family's view in `program.h` has the fields its code reaches, named by `names.txt`'s `scoped` lines (889 in 218
+     families, written by Sonnet agents file by file against the listing, `build/r26/fields`, and a second pass for
+     the fields that were left).
+   - XIZ through calls (`tools/core`'s `pointers.py`, behind two settings off by default): the running object is kept
+     through calls that go round (`KEEPS_CYCLES`: the greatest fixed point over all functions at once, where a cycle
+     stopped it before) and past calls that never come back (`ENDING_EFFECTS`: `KillObjectTree` ends in
+     `KilledObjState`). The unnamed fields went from 566 lines to 361 and to 290 with them.
+   - `tools/variable_names.py` 0.1.1: a local that holds a field's value is named after the field already
+     (`pos_x`); the `local` line that names it so too is accepted. `ContSel_Run`'s `level` was two variables after
+     that: the chosen level, and the same with its act bit cleared (`act1_level`).
+   - `tools/listing_map.py` 0.5.1: no field has the name of a variable or data of `symbols.txt`, which `program.h`
+     writes as macros. s14's build stopped there (RoomMgr's `GameMode`, now `NewMode`); s14b is s14 with that name.
+   - What went up (in the baseline from s14b, and neither in the faithful rule): `part_reads` 128 to 130 (Obj10's
+     `ClrTmrOrHop` and Obj57's `FlickerTmr` are words whose high byte the game reads alone, and `sub_3CA002` reads the
+     whole part of the special stage's 16.16 `TubeDepth`), `casts` 8923 to 8965 (signed fields written into a
+     register's low word: `(uint16_t)OBJECT(xiz)->Obj5D.HalfLen`, where `unk_42` was unsigned). `split_stores` went
+     down, 25 to 18, and `wide_access` 220 to 158: stores and reads of a field's own width.
+   - What is left of them: 253 lines through a pointer with no family. 62 at XIZ in the routines every kind of object
+     goes through (`LoadObjects`, `LoadLvlObjects`, `InitializeObj`, `ShowPtsSprite`, `StepRankMarkAni`...), the rest
+     at a parent or a child (`boss`, XIX, XIY), and 5 after `KillChildObjs`, which really changes XIZ: round 2's types
+     of pointers.
+   - Checked: the structure test (3117 functions, 0 problems; the faults planted all found), CTest 20 of 20, the 65
+     against ref_62: 65 of 65 the same in state, picture and sound.
+   - Now, by the kind that keeps a line from being faithful when it is the only one: bus_access 1748, unk_fields 236,
+     data_reads 125, mixed_partial_writes 118, invalid_jump 71, copy_backs 60, unk_names 28, control_variables 12;
+     2444 lines are not faithful, 99% leaves 538.
+2. **The bus at a worked-out address** (bus_access: up to 1620 lines, to about 98.9%): a type for what each pointer
+   points to. By the pointer: the stack in memory (`memory_sp`, 154: the program reading its own stack, to be decided,
+   counted and explained or the values by name), XIX 147, XIY 130, XHL 93, XIZ 92 (an object's other records),
+   `dest` and `src` 97 (MEMORY_ROUTINES if copying is all the routine does), `camera` 52, `chip_base` 38, `map_record`
+   29, `lvl_data` 28, and 58 at a number or an expression. By file: best_times.c 135, palettes.c 80, tilemaps.c 78,
+   camera.c 67, level.c 67, animation_scripts.c 66, player_collision.c 65, special_stage.c 65.
+3. **The small ones** (about 370 lines): data_reads 120 (by name where the address is fixed), mixed_partial_writes 79,
+   invalid_jump 71 (the tables' real length), copy_backs 60, unk_names 28, control_variables 12. What stays is counted
+   and explained in the README. 99% needs nearly all of 1 to 3: the margin is 539 lines.
+4. **Names** (compared, not built): the 98 `sub_` and 7 `nullsub_`, the 687 address names, and the 207 routines named on
+   1-12-2026 from their code, each read against the listing, and seen in the game where a scenario reaches it.
+5. **States and chains**: the 3578 routines' addresses written by the routine's name (as the data's `_ADDRESS`), the C
+   the same but for those tokens; the 829 chains counted and explained in "Reading the C" as a faithful remainder (809
+   the original's, 20 a copied tail).
+6. **The assets** (the standard's "Assets: never raw binary" and its rule 6): the sprites in sheets by object and
+   animation, with a map of which frame is which (today 1871 sprites in 3724 files named by number and offset,
+   `sprites/0000_0296.spr.png`); the tile sets by theme; the maps by level, not by address
+   (`maps/art/data_050B36.map.txt`); the songs and effects as exact MIDI, with what MIDI cannot hold as text beside it
+   (today the driver's events as text); all built back by `--check`, and the game loading them by name.
+7. **The closing again**: the 65 against the reference, the structure test, the two Z80s, `spa` from a clean checkout
+   and played, the meter at its explained minimum, the README's "Reading the C" with each remainder and its number.
+   Then step 8.
+
+How it is run: as in the closing, one coordinator alone generates, builds and runs the scenarios, one heavy load at a
+time; the other sessions have their own files and send frozen patches. Every session but the coordinator runs on
+Sonnet (Sebas, 9-12-2026).
+
 ## The steps, each with its check
 
 1. **Repositories**: `spa-decomp` (tools/core = arcade-decomp, tools/console = console-decomp on `ngp`) and
@@ -1775,4 +1875,5 @@ of the scenarios, and a piece that cannot change what the game does (names, comm
    runtime's K2GE and the Z80's program in place of MAME's, to the step's check; then the decompiler, the RAM's
    types, the noise report.
 8. **The port** (SDL 3, the minimum of ports-dispositivos, 64-bit only). Check: that minimum, and the resource bar
-   measured (RAM, time per frame with SDL's software renderer forced).
+   measured (RAM, time per frame with SDL's software renderer forced). It starts when "Before the port: 99% faithful"
+   is done (the descompilado-prolijo standard's rule 10).

@@ -4,9 +4,9 @@ Description: a map of the cartridge's bytes in AS's listing (build/asm/Main.lst)
              bytes in 200000-3FFFFF, its kind, label and crc32; the binary files the disassembly includes whole
              (binclude); the program symbols (functions, code and data labels, the registers, the RAMs and the
              video memory by the disassembly's IDA segments, constants) with their comments
-Version:     0.4.0
+Version:     0.5.1
 Created:     28-11-2026
-Modified:    29-11-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -19,7 +19,8 @@ the rows whose bytes are not that dump's (docs/plan.md, the fourteenth round: fi
 otherwise, and the save area of a dump that has it erased). names.txt's names and types go over the listing's: a
 func row at a code label makes the label a function entry (the decompiled C names its functions by func lines
 only), and its comment lines (comment FUNCTION TEXT) go to symbols.txt's end, the line the C writes above each
-function.
+function; its family lines (family FUNCTION FAMILY: the object the function runs on is FAMILY's, whatever its name
+says) go there with its records.
   py tools/listing_map.py [--listing build/asm/Main.lst] [--map build/asm/cartridge_map.tsv]
                           [--symbols symbols.txt] [--assets assets.txt] [--rom FILE]
 """
@@ -89,10 +90,10 @@ FIELD_COUNT = re.compile(r"\[[0-9A-Fa-f]+\]$")    # (a field's array: how many, 
 
 
 def read_names(path):
-	"""names.txt: its address rows as (address, kind, name or None, type, line) and its struct, field and scoped
+	"""names.txt: its address rows as (address, kind, name or None, type, line), its struct, field, scoped and family
 	lines as they are (their comments kept), checked: a known kind, a name of at most 15 characters, a type of the value
-	types, a structure it declares, or either with [N]."""
-	rows, records, structs, comments, variables = [], [], set(), [], []
+	types, a structure it declares, or either with [N]; and the family lines' functions, with where each is."""
+	rows, records, structs, comments, variables, families = [], [], set(), [], [], []
 	for number, line in enumerate(open(path, encoding="utf-8"), 1):
 		text = line.split("#", 1)[0].split()
 		if not text:
@@ -106,6 +107,12 @@ def read_names(path):
 			continue
 		if text[0] in variable_names.KINDS:
 			variables.append((variable_names.parse(text, where), " ".join(text)))
+			continue
+		if text[0] == "family":
+			if len(text) != 3 or not text[1].isidentifier() or not text[2].isidentifier():
+				raise SystemExit(f"{where}: expected 'family FUNCTION FAMILY'")
+			families.append((text[1], where))
+			records.append(line.rstrip("\n"))
 			continue
 		if text[0] in ("struct", "field", "scoped"):
 			if text[0] == "scoped":
@@ -135,7 +142,7 @@ def read_names(path):
 			raise SystemExit(f"{where}: '{kind_type}' is no type (a value type, a struct declared above, TYPE[N])")
 		rows.append((int(text[0], 16), text[1], name, kind_type, where))
 	variable_names.check_lines([line for line, _ in variables])
-	return rows, records, comments, variables
+	return rows, records, comments, variables, families
 
 
 def check_variables(symbols, variables):
@@ -147,6 +154,36 @@ def check_variables(symbols, variables):
 		match = re.fullmatch(r"sub_([0-9A-F]{6})", line.function)
 		if line.function not in functions and not (match and int(match.group(1), 16) not in entries):
 			raise SystemExit(f"{line.where}: '{line.function}' is no function of symbols.txt")
+
+
+def check_families(symbols, families):
+	"""Each family line is about a function (a func symbol, or sub_ADDRESS of an entry with none), one line a function.
+	Whether its name already gives it a family, and the family's states, only the decompiler knows
+	(tools/decompile_program.py's object_families): it stops if the line says what the name does."""
+	functions = {symbol.name for symbol in symbols if symbol.kind == "func"}
+	entries = {symbol.address for symbol in symbols if symbol.kind == "func"}
+	seen = set()
+	for name, where in families:
+		match = re.fullmatch(r"sub_([0-9A-F]{6})", name)
+		if name not in functions and not (match and int(match.group(1), 16) not in entries):
+			raise SystemExit(f"{where}: '{name}' is no function of symbols.txt")
+		if name in seen:
+			raise SystemExit(f"{where}: {name} has a family line already")
+		seen.add(name)
+
+
+def check_field_names(symbols, records):
+	"""No field (field and scoped lines) has the name of a symbol that is not code: program.h writes the work RAM's
+	variables and the data as macros (#define GameMode RAM8(...)), which a member of the same name would be taken for,
+	and the C would not build (RoomMgr's GameMode, 10-12-2026)."""
+	taken = {symbol.name: symbol.kind for symbol in symbols if symbol.name and symbol.kind != "func"}
+	for line in records:
+		words = line.partition("#")[0].split()
+		name = words[4] if words[:1] == ["scoped"] and len(words) > 4 else \
+			words[3] if words[:1] == ["field"] and len(words) > 3 else None
+		if name in taken:
+			raise SystemExit(f"names.txt: the field '{' '.join(words[:5])}' has the name of a {taken[name]} of "
+			                 "symbols.txt, which program.h writes as a macro")
 
 
 def check_comments(symbols, comments):
@@ -440,10 +477,12 @@ def main():
 	compute_comments(symbols, numbered, labels)
 	records, comments, variables = [], [], []
 	if args.names != "-":
-		name_rows, records, comments, variables = read_names(args.names)
+		name_rows, records, comments, variables, families = read_names(args.names)
 		apply_names(symbols, name_rows)
 		check_comments(symbols, comments)
 		check_variables(symbols, variables)
+		check_families(symbols, families)
+		check_field_names(symbols, records)
 
 	# Write the map
 	with open(args.map, "w", encoding="utf-8", newline="\n") as out:
@@ -481,7 +520,8 @@ def main():
 		out.write("# \"Valley Bell's NAME\" is the listing's name) and its records (struct, field, scoped) at the end. TYPE:\n")
 		out.write("# u8 s8 u16 s16 u32 (a STRUCT after it: what it points at; a u16 the low word of its address), a STRUCT, or\n")
 		out.write("# TYPE[N] (N of them, decimal). A scoped line is a field as the functions whose names start with its\n")
-		out.write("# FAMILY use it (as arcade-decomp's load_names reads them, its TYPE[N] in hexadecimal).\n")
+		out.write("# FAMILY use it (as arcade-decomp's load_names reads them, its TYPE[N] in hexadecimal). A family line\n")
+		out.write("# gives a function the family whose object it runs on, over its name's (decompile_program.py's object_families).\n")
 		out.write("\n")
 		sections = [
 			("functions", "func"),

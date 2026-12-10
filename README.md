@@ -296,7 +296,7 @@ prototype, file by file. `table.c` has what the runtime calls by address.
     void Obj71_Load(void)
     {
     	OBJECT(xiz)->BodyBox = HbBdy_3D0FD0_ADDRESS;
-    	OBJECT(xiz)->Obj71.unk_3E = OBJECT(xiz)->PosX;
+    	OBJECT(xiz)->Obj71.StartX = OBJECT(xiz)->PosX;
     	OBJECT(xiz)->SprFlags = 0x10u;
     	xwa0 = 0xC0u;
     	xbc0 &= ~0xFFu;
@@ -311,7 +311,9 @@ prototype, file by file. `table.c` has what the runtime calls by address.
   `Plr_` the player, `Boss4_` the fourth boss), or added in `names.txt` in his style.
 - `xiz` is the object that runs: the object loop calls each object's routine with the CPU's XIZ register pointing at
   its record, so every routine reads its object through it. `OBJECT(xiz)->PosX` is a field every object has;
-  `OBJECT(xiz)->Obj71.unk_3E` is one of the bytes each kind of object uses its own way (a field of the family `Obj71`).
+  `OBJECT(xiz)->Obj71.StartX` is one of the bytes each kind of object uses its own way (a field of the family `Obj71`,
+  one of 218: a routine's family is its name's, or a `family` line's in `names.txt` where its object is another kind's,
+  or the family of the objects that store it as their state).
 - An object's state is the address of its routine (`0x3D1006u` is `Obj71_Main`): the game keeps addresses in its
   records and tables, and the runtime calls the function at that address (`table.c`). A state that ends by going on into
   the next one is a call at its end (`Obj71_Main();`).
@@ -328,32 +330,33 @@ prototype, file by file. `table.c` has what the runtime calls by address.
 ### What is left in the C
 
 `tools/noise_report.py` counts what is left of the CPU and of the decompiler, and fails when a count goes up. **The
-numbers below are those of the C of 2-12-2026** (3119 functions: the program's 3117 and two of `table.c`; 53884 lines
-of code), with the names of 3366 of its parameters, results and local variables (3571 lines of `names.txt`).
+numbers below are those of the C of 10-12-2026** (3119 functions: the program's 3117 and two of `table.c`; 53877 lines
+of code), with the names of 3366 of its parameters, results and local variables (3571 lines of `names.txt`) and of the
+objects' own fields (889 `scoped` lines in 218 families).
 
 It has two measures, by line of code:
-- **faithful**, the rule of the other games' decompilations (arcade-decomp's): **46172 lines (85.7%)** and 1283
-  functions (41.1%). A line is faithful when all it has left is what the original program does itself: the registers
+- **faithful**, the rule of the other games' decompilations (arcade-decomp's): **51433 lines (95.5%)** and 2182
+  functions (70.0%). A line is faithful when all it has left is what the original program does itself: the registers
   it shares between its routines, the parts of a register it writes, the words it reads over two variables.
-- **strict**, this project's own: **20084 lines (37.3%)** and 289 functions (9.3%). It also wants no name made of a
+- **strict**, this project's own: **24101 lines (44.7%)** and 396 functions (12.7%). It also wants no name made of a
   register, a flag, a temporary, a stack slot or an address, and of the shared registers it takes only `xiz`.
 
 **What the original does, and the C does the same way** (faithful by both rules, but the shared registers):
 
 | What | How many | In the C | Why it is there | What would take it away |
 |---|---|---|---|---|
-| The running object | 12738 lines | `OBJECT(xiz)->PosX--;` | The object loop's routines all take their object in XIZ | Every object routine taking its object as a parameter: all their prototypes change |
+| The running object | 12731 lines | `OBJECT(xiz)->PosX--;` | The object loop's routines all take their object in XIZ | Every object routine taking its object as a parameter: all their prototypes change |
 | The registers the routines share | 21949 lines | `xhl0 = xix + 0x3Eu;` | The value goes from one routine to another in a register, past a call or a return, in a way that is not a parameter or a result. Each one that stays was read: it does cross | A parameter or result for each crossing, where all who read it are known |
 | The CPU's state | 368 lines | `memory_sp = memory_sp - 4u;` | The stack pointer of the routines whose stack stays in the RAM (`memory_sp`), and the status register but its flags (`sr_rest`, `f_alt_rest`: the interrupt level, the register bank) | Nothing while the C keeps the original's stack |
 | Parts of a register written | 5790 lines | `xbc0 = (xbc0 & ~0xFFu) \| 1u;` | The CPU writes a byte or a word of a register and keeps the rest, and the whole is read later | A variable for each part: a big change of the analysis, for about 1% of the lines |
-| Two variables read or written as one | 220 | `AS16(curWindowDef) = xwa0;` | The original writes a word over two byte variables, or a long over two words | A record with both, where the two are one thing |
+| Two variables read or written as one | 158 | `AS16(curWindowDef) = xwa0;` | The original writes a word over two byte variables, or a long over two words | A record with both, where the two are one thing |
 | Routines that work on memory by address | 6 lines, 3 routines | `xde0 = ngp_read8(xhl0);` in `CalcSRAMChkSum` | A checksum, a copy and a clear of whatever is there: what they are for | Nothing |
 
 **What the decompiler could not say better** (these keep a line from being faithful):
 
 | What | How many | In the C | Why it is there | What would take it away |
 |---|---|---|---|---|
-| Fields named by their offset | 277 fields, on 5693 lines | `OBJECT(object)->unk_49 = 0u;` | The bytes each kind of object uses its own way, that nobody has named yet | A `scoped` line in `names.txt` for each |
+| Fields named by their offset | 20 fields, on 253 lines | `OBJECT(boss)->unk_49 = 0u;` | The bytes each kind of object uses its own way, reached through a pointer whose family the decompiler does not know: an object's parent or child (`boss`, `xix`, `xiy`), and the routines every kind of object goes through (`LoadObjects`, `InitializeObj`...). Each family's own routines name all of them (889 `scoped` lines), but for those after `KillChildObjs`, which really changes XIZ | Types for those pointers: a `local` or `param` line giving the pointer its family |
 | Memory by an address the code works out | 1791 lines | `ngp_write16(xhl0, xwa0);` | A pointer whose type is not known: into the video memory, the sprite list, a record through XIX or XIY, the BIOS's records. Of the C's 2249 accesses to the bus, 252 are at a register's name: those are how the C talks to the hardware, and no leftover | Types for those pointers (arrays of the video memory, the records) |
 | Hardware registers with no name | 11 by number, 5 by a made up name | `ngp_write8(0x8035u, 0u);` | Registers the disassembly never named | Their names in `symbols.txt` |
 | Data read by an address the code works out | 134 | `xde0 = DATA16(xix);` | A pointer into the cartridge's data, kept or worked out by the program: the read goes through the assets' index, where the address is the data's identity | Typed pointers to the tables |
@@ -373,10 +376,10 @@ It has two measures, by line of code:
 | Names made of an address | 1817 lines | `byte_68E2 \|= 0x40u;` | The disassembly's names for what it did not understand (`byte_`, `word_`, `sub_`); 98 functions are still `sub_ADDRESS`, and 10 of them have no comment | Names in `names.txt` |
 | Labels as control variables | 203 lines | `} while (L_3A22CE);` | The control variables above, named after their label | Their names, or the variables gone |
 | Switches on a jump's target | 120 lines | `uint32_t jump_target = 0;` | The jumps through a register (the scripts', the interrupts') | Calls through a table of functions, where every target is a function |
-| A part of a value read by a shift | 128 | `(uint8_t)(OBJECT(xiz)->SpeedX >> 8u)` | The original reads one byte of a word | Fields for each byte, where the game uses them apart |
-| Stores written as several, and bits changed with another width | 25 and 26 functions | (not in the text: `split_stores.txt`, `whole_bits.txt`) | A word the original stores at once, written as two bytes; a byte's bits changed on a word variable | Fields of the right width |
+| A part of a value read by a shift | 130 | `(uint8_t)(OBJECT(xiz)->SpeedX >> 8u)` | The original reads one byte of a word | Fields for each byte, where the game uses them apart |
+| Stores written as several, and bits changed with another width | 18 and 26 functions | (not in the text: `split_stores.txt`, `whole_bits.txt`) | A word the original stores at once, written as two bytes; a byte's bits changed on a word variable | Fields of the right width |
 
-Neither rule counts the casts (8923) or `LINKED()`, `PAGE_ADD()` and `IN_PAGE()` (578: the game links its records by the
+Neither rule counts the casts (8965) or `LINKED()`, `PAGE_ADD()` and `IN_PAGE()` (578: the game links its records by the
 low word of their address, and moves a pointer within its page of 64 KB, or of 256 bytes, keeping the rest).
 
 ## Thanks

@@ -2,9 +2,9 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.1.4
+Version:     0.1.5
 Created:     29-11-2026
-Modified:    02-12-2026
+Modified:    09-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -17,10 +17,11 @@ address is the data's identity), several fields read at once (AS/AT, or shifted
 together), a part of one read by a shift, stores written as several (split_stores.txt, which decompile_program.py
 writes: the C's text cannot show them), pointers moved within a page (LINKED, PAGE_ADD, IN_PAGE), results copied back, partial writes, the
 registers the whole program shares, the jumps no scenario gave, functions without a comment, the checks' trace,
-casts; and the functions with none of the leftovers, per thousand. A count that went up (clean_functions down)
+casts, the names made of an address, a routine's address written as a number, and the functions that go on into the
+next one; and the functions with none of the leftovers, per thousand. A count that went up (clean_functions down)
 fails the run; functions, lines, the trace and the bus's accesses at a register's name are measures, not leftovers.
 
-Usage: py tools/noise_report.py [--save] [--src DIR]
+Usage: py tools/noise_report.py [--save] [--src DIR] [--symbols FILE]
 """
 import argparse
 import re
@@ -34,9 +35,12 @@ KEY_ORDER = [
 	"lines",
 	"goto",
 	"sub_functions",
+	"chained_functions",
 	"unk_names",
 	"unk_fields",
+	"address_names",
 	"rom_names",
+	"code_numbers",
 	"register_names",
 	"flag_names",
 	"temp_names",
@@ -104,6 +108,10 @@ CTX_RE = re.compile(r"\b(?:xiz|sr_rest|f_alt_rest|memory_sp)\b")
 INVALID_RE = re.compile(r"\b(?:ngp_invalid_jump|unreachable|ngp_unknown_call)\(")
 TRACE_RE = re.compile(r"ngp_trace_function")
 CAST_RE = re.compile(r"\((?:u?int(?:8|16|32)_t)\)")
+# a number of six digits, which is a routine's address when symbols.txt has a function or a code label there
+CODE_NUMBER_RE = re.compile(r"\b0x([0-9A-F]{6})u\b")
+# a statement that calls a function by its name, with what it hands back kept or returned (the name is put in)
+CALL_STATEMENT = r"^(?:return )?(?:[\w>*().\-\[\]]+ = )?{name}\("
 
 
 def parse_functions(lines):
@@ -166,9 +174,31 @@ def extract_identifiers(text):
 	return re.findall(r"\w+", text)
 
 
-def count_noise(src_dir):
-	"""Count the noise metrics in all .c files in src_dir."""
+def program_routines(symbols):
+	"""From symbols.txt: the addresses of its functions and code labels, and for each function the one at the next
+	address after it ({name: name}). A program's code is the listing's: a function the next one follows with no jump
+	in between goes on into it."""
+	addresses, functions = set(), []
+	for line in symbols.read_text(encoding="utf-8").splitlines():
+		words = line.split()
+		if len(words) >= 3 and words[1] in ("func", "code") and re.fullmatch(r"[0-9A-F]{6}", words[0]):
+			addresses.add(int(words[0], 16))
+			if words[1] == "func":
+				functions.append((int(words[0], 16), words[2]))
+	functions.sort()
+	return addresses, {name: functions[i + 1][1] for i, (_, name) in enumerate(functions[:-1])}
+
+
+def code_line(line):
+	"""True for a line of code: not a comment's, a blank one or a brace's (the measure's rule)."""
+	return not (line.strip() in ("", "{", "}") or line.startswith(("/*", "   ", " *")))
+
+
+def count_noise(src_dir, symbols):
+	"""Count the noise metrics in all .c files in src_dir, with the routines' addresses of 'symbols' (symbols.txt)."""
 	counts = {k: 0 for k in KEY_ORDER}
+	routines, following = program_routines(symbols)
+	all_address_names = set()
 	all_funcs = []
 	all_lines = []
 	split_names = listed_names(src_dir, "split_stores.txt")
@@ -220,6 +250,26 @@ def count_noise(src_dir):
 			# sub_functions
 			if SUB_FUNC_RE.match(name):
 				counts["sub_functions"] += 1
+
+			# address_names: the names made of an address on the function's lines of code, its own name and its
+			# parameters' too, but the sub_ functions (their own count); distinct, over the whole program
+			code = [lines[start]] + [l for l in lines[start + 2:end] if code_line(l)]
+			for l in code:
+				all_address_names.update(found.group(0) for found in NAME_KINDS["address_names"].finditer(l)
+				                         if not SUB_FUNC_RE.match(found.group(0)))
+
+			# code_numbers: a routine's address written as a number (an object's state, a routine handed on), which the
+			# listing writes by its name
+			for l in code[1:]:
+				counts["code_numbers"] += sum(int(found.group(1), 16) in routines
+				                              for found in CODE_NUMBER_RE.finditer(l))
+
+			# chained_functions: the last statement, at the function's own level, calls the function at the next address:
+			# the original's code goes on into it, one piece of code with a second entry
+			last = code[-1] if len(code) > 1 else ""
+			if name in following and last.startswith("\t") and not last.startswith("\t\t") \
+					and re.match(CALL_STATEMENT.format(name=re.escape(following[name])), last.strip()):
+				counts["chained_functions"] += 1
 
 			# uncommented: definition line not right after a line ending in '*/'
 			if start == 0 or not lines[start - 1].rstrip().endswith("*/"):
@@ -315,6 +365,7 @@ def count_noise(src_dir):
 	# Set the distinct name counts
 	counts["unk_names"] = len(all_unk_names)
 	counts["unk_fields"] = len(all_unk_fields)
+	counts["address_names"] = len(all_address_names)
 	counts["split_stores"] = None if split_names is None else len(split_names)
 	counts["whole_bits"] = None if whole_names is None else len(whole_names)
 	counts["rom_names"] = len(all_rom_names)
@@ -747,6 +798,8 @@ def main():
 	parser = argparse.ArgumentParser(description="Count the decompiler's leftovers in a decompiled C program.")
 	parser.add_argument("--src", type=Path, default=Path("build/decompiled"), help="Directory with the .c files")
 	parser.add_argument("--save", action="store_true", help="Write the counts as the baseline")
+	parser.add_argument("--symbols", type=Path, default=Path("symbols.txt"),
+	                    help="The program's names and addresses (symbols.txt): its functions' order and its routines")
 	parser.add_argument("--kinds", action="store_true",
 	                    help="Also the lines with each kind of leftover, and those where it is the only one")
 	parser.add_argument("--passed", action="store_true",
@@ -756,7 +809,7 @@ def main():
 
 	baseline_path = Path("tools/noise_baseline.txt")
 
-	counts = count_noise(args.src)
+	counts = count_noise(args.src, args.symbols)
 	measure = clean_measure(args.src)
 	for key in MEASURED:
 		total = measure["lines" if key.endswith("lines") else "functions"]

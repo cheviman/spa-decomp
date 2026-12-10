@@ -2,9 +2,9 @@
 Name:        variable_names.py
 Description: the names of the decompiled C's parameters, results and local variables: names.txt's lines for them
              (checked, refused where they do not fit), the list of what they can name, and the names put in the C
-Version:     0.1.0
+Version:     0.1.1
 Created:     29-11-2026
-Modified:    29-11-2026
+Modified:    09-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -393,7 +393,9 @@ def choose(lines, found, names, texts, taken):
 			name = "p_" + first.name if variable.kind in ("inout", "result") else first.name
 			if taken(first.name) or taken(name):
 				wrong.append(f"{first.where}: '{first.name}' is something global's name")
-			elif name in words:
+			elif name in words and name != variable.name:
+				# (a local that holds a field's value is named after the field already: pos_x; the line that names
+				# it so too is no other variable's)
 				wrong.append(f"{first.where}: {first.function} already has a '{name}'")
 			elif name in new.values():
 				wrong.append(f"{first.where}: '{name}' is given to two variables of {first.function}")
