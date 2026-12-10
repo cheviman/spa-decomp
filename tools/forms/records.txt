@@ -527,7 +527,7 @@ file puzzle
 3D5A77   19 tileset            # the palettes, tiles and map of the puzzle's board (Puzzle_BoardIni)
 3D5A9A   36 offsets32          # where each slot of the stock, or of a board of nine, is in the map (Puzzle_SlotMap)
 3D5ABE   64 offsets32          # where each slot of a board of sixteen is in the map (Puzzle_SlotMap)
-3D5B36    6 cursor             # a place of the cursor in the puzzle's stock: where it is, and the place each direction of the pad moves to; 254, from the pages to the parts (off_3D5AFE; Puzzle_CurPos, Puzzle_CurMove)
+3D5B36    6 cursor             # a place of the cursor in the puzzle's stock: where it is, and the place each direction of the pad moves to; 254, from the pages to the parts (Puzzle_CurStock; Puzzle_CurPos, Puzzle_CurMove)
 3D5B3C    6 cursor             # as PuzzCurStock01
 3D5B42    6 cursor             # as PuzzCurStock01
 3D5B48    6 cursor             # as PuzzCurStock01
@@ -548,7 +548,7 @@ file puzzle
 3D5BA2    6 cursor             # as PuzzCurStock01
 3D5BA8    6 cursor             # as PuzzCurStock01
 3D5BAE    6 cursor             # as PuzzCurStock01
-3D5BE2    6 cursor             # a place of the cursor in the puzzle's boards, as PuzzCurStock01 (off_3D5BB4)
+3D5BE2    6 cursor             # a place of the cursor in the puzzle's boards, as PuzzCurStock01 (Puzzle_CurBoard)
 3D5BE8    6 cursor             # as PuzzCurBoard01
 3D5BEE    6 cursor             # as PuzzCurBoard01
 3D5BF4    6 cursor             # as PuzzCurBoard01
@@ -634,7 +634,7 @@ file screens
 3CEA0F   36 time_bonus         # the time bonus, and how many of its points each frame counts, for each of TCard_TimeLims and past the last (TCard_GetTimeBn)
 3CEA33   18 limits_end         # the seconds each time bonus is up to, FFFFh after the last (TCard_GetTimeBn)
 3CEA45   11 count_steps        # the steps a bonus could count by: 1 below the first limit, then each one below the next; GetCountStep leaves its callers counting by 1 (TCard_SlideIn)
-3CEA58   14 numbers8           # which of off_3CEA50's animations each level's end shows (TCard_SetAni)
+3CEA58   14 numbers8           # which of TCard_LvlAnis's animations each level's end shows (TCard_SetAni)
 3CEA82   34 fonts              # the letters of the end of an act's card (TCard_Text)
 3CEAA4   15 text16             # the first line of the end of an act's card, two bytes a letter (TCard_Text)
 3CEAB3   15 text16             # its second line

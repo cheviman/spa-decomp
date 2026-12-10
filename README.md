@@ -7,12 +7,12 @@ checked frame by frame against MAME's cores.
 **This repository contains no game data.** You bring your own cartridge dump (and, for the reference tool only,
 the console's BIOS); the tools check them, and everything they take from them stays on your computer.
 
-Work in progress. What is verified and what is not is in `docs/plan.md` ("What the twenty-fourth round found" and
-"Where it was closed").
+Work in progress. What is verified and what is not is in `docs/plan.md` ("What the twenty-fourth round found",
+"Where it was closed" and "Before the port: 99% faithful").
 
 ## Status
 
-As of 2026-12-01 (the twenty-fourth round):
+As of 2026-12-10 (the push to 99%, its second round):
 
 - [x] Cartridge verification: the World release, CRC32 356f0849 (MAME's `sonic`) or 8bd22145 (the same with its
       save area erased)
@@ -49,17 +49,20 @@ As of 2026-12-01 (the twenty-fourth round):
       labels, the registers and RAMs by name, Valley Bell's comments) and `assets.txt`, the 2942 binary files
 - [x] The binary files cut from your dump (`tools/extract_assets.py`): tile sets as PNG and tile maps as text,
       each built back to the cartridge's bytes by `--check`
-- [x] The sprites, palettes, levels and the SEGA voice in editable forms (`tools/forms/`): each sprite as text and
-      a picture, the palettes, block layouts, block maps and collision as words, the object layouts by screen, the
+- [x] The sprites, palettes, levels and the SEGA voice in editable forms (`tools/forms/`): the sprites in a sheet
+      an object, as text and a picture, the palettes, block layouts, block maps and collision as words, the object layouts by screen, the
       tile data with no count as PNG, the voice as a WAV, all built back by `--check`
 - [x] The scripts and tables in editable forms: the animation, special stage and boss 6 scripts, the hit boxes,
       the objects' definitions, the collision lines, the level table and headers as a command a line, and the
       objects' paths as words, all built back by `--check`
 - [x] The sound in editable forms: the Z80 driver's listing (`tools/sound_driver.py`, its decoder the same as
-      MAME's at every offset), the songs and effects as a channel and an event a line, read as the driver reads
-      them, and the sound groups, all built back by `--check`
+      MAME's at every offset), the songs and effects as MIDI files with a text beside each, read as the driver
+      reads them, and the sound groups, all built back by `--check`
 - [x] The listing's texts, font and tables in editable forms: the texts as PrintText prints them, the font block as
       PNG, the pointer tables by the names of what they point at, the single hit boxes, built back by `--check`
+- [x] The assets by name and theme (`asset_names.txt`, `tools/asset_names.py`): a level's files under its zone and act,
+      the screens' tile maps and tile sets, the sprites in a sheet an object, the songs and effects by what plays them,
+      the scripts, texts and tables a section a label; no file or section is named by its address (10-12-2026)
 - [x] Sonic Pocket Redux's names checked against the listing (`names_redux.txt`): its notes' names for the
       routines, the RAM and the records' fields, with the widths the code reads and writes them with
       (`tools/ram_refs.py`), and where it and Valley Bell's disassembly disagree (`docs/plan.md`)
@@ -67,10 +70,11 @@ As of 2026-12-01 (the twenty-fourth round):
       checked names of `names_redux.txt` in Valley Bell's style, with their types and the records' fields
       (the objects, the pads, the sprite list), and the four of Redux's names the code and `ngpref --watch` show
       wrong
-- [ ] Every function's name and comment, and the RAM's names, in `symbols.txt` (`docs/notes-names.md`): written,
-      most of them not checked one by one against the listing. 207 of the routines that the twenty-fourth round
-      added were named on 1-12-2026 from their code, not checked in the game. The parameters and the local
-      variables have no names
+- [x] Every function's name and comment, and the RAM's and the data's names, in `symbols.txt`
+      (`docs/notes-names.md`): no name made of an address is left in the C (10-12-2026: the last 98 `sub_` routines,
+      7 `nullsub_` and 676 names of data and RAM). The names were written from the code, most of them not checked one
+      by one in the game; the 207 routines of 1-12-2026 were read again against their C. 3356 of the parameters,
+      results and local variables have names (3564 lines of `names.txt`)
 - [x] The program translated to C an instruction at a time (`tools/recompile.py`, console-decomp's
       `tlcs900/translate.py`): every instruction the scenarios run gives the same registers, flags, cycles and
       bus accesses as MAME's core (`ngpref_translated --check-translated`)
@@ -90,15 +94,19 @@ As of 2026-12-01 (the twenty-fourth round):
       (`tools/static_targets.py`; what is not proved is in `docs/notes-rom.md`). Run from the hand-over on the
       runtime's board with the decompiled sound (`ngpref_decompiled`), it has the same state (but the CPU's registers and
       the stack, which the C keeps in its variables), picture and sound as `ngpref` in every frame of the 65 scenarios
-      (1-12-2026, `tools/run_scenarios.py`; `setup` up to the frame before its console goes off).
+      (10-12-2026, `tools/run_scenarios.py`; `setup` up to the frame before its console goes off).
       **Both sides share the sound's timing model**, so it is checked apart, against MAME's own timing (`docs/plan.md`,
       "The sound's timing model"). Each generation also checks, on many values (not a proof), that each call is given
       all it needs, and that the cleaning does not change what the code does (the core's `handed_in.py`)
-- [ ] The decompiled C cleaned: names, types, comments (`tools/noise_report.py` counts what is left)
+- [x] The decompiled C cleaned to 99% of its lines by the faithful rule: 53268 of 53656 (99.3%,
+      10-12-2026), each kind of what is left counted by `tools/noise_report.py` and said in "What is left in the C"
+- [ ] Every line faithful, the routines' shared registers as parameters and results, and the C free of the CPU:
+      it goes on beside the port
 - [ ] The C's data from the assets, with no reads of the ROM by address (`tools/data_assets.py`,
-      `docs/notes-rom.md`): every byte has an editable form. The pieces still need your dump for the sound driver's
-      code. The tool takes edits of the same length ("Editing the assets"), but a form cannot grow or move yet. A read
-      where the assets have nothing gives 0 (19445 in one scenario, the first test stage; 0 in the others)
+      `docs/notes-rom.md`): every byte has an editable form, and the pieces are made with none of the sound
+      driver's code (its C runs in its place, since 2-12-2026). The tool takes edits of the same length ("Editing
+      the assets"), but a form cannot grow or move yet. A read where the assets have nothing gives 0 (19445 in one
+      scenario, the first test stage; 0 in the others)
 - [x] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): the scenarios above
       are run with it. In all 65 scenarios its functions start in the same order and at the same times as the
       reference's Z80's (4-12-2026, with the sound's fix of 30-11-2026; `docs/plan.md`, "Where it was closed")
@@ -108,8 +116,8 @@ As of 2026-12-01 (the twenty-fourth round):
 ## Layout
 
 - `tools/core/`: [arcade-decomp](https://github.com/cheviman/arcade-decomp), the decompiler's core (submodule)
-- `tools/forms/`: the text and WAV forms of the cartridge's data (sprites, words, object layouts, the voice, the
-  scripts and tables, the texts, the pointer tables and sound groups, the songs and effects)
+- `tools/forms/`: the text, MIDI and WAV forms of the cartridge's data (sprites, words, object layouts, the voice,
+  the scripts and tables, the texts, the pointer tables and sound groups, the songs and effects)
 - `tools/sound_driver.py`: the Z80 sound driver's listing, and its decoder's check against MAME's (`oracle_z80`)
 - `tools/console/`: [console-decomp](https://github.com/cheviman/console-decomp), the TLCS-900/H and the Neo Geo
   Pocket Color (submodule)
@@ -135,6 +143,9 @@ As of 2026-12-01 (the twenty-fourth round):
 - `symbols.txt`, `assets.txt`: the program's names and the binary files' places (addresses only, no game data)
 - `names.txt`: the names and types `symbols.txt` takes over the listing's (`tools/listing_map.py` applies them)
 - `names_redux.txt`: names proposed from Sonic Pocket Redux's notes, each checked against the listing
+- `asset_names.txt`: the names the levels' files, the screens' tile maps and tile sets, the sprites, the songs and
+  the effects are extracted under, by theme, level, object and song, each sheet's animations and the theme of the
+  listing's data at each address (names and places only), written by `tools/asset_names.py` from the listing
 - `assets/`: the binary files cut from your dump by `tools/extract_assets.py` (ignored by git)
 - `rom/`: your dumps (ignored by git)
 - `external/`: other people's work read for reference (ignored by git)
@@ -163,14 +174,36 @@ is a Windows program; this is its `build.bat` with `-L`, the listing):
     py tools/listing_map.py
 
 `build/asm/Main.lst` is the listing, and `listing_map.py` writes its map, `build/asm/cartridge_map.tsv`. It also
-writes `symbols.txt` and `assets.txt`, which come out as they are committed.
+writes `symbols.txt` and `assets.txt`, which come out as they are committed; then
+
+    py tools/asset_names.py
+
+writes `asset_names.txt` from the listing (again after a name changes), which also comes out as it is committed.
 
     py tools/extract_assets.py            (again after symbols.txt changes: the pointer tables name functions)
     py tools/extract_assets.py --check
 
 cut the cartridge's binary files into `assets/` (tile sets as PNG; maps, sprites, palettes, block layouts,
-object layouts, paths, songs and effects as text; the SEGA voice as WAV; the sound driver as it is), and the
-scripts, tables, texts and font the listing holds as text and PNG, and build them back, byte for byte.
+object layouts and paths as text; the songs and effects as MIDI; the SEGA voice as WAV), and the
+scripts, tables, texts and font the listing holds as text and PNG, and build them back, byte for byte. A level's
+files are under `levels/ZONE[/actN]/` (its planes' block layouts, its blocks, collision, palettes, objects and paths,
+and its tiles), the screens' tile maps in `maps/THEME.txt`, a section a map, and their tile sets in
+`tiles/THEME/NAME.png` (the font's in `tiles/fonts/`), named after what reads them. The sprites are in a sheet an
+object, `sprites/THEME/OBJECT.txt`, a section a frame, and its picture `OBJECT.png`, a row of frames an animation
+(drawn from `sprites/tiles.png`, where the pixels are edited; the sheet's picture is not read back). A character the
+game draws in two layers has a frame a layer. The sprites nothing names are in `sprites/unowned/`. The PNGs are
+grey: their palettes are not in them yet.
+
+The listing's scripts, texts and tables are by theme too, a section a label: `scripts/THEME.txt`, `texts/THEME.txt`
+and `data/THEME.txt` (a boss has its own, `scripts/bosses/NAME.txt`). The theme is that of the objects or the
+functions that use the data, so a renamed label changes its section's name and no file's.
+
+A song is `music/NAME.mid` and an effect `effects/NAME.mid`, named by what plays it. The MIDI file plays it as the
+driver does (a track a channel, a MIDI tick a step of the driver, loops run out, a loop that goes on forever once)
+and has every note, time, instrument, pitch, pan, volume and tempo. `NAME.txt` beside it has what MIDI cannot hold:
+the streams, the loops and subroutine calls and which values repeat. A note that a loop plays more than once is
+changed in every pass, or the build says which one differs. A note, tempo, controller or marker that the text has
+no line for is refused, not dropped; a value the driver does not have is rounded to the nearest it has. The SEGA voice is `voices/sega.wav`.
 
     py tools/sound_driver.py --compare-mame
     py tools/sound_driver.py --entry 0454 --entry 04BA --entry 034A --entry 033C --entry 03E8 --entry 03FB --entry 0504 --entry 03C3 --table 05BA:4
@@ -302,21 +335,22 @@ prototype, file by file. `table.c` has what the runtime calls by address.
     	xbc0 &= ~0xFFu;
     	AddObjPalette(&xbc0, &xiy);
     	OBJECT(xiz)->SprKey = 0x1FFFu;
-    	xwa0 = 0x3D1006u;
-    	OBJECT(xiz)->State = 0x3D1006u;
+    	OBJECT(xiz)->State = Obj71_Main_ADDRESS;
     	Obj71_Main();
     }
 
-- Every function but 10 has a comment above it, in the game's terms. The names are Valley Bell's (`Obj71` is object 71h,
+- Every function has a comment above it, in the game's terms. The names are Valley Bell's (`Obj71` is object 71h,
   `Plr_` the player, `Boss4_` the fourth boss), or added in `names.txt` in his style.
 - `xiz` is the object that runs: the object loop calls each object's routine with the CPU's XIZ register pointing at
   its record, so every routine reads its object through it. `OBJECT(xiz)->PosX` is a field every object has;
   `OBJECT(xiz)->Obj71.StartX` is one of the bytes each kind of object uses its own way (a field of the family `Obj71`,
-  one of 218: a routine's family is its name's, or a `family` line's in `names.txt` where its object is another kind's,
+  one of 225: a routine's family is its name's, or a `family` line's in `names.txt` where its object is another kind's,
   or the family of the objects that store it as their state).
-- An object's state is the address of its routine (`0x3D1006u` is `Obj71_Main`): the game keeps addresses in its
-  records and tables, and the runtime calls the function at that address (`table.c`). A state that ends by going on into
-  the next one is a call at its end (`Obj71_Main();`).
+- An object's state is the address of its routine, written by the routine's name (`Obj71_Main_ADDRESS`, which
+  `program.h` defines as `0x3D1006u`): the game keeps addresses in its records and tables, and the runtime calls the
+  function at that address (`table.c`). A state that ends by going on into the next one is a call at its end
+  (`Obj71_Main();`). One number of the C that equals a label of the code is no address, and stays a number:
+  `xhl0 = 0x3E0809u;` in `title.c` is a tile map's place (0809h) under what the register had above (3Eh).
 - The TLCS-900/H passes values in registers. A value a function takes is a parameter, and one it hands back goes
   through a pointer (`AddObjPalette(&xbc0, &xiy)`), as a function can hand back several. A value that goes from one
   function to another in a way that is not a call's parameter or result stays in a global with the register's name
@@ -330,57 +364,63 @@ prototype, file by file. `table.c` has what the runtime calls by address.
 ### What is left in the C
 
 `tools/noise_report.py` counts what is left of the CPU and of the decompiler, and fails when a count goes up. **The
-numbers below are those of the C of 10-12-2026** (3119 functions: the program's 3117 and two of `table.c`; 53877 lines
-of code), with the names of 3366 of its parameters, results and local variables (3571 lines of `names.txt`) and of the
-objects' own fields (889 `scoped` lines in 218 families).
+numbers below are those of the C of 10-12-2026** (3119 functions: the program's 3117 and two of `table.c`; 53656
+lines of code), with the names of 3356 of its parameters, results and local variables (3564 lines of `names.txt`)
+and of the objects' own fields (915 `scoped` lines in 225 families). No function or data is named by its address
+but the generator's own `call_39E214`, no field by its offset, no RAM is without a name, and every function has a
+comment.
 
 It has two measures, by line of code:
-- **faithful**, the rule of the other games' decompilations (arcade-decomp's): **51433 lines (95.5%)** and 2182
-  functions (70.0%). A line is faithful when all it has left is what the original program does itself: the registers
+- **faithful**, the rule of the other games' decompilations (arcade-decomp's): **53268 lines (99.3%)** and 2589
+  functions (83.0%). A line is faithful when all it has left is what the original program does itself: the registers
   it shares between its routines, the parts of a register it writes, the words it reads over two variables.
-- **strict**, this project's own: **24101 lines (44.7%)** and 396 functions (12.7%). It also wants no name made of a
+- **strict**, this project's own: **25703 lines (47.9%)** and 619 functions (19.8%). It also wants no name made of a
   register, a flag, a temporary, a stack slot or an address, and of the shared registers it takes only `xiz`.
 
 **What the original does, and the C does the same way** (faithful by both rules, but the shared registers):
 
 | What | How many | In the C | Why it is there | What would take it away |
 |---|---|---|---|---|
-| The running object | 12731 lines | `OBJECT(xiz)->PosX--;` | The object loop's routines all take their object in XIZ | Every object routine taking its object as a parameter: all their prototypes change |
-| The registers the routines share | 21949 lines | `xhl0 = xix + 0x3Eu;` | The value goes from one routine to another in a register, past a call or a return, in a way that is not a parameter or a result. Each one that stays was read: it does cross | A parameter or result for each crossing, where all who read it are known |
-| The CPU's state | 368 lines | `memory_sp = memory_sp - 4u;` | The stack pointer of the routines whose stack stays in the RAM (`memory_sp`), and the status register but its flags (`sr_rest`, `f_alt_rest`: the interrupt level, the register bank) | Nothing while the C keeps the original's stack |
-| Parts of a register written | 5790 lines | `xbc0 = (xbc0 & ~0xFFu) \| 1u;` | The CPU writes a byte or a word of a register and keeps the rest, and the whole is read later | A variable for each part: a big change of the analysis, for about 1% of the lines |
-| Two variables read or written as one | 158 | `AS16(curWindowDef) = xwa0;` | The original writes a word over two byte variables, or a long over two words | A record with both, where the two are one thing |
-| Routines that work on memory by address | 6 lines, 3 routines | `xde0 = ngp_read8(xhl0);` in `CalcSRAMChkSum` | A checksum, a copy and a clear of whatever is there: what they are for | Nothing |
+| The running object | 12726 lines | `OBJECT(xiz)->PosX--;` | The object loop's routines all take their object in XIZ | Every object routine taking its object as a parameter: all their prototypes change |
+| The registers the routines share | 21964 lines | `xhl0 = xix + 0x3Eu;` | The value goes from one routine to another in a register, past a call or a return, in a way that is not a parameter or a result. Each one that stays was read: it does cross | A parameter or result for each crossing, where all who read it are known |
+| The CPU's state | 140 lines | `memory_sp = memory_sp - 4u;` | The stack pointer of the routines whose stack another routine reads (`memory_sp`), and the status register but its flags (`sr_rest`, `f_alt_rest`: the interrupt level, the register bank). A stack that is only the routine's own is its local variables | Nothing while the C keeps the original's stack |
+| Parts of a register written | 5746 lines | `xbc0 = (xbc0 & ~0xFFu) \| 1u;` | The CPU writes a byte or a word of a register and keeps the rest, and the whole is read later | A variable for each part: a big change of the analysis, for about 1% of the lines |
+| Two variables read or written as one | 115 lines | `AS16(OBJECT(xiz)->PowerUp.TrailPos0) = xwa0;` | The original writes a word over two byte fields or variables, or a long over two words | A record with both, where the two are one thing |
+| Routines that go on into the next | 848 functions | `Obj71_Main();` as a function's last line | The next routine is an entry of its own, mostly a state an object keeps. Each was followed in the listing: 825 run on into it, 11 jump to it, 10 call it and return, 2 reach it through the animation and special stage scripts' command tables | Nothing: a C function has one entry |
+| Routines that work on memory by address | 6 lines, 3 routines | `data_byte = ngp_read8(cursor);` in `CalcSRAMChkSum` | A checksum, a copy and a clear of whatever is there: what they are for | Nothing |
+| Block copies | 36 lines, 24 routines | `ngp_write8(dest, ngp_read8(src));` | The CPU's LDIR and LDDR: a copy of whatever is there | Nothing |
+| The flash chip's port | 47 lines, 6 routines | `ngp_write8(chip_base + 0x5555u, 0xAAu);` | The chip is driven by writes and reads at addresses of it, and it is one of two | Nothing |
+| A stack another routine takes | 31 lines, 12 routines | `ngp_write32(memory_sp, xhl3);` | What is pushed is popped by another routine, or the stack pointer is what the routine works on | Writing the pieces as one function |
 
 **What the decompiler could not say better** (these keep a line from being faithful):
 
 | What | How many | In the C | Why it is there | What would take it away |
 |---|---|---|---|---|
-| Fields named by their offset | 20 fields, on 253 lines | `OBJECT(boss)->unk_49 = 0u;` | The bytes each kind of object uses its own way, reached through a pointer whose family the decompiler does not know: an object's parent or child (`boss`, `xix`, `xiy`), and the routines every kind of object goes through (`LoadObjects`, `InitializeObj`...). Each family's own routines name all of them (889 `scoped` lines), but for those after `KillChildObjs`, which really changes XIZ | Types for those pointers: a `local` or `param` line giving the pointer its family |
-| Memory by an address the code works out | 1791 lines | `ngp_write16(xhl0, xwa0);` | A pointer whose type is not known: into the video memory, the sprite list, a record through XIX or XIY, the BIOS's records. Of the C's 2249 accesses to the bus, 252 are at a register's name: those are how the C talks to the hardware, and no leftover | Types for those pointers (arrays of the video memory, the records) |
-| Hardware registers with no name | 11 by number, 5 by a made up name | `ngp_write8(0x8035u, 0u);` | Registers the disassembly never named | Their names in `symbols.txt` |
-| Data read by an address the code works out | 134 | `xde0 = DATA16(xix);` | A pointer into the cartridge's data, kept or worked out by the program: the read goes through the assets' index, where the address is the data's identity | Typed pointers to the tables |
-| Results handed back | 1100 lines, 60 of them by the faithful rule | `*p_xix = (*p_xix & 0xFFFF0000u) \| xix;` | A routine hands back values in several registers, and a part of a register it does not write keeps the caller's value. 1100 lines write a result through its pointer; the faithful rule counts the 60 that copy a variable back before an early return (in 13 functions), not those before the function's one end | One result returned by value, and the copies joined where it is safe (never when two results can be the same variable) |
-| Parts of a register written from another variable | 141 lines | `xbc0 = (xbc0_2 & ~0xFFu) \| t1;` | A part written over a value of the same register that the C keeps in another variable | The by-part model above |
-| A jump the code cannot make | 73 | `ngp_invalid_jump(jump_target);` | 62 are the `default` of a switch on a jump's target: the original jumps anywhere and checks nothing, the C stops with the address. 7 are jumps through a value the analysis found no target for, 3 the BIOS's cold start and the way out of its sleep, which the runtime does not have (it powers off), and 1 VBlankInt's call through VBlankCallback, where the program only stores 0 | Nothing: no run reaches them, and a silent jump would be worse |
-| RAM with no label | 7 addresses, on 29 lines | `unk_00691F = 0x4Fu;` | Addresses the disassembly has no label for | A `var` line in `names.txt` |
-| Control variables | 12 | `bool L_3A00C2 = false;` | Flow that no loop or if can write without a `goto`: the variable says which way to go | A better structurer, or a copy of the code |
+| Memory by an address the code works out | 229 lines | `ngp_write32(t1, TILEROWS(src)->Rows & left_mask);` in `DrawLvlBlock` | The video memory, the palettes and the video chip's registers (78: tile maps, tile patterns, the sprite list, colours); tables of the cartridge and records reached through a pointer whose type the C does not know (66); the hit boxes, of the cartridge or built in an object (14); a level object's definition by its type, which the original reads even for types 0 and FFh (12); the sound's and the interrupts' registers whose number a table gives (12); rings and queues in RAM at a place worked out (12: the serial and sound buffers); a byte of an object whose offset a script or a table gives (9); the BIOS's boot hooks and its test of a second flash chip (8); the dev kit's recording of demos, a path a cartridge never takes (6); a byte through XIY, which is the linked object on one path and the palette slot `AddObjPalette` leaves on the other (`NameEnt_Run*`, 5); routines handed addresses of the cartridge and of the RAM alike (5); the Z80's counter and reply byte read in a wait loop (2). Of the C's 663 accesses to the bus, 260 are at a register's name: those are how the C talks to the hardware, and no leftover | Types for the pointers that have one (the 66 tables and records, the video memory as arrays); the rest are the original's own |
+| Addresses by number | 8, in the BIOS | `ngp_write8(0x9FFFF6u, 0xAAu);` | The BIOS's test of the cartridge's second flash chip (9FFFF6h to 9FFFF8h), the cartridge's boot hooks (3FFF00h, 3FFF20h) and a buffer of its RAM at 6D80h, which the disassembly never named | Their names in `names.txt` |
+| Data read by an address the code works out | 9 | `xde0 = DATA16(xix);` | A pointer into the cartridge's data the C has no type for: `CopyPalTileSet` (3: a loop's head joins a record's start with the value two bytes past its end mark), `Puzzle_CurEntry`, `Puzzle_SlotMap`, `DispLangErrMsg`, and three tables read at an index that wraps in their page of 64 KB (`Obj66_Fly`, `ContScr_Follow`, `DoRoomJump`). The read goes through the assets' index, where the address is the data's identity | Typed pointers to the tables |
+| Results handed back | 1073 lines, 36 of them by the faithful rule | `*p_point_x = (*p_point_x & 0xFFFF0000u) \| (point_x & 0xFFFFu);` | A routine hands back values in several registers, and a part of a register it does not write keeps the caller's value. 1073 lines write a result through its pointer; the faithful rule counts the 36 that copy a variable back before an early return (in 11 functions), not those before the function's one end | One result returned by value, and the copies joined where it is safe (never when two results can be the same variable) |
+| Parts of a register written from another variable | 37 lines | `stack = (xwa0 & ~0xFFu) \| saved_direction;` | A part written over a value the C keeps in another variable, or a register that holds two things at once (a ring count's low byte and an angle's high byte) | The by-part model above |
+| A jump the code cannot make | 69 | `ngp_invalid_jump(jump_target);` | 63 are the `default` of a switch on a jump's target (the animation scripts' 18, the special stage scripts' 10, the BIOS's interrupts and system calls 10, the objects', bosses' and menus' 25): the original jumps anywhere and checks nothing, the C stops with the address. 5 are in `Bios_PowerInt`: its cold start and twice the way out of its sleep, which the runtime does not have (it powers off), and the two boot hooks a cartridge can give at 3FFF00h and 3FFF20h. 1 is `VBlankInt`'s call through `VBlankCallback`, where the program only stores 0 | Nothing: no run reaches them, and a silent jump would be worse |
+| Control variables | 14 | `bool L_3A00C2 = false;` | Flow that no loop or if can write without a `goto`: the variable says which way to go. 2 of them (`DoDuelLink`, `SomeLvlDraw`) take the place of an early return that copied the results back | A better structurer, or a copy of the code |
 
 **Names and forms that only the strict rule counts:**
 
 | What | How many | In the C | Why it is there | What would take it away |
 |---|---|---|---|---|
-| Parameters and variables named after a register | 6906, on 4989 lines | `uint8_t xwa0_2 = 0;` | The register a value was in is the only name it has: a name was given only where the code shows the value's role | A `param`, `result` or `local` line in `names.txt` |
-| Flags as variables | 799 lines | `uint32_t carry = 0;` | A flag a routine sets and another reads, or a carry kept across instructions | Conditions and results instead of the flags, where the analysis can prove it |
+| Parameters and variables named after a register | 6879, on 4854 lines | `uint8_t xwa0_2 = 0;` | The register a value was in is the only name it has: a name was given only where the code shows the value's role | A `param`, `result` or `local` line in `names.txt` |
+| Flags as variables | 769 lines | `uint32_t carry = 0;` | A flag a routine sets and another reads, or a carry kept across instructions | Conditions and results instead of the flags, where the analysis can prove it |
 | Temporaries and stack slots | 130 temporaries (359 lines), 48 stack slots (294 lines) | `} while (t1 != 0u);`, `uint32_t stack = 0;` | The lift's working values, and what the program keeps on its stack, left where they are read | Names, or the values folded into their expressions |
-| Names made of an address | 1817 lines | `byte_68E2 \|= 0x40u;` | The disassembly's names for what it did not understand (`byte_`, `word_`, `sub_`); 98 functions are still `sub_ADDRESS`, and 10 of them have no comment | Names in `names.txt` |
-| Labels as control variables | 203 lines | `} while (L_3A22CE);` | The control variables above, named after their label | Their names, or the variables gone |
+| Names made of an address | 1 | `call_39E214` in `table.c` | The generator's own name for how the runtime calls `Game_DuelStart` from a slot that holds its address | A name from the generator |
+| Labels as control variables | 212 lines | `} while (L_3A22CE);` | The control variables above, named after their label | Their names, or the variables gone |
 | Switches on a jump's target | 120 lines | `uint32_t jump_target = 0;` | The jumps through a register (the scripts', the interrupts') | Calls through a table of functions, where every target is a function |
-| A part of a value read by a shift | 130 | `(uint8_t)(OBJECT(xiz)->SpeedX >> 8u)` | The original reads one byte of a word | Fields for each byte, where the game uses them apart |
-| Stores written as several, and bits changed with another width | 18 and 26 functions | (not in the text: `split_stores.txt`, `whole_bits.txt`) | A word the original stores at once, written as two bytes; a byte's bits changed on a word variable | Fields of the right width |
+| A part of a value read by a shift | 120, on 107 lines | `(uint8_t)(OBJECT(xiz)->SpeedX >> 8u)` | The original reads one byte of a word | Fields for each byte, where the game uses them apart |
+| Stores written as several, and bits changed with another width | 15 stores in 14 functions, 32 in 31 | (not in the text: `split_stores.txt`, `whole_bits.txt`) | A word the original stores at once, written as two bytes; a byte's bits changed or tested on a variable of 16 bits | Fields and variables of the right width |
 
-Neither rule counts the casts (8965) or `LINKED()`, `PAGE_ADD()` and `IN_PAGE()` (578: the game links its records by the
-low word of their address, and moves a pointer within its page of 64 KB, or of 256 bytes, keeping the rest).
+Neither rule counts the casts (8871) or `LINKED()`, `PAGE_ADD()` and `IN_PAGE()` (580: the game links its records by the
+low word of their address, and moves a pointer within its page of 64 KB, or of 256 bytes, keeping the rest). Two of the
+`IN_PAGE()` are no move in a page: in `NameEnt_KeyCur` the code loads a byte into the low byte of a register that the
+routine holds a pointer in elsewhere, and the C writes it as the pointer's new low byte (the same value).
 
 ## Thanks
 

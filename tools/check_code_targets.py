@@ -3,9 +3,9 @@ Name:        check_code_targets.py
 Description: checks that the decompiled C has every target its own text and the game's tables give: the objects'
              routines and callbacks its numbers name, and every entry of the tables its switches jump through; and
              that what it finds missing or cannot follow is what was read and accepted, no more and no less
-Version:     0.2.1
+Version:     0.3.0
 Created:     29-11-2026
-Modified:    02-12-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -70,6 +70,9 @@ none. The list is not accepted with a "?".
 A "number (other)" of the list that the C writes by its label's name now, in the same function and of the same value
 (decompile_program.py's DATA_NAMES: C_DIR's names_printed.txt and program.h), is "named now", which is no failure.
 
+A routine's address that the C writes by the routine's name (decompile_program.py's ROUTINE_NAMES: program.h's block,
+tools/routine_names.py) is read as its number: what this finds, and the accepted list, are the same either way.
+
 Usage: py tools/check_code_targets.py C_DIR [--root REPOSITORY] [--accepted FILE] [--found FILE] [--list]
 """
 import argparse
@@ -78,6 +81,8 @@ import sys
 sys.dont_write_bytecode = True
 from collections import Counter, defaultdict
 from pathlib import Path
+
+import routine_names
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE, END = 0x200000, 0x400000
@@ -92,6 +97,9 @@ OBJECTS = ("PlayerObject",)
 # ngp_write32(x + n, N) was, and a narrower one holds no address (main fills WIDE_FIELDS from program.h)
 FIELD_STORE = r"([A-Z]+)\((.+)\)->(\w+)"
 WIDE_FIELDS = set()
+# the 32-bit fields at a record's offset 0 (RAMLONG(x)->Value, as ngp_write32(x, N) was), by their record's macro
+# (main fills it from program.h: a struct whose first member is a uint32_t)
+ZERO_FIELDS = set()
 # each function's own variables by name (its parameters and the variables it declares), by its lines' identity: since
 # tools/variable_names.py names them, a variable of the function is not always a register's name, and is never the RAM's
 OWN_VARIABLES = {}
@@ -99,7 +107,7 @@ DECLARED = re.compile(r"^\t(?:const )?(?:u?int(?:8|16|32|64)_t|bool)\b(.*);$")
 
 
 def field_kind(match):
-    if (match.group(1), match.group(3)) == ("OBJECT", "State"):
+    if (match.group(1), match.group(3)) == ("OBJECT", "State") or (match.group(1), match.group(3)) in ZERO_FIELDS:
         return "routine"
     return "at an offset" if match.group(3) in WIDE_FIELDS else "other"
 
@@ -116,8 +124,10 @@ NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_P
 def functions(folder):
     """{name: its lines, without the braces around them}."""
     found = {}
+    header = Path(folder) / "program.h"
+    routines = routine_names.in_header(header.read_text(encoding="utf-8")) if header.exists() else {}
     for path in sorted(path for path in Path(folder).glob("*.c") if path.name != "table.c"):
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = routine_names.numbers(path.read_text(encoding="utf-8"), routines).splitlines()
         at = 0
         while at < len(lines):
             match = DEFINITION.match(lines[at])
@@ -311,6 +321,8 @@ def main():
         raise SystemExit(f"no functions in {args.folder}")
     names = names_of((args.folder / "program.h").read_text(encoding="utf-8"))
     WIDE_FIELDS.update(re.findall(r"^\s+u?int32_t (\w+);", (args.folder / "program.h").read_text(encoding="utf-8"), re.M))
+    ZERO_FIELDS.update((struct.upper(), field) for struct, field in re.findall(
+        r"^struct (\w+)\r?\n\{\r?\n\tu?int32_t (\w+);", (args.folder / "program.h").read_text(encoding="utf-8"), re.M))
     table = {int(value, 16) for value in re.findall(r"\{ 0x([0-9A-F]{6})u, \w+ \}",
                                                     (args.folder / "table.c").read_text(encoding="utf-8"))}
     cases = {int(value, 16) for lines in code.values() for line in lines
@@ -340,7 +352,7 @@ def main():
                     kinds[kind][address].append(f"{name}: {text}"
                                                 + (" (a case of a switch)" if address in cases else ""))
             stored = re.fullmatch(rf"(?:ngp_write32\((.*?), |(?:{'|'.join(OBJECTS)}) = )(.*?)\)?;", text)
-            put = re.fullmatch(r"(x[a-z]+\d*(?:_\d+)?) = (.*(?:ngp_read32|DATA32)\(.*);", text)
+            put = re.fullmatch(r"(x[a-z]+\d*(?:_\d+)?) = (.*(?:ngp_read32|DATA32|TABLE32)\(.*);", text)
             if stored and not re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1) or ""):
                 value = stored.group(2)
             elif put and use_of_variable(lines, at, put.group(1)) == "new object":
@@ -348,7 +360,7 @@ def main():
             else:
                 continue
             base = followed(lines, at, value, names) if re.fullmatch(r"\*?\w+", value) else \
-                table_base(value, names) if re.search(r"ngp_read32|DATA32|\w\[", value) else None
+                table_base(value, names) if re.search(r"ngp_read32|DATA32|TABLE32|\w\[", value) else None
             if base is None or base in game.code:
                 continue
             found = game.entries(base)[1]

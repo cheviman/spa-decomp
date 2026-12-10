@@ -4,7 +4,7 @@ Description: a map of the cartridge's bytes in AS's listing (build/asm/Main.lst)
              bytes in 200000-3FFFFF, its kind, label and crc32; the binary files the disassembly includes whole
              (binclude); the program symbols (functions, code and data labels, the registers, the RAMs and the
              video memory by the disassembly's IDA segments, constants) with their comments
-Version:     0.5.1
+Version:     0.6.0
 Created:     28-11-2026
 Modified:    10-12-2026
 Author:      Sebastian Toyos
@@ -20,7 +20,8 @@ otherwise, and the save area of a dump that has it erased). names.txt's names an
 func row at a code label makes the label a function entry (the decompiled C names its functions by func lines
 only), and its comment lines (comment FUNCTION TEXT) go to symbols.txt's end, the line the C writes above each
 function; its family lines (family FUNCTION FAMILY: the object the function runs on is FAMILY's, whatever its name
-says) go there with its records.
+says) and pointer lines (pointer FUNCTION WHERE REGISTER TYPE, or pointer FUNCTION FIELD TYPE: what a register or an
+Object's field points at there, decompile_program.py's pointer_hints) go there with its records.
   py tools/listing_map.py [--listing build/asm/Main.lst] [--map build/asm/cartridge_map.tsv]
                           [--symbols symbols.txt] [--assets assets.txt] [--rom FILE]
 """
@@ -90,10 +91,11 @@ FIELD_COUNT = re.compile(r"\[[0-9A-Fa-f]+\]$")    # (a field's array: how many, 
 
 
 def read_names(path):
-	"""names.txt: its address rows as (address, kind, name or None, type, line), its struct, field, scoped and family
-	lines as they are (their comments kept), checked: a known kind, a name of at most 15 characters, a type of the value
-	types, a structure it declares, or either with [N]; and the family lines' functions, with where each is."""
-	rows, records, structs, comments, variables, families = [], [], set(), [], [], []
+	"""names.txt: its address rows as (address, kind, name or None, type, line), its struct, field, scoped, family and
+	pointer lines as they are (their comments kept), checked: a known kind, a name of at most 15 characters, a type of the
+	value types, a structure it declares, or either with [N]; and the family and pointer lines' functions, with where each
+	is."""
+	rows, records, structs, comments, variables, families, typed = [], [], set(), [], [], [], []
 	for number, line in enumerate(open(path, encoding="utf-8"), 1):
 		text = line.split("#", 1)[0].split()
 		if not text:
@@ -114,6 +116,18 @@ def read_names(path):
 			families.append((text[1], where))
 			records.append(line.rstrip("\n"))
 			continue
+		if text[0] == "pointer":
+			struct, dot, family = text[-1].partition(".")
+			if len(text) not in (4, 5) or not text[1].isidentifier() or struct not in structs \
+					or dot and not family.isidentifier():
+				raise SystemExit(f"{where}: expected 'pointer FUNCTION WHERE REGISTER TYPE' or 'pointer FUNCTION FIELD "
+				                 "TYPE', TYPE a struct declared above (or STRUCT.FAMILY)")
+			if len(text) == 5 and (not re.fullmatch(r"(entry|[0-9A-F]{6})(,(entry|[0-9A-F]{6}))*", text[2])
+			                       or not re.fullmatch(r"x(wa|bc|de|hl)[0-3]|xix|xiy|xiz", text[3])):
+				raise SystemExit(f"{where}: WHERE is 'entry', six-digit addresses or both, REGISTER xwa0-xhl3, xix, xiy or xiz")
+			typed.append((text[1], where))
+			records.append(line.rstrip("\n"))
+			continue
 		if text[0] in ("struct", "field", "scoped"):
 			if text[0] == "scoped":
 				kind = FIELD_COUNT.sub("", text[5]) if len(text) in (6, 7) else ""
@@ -121,8 +135,9 @@ def read_names(path):
 						or not re.fullmatch(r"[0-9A-F]+", text[3]):
 					raise SystemExit(f"{where}: expected 'scoped STRUCT FAMILY OFFSET NAME TYPE [STRUCT]' after its struct")
 			elif text[0] == "struct":
-				if len(text) != 3 or not text[1].isidentifier():
-					raise SystemExit(f"{where}: expected 'struct NAME SIZE'")
+				# ('rom': a record of the cartridge, read through data_at and not as work RAM)
+				if len(text) not in (3, 4) or len(text) == 4 and text[3] != "rom" or not text[1].isidentifier():
+					raise SystemExit(f"{where}: expected 'struct NAME SIZE [rom]'")
 				int(text[2], 16)
 				structs.add(text[1])
 			elif len(text) not in (5, 6) or text[1] not in structs or FIELD_COUNT.sub("", text[4]) not in VALUE_TYPES:
@@ -142,7 +157,7 @@ def read_names(path):
 			raise SystemExit(f"{where}: '{kind_type}' is no type (a value type, a struct declared above, TYPE[N])")
 		rows.append((int(text[0], 16), text[1], name, kind_type, where))
 	variable_names.check_lines([line for line, _ in variables])
-	return rows, records, comments, variables, families
+	return rows, records, comments, variables, families, typed
 
 
 def check_variables(symbols, variables):
@@ -170,6 +185,17 @@ def check_families(symbols, families):
 		if name in seen:
 			raise SystemExit(f"{where}: {name} has a family line already")
 		seen.add(name)
+
+
+def check_pointers(symbols, typed):
+	"""Each pointer line is about a function (a func symbol, or sub_ADDRESS of an entry with none). Whether it sets the
+	register there, and whether the field and the family are, only the decompiler knows (pointer_hints stops if not)."""
+	functions = {symbol.name for symbol in symbols if symbol.kind == "func"}
+	entries = {symbol.address for symbol in symbols if symbol.kind == "func"}
+	for name, where in typed:
+		match = re.fullmatch(r"sub_([0-9A-F]{6})", name)
+		if name not in functions and not (match and int(match.group(1), 16) not in entries):
+			raise SystemExit(f"{where}: '{name}' is no function of symbols.txt")
 
 
 def check_field_names(symbols, records):
@@ -477,11 +503,12 @@ def main():
 	compute_comments(symbols, numbered, labels)
 	records, comments, variables = [], [], []
 	if args.names != "-":
-		name_rows, records, comments, variables, families = read_names(args.names)
+		name_rows, records, comments, variables, families, typed = read_names(args.names)
 		apply_names(symbols, name_rows)
 		check_comments(symbols, comments)
 		check_variables(symbols, variables)
 		check_families(symbols, families)
+		check_pointers(symbols, typed)
 		check_field_names(symbols, records)
 
 	# Write the map
@@ -522,6 +549,7 @@ def main():
 		out.write("# TYPE[N] (N of them, decimal). A scoped line is a field as the functions whose names start with its\n")
 		out.write("# FAMILY use it (as arcade-decomp's load_names reads them, its TYPE[N] in hexadecimal). A family line\n")
 		out.write("# gives a function the family whose object it runs on, over its name's (decompile_program.py's object_families).\n")
+		out.write("# A pointer line says what a register or an Object's field points at in a function (pointer_hints).\n")
 		out.write("\n")
 		sections = [
 			("functions", "func"),

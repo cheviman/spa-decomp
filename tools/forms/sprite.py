@@ -1,9 +1,9 @@
 """
 Name:        sprite.py
 Description: a sprite of the cartridge (a .spr file, read by CopySprites) as text, and its picture
-Version:     0.1.0
+Version:     0.2.0
 Created:     28-11-2026
-Modified:    28-11-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -11,6 +11,7 @@ This module provides a pair of functions to convert a sprite entry block, as rea
 routine, into a list of text lines and back, and a function to render the sprite into a list of pixel values.
 The binary format starts with a little-endian u16 tile count, followed by a sequence of four-byte single-tile
 entries or eight-byte column entries, with any trailing partial bytes preserved verbatim.
+sheet_picture draws a sheet of an object's frames: a row of cells an animation.
 """
 
 import struct
@@ -257,3 +258,48 @@ def sprite_picture(data, tiles):
 					if 0 <= gx < width and 0 <= gy < height:
 						rows[gy][gx] = pixel
 	return (rows, left, top)
+
+
+SHEET_COLUMNS = 16
+
+
+def sheet_picture(frames, animations, tiles):
+	"""A sheet of frames ({name: bytes}) drawn from tiles: a row of cells an animation of 'animations' ([(name,
+	[frames])]), its frames in the order it first shows them (animations with the same ones share it, and a long row
+	goes on in the next), then the frames of none. Returns (rows, comments), the rows' pixels with 4 for the frame
+	of each cell, or None when no frame has a picture. Every cell has the sprites' origin at the same place."""
+	pictures = {name: sprite_picture(data, tiles) for name, data in frames.items()}
+	drawn = [picture for picture in pictures.values() if picture]
+	if not drawn:
+		return None
+	left = min(x for _, x, _ in drawn)
+	top = min(y for _, _, y in drawn)
+	width = max(x + len(rows[0]) for rows, x, _ in drawn) - left
+	height = max(y + len(rows) for rows, _, y in drawn) - top
+	shown = {}
+	for animation, members in animations:
+		shown.setdefault(tuple(dict.fromkeys(members)), []).append(animation)
+	placed = {name for members in shown for name in members}
+	others = tuple(name for name in frames if name not in placed)
+	if others:
+		shown.setdefault(others, []).append("in no animation")
+	lines, comments = [], [f"# cells of {width}x{height} pixels; a sprite's origin is at ({-left}, {-top}) of its cell"]
+	for members, whose in shown.items():
+		first = len(lines)
+		lines += [members[k:k + SHEET_COLUMNS] for k in range(0, len(members), SHEET_COLUMNS)]
+		where = f"row {first}" if len(lines) == first + 1 else f"rows {first}-{len(lines) - 1}"
+		comments.append(f"# {where}, {', '.join(whose)}: {' '.join(members)}")
+	columns = max(len(line) for line in lines)
+	sheet = [[0] * (1 + columns * (width + 1)) for _ in range(1 + len(lines) * (height + 1))]
+	for row, line in enumerate(lines):
+		for column, name in enumerate(line):
+			x0, y0 = 1 + column * (width + 1), 1 + row * (height + 1)
+			sheet[y0 - 1][x0 - 1:x0 + width + 1] = [4] * (width + 2)
+			sheet[y0 + height][x0 - 1:x0 + width + 1] = [4] * (width + 2)
+			for r in range(height):
+				sheet[y0 + r][x0 - 1] = sheet[y0 + r][x0 + width] = 4
+			if pictures[name]:
+				rows, x, y = pictures[name]
+				for r, pixels in enumerate(rows):
+					sheet[y0 + y - top + r][x0 + x - left:x0 + x - left + len(pixels)] = pixels
+	return sheet, comments

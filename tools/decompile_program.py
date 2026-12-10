@@ -2,9 +2,9 @@
 Name:        decompile_program.py
 Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, through arcade-decomp's decompiler
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
-Version:     0.10.0
+Version:     0.13.0
 Created:     29-11-2026
-Modified:    09-12-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -65,6 +65,7 @@ from tlcs900 import disassembler as dis, lift, profile  # noqa: E402
 from tlcs900.analysis import Program  # noqa: E402
 from tlcs900.function import Builder  # noqa: E402
 import program_files  # noqa: E402
+import routine_names  # noqa: E402
 import variable_names  # noqa: E402
 
 BUILDER = None
@@ -76,6 +77,10 @@ DATA_MARKS = True
 # defines; names_printed.txt, beside table.c, says where each one comes from (tools/check_marks.py checks them). It needs
 # DATA_MARKS. Off by default
 DATA_NAMES = True
+# a routine's address in the C by the routine's name too (NAME_ADDRESS, tools/routine_names.py): an object's state, a
+# routine handed on, a case of a switch on one. The same number to the compiler: only the C's text changes, once
+# everything that reads its words is done
+ROUTINE_NAMES = True
 # a function that hands results back through pointers is also written with all its ways back going on to one end, where
 # it writes them back once, and that way is kept where it writes them back before fewer returns, with no more control
 # variables and no gotos (decompile.ways_out_joined and keep_joined_ways, as arcade-decomp's write_c does)
@@ -1326,6 +1331,8 @@ def configure():
 	# the flags a statement reads (an SCC's condition, an ADC's carry) are the comparison or the value that set them, as
 	# a branch's are: not 'zero = x == 0u; carry = (zero == 0u) >> 0;'
 	conditions.FLAG_READS = True
+	# a pop whose value an operation reads ("SUB BC,(XSP+)", 291D09) is its slot's read, not the stack's RAM
+	stack.TEMP_ADDRESSES = True
 	from decompiler import emit as core_emit, expressions, needs
 	# what is read after a function ends also goes down to what it calls, so a 16-bit write there keeps the rest of its
 	# register (3A556A's LD IY,0); and a call that may write a register does not always write it, so a value the
@@ -1431,6 +1438,143 @@ def slots_unwritable(function):
 	return any(len(bits) > 1 for bits in widths.values())
 
 
+def split_slots(function):
+	"""Variables for a stack whose slots cannot be as stack.analyse() left them (slots_unwritable): a place used at
+	several widths, each read reached only by the stores of its own width (r0C_Best_TimeRw: PUSH L and POP L, later
+	PUSH XBC where L was), has a variable for each width; where a read takes a part of a wider store (Obj_PutOnFloor:
+	PUSH XBC, POP WA, POP BC), the wider store and read are split into pieces of the narrowest width. True when done;
+	False, with the function as it was, where a stack address serves as a value or a read has no store on some way."""
+	from v60 import ir
+
+	def nodes(statement):
+		for value in ir.statement_expressions(statement):
+			yield from ir.walk(value)
+
+	for block in function.blocks.values():
+		for statement in block.statements + [block.end]:
+			if any(isinstance(node, ir.Op) and node.name == "stack_address" for node in nodes(statement)):
+				return False
+	# the stores that reach each read, byte by byte: a read is (block, statement, offset, bits), a store (block,
+	# statement)
+	start = {function.entry: {}}
+	pending = [function.entry]
+	reads, stores = {}, {}
+	while pending:
+		label = pending.pop()
+		state = dict(start[label])
+		block = function.blocks[label]
+		for index, statement in enumerate(block.statements + [block.end]):
+			for node in nodes(statement):
+				if isinstance(node, ir.Stack) and node.offset < 0:
+					found = reads.setdefault((label, index, node.offset, node.bits), set())
+					for byte in range(node.offset, node.offset + node.bits // 8):
+						found |= state.get(byte, {None})
+			if isinstance(statement, ir.SetStack):
+				stores[(label, index)] = statement
+				for byte in range(statement.offset, statement.offset + statement.bits // 8):
+					state[byte] = frozenset({(label, index)})
+		for successor in block.successors():
+			old = start.get(successor)
+			new = state if old is None else {
+				byte: old.get(byte, frozenset({None})) | state.get(byte, frozenset({None}))
+				for byte in old.keys() | state.keys()}
+			if new != old:
+				start[successor] = dict(new)
+				pending.append(successor)
+	# the webs: the reads and the stores that reach them, joined
+	parent = {}
+
+	def find(key):
+		while parent.setdefault(key, key) != key:
+			parent[key] = parent[parent[key]]
+			key = parent[key]
+		return key
+
+	for store in stores:
+		find(store)
+	for read, reaching in reads.items():
+		if None in reaching:
+			return False
+		for store in reaching:
+			parent[find(read)] = find(store)
+	webs = defaultdict(list)
+	for key in list(parent):
+		webs[find(key)].append(key)
+	pieces = {}    # a read or a store to split: the width of its pieces
+	for keys in webs.values():
+		places = {key: (key[2], key[3]) if len(key) == 4 else (stores[key].offset, stores[key].bits) for key in keys}
+		if len(set(places.values())) < 2:
+			continue
+		width = min(bits for _, bits in places.values())
+		base = min(offset for offset, _ in places.values())
+		if any((offset - base) % (width // 8) or bits % width for offset, bits in places.values()):
+			return False
+		pieces.update((key, width) for key, (_, bits) in places.items() if bits > width)
+
+	def joined(node, width):
+		value = None
+		for place in range(node.bits // width):
+			part = ir.op("zext", (ir.Stack(node.offset + place * width // 8, width),), node.bits)
+			if place:
+				part = ir.op("shl", (part, ir.const(place * width, node.bits)), node.bits)
+			value = part if value is None else ir.op("or", (value, part), node.bits)
+		return value
+
+	for label, block in function.blocks.items():
+		statements = []
+		for index, statement in enumerate(block.statements + [block.end]):
+			def change(node):
+				if isinstance(node, ir.Stack) and (label, index, node.offset, node.bits) in pieces:
+					return joined(node, pieces[(label, index, node.offset, node.bits)])
+				return None
+			ir.map_statement(statement, change)
+			if index == len(block.statements):
+				break    # (the block's end: no statement of its own)
+			if (label, index) not in pieces:
+				statements.append(statement)
+				continue
+			width, value = pieces[(label, index)], statement.value
+			origin = getattr(statement, "origin", None)
+			if not isinstance(value, (ir.Reg, ir.Const, ir.Temp)):
+				# (worked out once, as the one store it was: a load is one access of the bus)
+				temp = ir.Temp(f"t{origin or 0:06X}_{index}_split", statement.bits)
+				statements.append(ir.SetTemp(temp, value))
+				value = temp
+			for place in range(statement.bits // width):
+				part = value if not place else \
+					ir.op("shr", (value, ir.const(place * width, statement.bits)), statement.bits)
+				piece = ir.SetStack(statement.offset + place * width // 8, ir.op("trunc", (part,), width), width)
+				if origin is not None:
+					piece.origin = origin
+				statements.append(piece)
+		block.statements = statements
+	# a variable for each width of a place: the first one stored keeps the offset, the others get one of their own
+	widths = defaultdict(dict)    # offset: {bits: the first instruction that stores it}
+	for block in function.blocks.values():
+		for statement in block.statements:
+			if isinstance(statement, ir.SetStack):
+				first = widths[statement.offset].get(statement.bits, 0x1000000)
+				widths[statement.offset][statement.bits] = min(first, getattr(statement, "origin", None) or 0)
+	moved, names = {}, {}
+	for offset, found in widths.items():
+		for number, bits in enumerate(sorted(found, key=lambda bits: (found[bits], bits))[1:], 1):
+			moved[(offset, bits)] = offset - 0x1000 * number
+			names[offset - 0x1000 * number] = f"stack_{-offset:X}_{bits}"
+
+	def change(node):
+		if isinstance(node, ir.Stack) and (node.offset, node.bits) in moved:
+			return ir.Stack(moved[(node.offset, node.bits)], node.bits)
+		return None
+
+	for block in function.blocks.values():
+		for statement in block.statements + [block.end]:
+			ir.map_statement(statement, change)
+			if isinstance(statement, ir.SetStack):
+				statement.offset = moved.get((statement.offset, statement.bits), statement.offset)
+	function.slot_names = names
+	return True
+
+
 def hands_stack_over(function):
 	"""True where the function goes on into another (a tail call, a jump through a register) with the SP not
 	where it started: what it pushed is the other's to pop (Timer0Int pushes XWA and jumps to the timer's
@@ -1467,7 +1611,8 @@ def analyse(program, built, builder=None):
 			stack_in_memory(function)
 			continue
 		stack.analyse(function)
-		if builder is not None and not getattr(function, "memory_stack", False) and slots_unwritable(function):
+		if builder is not None and not getattr(function, "memory_stack", False) and slots_unwritable(function) \
+				and not (split_slots(function) and not slots_unwritable(function)):
 			built[entry] = function = builder.build(entry)
 			stack_in_memory(function)
 	analysis = types.SimpleNamespace(pointer_writes=[], pointer_tables={}, instructions=program.instructions)
@@ -1565,7 +1710,7 @@ def analysis_key(args, program):
 	             unreached_reasons, check_unreached,
 	             check_xiz, check_nowhere, check_pokes, check_game,
 	             check_object_banks, hand_over_bank, walk_banks, code_banks, pushes, bios_code, check_runs, pushed_word, following_ret, configure, build_functions, stack_in_memory,
-	             slots_unwritable, hands_stack_over, analyse, code_table, access_widths):
+	             slots_unwritable, split_slots, hands_stack_over, analyse, code_table, access_widths):
 		add(part.__name__, inspect.getsource(part).encode())
 	add("constants", repr((OBJECT_CALL, sorted(REDIRECTS.items()), CODE_COPIES, sorted(POWER_OFF.items()),
 	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, SCRATCH_REGISTERS,
@@ -1578,9 +1723,11 @@ def analysis_key(args, program):
 		add(path.name, path.read_bytes())
 	add("entries", " ".join(f"{entry:06X}" for entry in sorted(program.entries)).encode())
 	if DATA_MARKS:
-		# (the marks are in the kept functions: the listing's operands and symbols.txt's names they come from)
-		for path in (ROOT / "build" / "asm" / "Main.lst", ROOT / "symbols.txt"):
-			add(f"data marks {path.name}", path.read_bytes().replace(b"\r\n", b"\n"))
+		# (the marks are in the kept functions: what the listing's operands and symbols.txt's data names give, and not
+		# the rest of symbols.txt, whose functions' names are put back as the analysis is taken: a names.txt that
+		# changes no data label and no function keeps the analysis, which takes a quarter of an hour)
+		marks = operand_labels(ROOT / "build" / "asm" / "Main.lst", ROOT / "symbols.txt")[0]
+		add("data marks", repr(sorted((address, sorted(found.items())) for address, found in marks.items())).encode())
 	if getattr(args, "data_set", None):
 		# (the proof's changed bytes: never the real data's analysis)
 		add(f"data set {args.data_set}", Path(args.facts).read_bytes().replace(b"\r\n", b"\n"))
@@ -1607,6 +1754,8 @@ def analysed(program, args):
 			function.name = program.names[entry]
 		print(f"analysis:   kept in {kept.relative_to(ROOT).as_posix()}")
 		return built, flow
+	print("analysis:   none kept for this tree: working it out (about 15 minutes)"
+	      + ("" if args.no_cache else ", and keeping it"), flush=True)
 	built, failures = build_functions(program, args.function_banks, args.waits)
 	if failures:
 		raise SystemExit(f"{len(failures)} functions do not lift, the first: {failures[0][0]:06X} {failures[0][1]}")
@@ -1988,6 +2137,107 @@ def object_families(names, known, built=None, flow=None, out=None):
 	return found, how
 
 
+def pointer_lines(path=ROOT / "symbols.txt"):
+	"""symbols.txt's pointer lines (names.txt's, by tools/listing_map.py): [words after 'pointer']. The core's
+	load_names does not read them (typed_symbols leaves them out): pointer_hints does."""
+	return [words[1:] for words in (line.partition("#")[0].split() for line in
+	        path.read_text(encoding="utf-8").splitlines()) if words[:1] == ["pointer"]]
+
+
+def pointer_hints(lines, names, known, built, flow, families):
+	"""The pointer lines as the analysis takes them, (hints, site_hints, targets):
+	  pointer FUNCTION entry REGISTER TYPE          the register's kind as the function starts, over what its callers
+	                                                say (a family function's own XIZ is its family's all the same)
+	  pointer FUNCTION ADDRESS[,..] REGISTER TYPE   ... as the instruction there sets it (or a call there hands it back)
+	  pointer FUNCTION FIELD TYPE                   what the Object's FIELD (a common one, or one of the function's
+	                                                family) points at, in that function only (where the register is
+	                                                inlined and no instruction in the C's code sets it)
+	TYPE: a structure of symbols.txt, or STRUCT.FAMILY (its fields as that family names them). A line none of
+	whose places can apply stops the generation; a place of a longer list that the cleaned code no longer sets (the
+	register inlined into its uses: there is nothing there to type) is only counted and listed."""
+	from decompiler import pointers
+	from v60 import ir
+	registers = {name: index for index, name in lift.NAMES.items()}
+	entries = {name: entry for entry, name in names.items()}
+	declared = set(families.values()) | {family for struct, family in known.scoped}
+	hints, site_hints, targets = {}, {}, {}
+	seen, inlined, unset = set(), [], []
+	for words in lines:
+		text = " ".join(["pointer"] + words)
+		def stop(why):
+			raise SystemExit(f"symbols.txt: '{text}': {why}")
+		if len(words) not in (3, 4):
+			stop("expected 'pointer FUNCTION WHERE REGISTER TYPE' or 'pointer FUNCTION FIELD TYPE'")
+		function, kind_name = words[0], words[-1]
+		entry = entries.get(function)
+		if entry not in built:
+			stop(f"{function} is no function of the C")
+		struct, _, family = kind_name.partition(".")
+		if struct not in known.structs:
+			stop(f"{struct} is no structure of symbols.txt")
+		if family and family not in declared:
+			stop(f"no function and no scoped line has the family {family}")
+		if len(words) == 3:
+			found = [(offset, width) for (of, offset), (name, width) in known.fields.items()
+			         if of == OBJECT and name == words[1]]
+			found = found or [(offset, width) for offset, (name, width)
+			                  in known.scoped.get((OBJECT, families.get(entry)), {}).items() if name == words[1]]
+			if len(found) != 1:
+				stop(f"{words[1]} is no field of {OBJECT}, nor of the function's family")
+			offsets, bits = [found[0][0]], int(found[0][1][1:])
+			if bits not in (16, 32):
+				stop(f"{words[1]} is no 16-bit or 32-bit field")
+			key = (entry, "field", offsets[0])
+			targets.setdefault(entry, {})[(OBJECT, offsets[0])] = (kind_name, bits)
+		else:
+			where, register = words[1], registers.get(words[2])
+			if register is None:
+				stop(f"{words[2]} is no register ({', '.join(sorted(registers))})")
+			kind = pointers.link_kind(kind_name)
+			# (as a local line's WHERE: 'entry' and instructions' addresses, in one list)
+			if not re.fullmatch(r"(entry|[0-9A-F]{6})(,(entry|[0-9A-F]{6}))*", where):
+				stop("WHERE is 'entry', instructions' addresses (six hexadecimal digits each), or both")
+			applied, dead = 0, []
+			for place in where.split(","):
+				if place == "entry":
+					if hints.get(entry, {}).get(register, kind) != kind:
+						stop(f"two types for {words[2]} at {function}'s start")
+					hints.setdefault(entry, {})[register] = kind
+					applied += 1
+				else:
+					site = int(place, 16)
+					if not any(getattr(statement, "origin", None) == site
+					           and (isinstance(statement, ir.SetReg) and statement.index == register
+					                or any(variable[:2] == ("r", register) for variable in flow.statement_writes(statement)))
+					           for block in built[entry].blocks.values() for statement in block.statements):
+						dead.append(place)
+						continue
+					# (one instruction may be in two functions' code, each with its line: the type has to be one)
+					if site_hints.get((site, register), kind) != kind:
+						stop(f"two types for {words[2]} at {site:06X}")
+					site_hints[(site, register)] = kind
+					applied += 1
+			if not applied:
+				# (all of them are listed at the end, at once: a generation takes a quarter of an hour)
+				unset.append(f"symbols.txt: '{text}': no instruction of {function} at {', '.join(dead)} sets "
+				             f"{words[2]} in the code the C is written from (a register inlined into its uses: say what "
+				             f"the field points at, 'pointer {function} FIELD {kind_name}')")
+				continue
+			inlined += [f"{function} {words[2]} {place}" for place in dead]
+			continue
+		if key in seen:
+			stop("a line for the same place already")
+		seen.add(key)
+	if unset:
+		# (they type nothing, and the generation goes on to the name lines, so that one run lists the problems of
+		# both: write_c stops after the names, with these, and writes no C)
+		print("\n".join(unset) + f"\n{len(unset)} pointer lines set nothing in the C's code: the generation will stop")
+	if inlined:
+		print(f"pointers:   {len(inlined)} places of the pointer lines set no register in the C's code (inlined): "
+		      + ", ".join(inlined))
+	return hints, site_hints, targets, unset
+
+
 def typed_symbols(widths, out):
 	"""symbols.txt with a type on every var line and bios line (its own, with the record it points at; the widest
 	access where it has none, a byte where the code never reaches it by address) and on every io line (a byte),
@@ -2000,8 +2250,8 @@ def typed_symbols(widths, out):
 		words = body.split()
 		if words[:1] and words[0] in variable_names.KINDS:
 			continue    # (the variables' names are put in the C once it is written: nothing before may know them)
-		if words[:1] == ["family"]:
-			continue    # (object_families reads them: the core's load_names has no such line)
+		if words[:1] in (["family"], ["pointer"]):
+			continue    # (object_families and pointer_hints read them: the core's load_names has no such line)
 		if len(words) >= 3 and words[1] == "bios":
 			words[1] = "var"    # (the BIOS's work RAM, 6C00-6FFF, is RAM the program reads and writes as its own)
 		if len(words) >= 4 and words[1] == "var":
@@ -2079,6 +2329,8 @@ def main():
 	                    help="for the proof of facts.txt only: every byte of the data that --facts does not name changed "
 	                         "(changed_data), in memory; with --out a folder of its own")
 	parser.add_argument("--facts", help="the facts.txt --data-set keeps")
+	parser.add_argument("--only", metavar="NAME[,NAME]", help="write only these functions, into OUT/only.c, with no "
+	                    "checks and no names: to see what a change of the tools writes in a few of them")
 	parser.add_argument("--plant", choices=("raw-read",), help="for the proof of facts.txt only: a byte of the data read "
 	                    "around the reader, into a comment of table.c")
 	args = parser.parse_args()
@@ -2104,12 +2356,32 @@ def main():
 	core_pointers.KEEPS_CYCLES = True
 	# (KillObjectTree never comes back: its object ends in KilledObjState; ContSel_Leave's way into it keeps XIZ)
 	core_pointers.ENDING_EFFECTS = ("object_end",)
+	# (a constant record's address the cleaning keeps in a register, and a link read where it is used, are pointers
+	# still: LD XIY,PlayerObject; SUB XIY,XIY; LD IY,(XIZ+8))
+	core_pointers.WIDENED_BASES = True
 	from decompiler import cprint
 	if not args.no_read_once:
 		cprint.READ_ONCE = ("ngp_read",)
 	from decompiler import tested_calls
 	tested_calls.ENABLED = tested_calls.DROP_UNREAD = not args.no_tested_calls
 	core_emit.CHECKED_TABLES = True    # (a table by its name only where the index is proved to be inside it)
+	# (a switch on a CONSTANT_JUMPS register has every address it can hold: no default; one that shares its targets
+	# with a jump that is not one of them keeps it)
+	core_emit.CLOSED_SWITCHES = {frozenset(program.computed[jump]) for jump in CONSTANT_JUMPS} \
+		- {frozenset(targets) for jump, targets in program.computed.items() if jump not in CONSTANT_JUMPS}
+	from decompiler import variables as core_variables
+	core_variables.INDEXES_ARE_NO_POINTERS = True    # (a byte added to a table's address is no pointer)
+	# (a table read at its address plus an offset: TABLE16(NAME, offset); over the bus only inside the cartridge or
+	# the BIOS, whose tables the assets hold: BiosCallTable, BiosIntLvRegs)
+	memory.TABLE_OFFSETS = ((0x200000, SAVE_AREA[0]), (0xFF0000, 0x1000000))
+	import decompile
+	decompile.CONTROLS_FOR_COPIES = True    # (one control variable for several results copied back)
+	cprint.LANE_OPS = True    # (a part of a value written with an operation on it: the same of all of it)
+	cprint.LANE_PACKS = True    # (a byte put back at its place: a mask of what holds it)
+	core_emit.BOUNDS_THROUGH_DEFINITIONS = True    # (way = way & 3u, a statement before the table's read)
+	# (a record of the cartridge before or past the one a pointer is at: by its address, ROMBYTE(entry - 0x1u)->Value,
+	# as data_at finds each in its own asset; SetScrlBands' [-1] read the byte before the next asset, 10-12-2026)
+	core_pointers.RECORDS_BY_ADDRESS = True
 	global TRACE_FUNCTIONS
 	TRACE_FUNCTIONS = args.trace_functions
 	if args.check:
@@ -2220,6 +2492,25 @@ def print_joined_reasons(ways, texts, writers, tried, changed, names):
 		print(line)
 
 
+def rom_writes(texts, names):
+	"""The lines of the C that write a field of a record of the cartridge (a struct of pointers.ROM_STRUCTS, const and
+	read through data_at), through its macro (TILEMAP(map_record)->VramMap = ...) or a const pointer of it: all of
+	them, so that one run lists them (sub_23E898 sets up a TileMap, 10-12-2026: the build stopped on 7 of them)."""
+	from decompiler import pointers
+	if not pointers.ROM_STRUCTS:
+		return []
+	field = r"->\w+(?:\.\w+|\[[^\]]*\])*\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)"
+	macro = re.compile(r"\b(?:%s)\((?:[^()]|\([^()]*\))*\)" % "|".join(sorted(map(str.upper, pointers.ROM_STRUCTS))) + field)
+	declared = re.compile(r"\bconst struct (?:%s) \*(\w+)" % "|".join(sorted(pointers.ROM_STRUCTS)))
+	written = []
+	for entry, text in sorted(texts.items()):
+		variables = set(declared.findall(text))
+		through = re.compile(r"\b(?:%s)" % "|".join(sorted(variables)) + field) if variables else None
+		written += [f"{names.get(entry, f'{entry:06X}')}: {line.strip()}" for line in text.splitlines()
+		            if macro.search(line) or through and through.search(line)]
+	return written
+
+
 def write_c(program, args, out):
 	"""The C: the data flow's results cleaned (decompile_sound.write_c's passes), the names of symbols.txt on the
 	console's memory map, each function written by tlcs900/emit.py's Writer, into out/."""
@@ -2295,9 +2586,14 @@ def write_c(program, args, out):
 		           for block in function.blocks.values() for statement in block.statements):
 			raise SystemExit(f"NO_KIND_SITES: no instruction at {site:06X} writes {lift.NAMES.get(register, register)}")
 	families, family_ways = object_families(names, known, built, flow, out / "families.txt")
+	hints, site_hints, pointers.FUNCTION_TARGETS, unset_pointers = pointer_hints(pointer_lines(), names, known, built,
+	                                                                             flow, families)
+	if overlap := sorted(NO_KIND_SITES & set(site_hints)):
+		raise SystemExit(f"symbols.txt: pointer lines at NO_KIND_SITES' {overlap[0][0]:06X}")
 	typing = pointers.Program(built, flow, found,
 	                          {entry: call_results(function, found, flow) for entry, function in built.items()},
-	                          signatures.CONTEXT, known.targets, {}, dict.fromkeys(NO_KIND_SITES, pointers.NO_KIND),
+	                          signatures.CONTEXT, known.targets, hints,
+	                          {**dict.fromkeys(NO_KIND_SITES, pointers.NO_KIND), **site_hints},
 	                          known.scoped_targets, families)
 	fields, accesses = typing.run()
 	for family, places in OBJECT_OWN_FIELDS.items():
@@ -2347,10 +2643,16 @@ def write_c(program, args, out):
 	print(f"types:      {lines['start']} functions start with the object, {lines['told']} pointers to one come from "
 	      f"the callers, {lines['left']} functions with none in XIZ (object_types.txt)")
 	texts, problems = {}, []
-	writers = {entry: emit.Writer(emitter, function, live_after[entry], fields[entry], live_at_start[entry])
-	           for entry, function in built.items()}
+	selected = list(built)
+	if args.only:
+		wanted = set(args.only.split(","))
+		selected = [entry for entry in built if names.get(entry) in wanted]
+		if missing := sorted(wanted - {names[entry] for entry in selected}):
+			raise SystemExit("--only: no function of the C: " + " ".join(missing))
+	writers = {entry: emit.Writer(emitter, built[entry], live_after[entry], fields[entry], live_at_start[entry])
+	           for entry in selected}
 	# (the other ways of writing them, made before any function is written: the writer's passes change its blocks)
-	ways = {entry: ways_out_joined(function, (live_after[entry], fields[entry])) for entry, function in built.items()
+	ways = {entry: ways_out_joined(built[entry], (live_after[entry], fields[entry])) for entry in selected
 	        if JOIN_EXITS and emitter.by_pointer(entry)}
 	# (what each call hands back against what the C keeps of it, whatever runs: a fault ends the generation)
 	from decompiler import handed_back
@@ -2393,6 +2695,23 @@ def write_c(program, args, out):
 		      f"at one end")
 		if JOINED_REASONS:
 			print_joined_reasons(ways, texts, writers, tried, changed, emitter.names)
+	print(f"tables:     {len(emitter.offset_reads)} reads at a table's address plus an offset as TABLE, of "
+	      f"{len(emitter.table_labels)} tables")
+	# (listed as soon as the C is written: a run that stops after, as at the name lines, shows them too)
+	rom_written = rom_writes(texts, names)
+	for line in rom_written:
+		print(f"  a write into the cartridge: {line}")
+	if args.only:
+		if ROUTINE_NAMES:
+			labels, routines_used = routine_names.labels(ROOT / "symbols.txt"), {}
+			texts = {entry: routine_names.by_name(text, labels, routines_used) for entry, text in texts.items()}
+		(out / "only.c").write_text("".join(texts[entry] + "\n\n" for entry in selected if entry in texts),
+		                            encoding="ascii")
+		for entry, problem in problems:
+			print(f"  {entry:06X} {names[entry]}: {problem}")
+		print(f"only:       {len(texts)} functions in {out / 'only.c'}, {len(problems)} not, {time.time() - start:.0f} s "
+		      "(no checks and no names: not the C of a generation)")
+		return 1 if problems else 0
 	handed.run(texts, writers)
 	print("\n".join(handed.report()))
 	given.run(texts, writers)
@@ -2446,16 +2765,41 @@ def write_c(program, args, out):
 	headers = variable_names.header_words(
 		path.read_text(encoding="utf-8") for folder in (ROOT / "runtime", ROOT / "tools" / "console" / "ngp" / "runtime")
 		for path in sorted((folder / "include").rglob("*.h")))
-	chosen = variable_names.choose(name_lines, variables, names, texts,
-	                               lambda name: emitter.local_name(name) is None or name in headers)
+	try:
+		chosen = variable_names.choose(name_lines, variables, names, texts,
+		                               lambda name: emitter.local_name(name) is None or name in headers)
+	except SystemExit as stop:
+		if unset_pointers:
+			raise SystemExit(f"{stop}\nand the {len(unset_pointers)} pointer lines above that set nothing")
+		raise
+	if unset_pointers:
+		raise SystemExit("\n".join(unset_pointers) + f"\n{len(unset_pointers)} pointer lines set nothing in the C's "
+		                 "code: nothing was written with them")
 	print(f"names:      {len(name_lines)} name lines, {sum(map(len, chosen.values()))} variables named")
 	prototypes = grouped_prototypes(files, lambda entry: variable_names.renamed(emitter.prototype(entry), chosen.get(entry)))
 	emitter.layouts.drop_unread(texts.values())
 	texts = {entry: variable_names.renamed(text, chosen.get(entry)) for entry, text in texts.items()}
+	if rom_written:
+		raise SystemExit(f"{len(rom_written)} writes into records of the cartridge (struct NAME SIZE rom), listed above: "
+		                 "the C would not build, and a record the code writes is in the work RAM")
 	context = ", ".join(emitter.context_name(index) for index in signatures.CONTEXT)
 	unused = drop_unused_tables(named, texts.values())
 	declarations = list(named.declarations())
 	marked_labels = names_printed(out, emitter.printed_marks, "\n".join(declarations))
+	# (and the NAME_ADDRESS of the labels that TABLE{bits}(NAME, offset) names, which is not declared elsewhere)
+	defined = "\n".join(declarations + marked_labels)
+	marked_labels += [f"#define {label}_ADDRESS 0x{address:06X}u" for label, address in
+	                  sorted(emitter.table_labels.items()) if f"#define {label}_ADDRESS " not in defined]
+	# (a routine's address by the routine's name: after the unused tables are dropped, which the C's words decide, and
+	# with no name that program.h has for something else, or that a dropped table had)
+	if ROUTINE_NAMES:
+		taken = words_of("\n".join(declarations + marked_labels))
+		labels = {address: name for address, name in routine_names.labels(ROOT / "symbols.txt").items()
+		          if name not in unused and f"{name}_ADDRESS" not in taken}
+		routines_used = {}
+		texts = {entry: routine_names.by_name(text, labels, routines_used) for entry, text in texts.items()}
+		marked_labels += routine_names.defines(routines_used)
+		print(f"routine names: {len(routines_used)} routines whose address the C writes by name")
 	(out / "program.h").write_text("#ifndef SPA_PROGRAM_H\n#define SPA_PROGRAM_H\n\n#include \"ngp/game.h\"\n\n"
 	                               + f"/* the registers the whole program shares (table.c) */\nextern uint32_t {context};\n\n"
 	                               + "\n".join(declarations + marked_labels) + "\n\n" + "\n".join(emitter.layouts.declarations())

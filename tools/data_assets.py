@@ -3,9 +3,9 @@ Name:        data_assets.py
 Description: the program's data as the game's runtime loads it (assets/pieces/): built from the editable assets
              tools/extract_assets.py writes, cut into named pieces at the addresses the program has them at, and
              the check that they are the cartridge's and the BIOS's bytes
-Version:     0.7.0
+Version:     0.11.0
 Created:     29-11-2026
-Modified:    02-12-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -34,8 +34,9 @@ them, and counts them, for a C that still copies its code and goes on to the BIO
 Z80 core: a step on the way, as the pieces must hold none of the program's code.
 
 A piece starts where the data does, at every label of symbols.txt, every binary file, every table of records.txt and
-every one of the registry, and takes the name there (the registry's, the label's, the binary file's), else the last
-named piece's and its offset (SndDrvData_8F), or data_ADDRESS. A label inside a table of records.txt does not cut it.
+every one of the registry, and takes the name there (the registry's, the label's, the one asset_names.txt gives the
+file where the label is only its address, the binary file's), else the last named piece's and its offset
+(SndDrvData_8F), or data_ADDRESS. A label inside a table of records.txt does not cut it.
 
 A pointer is written by the name of what it points at, where its form names it and it is a piece's place (NAME, or
 NAME+0xNN inside it) or a code place: what the address is comes from the index when the pieces are loaded. The rest
@@ -51,10 +52,11 @@ FIRST): what the forms' last lines say (tools/forms/order.py), each sequence's h
 (one array, by the letter's code), and what tools/forms/follows.txt adds, with why. No other two pieces need to be
 neighbours, but for the byte after a piece that a reader takes and drops.
 
-Written, in --out: pieces.txt (a piece a line: NAME ADDRESS FILE) and FILE.txt by subject (sprites, art, level,
-sound, script, text, data, tiles, tables, listing, bios): each piece's [NAME], its bytes as hex lines and its pointers
-as above; code.txt (the code places the pointers name: NAME ADDRESS); and follows.txt. They are a build of the assets
-for the runtime, not a form to edit: an edited form reaches the game when this runs again.
+Written, in --out: pieces.txt (a piece a line: NAME ADDRESS FILE) and FILE.txt by subject (a theme's tile maps,
+maps_THEME; a level's files, levels_ZONE; sprites, sound, script, text, data, tiles, tables, listing, bios...): each
+piece's [NAME], its bytes as hex lines and its pointers as above; code.txt (the code places the pointers name: NAME
+ADDRESS); and follows.txt. All in the order of the names. They are a build of the assets for the runtime, not a form
+to edit: an edited form reaches the game when this runs again.
 In every mode, each form, and each section of a run built alone, has to build as many bytes as the cartridge has of
 it, and no two forms may build the same byte: a failure names the form, and nothing is written.
 With --exact (the stages' and the tests' builds), every byte the forms build has to be the dump's. Without it, the
@@ -73,7 +75,8 @@ says, every table of the registry is a piece of its name at its address, every b
 a form, none of the save area's is in a piece, and none of a code row is, but the numbers past a table's end; it
 exits 1 on any failure.
   py tools/data_assets.py [--rom FILE] [--bios FILE] [--forms assets] [--out assets/pieces] [--map FILE]
-                          [--table FILE] [--reads FILE...] [--from-dump] [--no-refs] [--exact] [--check]
+                          [--names asset_names.txt] [--table FILE] [--reads FILE...] [--from-dump] [--no-refs]
+                          [--exact] [--check]
 """
 import argparse
 import bisect
@@ -86,6 +89,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import extract_assets as xa  # noqa: E402
+from asset_names import ADDRESSY  # noqa: E402
 from forms import bounds  # noqa: E402
 from forms.order import goes_on, read_follows, sections_of  # noqa: E402
 
@@ -158,12 +162,22 @@ def typed_sizes(path):
 	return sizes
 
 
-def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, failures, where=None):
+def piece_group(path, names):
+	"""The file of pieces a binary file's go to: of its name where asset_names.txt gives one (maps_title,
+	levels_aerobase), else of its folder in assets.txt."""
+	if path in names:
+		folders = names[path][0].split("/")
+		return folders[0] if folders[0] in ("music", "effects", "voices") else "_".join(folders[:2])
+	return path.split("/")[0]
+
+
+def build_from_forms(rom, entries, symbols, symbols_path, forms, names, themes, records, gaps, failures, where=None):
 	"""What the forms build, as extract_assets.py --check builds it: ({address: byte}, {address: its subject}, the
 	pointers the forms name (address, bytes, how), {(first, second)} of the places where a reader goes on from what
 	starts at 'first' into what starts at 'second'). 'where', a dict, gets {address: (the form's file in 'forms',
 	its section or None)}."""
 	built, source, refs, follows = {}, {}, [], set()
+	read_maps = {}
 	where = {} if where is None else where
 	tile_counts, paths = {}, xa.level_paths(entries)
 	tiles_txt = os.path.join(forms, "tiles.txt")
@@ -195,19 +209,14 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, 
 			source[at] = subject
 			where[at] = (file or name, section)
 
-	def section_lengths(family, path, base, sections, end, data, addresses, sprite_addresses):
+	def section_lengths(family, base, sections, end, data, addresses, sprite_addresses):
 		"""Each section of a run built alone has its length in the cartridge, and is its part of the run: one
 		command more in a section and one of the same size less in another keep the run's length, and would move
 		the labels between them. Each byte of the run gets its section."""
-		with open(path, encoding="utf-8" if family == "text" else "latin-1") as f:
-			lines = [line.rstrip("\r\n") for line in f]
-		heads = [k for k, line in enumerate(lines) if line.partition("#")[0].rstrip() and line[0] not in " \t"]
-		if len(heads) != len(sections):
-			failures.append(f"{file_of(path)}: {len(heads)} sections, and the run has {len(sections)} labels")
-			return
 		ends = [section[0] for section in sections[1:]] + [end]
-		for (at, label, *_), stop, first, last in zip(sections, ends, heads, heads[1:] + [len(lines)]):
-			part = lines[first:last]
+		for (at, label, *_), stop in zip(sections, ends):
+			path = xa.section_path(forms, family, themes, at)
+			part = xa.theme_sections(path, family, read_runs)[label]
 			if family == "text":
 				alone = xa.text_from_text(part)
 			elif family == "data":
@@ -234,11 +243,13 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, 
 		if form == "driver":
 			put(address, bytes(length), path.split("/")[0], length, None)
 			continue
-		data = xa.build_back(form, path, forms, tile_counts, paths, address, refs)
+		data = xa.build_back(form, path, forms, tile_counts, paths, names, read_maps, address, refs)
 		if isinstance(data, str):
 			failures.append(f"{path}: {data}")
 			continue
-		put(address, data, path.split("/")[0], length, path, file_of(xa.form_path(forms, form, path)))
+		put(address, data, piece_group(path, names), length, path, file_of(xa.form_path(forms, form, path, names)),
+			names.get(path, (None, None))[1])
+	failures.extend(xa.stray_sections(forms, entries, names, read_maps))
 	for label, target, width in xa.LISTING_DATA:
 		span = xa.listing_data_range(symbols, label)
 		data = xa.words_from_text(xa.read_lines(os.path.join(forms, target)))
@@ -249,41 +260,46 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, records, gaps, 
 	label_names = {}
 	for address, name in symbols:
 		label_names.setdefault(address, name)
-	names = xa.read_all_symbols(symbols_path)
-	names.update(label_names)
-	label_addresses = {name: address for address, name in names.items()}
+	pointed = xa.read_all_symbols(symbols_path)
+	pointed.update(label_names)
+	label_addresses = {name: address for address, name in pointed.items()}
 	label_addresses.update({name: address for address, name in symbols})
-	sprite_names = {address: path for address, length, path, label in entries if path.endswith(".spr")}
-	sprite_addresses = {path: address for address, path in sprite_names.items()}
-	runs = xa.listing_runs(rom, symbols, xa.read_data_labels(symbols_path), names,
+	sprites = xa.sprite_names(entries, names)
+	sprite_addresses = {name: address for address, name in sprites.items()}
+	runs = xa.listing_runs(rom, symbols, xa.read_data_labels(symbols_path), pointed,
 		[address for address, *_ in entries + gaps], records)
+	read_runs, script_files = {}, set()
 	for family, sections, end in runs:
 		base = sections[0][0]
 		expected = rom[base - xa.CARTRIDGE_BASE:end - xa.CARTRIDGE_BASE]
-		if not xa.run_fits(family, expected, base, sections, label_names, sprite_names):
+		if not xa.run_fits(family, expected, base, sections, label_names, sprites):
 			continue
-		path = xa.run_path(forms, family, sections)
-		data = xa.run_back(family, path, base, label_addresses, sprite_addresses, len(expected), refs)
+		if family == "tiles":
+			source_of = path = xa.run_path(forms, family, sections)
+		else:
+			source_of = xa.run_lines(forms, family, sections, themes, read_runs)
+			path = xa.section_path(forms, family, themes, base)
+		data = xa.run_back(family, source_of, base, label_addresses, sprite_addresses, len(expected), refs)
 		if isinstance(data, str):
 			failures.append(f"{sections[0][1]}: {data}")
 			continue
-		put(base, data, family, len(expected), file_of(path), file_of(path))
+		put(base, data, family, len(expected), sections[0][1], file_of(path))
 		if family != "tiles":
-			section_lengths(family, path, base, sections, end, data, label_addresses, sprite_addresses)
+			section_lengths(family, base, sections, end, data, label_addresses, sprite_addresses)
 		if family == "script":
-			failures.extend(bounds.check_script(os.path.relpath(path, forms).replace(os.sep, "/"), xa.read_lines(path),
-				label_addresses))
+			script_files.update(xa.section_path(forms, family, themes, address) for address, _, _ in sections)
 		ends = [section[0] for section in sections[1:]] + [end]
 		if family == "tiles":
 			follows.update((section[0], after) for section, after in zip(sections, ends[:-1]))
 			continue
-		with open(path, encoding="utf-8" if family == "text" else "latin-1") as f:
-			written = sections_of(f)
-		for section, after, (kind, _, lines) in zip(sections, ends, written):
+		for section, after, (kind, _, lines) in zip(sections, ends, sections_of(source_of)):
 			if kind == "seq" or goes_on(kind, lines):
 				follows.add((section[0], after))
+	failures.extend(xa.stray_run_sections(forms, runs, themes, read_runs))
+	for path in sorted(script_files):
+		failures.extend(bounds.check_script(file_of(path), xa.read_lines(path), label_addresses))
 	going_on = []
-	for table, name, data in xa.tables_back(forms, records, names, sprite_addresses, failures, refs, going_on):
+	for table, name, data in xa.tables_back(forms, records, pointed, sprite_addresses, failures, refs, going_on):
 		put(table.address, data, "tables" if table.address < BIOS_BASE else "bios", table.length, name,
 			f"tables/{table.file}.txt", name)
 		if table.address in going_on:
@@ -346,6 +362,7 @@ def main():
 	parser.add_argument("--assets", default=os.path.join(ROOT, "assets.txt"))
 	parser.add_argument("--symbols", default=os.path.join(ROOT, "symbols.txt"))
 	parser.add_argument("--forms", default=os.path.join(ROOT, "assets"))
+	parser.add_argument("--names", default=os.path.join(ROOT, xa.NAMES))
 	parser.add_argument("--map", default=os.path.join(ROOT, "build", "asm", "cartridge_map.tsv"))
 	parser.add_argument("--table", default=os.path.join(ROOT, "build", "decompiled", "table.c"))
 	parser.add_argument("--reads", nargs="*", default=sorted(glob.glob(os.path.join(ROOT, "build", "runs", "*.reads"))))
@@ -370,6 +387,8 @@ def main():
 	with open(bios_path, "rb") as f:
 		bios = f.read()
 	entries = xa.read_assets(args.assets)
+	asset_names = xa.read_asset_names(args.names)
+	themes = xa.read_themes(args.names)
 	symbols = xa.read_cartridge_symbols(args.symbols)
 	records, gaps, copies, drivers = xa.read_records()
 	failures = []
@@ -382,7 +401,7 @@ def main():
 				"extracted")
 		list_check = "none (there is no list)"
 	else:
-		then, now = dict(listed[0]), dict(xa.tool_versions())
+		then, now = dict(listed[0]), dict(xa.tool_versions(args.names))
 		for what in sorted(set(then) | set(now)):
 			if then.get(what) != now.get(what):
 				line = f"{xa.EXTRACTED}: {what} {then.get(what, 'none')} when the files were extracted, {now.get(what, 'none')} now"
@@ -396,8 +415,8 @@ def main():
 			if xa.file_sha256(os.path.join(args.forms, path)) != listed[1][path][1]}
 		list_check = f"{len(listed[1])} files, {len(changed)} not as they were extracted"
 	origin = {}
-	built, source, refs, follows = build_from_forms(rom, entries, symbols, args.symbols, args.forms, records, gaps, failures,
-		origin)
+	built, source, refs, follows = build_from_forms(rom, entries, symbols, args.symbols, args.forms, asset_names,
+		themes, records, gaps, failures, origin)
 	failures.extend(bounds.check_bytes(built, source))
 
 	def dumped(address):
@@ -476,11 +495,18 @@ def main():
 		labels.setdefault(address, name)
 	called = xa.table_names(records, xa.read_all_symbols(args.symbols))
 	files = {address: label for address, length, path, label in entries}
+	# the name of a file whose label is only its address: its name of asset_names.txt
+	asset_labels = {}
+	for address, length, path, label in entries:
+		if path in asset_names and ADDRESSY.match(labels.get(address, label)):
+			file, section = asset_names[path]
+			asset_labels[address] = section or file.rsplit("/", 1)[1]
 	inside = {at for table in records for at in range(table.address + 1, table.address + table.length)}
 	starts = (set(tables) | ((set(labels) | set(files)) - inside) | set(called)) - after
 
 	def named(address):
-		return tables.get(address) or labels.get(address) or files.get(address) or called.get(address)
+		return (tables.get(address) or asset_labels.get(address) or labels.get(address) or files.get(address)
+			or called.get(address))
 
 	def first_name(address, last_name, last_start):
 		return f"bios_{address:06X}" if address >= BIOS_BASE else f"data_{address:06X}"
@@ -633,14 +659,16 @@ def main():
 	os.makedirs(args.out, exist_ok=True)
 	for old in glob.glob(os.path.join(args.out, "*.txt")):
 		os.remove(old)
+	# in the order of their names: none of the cartridge's layout in the files
+	ordered = sorted(pieces, key=lambda piece: xa.natural(piece[2]))
 	groups = {}
-	for address, length, name in pieces:
+	for address, length, name in ordered:
 		groups.setdefault(group_of(address), []).append((address, length, name))
 	with open(os.path.join(args.out, "pieces.txt"), "w", encoding="utf-8", newline="\n") as f:
 		f.write("# The program's data as the game loads it (console-decomp's ngp/data_assets.h), built by\n"
 			"# tools/data_assets.py from the assets: a piece a line, NAME ADDRESS FILE (the address the program has it\n"
 			"# at, its identity). A build for the runtime, not a form to edit.\n")
-		for address, length, name in pieces:
+		for address, length, name in ordered:
 			f.write(f"{name} {address:06X} {group_of(address)}\n")
 	for group, members in sorted(groups.items()):
 		with open(os.path.join(args.out, group + ".txt"), "w", encoding="utf-8", newline="\n") as f:
@@ -659,11 +687,11 @@ def main():
 					at = stop
 	with open(os.path.join(args.out, "code.txt"), "w", encoding="utf-8", newline="\n") as f:
 		f.write("# the code places the pieces' pointers name: NAME ADDRESS\n")
-		for name, address in sorted(code_places.items(), key=lambda item: item[1]):
+		for name, address in sorted(code_places.items(), key=lambda item: xa.natural(item[0])):
 			f.write(f"{name} {address:06X}\n")
 	with open(os.path.join(args.out, "follows.txt"), "w", encoding="utf-8", newline="\n") as f:
 		f.write("# the pieces a reader goes on into from the one before: SECOND FIRST (SECOND comes right after FIRST)\n")
-		for second, before in going.items():
+		for second, before in sorted(going.items(), key=lambda item: xa.natural(item[0])):
 			f.write(f"{second} {before}\n")
 	with open(os.path.join(args.out, "z80_code.txt"), "w", encoding="utf-8", newline="\n") as f:
 		f.write("# where the Z80's RAM has the driver's code, which the pieces have as zeros: FIRST LAST\n")
@@ -762,7 +790,7 @@ def check(args, pieces, registry, bytes_of, dumped, after, code, code_places, go
 	places = dict(read_pairs(os.path.join(args.out, "code.txt"), failures, 16))
 	if places != code_places and not args.no_refs:
 		failures.append("code.txt: not the code places the pointers name")
-	if read_pairs(os.path.join(args.out, "follows.txt"), failures) != list(going.items()):
+	if sorted(read_pairs(os.path.join(args.out, "follows.txt"), failures)) != sorted(going.items()):
 		failures.append("follows.txt: not what goes on into what")
 	written, sections = {}, {}
 	index = os.path.join(args.out, "pieces.txt")

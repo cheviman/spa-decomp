@@ -2,9 +2,9 @@
 Name:        check_marks.py
 Description: the check of the data's addresses by name (step B): the C that names them (tools/decompile_program.py
              with DATA_NAMES) against the same C without the names, its names_printed.txt and the listing
-Version:     0.2.0
+Version:     0.2.1
 Created:     01-12-2026
-Modified:    02-12-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -285,10 +285,17 @@ def plant(named, plain, operands, symbols, rows):
     texts = {name: (named / name).read_text(encoding="ascii") for name in files_of(named)}
     addresses = {**defines(plain), **defines(named)}
     missed = 0
-    target = next(name for name in texts
-                  if name not in ("program.h", "table.c") and re.search(r"\(\w+_ADDRESS \+ 0x", texts[name]))
-    whole = re.search(rf"\b({NAME})_ADDRESS\b(?! [+-])", texts[target])
-    other = next(label for label, address in addresses.items() if address != addresses.get(whole.group(1)))
+    # (on the data's names: a routine's name, which is not in names_printed.txt, put back as its number is no fault)
+    data_labels = {line[2] for line in read_printed(named, printed_lines)}
+
+    def data_name(text):
+        return next((found for found in re.finditer(rf"\b({NAME})_ADDRESS\b(?! [+-])", text)
+                     if found.group(1) in data_labels), None)
+    target = next(name for name in texts if name not in ("program.h", "table.c")
+                  and re.search(r"\(\w+_ADDRESS \+ 0x", texts[name]) and data_name(texts[name]))
+    whole = data_name(texts[target])
+    other = next(label for label, address in addresses.items()
+                 if label in data_labels and address != addresses.get(whole.group(1)))
     # (the first file with a low word by name: mark_text's form, a name or a name and its offset, & 0xFFFFu)
     low_form = re.compile(rf"\(({NAME}_ADDRESS|\({NAME}_ADDRESS [+-] {LITERAL}\)) & 0xFFFFu\)")
     low = next((name for name in texts if name not in ("program.h", "table.c") and low_form.search(texts[name])),

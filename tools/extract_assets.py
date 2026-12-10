@@ -3,9 +3,9 @@ Name:        extract_assets.py
 Description: the cartridge's binary files (the ones Valley Bell's disassembly includes whole) and the data the
              listing holds that has a form of its own, cut from the player's own cartridge dump, as they are and
              in forms one can edit, and the check that the edited forms build the cartridge's bytes back exactly
-Version:     0.9.0
+Version:     0.14.0
 Created:     28-11-2026
-Modified:    01-12-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -14,35 +14,42 @@ assets.txt (tools/listing_map.py writes it: ADDRESS LENGTH PATH LABEL, the addre
 cartridge, so its byte at ADDRESS is the dump's offset ADDRESS - 0x200000). The dump is the file in rom/
 whose CRC32 is 356F0849 or 8BD22145 and whose size is 2097152 (the World release, with its default save or
 with the save area erased). Without --check, each file is written raw (raw/PATH), and in the form its kind
-has, from the code that reads it (tools/forms/ has the text and WAV forms):
+has, from the code that reads it (tools/forms/ has the text and WAV forms). The levels' files and the tile maps
+are under the names of asset_names.txt (tools/asset_names.py's): a level's under levels/ZONE[/actN], a screen's tile
+maps in maps/THEME.txt, a section a map ([NAME], then the map's lines), and its tile sets in tiles/THEME/NAME.png (the
+font's, from the listing, in tiles/fonts/). The rest are under their path in assets.txt:
   - tile sets (.til: a count, then 16 bytes a tile) and the tile data with no count (the sprites' Tiles.bin,
-    the levels' TileData.bin, art/*_Tiles.bin) as a PNG (tiles/PATH.png: 16 tiles a row, 4-bit indexed, the
+    the levels' TileData.bin, art/*_Tiles.bin) as a PNG (16 tiles a row, 4-bit indexed, the
     K2GE's order: row r is the little-endian 16-bit word at tile offset 2*r, pixel x (0 the left) is
     (word >> (14 - 2*x)) & 3); tiles.txt holds each set's count so the padding tiles are not part of it;
-  - tile maps (.map) as text (maps/PATH.txt: width, height, offset, then the entries row by row);
-  - sprites (.spr, read by CopySprites) as text (sprites/PATH.txt: the tile count, then each tile or column
-    of tiles with its offset), and a picture of each sprite drawn from the sprites' tiles (sprites/PATH.png,
-    index 0 see-through), which is not read back;
+  - tile maps (.map) as text (width, height, offset, then the entries row by row);
+  - sprites (.spr, read by CopySprites) in a sheet an object (sprites/THEME/OBJECT.txt, a section a frame:
+    [name], the tile count, then each tile or column of tiles with its offset), and the sheet's picture drawn
+    from the sprites' tiles (sprites/THEME/OBJECT.png, a row of frames an animation, index 0 see-through), which
+    is not read back; the sprites' tiles are sprites/tiles.png;
   - the levels' block layouts (BlkPlane1/2, as wide as the level's header says), block tile maps (a block a
     line), tile collision values, plane palette lists, the scripted objects' paths (ObjParams, a point a line),
     and the hidden Sonic screen's tile map, as lines of 16-bit words (words/PATH.txt);
   - the levels' object layouts (Objects.bin, read by LoadObjects) as a list a screen (objects/PATH.txt), with the
     point of the level's paths (ObjParams) that some objects start at by its number;
   - the SEGA voice (sound/SegaSound.bin, 8-bit unsigned PCM played by WAVE_OUT on timer 2 at 8000 Hz) as a WAV
-    (sound/PATH.wav);
-  - the songs and effects (sound/bgm*.bin, se*.bin: the Z80 driver's bit streams, tools/forms/seq.py) as a channel
-    and an event a line (sequences/PATH.txt); the driver itself (sound/SoundDriver.bin, Z80 code: its listing is
-    tools/sound_driver.py's) stays raw.
-The listing's own data with a form, each label's from its address to the next label's in symbols.txt:
+    (voices/sega.wav);
+  - the songs and effects (sound/bgm*.bin, se*.bin: the Z80 driver's bit streams, tools/forms/seq.py) as MIDI
+    files that play them (music/NAME.mid, effects/NAME.mid), with every value and time, and beside each its text
+    (NAME.txt) of what MIDI cannot hold: the streams, loops and calls (tools/forms/midi.py); the driver itself
+    (sound/SoundDriver.bin, Z80 code: its listing is tools/sound_driver.py's) has no file.
+The listing's own data with a form, each label's from its address to the next label's in symbols.txt; what it is
+comes from the label's name in the listing, which symbols.txt keeps when names.txt renames it:
 PalCollection (the palette lines every palette ID indexes, 3 colours of 0BGR a line) as words, 3 a line
 (palettes/PalCollection.txt); and the scripts and tables (tools/forms/script.py: the animation scripts, the hit
 box lists, the special stage's and boss 6's scripts, the objects' definitions ObjectPtrList points at,
-CollisionData, LevelTable and the level headers; the single hit boxes IDA typed HitBoxDat2), a text a run of
-consecutive labels of those kinds, a command a line (scripts/LABEL.txt, LABEL the run's first); the texts PrintText
+CollisionData, LevelTable and the level headers; the single hit boxes IDA typed HitBoxDat2), a section a label and
+a command a line (scripts/THEME.txt, THEME the one asset_names.txt gives the label's address); the texts PrintText
 prints (tools/forms/text.py: a line of the screen a line, the letters in PrintText's codes, JIS X 0201's half-width
-katakana for A1-DF), as UTF-8 text (texts/LABEL.txt); the pointer tables (each entry by the name of what it points
+katakana for A1-DF), as UTF-8 text (texts/THEME.txt); the pointer tables (each entry by the name of what it points
 at), the sound groups LoadSoundGroup reads, the sequences' headers and the driver's instrument data
-(tools/forms/data.py, data/LABEL.txt); and the font block's tile data as a PNG (tiles/listing/LABEL.png). A run
+(tools/forms/data.py, data/THEME.txt); and the font block's tile data as a PNG (tiles/fonts/LABEL.png). Each run of
+consecutive labels of one kind is still built as a whole, its sections taken from their themes' files. A run
 never holds a binary file's bytes, and the save area and the system's block (3F8000-3FFFFF) have no form.
 The small tables and records that are left are tables/FILE.txt, a section a table, by subject (tools/forms/records.py;
 tools/forms/records.txt says where each one is, its layout, what reads it, and the bytes nothing reads), and so are
@@ -57,12 +64,12 @@ not (an edit, or a file of an extraction with no list), nothing is written, and 
 carried to a new extraction by hand, in another folder.
 With --check, nothing is written: each file is built back from its form and compared with the dump's bytes
 at its address (a tile set from its PNG and its count in tiles.txt, the rest from their text, WAV or raw
-copy, a run of the listing's data from its text or PNG). A file missing, a picture of the wrong size or an index above 3, a text
+copy, a run of the listing's data from its sections or PNG). A file missing, a picture of the wrong size or an index above 3, a text
 that does not parse, any byte that differs, and a file in the folders of the listing's forms that is none of them
 (an older extraction's, which nothing reads) are each a failure, printed as PATH: what, at most 20 of them, then the
 count of each form and of the failures. It exits 1 if there is any failure, else 0.
   py tools/extract_assets.py [--rom FILE] [--bios FILE] [--assets assets.txt] [--symbols symbols.txt]
-                             [--out assets] [--check]
+                             [--names asset_names.txt] [--out assets] [--check]
 """
 import argparse
 import bisect
@@ -84,7 +91,7 @@ while not os.path.isdir(os.path.join(_d, "tools", "core")):
 sys.path.insert(0, os.path.join(_d, "tools", "core"))
 sys.path.insert(0, os.path.join(_d, "tools"))
 from asset_formats import write_png_indexed, read_png_indexed
-from forms.sprite import sprite_to_text, sprite_from_text, sprite_picture
+from forms.sprite import sprite_to_text, sprite_from_text, sheet_picture
 from forms.words import words_to_text, words_from_text
 from forms.objects import objects_to_text, objects_from_text
 from forms.wav import pcm_to_wav, wav_to_pcm
@@ -92,10 +99,12 @@ from forms.script import script_to_text, script_from_text
 from forms.text import text_to_text, text_from_text
 from forms.data import data_to_text, data_from_text
 from forms.seq import seq_to_text, seq_from_text
+from forms.midi import seq_to_midi, seq_from_midi
 from forms.order import goes_on
 from forms.records import OTHER_FORMS, fields_line, read_records, read_sections, record_from_lines, record_to_text
 
 TILE_PALETTE = [(255, 255, 255), (170, 170, 170), (85, 85, 85), (0, 0, 0)]
+SHEET_PALETTE = TILE_PALETTE + [(255, 0, 255)]   # (4 is the lines between a sheet's cells)
 ROM_SIZE = 2097152
 ROM_CRC = (0x356F0849, 0x8BD22145)
 CARTRIDGE_BASE = 0x200000
@@ -114,15 +123,22 @@ WORDS_WIDTH = {"BlkTileMap": 16, "Coll": 16, "PalsPlane1": 1, "PalsPlane2": 1, "
 OTHER_WORDS = {"art/HiddenSonic_TileMap.bin": 20}
 # The songs and effects the Z80 driver plays (tools/forms/seq.py, the driver's bit streams: tools/sound_driver.py).
 SEQUENCES = re.compile(r"^sound/(bgm|se)[0-9A-F]{2}\.bin$")
+# The names the levels' files and the tile maps are kept under (tools/asset_names.py's)
+NAMES = "asset_names.txt"
+# a form's extension where it is not .txt
+EXTENSIONS = {"tiles": ".png", "wav": ".wav", "sequence": ".mid"}
+# a renamed symbol's comment in symbols.txt
+LISTING_NAME = re.compile(r"#\s*Valley Bell's ([A-Za-z_][A-Za-z0-9_]*)")
 # The listing's data with a form: label, the form's file, words a line.
 LISTING_DATA = [("PalCollection", "palettes/PalCollection.txt", 3)]
 # The listing's data the game reads as scripts and tables (tools/forms/script.py): each data label's kind, from
-# its name; the objects' definitions are the labels ObjectPtrList points at (InitializeObj reads them through it).
+# its name in the listing (LISTING_NAME), whatever names.txt calls it now; the objects' definitions are the labels
+# ObjectPtrList points at (InitializeObj reads them through it).
 SCRIPT_KINDS = [
 	("script", re.compile(r"^(AniScr|PAniScr|asLoc)_")),
 	("hitbox", re.compile(r"^((HbBdy|HbAtk|HbGen)_|Spikes_[AB]B[0-9]+$|stru_(3A5786|3A578C|3A5792|3A5798|3A579E|"
 		r"3CFDA8|3D260A|3D2618|3D261E|3D30A2|3D30A8|3D30AE|3DAF22|3DAF28|3DAF2E|3DAF34|3DAF3A|3DAF40|3DAF46|3DAF4C|"
-		r"3DAF52|3DAF58|3E0BEF)$)")),
+		r"3DAF52|3DAF58|3E0BEF)|word_(3D027A|3D0280|3D0286|3D028C|3D0E2E|3D0E34)$)")),
 	("spcstg", re.compile(r"^(SpcStg_|ss[A-Z])")),
 	("boss6", re.compile(r"^B6Scr_")),
 	("boss6spin", re.compile(r"^(Boss6sScript$|b6sloc_)")),
@@ -203,6 +219,98 @@ def read_assets(path):
 	return lines
 
 
+def read_asset_names(path):
+	"""{path of assets.txt: (the form's file without its extension, the section of it or None)}."""
+	names = {}
+	with open(path, encoding="utf-8") as f:
+		for line in f:
+			words = line.partition("#")[0].split()
+			if words and words[0] not in ("animation", "theme"):
+				names[words[0]] = (words[1], words[2] if len(words) > 2 else None)
+	return names
+
+
+def read_animations(path):
+	"""{a sprite sheet's file: [(animation, [frames])]}, of asset_names.txt's animation lines."""
+	animations = {}
+	with open(path, encoding="utf-8") as f:
+		for line in f:
+			words = line.partition("#")[0].split()
+			if words and words[0] == "animation":
+				animations.setdefault(words[1], []).append((words[2], words[3:]))
+	return animations
+
+
+def read_themes(path):
+	"""([addresses], [themes]) of asset_names.txt's theme lines: the theme of the listing's data from each address up
+	to the next."""
+	found = []
+	with open(path, encoding="utf-8") as f:
+		for line in f:
+			words = line.partition("#")[0].split()
+			if words and words[0] == "theme":
+				found.append((int(words[1], 16), words[2]))
+	if not found:
+		sys.exit(f"{path}: no theme lines: run tools/asset_names.py")
+	found.sort()
+	return [address for address, _ in found], [theme for _, theme in found]
+
+
+def read_name_sections(path):
+	"""{name: lines} of a file of tile maps or of a sheet's sprites: a section each, [NAME] and then its lines. None
+	when there is a line before the first section, or a name twice; '#' lines are comments and blank lines are
+	skipped (neither a map nor a sprite has an empty line)."""
+	sections, current = {}, None
+	for line in read_lines(path):
+		if line.startswith("#") or not line.strip():
+			continue
+		if line.startswith("["):
+			name = line.rstrip()[1:-1]
+			if not line.rstrip().endswith("]") or name in sections:
+				return None
+			current = sections[name] = []
+		elif current is None:
+			return None
+		else:
+			current.append(line)
+	return sections
+
+
+def write_map_sections(path, sections):
+	"""A file of tile maps, in the order of their names."""
+	lines = [f"# {os.path.basename(path)[:-4]}: tile maps (tools/extract_assets.py), a section a map: [name], then "
+		"width, height and offset, then its rows"]
+	for name in sorted(sections, key=natural):
+		lines += [f"[{name}]"] + sections[name]
+	write_lines(path, lines)
+
+
+def write_sheet(target, sheet, frames, animations, tiles):
+	"""A sprite sheet: its text (target), a section a frame, and its picture beside it. frames is {name: (lines,
+	bytes)}, animations [(name, [frames])]."""
+	order = sorted(frames, key=natural)
+	picture = sheet_picture({name: frames[name][1] for name in order}, animations, tiles) if tiles else None
+	lines = [f"# {sheet}: the sprites of an object (tools/extract_assets.py), a section a frame: [name], then the tile "
+		"count and each tile or column of tiles with its place (tools/forms/sprite.py)"]
+	if picture:
+		rows, comments = picture
+		png = target[:-4] + ".png"
+		os.makedirs(os.path.dirname(png), exist_ok=True)
+		write_png_indexed(png, rows, SHEET_PALETTE, 4, transparent=0)
+		lines.append(f"# {os.path.basename(png)} draws them from sprites/tiles.png (a picture: it is not read back)")
+		lines += comments
+	for animation, members in animations:
+		lines.append(f"# animation {animation}: {' '.join(members)}")
+	for name in order:
+		lines += [f"[{name}]"] + frames[name][0]
+	write_lines(target, lines)
+
+
+def natural(name):
+	"""A name's sort key with its numbers as numbers (part_2 before part_10)."""
+	return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
+
+
 def read_symbol_rows(path):
 	"""symbols.txt's rows at an address: (address, kind, name). Its other lines (struct, field, scoped, comment) start
 	with a word that is no address."""
@@ -232,8 +340,17 @@ def listing_data_range(symbols, label):
 
 
 def read_data_labels(path):
-	"""The names of symbols.txt's data labels (the cartridge's data, not its code)."""
-	return {name for _, kind, name in read_symbol_rows(path) if kind == "data"}
+	"""{name: the listing's name} of symbols.txt's data labels (the cartridge's data, not its code). The two are the
+	same but where names.txt renamed a label, whose comment then gives the listing's (tools/listing_map.py): that one
+	says what the data is."""
+	labels = {}
+	with open(path, encoding="latin-1") as f:
+		for line in f:
+			words = line.partition("#")[0].split()
+			if len(words) >= 3 and words[1] == "data" and SYMBOL_ADDRESS.fullmatch(words[0]):
+				renamed = LISTING_NAME.search(line)
+				labels[words[2]] = renamed.group(1) if renamed else words[2]
+	return labels
 
 
 def read_all_symbols(path):
@@ -258,8 +375,8 @@ def listing_runs(rom, symbols, data_labels, names, stops, tables):
 	own = {table.address for table in tables if table.layout not in OTHER_FORMS}
 	for address, name in symbols:
 		if name in data_labels and address < SAVE_AREA and address not in own:
-			kind = given.get(address) or next((k for k, pattern in SCRIPT_KINDS + LISTING_KINDS if pattern.match(name)),
-				None)
+			kind = given.get(address) or next((k for k, pattern in SCRIPT_KINDS + LISTING_KINDS
+				if pattern.match(data_labels[name])), None)
 			if kind:
 				kinds[name] = kind
 	span = listing_data_range(symbols, OBJECT_LIST)
@@ -376,23 +493,32 @@ def raw_copies(out_dir):
 	return sorted(found)
 
 
-def stray_files(out_dir, runs, tables):
-	"""The files in the folders of the listing's forms that are no form of it, which nothing reads."""
-	used = {run_path(out_dir, family, sections) for family, sections, end in runs}
+def stray_files(out_dir, runs, tables, entries, names, themes):
+	"""The files in the folders of the forms that are no form of anything, which nothing reads."""
+	used = {run_path(out_dir, family, sections) for family, sections, end in runs if family == "tiles"}
+	used |= {section_path(out_dir, family, themes, address) for family, sections, end in runs if family != "tiles"
+		for address, _, _ in sections}
 	used |= {os.path.join(out_dir, "tables", table.file + ".txt") for table in tables}
+	used |= {form_path(out_dir, form_of(path), path, names) for _, _, path, _ in entries}
+	used |= {form_path(out_dir, "sprite", path, names)[:-4] + ".png" for _, _, path, _ in entries
+		if form_of(path) == "sprite" and names.get(path, (None, None))[1]}
+	used |= {form_path(out_dir, "sequence", path, names)[:-4] + ".txt" for _, _, path, _ in entries
+		if form_of(path) == "sequence"}
 	used = {os.path.normcase(os.path.normpath(path)) for path in used}
 	strays = []
-	for folder in sorted(RUN_FOLDERS.values()) + ["tables", os.path.join("tiles", "listing")]:
-		path = os.path.join(out_dir, folder)
-		for name in sorted(os.listdir(path)) if os.path.isdir(path) else []:
-			if os.path.normcase(os.path.normpath(os.path.join(path, name))) not in used:
-				strays.append(f"{folder}/{name}")
-	return strays
+	for folder in sorted(RUN_FOLDERS.values()) + ["tables", "tiles", "maps", "levels", "sprites", "music", "effects", "voices"]:
+		for top, _, files in os.walk(os.path.join(out_dir, folder)):
+			for name in sorted(files):
+				path = os.path.join(top, name)
+				if os.path.normcase(os.path.normpath(path)) not in used:
+					strays.append(os.path.relpath(path, out_dir).replace(os.sep, "/"))
+	return sorted(strays)
 
 
-def tool_versions():
+def tool_versions(names_path=None):
 	"""[(what, version)]: the list's format, this tool's version and each module's of tools/forms (their Version
-	lines), and records.txt's SHA-256 (the tables' layouts): what the forms of an extraction are made with."""
+	lines), records.txt's SHA-256 (the tables' layouts) and asset_names.txt's (the files' names): what the forms of
+	an extraction are made with."""
 	found = [("format", str(EXTRACTED_FORMAT))]
 	tools = os.path.dirname(os.path.abspath(__file__))
 	for path in [os.path.abspath(__file__)] + sorted(glob.glob(os.path.join(tools, "forms", "*.py"))):
@@ -400,6 +526,7 @@ def tool_versions():
 			version = re.search(r"^Version:\s*(\S+)", f.read(), re.M)
 		found.append((os.path.relpath(path, tools).replace(os.sep, "/"), version.group(1) if version else "none"))
 	found.append(("forms/records.txt", file_sha256(os.path.join(tools, "forms", "records.txt"))))
+	found.append((NAMES, file_sha256(names_path or os.path.join(os.path.dirname(tools), NAMES))))
 	return found
 
 
@@ -446,7 +573,7 @@ def read_extracted(out_dir):
 	return (versions, files) if versions else None
 
 
-def install(out_dir, staging):
+def install(out_dir, staging, names_path):
 	"""Moves an extraction from 'staging' into out_dir and writes extracted.txt last. A file in out_dir is only written
 	over when it is as the list says it was extracted, or the same as the new one: if any is not (an edit, or a file
 	with no list), it stops before it writes anything, with the names. Taking the list away first means that an
@@ -481,7 +608,7 @@ def install(out_dir, staging):
 	with open(list_path + ".partial", "w", encoding="utf-8", newline="\n") as f:
 		f.write("# The files tools/extract_assets.py wrote, as it wrote them: the versions it made them with, then "
 			"'file SHA-256 SIZE PATH'. Nothing of the dump\n")
-		f.write("".join(f"version {what} {version}\n" for what, version in tool_versions()))
+		f.write("".join(f"version {what} {version}\n" for what, version in tool_versions(names_path)))
 		f.write("".join(line + "\n" for line in lines))
 	os.replace(list_path + ".partial", list_path)
 	print(f"{EXTRACTED}: {len(lines)} files" + (f"; {len(left)} of the last list's are not written by this "
@@ -505,11 +632,68 @@ RUN_HEADERS = {
 
 
 def run_path(out_dir, family, sections):
-	"""Where the form of a run of the listing's data is written: a text named by its first label, or for tile
-	data a PNG."""
-	if family == "tiles":
-		return os.path.join(out_dir, "tiles", "listing", sections[0][1] + ".png")
-	return os.path.join(out_dir, RUN_FOLDERS[family], sections[0][1] + ".txt")
+	"""Where the picture of a run of the listing's tile data is written: the font block's (the letters, digits and
+	menu signs), named by its first label."""
+	return os.path.join(out_dir, "tiles", "fonts", sections[0][1] + ".png")
+
+
+def section_path(out_dir, family, themes, address):
+	"""The file of the section at 'address' of the listing's scripts, texts or tables: its theme's."""
+	theme = themes[1][max(0, bisect.bisect_right(themes[0], address) - 1)]
+	return os.path.join(out_dir, RUN_FOLDERS[family], *theme.split("/")) + ".txt"
+
+
+def split_sections(lines):
+	"""[(label, lines)] of the lines of scripts, texts or tables: a section from its line 'KIND LABEL', which is not
+	indented, up to the next. What is before the first one is left out."""
+	sections = []
+	for line in lines:
+		words = line.partition("#")[0].split()
+		if words and line[0] not in " \t":
+			sections.append((words[-1], [line]))
+		elif sections:
+			sections[-1][1].append(line)
+	return sections
+
+
+def theme_sections(path, family, cache):
+	"""{label: lines} of a theme's file, or a str saying why there is none; 'cache' keeps what was read."""
+	if path not in cache:
+		if not os.path.exists(path):
+			cache[path] = f"missing {path}"
+		else:
+			with open(path, encoding="utf-8" if family == "text" else "latin-1") as f:
+				found = split_sections([line.rstrip("\r\n") for line in f])
+			cache[path] = dict(found)
+			if len(cache[path]) != len(found):
+				cache[path] = f"{path}: a section is there twice"
+	return cache[path]
+
+
+def run_lines(out_dir, family, sections, themes, cache):
+	"""The lines of a run, each of its sections taken from its theme's file, or a str saying why not."""
+	lines = []
+	for address, label, _ in sections:
+		path = section_path(out_dir, family, themes, address)
+		found = theme_sections(path, family, cache)
+		if isinstance(found, str):
+			return found
+		if label not in found:
+			return f"{os.path.relpath(path, out_dir)}: no section {label}"
+		lines += found[label]
+	return lines
+
+
+def stray_run_sections(out_dir, runs, themes, cache):
+	"""The sections of the themes' files that no label of the listing's data takes, as failures."""
+	taken = {}
+	for family, sections, end in runs:
+		if family != "tiles":
+			for address, label, _ in sections:
+				taken.setdefault(section_path(out_dir, family, themes, address), set()).add(label)
+	return [f"{os.path.relpath(path, out_dir)}: {label} is no label of the listing's data there"
+		for path, labels in sorted(taken.items()) if isinstance(cache.get(path), dict)
+		for label in cache[path] if label not in labels]
 
 
 def run_to_text(family, data, base, sections, names, sprites):
@@ -528,24 +712,26 @@ def run_fits(family, data, base, sections, names, sprites):
 	return run_to_text(family, data, base, sections, names, sprites) is not None
 
 
-def run_back(family, path, base, addresses, sprite_addresses, length, refs=None):
-	"""The bytes the form of a run builds back, or a str saying why it cannot; refs as the forms take it."""
-	if not os.path.exists(path):
-		return f"missing {path}"
+def run_back(family, source, base, addresses, sprite_addresses, length, refs=None):
+	"""The bytes the form of a run builds back, or a str saying why it cannot; refs as the forms take it. 'source' is
+	the picture's path for tiles, else the run's lines (run_lines), or the str that says why there are none."""
 	if family == "tiles":
+		if not os.path.exists(source):
+			return f"missing {source}"
 		try:
-			rows, _ = read_png_indexed(path)
+			rows, _ = read_png_indexed(source)
 		except Exception as e:
 			return str(e)
 		built = build_tile_data(rows, length // 16)
 		return "picture of the wrong size or an index above 3" if built is None else built[2:]
+	if isinstance(source, str):
+		return source
 	if family == "text":
-		with open(path, encoding="utf-8") as f:
-			built = text_from_text([line.rstrip("\r\n") for line in f])
+		built = text_from_text(source)
 	elif family == "data":
-		built = data_from_text(read_lines(path), base, addresses, refs)
+		built = data_from_text(source, base, addresses, refs)
 	else:
-		built = script_from_text(read_lines(path), base, addresses, sprite_addresses, refs)
+		built = script_from_text(source, base, addresses, sprite_addresses, refs)
 	return f"the {family} text does not parse" if built is None else built
 
 
@@ -587,9 +773,16 @@ def form_of(path):
 	return "raw"
 
 
-def form_path(out_dir, form, path):
-	"""Where the form of the file at path is written."""
+def form_path(out_dir, form, path, names):
+	"""Where the form of the file at path is written: under its name where asset_names.txt gives it one."""
+	if form != "raw" and path in names:
+		return os.path.normpath(os.path.join(out_dir, names[path][0] + EXTENSIONS.get(form, ".txt")))
 	return os.path.normpath(_form_path(out_dir, form, path))
+
+
+def tile_key(path, names):
+	"""The name tiles.txt keeps a tile set's count under."""
+	return names[path][0] if path in names else path
 
 
 def _form_path(out_dir, form, path):
@@ -746,14 +939,15 @@ def form_fits(form, path, data):
 	if form == "objects":
 		return objects_to_text(data) is not None
 	if form == "sequence":
-		return seq_to_text(data) is not None
+		lines = seq_to_text(data)
+		return lines is not None and seq_to_midi(lines, "") is not None
 	return form in ("wav", "driver")
 
 
-def write_form(form, path, data, out_dir, widths, address, sprite_tiles, paths):
+def write_form(form, path, data, out_dir, widths, address, paths, names, map_files, sheet_files):
 	"""Write the form of one file; returns the tile count for tiles.txt, True for any other form written,
 	or None when the data does not fit its form (and only the raw copy holds it)."""
-	target = form_path(out_dir, form, path)
+	target = form_path(out_dir, form, path, names)
 	if form == "tiles":
 		headerless = not path.endswith(".til")
 		if headerless and (len(data) % 16 or not 0 < len(data) // 16 <= 0xFFFF):
@@ -766,15 +960,16 @@ def write_form(form, path, data, out_dir, widths, address, sprite_tiles, paths):
 		return result[1]
 	if form == "map":
 		lines = build_map_text(data)
+		section = names.get(path, (None, None))[1]
+		if lines is not None and section:
+			map_files.setdefault(target, {})[section] = lines   # a theme's maps are one file, written at the end
+			return True
 	elif form == "sprite":
 		lines = sprite_to_text(data)
-		picture = sprite_picture(data, sprite_tiles) if lines is not None and sprite_tiles else None
-		if picture:
-			rows, left, top = picture
-			png = os.path.join(out_dir, "sprites", path + ".png")
-			os.makedirs(os.path.dirname(png), exist_ok=True)
-			write_png_indexed(png, rows, TILE_PALETTE, 4, transparent=0)
-			lines = [f"# picture {os.path.basename(png)}: its top left pixel is at ({left}, {top})"] + lines
+		section = names.get(path, (None, None))[1]
+		if lines is not None and section:
+			sheet_files.setdefault(target, {})[section] = (lines, data)   # an object's sprites are one sheet
+			return True
 	elif form == "words":
 		kind = re.sub(r"^.*_", "", path)[:-4]
 		width = OTHER_WORDS.get(path) or WORDS_WIDTH.get(kind) or widths.get(address, 16)
@@ -783,6 +978,17 @@ def write_form(form, path, data, out_dir, widths, address, sprite_tiles, paths):
 		lines = objects_to_text(data, paths.get(path))
 	elif form == "sequence":
 		lines = seq_to_text(data)
+		title = os.path.basename(target)[:-4]
+		made = seq_to_midi(lines, title) if lines is not None else None
+		if made is None:
+			return None
+		os.makedirs(os.path.dirname(target), exist_ok=True)
+		with open(target, "wb") as f:
+			f.write(made[0])
+		write_lines(target[:-4] + ".txt", [f"# {title}: what {title}.mid does not hold (tools/forms/midi.py): the "
+			"driver's streams, a line an event of the MIDI file, in the order they run. * is a value or a time the "
+			"MIDI gives, = one repeated"] + made[1])
+		return True
 	elif form == "wav":
 		os.makedirs(os.path.dirname(target), exist_ok=True)
 		with open(target, "wb") as f:
@@ -796,17 +1002,28 @@ def write_form(form, path, data, out_dir, widths, address, sprite_tiles, paths):
 	return True
 
 
+def sprite_names(entries, names):
+	"""{address: name} of the sprites: the frame's of asset_names.txt, else the file's path."""
+	return {address: names.get(path, (None, None))[1] or path for address, _, path, _ in entries
+		if path.endswith(".spr")}
+
+
+# the forms that are a section of a file of several, and what builds one back
+SECTIONED = {"map": build_map_data, "sprite": sprite_from_text}
+
+
 def level_paths(entries):
 	"""Each object layout's path mapped to where its level's paths (ObjParams) are: (address, length)."""
 	where = {path: (address, length) for address, length, path, _ in entries if path.endswith("_ObjParams.bin")}
 	return {path.replace("_ObjParams", "_Objects"): found for path, found in where.items()}
 
 
-def build_back(form, path, out_dir, tile_counts, paths, address=0, refs=None):
-	"""The bytes the form of one file builds back, or a str saying why it cannot; paths is level_paths', and refs
-	as the listing's forms take it, from the file's address."""
-	target = form_path(out_dir, form, path)
-	if form == "tiles" and path not in tile_counts:
+def build_back(form, path, out_dir, tile_counts, paths, names, read_maps, address=0, refs=None):
+	"""The bytes the form of one file builds back, or a str saying why it cannot; paths is level_paths', names the
+	files' names, read_maps a dict that keeps the files of maps already read, and refs as the listing's forms take it,
+	from the file's address."""
+	target = form_path(out_dir, form, path, names)
+	if form == "tiles" and tile_key(path, names) not in tile_counts:
 		return "no count in tiles.txt"
 	if not os.path.exists(target):
 		return f"missing {target}"
@@ -815,7 +1032,7 @@ def build_back(form, path, out_dir, tile_counts, paths, address=0, refs=None):
 			rows, _ = read_png_indexed(target)
 		except Exception as e:
 			return str(e)
-		built = build_tile_data(rows, tile_counts[path])
+		built = build_tile_data(rows, tile_counts[tile_key(path, names)])
 		if built is None:
 			return "picture of the wrong size or an index above 3"
 		return built if path.endswith(".til") else built[2:]
@@ -826,13 +1043,43 @@ def build_back(form, path, out_dir, tile_counts, paths, address=0, refs=None):
 		with open(target, "rb") as f:
 			built = wav_to_pcm(f.read())
 		return "not an 8-bit mono PCM WAV" if built is None else built
+	section = names.get(path, (None, None))[1]
+	if form in SECTIONED and section:
+		if target not in read_maps:
+			read_maps[target] = read_name_sections(target)
+		if read_maps[target] is None:
+			return f"{target}: a line before any section, or a name twice"
+		if section not in read_maps[target]:
+			return f"no section [{section}] in {target}"
+		built = SECTIONED[form](read_maps[target][section])
+		return f"[{section}] does not parse as a {form}" if built is None else built
+	if form == "sequence":
+		beside = target[:-4] + ".txt"
+		if not os.path.exists(beside):
+			return f"missing {beside}"
+		with open(target, "rb") as f:
+			lines = seq_from_midi(f.read(), read_lines(beside))
+		if isinstance(lines, str):
+			return f"{os.path.basename(target)}: {lines}"
+		built = seq_from_text(lines)
+		return "the sequence does not build" if built is None else built
 	lines = read_lines(target)
 	if form == "objects":
 		built = objects_from_text(lines, paths.get(path), address, refs)
 	else:
-		built = {"map": build_map_data, "sprite": sprite_from_text, "words": words_from_text,
-			"sequence": seq_from_text}[form](lines)
+		built = {"map": build_map_data, "sprite": sprite_from_text, "words": words_from_text}[form](lines)
 	return f"the {form} text does not parse" if built is None else built
+
+
+def stray_sections(out_dir, entries, names, read_maps):
+	"""The sections of the files of maps and sprites that are none of asset_names.txt, as failures."""
+	wanted = {}
+	for _, _, path, _ in entries:
+		if form_of(path) in SECTIONED and names.get(path, (None, None))[1]:
+			wanted.setdefault(form_path(out_dir, form_of(path), path, names), set()).add(names[path][1])
+	return [f"{os.path.relpath(target, out_dir)}: [{section}] is no part {NAMES} names"
+		for target, sections in sorted(read_maps.items()) if sections is not None
+		for section in sorted(set(sections) - wanted.get(target, set()))]
 
 
 def compare(failures, path, built, expected):
@@ -854,6 +1101,7 @@ def main():
 	parser.add_argument("--bios", help="the BIOS's dump")
 	parser.add_argument("--assets", default=None, help="the assets list (default: the repository's assets.txt)")
 	parser.add_argument("--symbols", default=None, help="the symbols (default: the repository's symbols.txt)")
+	parser.add_argument("--names", default=None, help="the files' names (default: the repository's asset_names.txt)")
 	parser.add_argument("--out", default=None, help="the output folder (default: the repository's assets/)")
 	parser.add_argument("--check", action="store_true", help="build back from the output and compare with the dump")
 	args = parser.parse_args()
@@ -881,6 +1129,13 @@ def main():
 	with open(bios_path, "rb") as f:
 		bios = f.read()
 	entries = read_assets(assets_path)
+	names_path = args.names or os.path.join(root, NAMES)
+	asset_names = read_asset_names(names_path)
+	themes = read_themes(names_path)
+	unknown = sorted(set(asset_names) - {path for _, _, path, _ in entries})
+	if unknown:
+		print(f"{names_path}: {len(unknown)} files that {assets_path} does not have: {unknown[0]}", file=sys.stderr)
+		sys.exit(1)
 	symbols = read_cartridge_symbols(symbols_path)
 	listing = []
 	for label, target, width in LISTING_DATA:
@@ -900,8 +1155,8 @@ def main():
 	tables, gaps, copies, drivers = read_records()
 	runs = listing_runs(rom, symbols, read_data_labels(symbols_path), names,
 		[address for address, *_ in entries + gaps], tables)
-	sprite_names = {address: path for address, length, path, label in entries if path.endswith(".spr")}
-	sprite_addresses = {path: address for address, path in sprite_names.items()}
+	sprites = sprite_names(entries, asset_names)
+	sprite_addresses = {name: address for address, name in sprites.items()}
 	paths = level_paths(entries)
 
 	if args.check:
@@ -914,6 +1169,8 @@ def main():
 					tile_counts[parts[0]] = int(parts[1])
 		failures = []
 		counts = {}
+		read_maps = {}
+		read_runs = {}
 		for address, length, path, label in entries:
 			offset = address - CARTRIDGE_BASE
 			expected = rom[offset:offset + length]
@@ -930,7 +1187,8 @@ def main():
 				if (address, length) not in [driver[:2] for driver in drivers]:
 					failures.append(f"{path}: no z80 line of records.txt")
 				continue
-			compare(failures, path, build_back(form, path, out_dir, tile_counts, paths), expected)
+			compare(failures, path, build_back(form, path, out_dir, tile_counts, paths, asset_names, read_maps), expected)
+		failures += stray_sections(out_dir, entries, asset_names, read_maps)
 		for label, address, length, target, width in listing:
 			counts["listing"] = counts.get("listing", 0) + 1
 			path = os.path.join(out_dir, target)
@@ -941,21 +1199,24 @@ def main():
 			base = sections[0][0]
 			expected = rom[base - CARTRIDGE_BASE:end - CARTRIDGE_BASE]
 			# As for the binary files, whether a run fits its form is decided from the dump's bytes.
-			if not run_fits(family, expected, base, sections, label_names, sprite_names):
+			if not run_fits(family, expected, base, sections, label_names, sprites):
 				counts["listing raw"] = counts.get("listing raw", 0) + 1
 				continue
 			key = "listing tiles" if family == "tiles" else family  # apart from the binary files' tile sets
 			counts[key] = counts.get(key, 0) + 1
 			counts[key + " labels"] = counts.get(key + " labels", 0) + len(sections)
-			built = run_back(family, run_path(out_dir, family, sections), base, label_addresses, sprite_addresses,
-				len(expected))
+			source = run_path(out_dir, family, sections) if family == "tiles" else run_lines(out_dir, family, sections,
+				themes, read_runs)
+			built = run_back(family, source, base, label_addresses, sprite_addresses, len(expected))
 			compare(failures, sections[0][1], built, expected)
+		failures += stray_run_sections(out_dir, runs, themes, read_runs)
 		for table, name, data in tables_back(out_dir, tables, names, sprite_addresses, failures):
 			counts["table"] = counts.get("table", 0) + 1
 			compare(failures, name, data, dump_bytes(rom, bios, table.address, table.length))
 		failures += [f"{name}: its bytes do not fit its layout"
-			for name in tables_to_text(rom, bios, tables, names, sprite_names)[1]]
-		failures += [f"{path}: a file no form of the listing is in" for path in stray_files(out_dir, runs, tables)]
+			for name in tables_to_text(rom, bios, tables, names, sprites)[1]]
+		failures += [f"{path}: a file no form is in"
+			for path in stray_files(out_dir, runs, tables, entries, asset_names, themes)]
 		failures += [f"raw/{path}: a raw copy of a file that has a form" for path in raw_copies(out_dir)
 			if not any(path == name and not form_fits(form_of(name), name, rom[address - CARTRIDGE_BASE:address
 				- CARTRIDGE_BASE + length]) for address, length, name, _ in entries)]
@@ -980,9 +1241,11 @@ def main():
 	if os.path.isdir(out_dir):
 		shutil.rmtree(out_dir)
 	widths = level_widths(rom, symbols)
-	sprite_tiles =next((rom[a - CARTRIDGE_BASE:a - CARTRIDGE_BASE + n] for a, n, p, _ in entries
+	sprite_tiles = next((rom[a - CARTRIDGE_BASE:a - CARTRIDGE_BASE + n] for a, n, p, _ in entries
 		if p == "sprites/Tiles.bin"), b"")
+	animations = read_animations(names_path)
 	tile_sets = []
+	map_files, sheet_files = {}, {}
 	written = {}
 	raw_only = []
 	total_bytes = 0
@@ -993,7 +1256,7 @@ def main():
 		form = form_of(path)
 		if form == "driver":
 			continue
-		result = write_form(form, path, data, out_dir, widths, address, sprite_tiles, paths)
+		result = write_form(form, path, data, out_dir, widths, address, paths, asset_names, map_files, sheet_files)
 		if result is None:
 			raw_path = os.path.join(out_dir, "raw", path)
 			os.makedirs(os.path.dirname(raw_path), exist_ok=True)
@@ -1003,35 +1266,49 @@ def main():
 			continue
 		written[form] = written.get(form, 0) + 1
 		if form == "tiles":
-			tile_sets.append((path, result))
+			tile_sets.append((tile_key(path, asset_names), result))
+	for target, sections in map_files.items():
+		write_map_sections(target, sections)
+	for target, frames in sheet_files.items():
+		sheet = os.path.relpath(target, out_dir).replace(os.sep, "/")[:-4]
+		write_sheet(target, os.path.basename(sheet), frames, animations.get(sheet, []), sprite_tiles)
 	for label, address, length, target, width in listing:
 		lines = words_to_text(rom[address - CARTRIDGE_BASE:address - CARTRIDGE_BASE + length], width, True)
 		write_lines(os.path.join(out_dir, target), [f"# {label}: {length // 6} palette lines of 3 colours (0BGR), "
 			"the line's palette ID after the #"] + lines)
 
 	written_runs = {}
+	theme_files = {}        # {a theme's file: (family, [its sections' lines])}
 	for family, sections, end in runs:
 		base = sections[0][0]
 		data = rom[base - CARTRIDGE_BASE:end - CARTRIDGE_BASE]
-		path = run_path(out_dir, family, sections)
 		if family == "tiles":
+			path = run_path(out_dir, family, sections)
 			result = build_tile_png(struct.pack("<H", len(data) // 16) + data) if len(data) % 16 == 0 else None
 			if not result:
 				continue
 			os.makedirs(os.path.dirname(path), exist_ok=True)
 			write_png_indexed(path, result[0], TILE_PALETTE, 4)
 		else:
-			lines = run_to_text(family, data, base, sections, label_names, sprite_names)
+			lines = run_to_text(family, data, base, sections, label_names, sprites)
 			if lines is None:
 				continue
-			header = [f"# {base:06X}-{end:06X}: {RUN_HEADERS[family]}"]
-			os.makedirs(os.path.dirname(path), exist_ok=True)
-			with open(path, "w", encoding="utf-8" if family == "text" else "latin-1", newline="\n") as f:
-				f.write("\n".join(header + lines) + "\n")
+			parts = split_sections(lines)
+			if [label for label, _ in parts] != [label for _, label, _ in sections]:
+				sys.exit(f"{sections[0][1]}: the text of its run has not a section a label")
+			for (address, _, _), (_, part) in zip(sections, parts):
+				path = section_path(out_dir, family, themes, address)
+				theme_files.setdefault(path, (family, []))[1].extend(part)
 		runs_done, labels_done = written_runs.get(family, (0, 0))
 		written_runs[family] = (runs_done + 1, labels_done + len(sections))
 
-	table_files, unfit = tables_to_text(rom, bios, tables, names, sprite_names)
+	for path, (family, lines) in theme_files.items():
+		theme = os.path.relpath(path, os.path.join(out_dir, RUN_FOLDERS[family]))[:-4].replace(os.sep, "/")
+		os.makedirs(os.path.dirname(path), exist_ok=True)
+		with open(path, "w", encoding="utf-8" if family == "text" else "latin-1", newline="\n") as f:
+			f.write("\n".join([f"# {theme}: {RUN_HEADERS[family]}"] + lines) + "\n")
+
+	table_files, unfit = tables_to_text(rom, bios, tables, names, sprites)
 	for group, lines in table_files.items():
 		path = os.path.join(out_dir, "tables", group + ".txt")
 		os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1041,18 +1318,18 @@ def main():
 	tiles_txt_path = os.path.join(out_dir, "tiles.txt")
 	os.makedirs(out_dir, exist_ok=True)
 	with open(tiles_txt_path, "w", encoding="latin-1", newline="\n") as f:
-		for path, n in tile_sets:
-			f.write(f"{path} {n}\n")
-	install(final_dir, out_dir)
+		for key, n in sorted(tile_sets, key=lambda item: natural(item[0])):
+			f.write(f"{key} {n}\n")
+	install(final_dir, out_dir, names_path)
 	out_dir = final_dir
 
 	print(f"tile sets as PNG: {len(tile_sets)} ({sum(n for _, n in tile_sets)} tiles)")
-	print(f"maps as text: {written.get('map', 0)}")
-	print(f"sprites as text: {written.get('sprite', 0)}")
+	print(f"maps as text: {written.get('map', 0)} ({len(map_files)} files of a theme's maps)")
+	print(f"sprites as text: {written.get('sprite', 0)} ({len(sheet_files)} sheets)")
 	print(f"word files as text: {written.get('words', 0)}")
 	print(f"object layouts as text: {written.get('objects', 0)}")
 	print(f"sounds as WAV: {written.get('wav', 0)}")
-	print(f"songs and effects as text: {written.get('sequence', 0)}")
+	print(f"songs and effects as MIDI with their text: {written.get('sequence', 0)}")
 	print(f"listing data as text: {len(listing)} ({', '.join(label for label, *_ in listing)})")
 	for family, what in (("script", "script and table runs as text"), ("text", "text runs as text"),
 			("data", "pointer table and sound data runs as text"), ("tiles", "listing tile data as PNG")):
@@ -1060,8 +1337,8 @@ def main():
 		print(f"{what}: {runs_done} of {sum(1 for f, _, _ in runs if f == family)} ({labels_done} labels)")
 	print(f"tables as text: {sum(table.layout not in OTHER_FORMS for table in tables) - len(unfit)} in "
 		f"{len(table_files)} files; {len(unfit)} do not fit their layout {' '.join(unfit)}".rstrip())
-	for path in stray_files(out_dir, runs, tables):
-		print(f"{path}: a file no form of the listing is in")
+	for path in stray_files(out_dir, runs, tables, entries, asset_names, themes):
+		print(f"{path}: a file no form is in")
 	kinds = {}
 	for path in raw_only:
 		kind = os.path.splitext(path)[1] or "(none)"

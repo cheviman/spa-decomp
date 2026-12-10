@@ -1805,6 +1805,51 @@ steps for each build (as in the closing); a round of names alone is compared, no
    and played, the meter at its explained minimum, the README's "Reading the C" with each remainder and its number.
    Then step 8.
 
+**Steps 2 to 6, done 10-12-2026 (s18f, built and run).** Faithful 53268 of 53656 lines (**99.3%**, from 95.5%) and
+2589 of 3119 functions (83.0%, from 70.0%); strict 25703 lines (47.9%, from 44.7%). 388 lines are not faithful (99%
+leaves 536). By the kind that keeps a line from being faithful when it is the only one: bus_access 223, invalid_jump
+67, copy_backs 36, mixed_partial_writes 33, control_variables 14, data_reads 9; 6 lines have two (bus_access is on 229
+lines in all, invalid_jump on 69, mixed_partial_writes on 37). Each is in the README's "What is left in the C", with
+what it is.
+- Step 2, the bus (sessions spa-ptr-objects, spa-ptr-records, spa-ptr-system, each in two or three batches of
+  frozen patches): typed pointers for the objects' records, the level's and the sound's records and the ROM's tables
+  (`pointer` lines, 600 of them, and the core's `RECORDS_BY_ADDRESS` for an indexed record of the ROM printed by its
+  address); the stack that is only a routine's own as its local variables (`memory_sp` from 310 lines to 82); three
+  kinds the meter counts as the original's own (noise_report 0.1.6): block copies (36 lines), the flash chip's port
+  (47) and a stack another routine takes (31). bus_access from 1748 lines to 223 (229 with another kind on the
+  line): 78 are the video memory, 66 tables and records through a pointer with no type, the rest the original's own
+  (the README's row).
+- Step 3, the small ones (spa-small-kinds): data_reads 125 to 9, mixed_partial_writes 118 to 33 (the printer says a
+  part of a register written by an operation as the same operation on the whole: `count - 0x100u`), copy_backs 60 to
+  36, unk_fields 236 to 0, unk_names 28 to 0, invalid_jump 71 to 67 (63 of the 69 are the default of a switch on a
+  jump's target with no bound, as the original checks nothing: a meter rule for them is Sebas's call).
+  control_variables 12 to 14: `DoDuelLink` and `SomeLvlDraw` no longer return early with copies of their results, and
+  go on to their one end with a variable that says the way (more copy_backs went than control variables came).
+- Step 4, the names (spa-names): 784 names, of them the 98 `sub_` routines, the 7 `nullsub_` and 676 of data and
+  RAM; 332 labels of the asset files more. address_names from 687 to 1 (`call_39E214`, the generator's own). The 207
+  routines of 1-12-2026 read again against their C: none wrong. `IsInBlockRange` was the opposite of its name (true
+  when the object is out of the square): now `IsOutOfBlkRange`.
+- Step 5, the states (spa-ptr-objects): 1784 routines whose address the C writes by name (`Obj71_Main_ADDRESS`,
+  `tools/routine_names.py --against` checks that the C is the same with the numbers back); code_numbers 3578 to 1
+  (`xhl0 = 0x3E0809u;` in `title.c`, a tile map's place under the register's high byte, no address). The chains:
+  848, every one followed in the listing: 825 run on into the next routine, 11 jump to it, 10 call it and return,
+  2 reach it through a script's command table. The plan's "20 a copied tail" was wrong: all are the original's.
+- Step 6, the assets (spa-assets): the levels under their zone and act, the screens' tile maps a theme a file,
+  the tile sets by theme, the sprites in a sheet an object with its animations, the songs and effects as MIDI with a
+  text beside each, the scripts, texts and tables a section a label by theme (`asset_names.txt`,
+  `tools/asset_names.py`): no file or section by its address. `--check` of both tools 0 failures, the pieces the same
+  memory as before, byte by byte.
+- One fix in the last generation (s18f): the printer's numbers made by joining a part's operation into the whole
+  (`+ 0x40` on a high byte is `+ 0x4000u`) are no address (`ir.number`); s18e named two of them `GlobalTimer_ADDRESS`.
+- What went up, explained: chained_functions 829 to 848 (19 of the `sub_` routines got a `func` line, and the meter
+  counts only those: 18 run on, 1 jumps), whole_bits 26 to 32 (6 byte operations on variables that have their
+  16-bit width since step 1), page_links 578 to 580 (two `IN_PAGE` in `NameEnt_KeyCur` that are a byte loaded into a
+  register the routine holds a pointer in elsewhere: the printer's, the same value).
+- Checked: the structure test (3117 functions, 0 problems), the missing targets, the pieces' `--check`, CTest, the 65
+  against ref_62: 65 of 65 the same in state, picture and sound (s18e and s18f). The meter's baseline is s18f's
+  (`--save`). Left for step 7: the two Z80s in the 65 and `spa`, from a clean checkout, and `spa` played. The sound's
+  C and its data did not change in this round (the pieces are the same memory), so the two Z80s are expected the same.
+
 How it is run: as in the closing, one coordinator alone generates, builds and runs the scenarios, one heavy load at a
 time; the other sessions have their own files and send frozen patches. Every session but the coordinator runs on
 Sonnet (Sebas, 9-12-2026).

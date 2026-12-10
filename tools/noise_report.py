@@ -2,9 +2,9 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.1.5
+Version:     0.1.6
 Created:     29-11-2026
-Modified:    09-12-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -429,6 +429,48 @@ MEMORY_ROUTINES = {
 	"ClearLevelRAM": "a clear: zeroes the first byte at 509A and copies each byte onto the next (an LDIR)",
 }
 
+# The block copies: {routine: the listing's LDIR, LDIRW and LDDRW of its lines}. A line that is one copy and nothing
+# else, ngp_writeN(A, ngp_readN(B)), is the CPU's block copy of whatever is there. A routine with more such lines than
+# it has block copies, or a name the C has no function of, is an error.
+BLOCK_COPIES = {
+	"ApplyPalettes": "23E1B4", "ApplyWindow": "23E876", "ClearBackground": "23C472", "ClearScrollMap": "23C4AE",
+	"Comm_Init": "23C5E2", "CopyNumTiles": "23EE56", "CopyReqTiles": "3C93AB 3C93C2",
+	"CopyScr1Buf": "3C93F1", "CopyScr2Buf": "3C93F1", "CopySprToVDP": "23C008 23C024 23C03A",
+	"CopySprites": "23C1F1 23C1F5", "CopyTileBlk": "23ED39", "DemoKeys_Init": "23C43C", "DoRingAnimation": "39E725",
+	"EntryPoint": "20006E 200081", "LoadFontTiles": "23ED81", "LoadLevelTiles": "2918B4", "LoadPause_Box": "23BD3A",
+	"LoadPause_Duel": "23BBDF 23BC21", "MergeTop5Act": "23F21F", "Obj4E_TurnReel": "3D0D73 3D0D8F 3D0DCA 3D0DE6 3D0E21",
+	"PickTop5Times": "23F22A 23F232 23F23A 23F242 23F24A", "ReadConfigData": "2376BC", "SRWorkRefresh": "23B7F5",
+	"SRWrite_CfgData": "23B80A", "SSTube_CopyTile": "3C9581 3C95C8", "SaveConfigData": "23BADD 23BAE3",
+	"SaveTop5Time": "23BA2D 23BA45", "SetScrlBands": "3E8558", "r10_LinkRecv": "23F177",
+}
+COPY_LINE_RE = re.compile(r"^\s*ngp_write(8|16|32)\([^;]+?, (ngp_read\1\(.+\))\);$")
+# The flash chip's own port: {routine: the addresses it reaches the chip by (a name of the C, or a name plus a
+# number)}. The command writes (AAh at 5555h, 55h at 2AAAh of the chip), the byte or the block being written and its
+# status: the hardware at an address the code works out, as the chip is one of two.
+FLASH_ROUTINES = {
+	"FlashWriteData": ("chip_base", "source"),          # 3F1F79-3F1FBE
+	"FlashWriteByte": ("chip_base", "dest"),            # 3F1FBF-3F1FEB
+	"FlashEraseBlk": ("chip_base", "block_addr"),       # 3F2195-3F21F6
+	"Bios_GetFlashID": ("chip_base",),                  # FF30F8
+	"Bios_FlashReset": ("chip_base",),                  # FF751D
+	"Bios_FlashIDCmd": ("chip_base",),                  # FF7530
+}
+# The routines whose stack stays in the RAM because another routine takes what they push, or because SP is itself
+# what they work on: why. Their accesses at memory_sp are the original's stack.
+STACK_ROUTINES = {
+	"EntryPoint": "sets SP (200048)",
+	"Timer0Int": "pushes XWA and jumps to the timer's callback, which pops it (3A59D4)",
+	"ScrlBands_Int": "a timer's callback: pops what Timer0Int pushed (3E8578)",
+	"PrintNum_Digit": "pushes XDE and XBC and jumps to the digit's drawer (3D7C15-3D7C1D)",
+	"PrintNum_Next": "where the drawers go on: pops XBC and XDE (3D7C36-3D7C39)",
+	"SSTube_LdTiles1": "pushes XIX and XWA and goes on into the shared copy (3C9535)",
+	"SSTube_LdTiles2": "pushes XIX and XWA and goes on into the shared copy (3C950D)",
+	"SSTube_CopyTile": "the shared copy: pops them (3C955A)",
+	"Bios_PowerInt": "compares SP with its bounds (FF18A1)",
+	"Bios_SysCallInt": "pushes the return it takes the system call by (FF2772)",
+	"Bios_IdFlash": "pushes and goes on into Bios_IdFlash2B (FF309C)",
+	"Bios_IdFlash2": "pushes and goes on into Bios_IdFlash2B (FF3097)",
+}
 REGISTER = r"(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz|sp)|sr_rest|f_alt_rest|memory_sp)"
 # (each routine was read in the C, and in the listing or the BIOS's disassembly; a name right after . or -> is a field's; p_ is a pointer to a result, saved_ what the stack keeps of a register)
 OWN = r"(?<![\w.>])(?:p_|saved_)*"
@@ -461,7 +503,8 @@ LINE_KINDS = {
 }
 # what the original's own doing leaves in the C, by the strict measure, and by the core's (its FAITHFUL, the registers
 # kept as globals and what its clean_measure leaves out); and the kinds the core's looks for on a line
-FAITHFUL_KINDS = {"wide_access", "context_registers", "partial_in_place", "memory_routines"}
+FAITHFUL_KINDS = {"wide_access", "context_registers", "partial_in_place", "memory_routines", "block_copies",
+                  "flash_port", "handed_stacks"}
 CORE_FAITHFUL = FAITHFUL_KINDS | {"scratch_registers", "state_registers"}
 CORE_KINDS = CORE_FAITHFUL | {"goto", "unk_names", "unk_fields", "rom_names", "rom_reads", "data_reads", "invalid_jump",
                               "control_variables", "bus_access", "mixed_partial_writes", "copy_backs"}
@@ -588,6 +631,12 @@ def header_names(src_dir):
 	return shared, hardware
 
 
+def copy_line(line):
+	"""True where the line is one copy and nothing else: a write of what one read of the same width gives."""
+	match = COPY_LINE_RE.match(line)
+	return match is not None and closing(match.group(2), match.group(2).index("(")) == len(match.group(2)) - 1
+
+
 def line_leftovers(lines, index, name, own, shared, hardware):
 	"""The kinds of leftover on lines[index], a line of the function 'name': the faithful ones too (FAITHFUL_KINDS)."""
 	line = lines[index]
@@ -602,12 +651,22 @@ def line_leftovers(lines, index, name, own, shared, hardware):
 			kinds.add("scratch_registers")
 		if found == together:
 			kinds.discard("register_names")
+	copied = name in BLOCK_COPIES and copy_line(line)
 	for match in BUS_RE.finditer(line):
 		address = first_argument(line, match.end()).strip()
 		if address in hardware:
 			continue
 		worked_out = re.fullmatch(r"\w+", address) is None or not re.match(r"[0-9A-Z]", address)
-		kinds.add("memory_routines" if name in MEMORY_ROUTINES and worked_out else "bus_access")
+		if name in MEMORY_ROUTINES and worked_out:
+			kinds.add("memory_routines")
+		elif copied:
+			kinds.add("block_copies")
+		elif name in FLASH_ROUTINES and re.fullmatch(rf"(?:{'|'.join(FLASH_ROUTINES[name])})(?: \+ \w+)?", address):
+			kinds.add("flash_port")
+		elif name in STACK_ROUTINES and re.fullmatch(r"memory_sp(?: [+-] \w+)*", address):
+			kinds.add("handed_stacks")
+		else:
+			kinds.add("bus_access")
 	if PARTIAL_ANY_RE.search(line) and not WRITTEN_BACK_RE.match(line):
 		kinds.add("partial_in_place" if in_place(line) else "mixed_partial_writes")
 	if WRITTEN_BACK_RE.match(line):
@@ -646,11 +705,11 @@ def clean_measure(src_dir):
 	function's own made of a register, a flag or an address leaves the function out, and so do hidden lines); on_line:
 	a Counter of the lines that have each kind; only, strict_only: of those where it is the only one that keeps the
 	line from being faithful, or strict; left: {the kinds that keep a line from being faithful: how many lines}; known:
-	whether both lists of hidden lines are there (the strict ones need them); missing: the MEMORY_ROUTINES the C has no
+	whether both lists of hidden lines are there (the strict ones need them); missing: the listed routines the C has no
 	function of."""
 	shared, hardware = header_names(src_dir)
 	hidden = hidden_lines(src_dir)
-	found = Counter()
+	found, copies = Counter(), Counter()
 	on_line, only, strict_only, left_kinds, names = Counter(), Counter(), Counter(), Counter(), set()
 	for path in sorted(src_dir.glob("*.c")):
 		text = path.read_text(encoding="ascii", errors="replace").splitlines()
@@ -663,6 +722,7 @@ def clean_measure(src_dir):
 				if line.strip() in ("", "{", "}") or line.startswith(("/*", "   ", " *")):
 					continue
 				total += 1
+				copies[name] += name in BLOCK_COPIES and copy_line(line)
 				kinds = line_leftovers(text, index, name, own, shared, hardware)
 				left, strict_left = (kinds & CORE_KINDS) - CORE_FAITHFUL, kinds - FAITHFUL_KINDS
 				clean += not kinds & CORE_KINDS
@@ -685,7 +745,10 @@ def clean_measure(src_dir):
 			found["clean_lines"] += clean
 			found["faithful_lines"] += faithful
 			found["strict_lines"] += max(strict - apart, 0)
-	missing = sorted(set(MEMORY_ROUTINES) - names) if (src_dir / "program.h").exists() else []
+	listed = set(MEMORY_ROUTINES) | set(BLOCK_COPIES) | set(FLASH_ROUTINES) | set(STACK_ROUTINES)
+	missing = sorted(listed - names) if (src_dir / "program.h").exists() else []
+	missing += [f"copy lines past the block copies of {name}" for name, count in sorted(copies.items())
+	            if count > len(BLOCK_COPIES.get(name, "").split())]
 	return {**{key: found[key] for key in (
 		"functions", "lines", "clean_functions", "clean_lines", "faithful_functions", "faithful_lines",
 		"strict_functions", "strict_lines")}, "on_line": on_line, "only": only, "strict_only": strict_only,
@@ -816,7 +879,7 @@ def main():
 		known = measure["known"] or not key.startswith("strict")
 		counts[key] = measure[key] * 1000 // max(total, 1) if known else None
 	if measure["missing"]:
-		sys.exit(f"MEMORY_ROUTINES: {args.src} has no function {', '.join(measure['missing'])}")
+		sys.exit(f"the meter's lists of routines: {args.src} has no function {', '.join(measure['missing'])}")
 
 	if args.save:
 		for key in ("split_stores", "whole_bits"):

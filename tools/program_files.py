@@ -2,9 +2,9 @@
 Name:        program_files.py
 Description: the decompiled C's files by theme: which file of build/decompiled/ each of the program's functions goes
              to (the objects' engine, the player, each zone's objects, the bosses, the menus and screens, the sound...)
-Version:     0.1.0
+Version:     0.1.1
 Created:     02-12-2026
-Modified:    02-12-2026
+Modified:    10-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -58,10 +58,11 @@ THEMES = [
 	("link", "the link cable: sending and receiving, the connection's screens, two consoles' best times merged",
 	 ["Comm_", "LinkDisconError", "SerialComm", "Serial_", "r10_", "r13_Link", "r19_Link", "MergeTop5Act",
 	  "PickTop5", "SkipTop5Dup", "r13_Conn_", "r2C_", "ShowLnkDiscnScr", "r13_Son", "Game_InitLink",
-	  "Game_SyncLink", "ClrDuelLinkFlag"], []),
+	  "Game_SyncLink", "ClrDuelLinkFlag",
+	  "LinkUnusedNop"], []),
 	("sound", "the sound: the Z80's driver and its command queue, the sound groups, the music of each level",
 	 ["PlaySound", "PlayLevelBGM", "plbgm_", "PlayInvincMusic", "RestoreBGM", "AllowBGMRestore", "DrownJingle",
-	  "DoDrownJingle", "CheckBGMRestart", "nullsub_3"],
+	  "DoDrownJingle", "CheckBGMRestart", "IntReturnDAC"],
 	 [(0x3F1800, 0x3F1F00)]),
 	("sprites", "the sprites: the sprite list sent to the video chip each frame, and the objects' sprites and frames",
 	 ["AddSprObj", "AddSpriteObject", "AddObjectSprA", "AddPlrSprObjXIZ", "AddPlayerSprObj", "DoSpriteAnimat",
@@ -92,7 +93,8 @@ THEMES = [
 	("objects", "the objects' engine: the object list, the level's objects, generic states, boxes and collisions",
 	 ["Obj_", "Coll_", "ChkBoxOverlap", "CheckCollision", "ChkHitBoxList", "GetHitBoxCoords", "WriteHitboxData",
 	  "PlrHitboxCheck", "IsOnScreen", "ChkObjInView", "ConvertToScrPos", "ChkPosOffScrn", "GetOffScrDist",
-	  "OffScrKillTree", "SetObjScrX", "StateDoNothing", "InitPtsSprite", "ShowPtsSprite", "DeactAndKillObj"],
+	  "OffScrKillTree", "SetObjScrX", "StateDoNothing", "InitPtsSprite", "ShowPtsSprite", "DeactAndKillObj",
+	  "BadnikFree"],
 	 [(0x237706, 0x237900), (0x39F036, 0x39F800)]),
 	# ---- the player ----
 	("player", "the player's states: walking, rolling, jumping, the spin dash, corkscrews, paths and skid dust",
@@ -101,7 +103,8 @@ THEMES = [
 	 [(0x3993CE, 0x39B4C8)]),
 	("player_status", "the player's frame: rings, lives and death, springs, power-ups, what objects do to it",
 	 ["Death_", "PowerUp_", "DoSpring", "ScatterRings", "LostRing", "RingSparkle", "TileRingSparkle",
-	  "WaterSplash"],
+	  "WaterSplash",
+	  "DrownJingle_Del", "PlrNop1", "PlrNop2", "Plr_BlinkCnt", "Plr_CSPlane2Pos", "Plr_CtrlLockCnt"],
 	 [(0x39C1C6, 0x39D849)]),
 	("player_collision", "the player's and objects' collision with the level: sensors, tile angles, push boxes",
 	 ["BGCollChk", "AirColl", "ChkPushHb", "ClrPushHbList", "PushPlrOutOfBox", "ChkFloorSens", "CalcPlrMoveSpd",
@@ -121,7 +124,8 @@ THEMES = [
 	 ["Game_", "CalcClearTime", "DoActClear", "SetClearPose", "GetLevelTime", "CheckTimeOver", "EndActClear",
 	  "GetClearTime", "GetLampPostID", "ActivateLmpPost", "ResetGameCntrs", "ClearScore", "ResetLifeCntr",
 	  "GetContinues", "UseContinue", "AddContinue", "AddScore", "GetScore", "ResetLvlCntrs", "MakeScreenWhite",
-	  "GetDifficltMode", "Get_byte_67D3", "Set_byte_67D3", "ClrLvlTimer"],
+	  "GetDifficltMode", "GetLvlProgress", "SetLvlProgress", "ClrLvlTimer",
+	  "LvlInit_None"],
 	 [(0x39DF2C, 0x39F036)]),
 	("pause", "the pause menus of the story, the duel and the special stage",
 	 ["PauseEnable_", "PauseMenu_", "ShowPause_", "LoadPause_", "UnpauseGame", "CheckPauseBtn", "PModeDuel_",
@@ -188,7 +192,8 @@ THEMES = [
 	# ---- the screens and menus ----
 	("title", "the title screen and its animation, the title menu and the press start prompt",
 	 ["Title", "ts_", "ShowPressA_Text", "SwitchToTitle", "DoTitleLogoWait", "LoadTitle", "ShowTitleAnim",
-	  "ChkCanContinue"], []),
+	  "ChkCanContinue",
+	  "SetUnreadFlag"], []),
 	("title_cards", "the acts' title cards, and the act clear: its screen for each game mode and its tally",
 	 ["TCard", "TitleCard_", "ShowTitleCard", "LoadTitleCard", "LoadTCard_PTS", "GetTCardTileMap", "TallySnd_",
 	  "ActClr_", "StartActClear", "Need50_"], []),
@@ -197,17 +202,20 @@ THEMES = [
 	("debug", "the debug menu, its level select and options, the direct menu and the hit boxes drawn",
 	 ["dbm_", "DbgOpt_", "DbgScr_", "Opt_", "GetDbg_", "DrawAtkBox", "DrawBodyBox", "DrawHitBoxes", "ShowDbgMenu",
 	  "LoadDebugMenu", "DebugMenu", "ShowLvlSelMenu", "ShowDebugOption", "ShowDirectMenu", "DrawSSSelMenu",
-	  "SwapPalRedBlue"], []),
+	  "SwapPalRedBlue",
+	  "DbgPalRot"], []),
 	("rooms", "the rooms: the managers that run the menus and screens, the room select, the act menus",
 	 ["r01_", "r02_", "r04_", "r05_", "r08_", "r09_", "r0A_", "r0B_", "r0D_", "r0E_", "r11_", "r12_", "r17_", "r18_",
 	  "r1B_", "r1C_", "r1E_", "r1F_", "r20_", "r21_", "r22_", "r23_", "r24_", "r25_", "r26_", "r27_", "r28_",
 	  "r29_", "r2A_", "r2B_", "RoomMenu_", "DoRoomJump", "ShowGoToRoom", "GoRoom_", "DoRoomSelection", "ActMenu",
-	  "TrialRoom_", "TrialShortcut", "RunScreens", "DoDelayedBGM"], []),
+	  "TrialRoom_", "TrialShortcut", "RunScreens", "DoDelayedBGM",
+	  "RoomSkipEmpty", "StartScreenSig"], []),
 	("time_trial", "the time trial: the act select, the act's details and ranks, the act cleared and the shortcut",
 	 ["ActSel_", "r06_", "r07_", "TimeTr_", "TrZoneTxt_", "TrClr_", "TrlShct_", "ShowRankText", "GetLastTrialAct"],
 	 []),
 	("best_times", "the best times and the top 5 screens, their rank marks, and the top 5 sent over the link",
-	 ["r0C_", "r0F_", "GoalMark", "BestMark", "StepRankMarkAni", "Top5Mark", "StepTop5MarkAni", "Top5Upd_"], []),
+	 ["r0C_", "r0F_", "GoalMark", "BestMark", "StepRankMarkAni", "Top5Mark", "StepTop5MarkAni", "Top5Upd_",
+	  "Top5_KeepRanks"], []),
 	("name_entry", "the name entry of the time trial's records", ["NameEnt_"], []),
 	("duel", "the duel mode: its act select, the ring duel, the duel's start and results, the rival",
 	 ["r03_", "r19_", "RngDuel_", "InitDuel_", "Game_Duel", "ChkDuelRings", "GetDuelRingGoal", "GetDuelResult",
@@ -222,7 +230,8 @@ THEMES = [
 	("sound_test", "the sound test", ["SndTest_", "ShowSoundTest", "SoundTest_Main", "SndTst_"], []),
 	("endings", "the endings, the credits, the all clear screen and the scene before Chaotic Space",
 	 ["BadEnd", "GoodEnd", "End1_", "End2_", "EndPic_", "Credits_", "DoCredits", "GetMore_", "DoBadEnding",
-	  "DoGoodEnding", "AllClear_", "CSIntro_"], []),
+	  "DoGoodEnding", "AllClear_", "CSIntro_",
+	  "CSIntroCftNop", "CSIntroNop", "CreditsPostNop", "CreditsPreNop", "EndPicsNop", "GetMoreNop"], []),
 ]
 
 
