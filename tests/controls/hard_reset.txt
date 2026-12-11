@@ -1,0 +1,17 @@
+# From a console set up and off (--nvram build/setup.nv): START, act 1-1 (neo_south_island.txt's A at 1400 and 1500).
+# A, B and Option held together (2000-2010) restart the game (CheckGameReset, from the global object's routine, every
+# frame they are held): the SP set back to where the entry left it and the program from EntryPoint again, with no BIOS
+# logo: SEGA (2100), the ring and the title (2700), PRESS "A" BUTTON (2800); A at 2900 and 3000 start act 1-1 again,
+# and the A at 3200 is a jump
+1400 press a
+1500 press a
+2000 hold a
+2000 hold b
+2000 hold option
+2010 release a
+2010 release b
+2010 release option
+2900 press a
+3000 press a
+3200 press a
+3400 end

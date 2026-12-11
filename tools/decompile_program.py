@@ -2,7 +2,7 @@
 Name:        decompile_program.py
 Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, through arcade-decomp's decompiler
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
-Version:     0.14.0
+Version:     0.15.0
 Created:     29-11-2026
 Modified:    10-12-2026
 Author:      Sebastian Toyos
@@ -302,6 +302,10 @@ POKED_LOW = {0x499C: 0x23AFBB}
 # LD XSP,(dword_4016): an object's routine ends (KillObject's way out), its JRL to MainLoop_Cont, the object
 # loop's call's return address: a return from that call (Effect("object_end"))
 OBJECT_ENDS = (0x23780E,)
+# LD XSP,(StartStackPtr): CheckGameReset's way out (A + B + Option held), its JRL to EntryPoint: the SP set back to where
+# the entry left it, and the program from the entry again (Effect("restart")). It hands the entry no register: of the
+# ones the entry takes, XBC3 it only writes, and XHL3 is settled (SETTLED's 200040)
+RESTARTS = (0x200219,)
 # XWA, XBC, XDE, XHL of bank 0, XIX, XIY (the lift's numbers)
 SCRATCH_REGISTERS = (0, 1, 2, 3, 16, 17)
 # the objects' record, its own variables (the places each kind of object uses its own way: from 38h on, and the
@@ -1391,7 +1395,7 @@ def build_functions(program, banks, waits):
 	                            system_calls=program.system_calls, object_ends=OBJECT_ENDS,
 	                            system_call_code=program.system_call_code, pushed_returns=program.pushed_returns,
 	                            code_copies=CODE_COPIES, host_functions=POWER_OFF, stops=POWER_STOPS,
-	                            copied_handlers=COPIED_HANDLERS,
+	                            copied_handlers=COPIED_HANDLERS, restarts=RESTARTS,
 	                            operand_labels=operand_labels(ROOT / "build" / "asm" / "Main.lst", ROOT / "symbols.txt")[0]
 	                            if DATA_MARKS else None)
 	print(f"vectors:   {len(program.pushed_returns)} RETs into a pushed vector: " + ", ".join(
@@ -1727,7 +1731,7 @@ def analysis_key(args, program):
 	             slots_unwritable, split_slots, hands_stack_over, analyse, code_table, access_widths):
 		add(part.__name__, inspect.getsource(part).encode())
 	add("constants", repr((OBJECT_CALL, sorted(REDIRECTS.items()), CODE_COPIES, sorted(POWER_OFF.items()),
-	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, SCRATCH_REGISTERS,
+	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, RESTARTS, SCRATCH_REGISTERS,
 	                       sorted(COPIED_HANDLERS.items()), SYSTEM_CALL, SYSTEM_CALL_JUMP, sorted(HANDLED),
 	                       sorted(DEBUG_SWIS), RAM_VECTORS, SYSTEM_CALL_POINTER, TABLE_WRITES)).encode())
 	add("targets", repr((sorted(program.object_routines), sorted(program.poked_routines),
@@ -2369,7 +2373,7 @@ def main():
 	# family, after DoSpriteAnimat; and WriteSRAMOnce pops the XIZ it pushed in another block)
 	core_pointers.KEEPS_CYCLES = True
 	# (KillObjectTree never comes back: its object ends in KilledObjState; ContSel_Leave's way into it keeps XIZ)
-	core_pointers.ENDING_EFFECTS = ("object_end",)
+	core_pointers.ENDING_EFFECTS = ("object_end", "restart")
 	# (a constant record's address the cleaning keeps in a register, and a link read where it is used, are pointers
 	# still: LD XIY,PlayerObject; SUB XIY,XIY; LD IY,(XIZ+8))
 	core_pointers.WIDENED_BASES = True
@@ -2592,6 +2596,24 @@ def write_c(program, args, out):
 	starts = object_starts(program, flow)
 	emit.use_objects(OBJECT, lift.XIZ, 0, starts, SPAWNERS)
 	from v60 import ir
+	# (the restarts: each one's block goes on to the entry, its tail call, which only they make; the C has
+	# ngp_restart() there, and no call of the entry)
+	from decompiler import handed_back
+	emit.RESTART_ENTRIES = handed_back.UNWRITTEN_TAIL_CALLS = frozenset({program.hand_over})
+	ends = {}
+	for function in built.values():
+		for block in function.blocks.values():
+			restart = any(isinstance(statement, ir.Effect) and statement.name == "restart" for statement in block.statements)
+			to_entry = isinstance(block.end, ir.TailCall) and block.end.target == program.hand_over
+			called = any(isinstance(statement, ir.Call) and statement.target == program.hand_over
+			             for statement in block.statements)
+			if restart != to_entry or called:
+				raise SystemExit(f"{function.name} {block.label!r}: the entry is reached other than by a restart's "
+				                 f"tail call (a restart {restart}, a tail call to it {to_entry}, a call of it {called})")
+			if restart:
+				ends.update((address, function.name) for address in block.addresses if address in RESTARTS)
+	if sorted(ends) != sorted(RESTARTS):
+		raise SystemExit(f"the restarts found are {sorted(ends)}, not RESTARTS {list(RESTARTS)}")
 	for site, register in sorted(NO_KIND_SITES):
 		# (one that is no longer there would say nothing: an instruction there has to write that register, in the
 		# cleaned code, which is what the types are worked out on)
@@ -3147,6 +3169,13 @@ def write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 		entry.append("\tuint32_t " + ", ".join(f"{value_name(value)} = hand_over[{value[1]}]" for value in by_pointer) + ";")
 	arguments = [f"hand_over[{value[1]}]" for value in by_value] + [f"&{value_name(value)}" for value in by_pointer]
 	entry += [f"\t{emitter.context_name(register)} = hand_over[{register}];" for register in SCRATCH_REGISTERS]
+	if RESTARTS:
+		# (the shared registers stay as the program left them, as the CPU's do; the entry's own are the hand-over's
+		# again, which the generation settles as it does the hand-over's: a local the longjmp leaves is never read)
+		entry += ["\t/* the program's restart (ngp_restart) comes back here, and runs the entry again */",
+		          "\tif (setjmp(ngp_restart_point))", "\t{"]
+		entry += [f"\t\t{value_name(value)} = hand_over[{value[1]}];" for value in by_pointer]
+		entry += ["\t}", "\tngp_restart_marked();"]
 	entry += [f"\t{names[start]}({', '.join(arguments)});", "}"]
 	context = ", ".join(emitter.context_name(index) for index in signatures.CONTEXT)
 	parts = [file_header("table.c", "the registers the whole program shares, the code the runtime calls by address "

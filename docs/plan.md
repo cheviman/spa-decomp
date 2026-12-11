@@ -1874,6 +1874,39 @@ for the console's BIOS, not even to extract the assets ("otherwise it looks like
   in state, picture and sound; `spa` on neo_south_island: its state, picture and sound hashes the closing's spa's, the
   picture and the samples the reference's from the hand-over on. The meter did not move (99.3% faithful).
 
+**The closing on a clean checkout, again, done 10-12-2026 (fd2c470).** `build/r25/clean.py`: GitHub cloned into
+`build/r25/clean`, the README's steps, each against the working copy. The listing, `setup.nv`, the C (the same as s18g
+in all 65 files, `facts.txt`'s hashes each side's own), the sound's C, `assets/` (1234 files) and the pieces, CTest 20 of
+20, `spa` built with 0 warnings, the 65 with the clean `ngpref` 65 of 65 the same, the clean reference `ref_62` in all 65.
+The extraction (`extract_assets` and its `--check`, `data_assets --exact`) opened `sonic.ngc` alone, under
+`build/r28/opened.py`. One difference that is no fault: `assets/extracted.txt` keeps the SHA-256 of `asset_names.txt`'s
+raw bytes, and a checkout with `core.autocrlf` has that file CRLF where the working copy's is LF; the file is the same
+but for its line ends. Playing the clean `spa`, Sebas found the next one: A, B and Option together stopped it.
+
+**The program's restart, done 10-12-2026 (s18h, built and run).** A, B and Option held restart the game
+(`CheckGameReset`, called by the global object's routine every frame): `LD XSP,(StartStackPtr)` and a jump to
+`EntryPoint`. The C called `EntryPoint` inside the object's routine, with the stack it was in, and the object loop's
+next call stopped the run ("the object loop's call inside an object's routine"). No scenario held the three.
+- `tests/controls/hard_reset.txt` (the 66th): act 1-1, the three held for ten frames (the game restarts in each), SEGA,
+  the title, act 1-1 again and a jump. Its reference made with `ref_62`'s `ngpref`, into `ref_62`.
+- console-decomp: the lift makes that load `Effect("restart")` and keeps the jump after it as the tail call it is, so
+  the data flow is the one it was (`tlcs900/function.py`'s `restarts`); the writer writes `ngp_restart();` and no call
+  of the entry (`tlcs900/emit.py`'s `RESTART_ENTRIES`). The runtime's `ngp_restart` (ngp/game.h) goes back out of the
+  object loop's call and of every function to the mark the entry sets with `setjmp`, which runs `EntryPoint` again.
+- arcade-decomp: `handed_back.UNWRITTEN_TAIL_CALLS` (empty by default): such a tail call has no line and copies nothing
+  back, and `handed_in` checks that what the entry needs there is in the global variables (the scratch context,
+  `sr_rest`, `memory_sp`). `EntryPoint`'s XHL3 is settled already (`SETTLED`'s 200040) and its XBC3 only written: the
+  restart hands it nothing, and the entry takes `hand_over`'s again.
+- `tools/decompile_program.py`: `RESTARTS = (0x200219,)`, and the check that the entry is reached only by a restart's
+  tail call; `table.c`'s entry has the mark.
+- Checked: the C changed in `CheckGameReset` (system.c) and the entry (table.c) only; the structure test 3117 functions,
+  0 problems; CTest 20 of 20 and build/sdl's; the 66 against `ref_62`: 66 of 66 the same in state, picture and sound;
+  `spa` on `hard_reset` and on neo_south_island: the picture and the sound's samples the reference's from the hand-over
+  on (neo_south_island's state the closing's spa's). The meter did not move (99.3% faithful, nothing went up). The
+  tries before it (`build/r29/*_try2` to `_try5`): a restart that handed XBC3 and XHL3 asked an object's routine for
+  them; one that ended in a return gave three functions of link.c a result too many (`copy_backs` and
+  `partial_writes` 2 up); the two checks of the core above.
+
 
 How it is run: as in the closing, one coordinator alone generates, builds and runs the scenarios, one heavy load at a
 time; the other sessions have their own files and send frozen patches. Every session but the coordinator runs on

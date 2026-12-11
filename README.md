@@ -43,13 +43,13 @@ As of 2026-12-10 (the push to 99%, its second round):
       handlers, their levels' registers and the system call's return) are written in the C by names (`table.c`), and
       the boot's palette is the boot's constants (`ngp/bios.h`), which `ngpref --boot` checks against the BIOS's dump.
       The developer's tools that run the original code still need it ("Building and running")
-- [x] The scenarios (`tests/controls`, 65): the attract, the debug menu, the endings, every zone and act, every
+- [x] The scenarios (`tests/controls`, 66): the attract, the debug menu, the endings, every zone and act, every
       act's star posts and one object of each kind in each act (`tools/object_scenarios.py`), every boss beaten and
       its act ended, the special stage from an act's ring, the rooms (a time trial to its signpost and the ranking,
       duel, puzzle, options), the true ending by play to its credits, the pause menus, the level select, a name
-      entered, two whole special stages: 39108 of the listing's 49979 instructions run (78.25%,
-      `tools/scenario_coverage.py`). What never runs (mostly the link's screens) is in `tests/coverage/groups.txt`, by
-      how the game gets to it. The comments of four of them say more than they do (`docs/plan.md`)
+      entered, two whole special stages, the game restarted with A, B and Option: 39108 of the listing's 49979
+      instructions run in the first 65 (78.25%, `tools/scenario_coverage.py`). What never runs (mostly the link's
+      screens) is in `tests/coverage/groups.txt`, by how the game gets to it. The comments of four of them say more than they do (`docs/plan.md`)
 - [x] The TLCS-900/H decoder (console-decomp's `tlcs900/disassembler.py`): MAME's text and length at every offset of
       the cartridge, of the BIOS and of an image of every opcode, with each instruction's operands and flow
 - [x] Every byte of the cartridge a line of the disassembly (`tools/listing_map.py`): `symbols.txt` (functions,
@@ -100,7 +100,7 @@ As of 2026-12-10 (the push to 99%, its second round):
       0 gotos. Every target and register bank comes from the code and its data, with no recorded run
       (`tools/static_targets.py`; what is not proved is in `docs/notes-rom.md`). Run from the hand-over on the
       runtime's board with the decompiled sound (`ngpref_decompiled`), it has the same state (but the CPU's registers and
-      the stack, which the C keeps in its variables), picture and sound as `ngpref` in every frame of the 65 scenarios
+      the stack, which the C keeps in its variables), picture and sound as `ngpref` in every frame of the 66 scenarios
       (10-12-2026, `tools/run_scenarios.py`; `setup` up to the frame before its console goes off).
       **Both sides share the sound's timing model**, so it is checked apart, against MAME's own timing (`docs/plan.md`,
       "The sound's timing model"). Each generation also checks, on many values (not a proof), that each call is given
@@ -319,7 +319,7 @@ place of the same kind. Its reader may then read another length, a list with no 
 tools cannot see all of that. A reader that goes past its piece into the next one is not stopped. One that reaches a
 place where there is no piece reads 0 there, and the run counts it among its reads with no data.
 
-**`--exact`** asks for every byte to be your dump's, and refuses any edit. The stages, the tests and the 65 scenarios
+**`--exact`** asks for every byte to be your dump's, and refuses any edit. The stages, the tests and the scenarios
 always use pieces built with it: a run with edits proves nothing against the reference. `--check` works as `--exact`,
 and also asks `edits.txt` to say "no edits".
 
