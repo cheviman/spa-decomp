@@ -307,10 +307,11 @@ OBJECT_ENDS = (0x23780E,)
 # the entry left it, and the program from the entry again (Effect("restart")). It hands the entry no register: of the
 # ones the entry takes, XBC3 it only writes, and XHL3 is settled (SETTLED's 200040)
 RESTARTS = (0x200219,)
-# XWA, XBC, XDE of bank 0, XIX, XIY (the lift's numbers). XHL is out since the typed C's batch 1 (14-12-2026): no
-# routine reads what the one before it left in it but the handlers that save it (SETTLED), so it is a register like
-# the rest in every function, its parameters, results and locals the data flow's
-SCRATCH_REGISTERS = (2, 17)
+# No scratch registers (14-12-2026): XWA, XBC, XDE, XHL, XIX and XIY are out. What one routine reads of what the
+# one before it left in them is a handler's save (SETTLED), a path the game never takes (unread, SETTLED) or a named
+# handoff (LEFT_BEHIND, LEFT_OWN_RECORD), so they are registers like the rest in every function, their parameters,
+# results and locals the data flow's
+SCRATCH_REGISTERS = ()
 # the objects' record, its own variables (the places each kind of object uses its own way: from 38h on, and the
 # word at 18h), and the routines that make objects: the new one's routine in XWA, its record back in XIY
 OBJECT = "Object"
@@ -341,8 +342,17 @@ BANK_REGISTERS = (lift.XIX,)
 # leaves the value (its function, its address) and the routine that takes it.
 # 3E6E3D (Credits_CongIn) gives SetCameraMove the IX it finds as the plane's X speed: the low word of Plane2_PosX's
 # address, which ResetAllCamMove's LD XIX (29111C) left in the global object's frame before it, a slip of the original
-LEFT_IX = 40
-LEFT_BEHIND = ((LEFT_IX, "left_ix", lift.XIX, 16, (0x29110F, 0x29111C), 0x3E6E3D),)
+# 3E6BEA and 3E6DA7 (Credits_SlideIn, which Credits_WinOn goes on into, and Credits_SlidOut) give SetCameraMove the
+# IY they find as the plane's Y speed: 4EF8h, the end of PalObj_Sprite, which RefreshPalettes' INC 8,IY (23E1D8) left
+# in the global object's frame before them, the same slip
+LEFT_IX, LEFT_IY = 40, 41
+LEFT_BEHIND = ((LEFT_IX, "left_ix", lift.XIX, 16, (0x29110F, 0x29111C), (0x3E6E3D,)),
+               (LEFT_IY, "left_iy", lift.XIY, 16, (0x23E1BA, 0x23E1D8), (0x3E6BEA, 0x3E6DA7)))
+# the register's value where a routine starts is its own object's record: what the object that made it got back from
+# AddObjToGblList and did not change, and the new one runs right after its maker. The special stage's signs
+# (DoSSCheckpoint, SSClrMsg1_Init, SSClrMsg2_Show) set their priority through it (LD (XIY+14h),18h), where XIZ was
+# meant. No variable: the routine starts with the register set from XIZ
+LEFT_OWN_RECORD = ((lift.XIY, (0x3D43B0, 0x3D449E, 0x3D451D)),)
 # the registers that point at nothing known where an instruction writes them, whatever their value's kind
 # (pointers.NO_KIND), in the code as write_c has cleaned it. InitializeRNG hands the BIOS's clock (VECT_RTCGET) the
 # running object's bytes from 1Eh on as its buffer and reads its minutes and seconds back from there: those are the
@@ -1715,7 +1725,15 @@ def left_behind(built):
 	def part(register, bits):
 		return ir.op("zext", (ir.op("trunc", (ir.Reg(register),), bits),), 32)
 
-	for place, name, register, bits, (function, instruction), reader in LEFT_BEHIND:
+	def take(register, value, reader):
+		taken = ir.SetReg(register, value)
+		taken.origin = reader
+		built[reader].blocks[reader].statements.insert(0, taken)
+
+	for register, readers in LEFT_OWN_RECORD:
+		for reader in readers:
+			take(register, ir.Reg(lift.XIZ), reader)
+	for place, name, register, bits, (function, instruction), readers in LEFT_BEHIND:
 		found = [(block, position) for block in built[function].blocks.values()
 		         for position, statement in enumerate(block.statements)
 		         if isinstance(statement, ir.SetReg) and statement.index == register
@@ -1727,9 +1745,8 @@ def left_behind(built):
 		kept.origin = instruction
 		block.statements.insert(position + 1, kept)
 		rest = ir.op("and", (ir.Reg(register), ir.Const(0xFFFFFFFF & ~((1 << bits) - 1), 32)), 32)
-		taken = ir.SetReg(register, ir.op("or", (rest, part(place, bits)), 32))
-		taken.origin = reader
-		built[reader].blocks[reader].statements.insert(0, taken)
+		for reader in readers:
+			take(register, ir.op("or", (rest, part(place, bits)), 32), reader)
 
 
 def analyse(program, built, builder=None):
@@ -1846,7 +1863,8 @@ def analysis_key(args, program):
 	add("constants", repr((OBJECT_CALL, sorted(REDIRECTS.items()), CODE_COPIES, sorted(POWER_OFF.items()),
 	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, RESTARTS, SCRATCH_REGISTERS,
 	                       sorted(COPIED_HANDLERS.items()), SYSTEM_CALL, SYSTEM_CALL_JUMP, sorted(HANDLED),
-	                       sorted(DEBUG_SWIS), RAM_VECTORS, SYSTEM_CALL_POINTER, TABLE_WRITES, BANK_REGISTERS, LEFT_BEHIND)).encode())
+	                       sorted(DEBUG_SWIS), RAM_VECTORS, SYSTEM_CALL_POINTER, TABLE_WRITES, BANK_REGISTERS, LEFT_BEHIND,
+	                       LEFT_OWN_RECORD)).encode())
 	add("targets", repr((sorted(program.object_routines), sorted(program.poked_routines),
 	                     sorted((jump, sorted(targets)) for jump, targets in program.computed.items()))).encode())
 	for path in (Path(find_rom(args.rom)), Path(recompile.find_bios(args.rom)),
@@ -2632,6 +2650,18 @@ SETTLED = {
 	# XIX out of the scratch context (batch 4): the flash's routines' PUSH XIX to the stack in memory, for the power
 	# button's handler, as XHL's above
 	(0xFF3097, 16): 0xFFFFFFFF, (0xFF309C, 16): 0xFFFFFFFF,
+	# XDE out of the scratch context (batch 6): AirCollFloor's entry E, the angle its floor sensors are given,
+	# goes through ChkPushHbTop unchanged where no hitbox pushes; a sensor whose distance is not 0 has set E
+	# (the hitbox's 0, or the tile's angle), and only such a sensor's E is stored in the object's angle
+	(0x39BC22, 2): 0x000000FF,
+	# TCard_Text, TrClr_Load, Need50_Slide: LoadFontTiles' first tile (DE) is the next free one CopyPalTileSet
+	# leaves. The routine's own DE at its start would get there only through a set with no tiles, and the three
+	# sets (TCard_SonicPTS, TCard_TailsPTS, Need50_Set) have tiles
+	(0x3CE62C, 2): 0x0000FFFF, (0x3D7AAA, 2): 0x0000FFFF, (0x3DE1E1, 2): 0x0000FFFF,
+	# XIY out: SaveTop5Time (23B9E8) takes GetTop5Addr's XIY, the save's block, which GetTop5Addr leaves as it was
+	# only where GetSRAMAddress finds no save block; the game makes the two blocks at its start, so the entry's XIY
+	# (Game_AfterAct's and LvlCS_SaveEnd's, what the routine before them left) is never read
+	(0x23B9E8, 17): 0xFFFFFFFF,
 }
 
 
@@ -2851,10 +2881,12 @@ def write_c(program, args, out):
 		after, begin = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
 		expressions.tidy(function, flow, after, whole)
 		results_of_calls = call_results(function, found, flow)
-		if 0 not in SCRATCH_REGISTERS:
-			# (XWA out of the context: after a call that may write it and does not hand it back, the C's variable keeps
-			# what it held, but the code before the cleaning may find anything there, as handed_in compares it)
-			forget_written(function, results_of_calls, flow, 0)
+		for register in (0, lift.XIY):
+			# (XWA or XIY out of the context: after a call that may write it and does not hand it back, the C's variable
+			# keeps what it held, but the code before the cleaning may find anything there, as handed_in and
+			# sameblocks.py compare it: SetCameraLimits' way into 2910F9 writes IY, so no IY = 0 is known past it)
+			if register not in SCRATCH_REGISTERS:
+				forget_written(function, results_of_calls, flow, register)
 		if expressions.propagate_constants(function, results_of_calls, signatures.CONTEXT) \
 				| expressions.fold_kept_constants(function, results_of_calls, signatures.CONTEXT):
 			after, begin = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
@@ -2864,13 +2896,14 @@ def write_c(program, args, out):
 		if expressions.switch_values(function, flow):
 			after, begin = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
 			expressions.tidy(function, flow, after, whole)
-		# (a function nothing gets to reads registers no caller sets: one taken out of the context is a local there,
-		# known 0, but handed_in compares it with code that has whatever was in it: unknown to the known bits)
+		# (a function nothing gets to, or with an "unread" line, reads registers no caller sets: one taken out of the
+		# context is a local there, known 0, but handed_in compares it with code that has whatever was in it: unknown
+		# to the known bits)
 		unknown = signatures.CONTEXT
-		if entry in dead:
-			taken_out = {0, 1, 2, 3, 16, 17} - set(SCRATCH_REGISTERS)
-			unknown += tuple(value[1] for value in found[entry].zeroed
-			                 if value[0] == "r" and value[1] in taken_out and value[1] not in unknown)
+		taken_out = {0, 1, 2, 3, 16, 17} - set(SCRATCH_REGISTERS)
+		unknown += tuple(value[1] for value in found[entry].zeroed
+		                 if value[0] == "r" and value[1] in taken_out and value[1] not in unknown
+		                 and (entry in dead or value[1] in signatures.UNREAD.get(entry, ())))
 		knownbits.simplify(function, found[entry], unknown, results_of_calls)
 		expressions.simplify_function(function)
 		live_after[entry] = after
@@ -3493,7 +3526,7 @@ def write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 	parts += wrappers.values()
 	parts += ["/* the registers the objects' routines leave to each other (the scratch context): the runtime keeps them",
 	          "   around an interrupt's handler, as its pushes and pops do */",
-	          "uint32_t *const ngp_game_scratch[] = { " + ", ".join(f"&{emitter.context_name(register)}" for register in SCRATCH_REGISTERS) + " };",
+	          "uint32_t *const ngp_game_scratch[] = { " + (", ".join(f"&{emitter.context_name(register)}" for register in SCRATCH_REGISTERS) or "0") + " };",
 	          f"const unsigned ngp_game_scratch_count = {len(SCRATCH_REGISTERS)};", ""]
 	parts += ["/* the code the runtime calls by address: the interrupts' handlers and the objects' routines */",
 	          "const ngp_code_entry ngp_game_code[] =", "{"] + rows + ["};", "",

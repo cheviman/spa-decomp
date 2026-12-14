@@ -480,7 +480,7 @@ BLOCK_COPIES = {
 	"LoadPause_Duel": "23BBDF 23BC21", "MergeTop5Act": "23F21F", "Obj4E_TurnReel": "3D0D73 3D0D8F 3D0DCA 3D0DE6 3D0E21",
 	"PickTop5Times": "23F22A 23F232 23F23A 23F242 23F24A", "ReadConfigData": "2376BC", "SRWorkRefresh": "23B7F5",
 	"SRWrite_CfgData": "23B80A", "SSTube_CopyTile": "3C9581 3C95C8", "SaveConfigData": "23BADD 23BAE3",
-	"SaveTop5Time": "23BA2D 23BA45", "SetScrlBands": "3E8558", "r10_LinkRecv": "23F177",
+	"SaveTop5Time": "23BA2D 23BA45 23BA45", "SetScrlBands": "3E8558", "r10_LinkRecv": "23F177",
 }
 COPY_LINE_RE = re.compile(r"^\s*ngp_write(8|16|32)\([^;]+?, (ngp_read\1\(.+\))\);$")
 # The flash chip's own port: {routine: the addresses it reaches the chip by (a name of the C, or a name plus a

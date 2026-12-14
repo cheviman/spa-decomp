@@ -359,6 +359,27 @@ What went in: the three proofs' diffs (`tools/core`: `needs.py` addresses as 24 
 With every register out, the generation stops on 61 entries of XDE (the player's and Knuckles' states that read E,
 three screens DE's low word) and XIY (the credits' camera, the special stage's): the last step.
 
+### All six out (14-12-2026)
+
+`SCRATCH_REGISTERS = ()`: no register is a global of the C but XIZ (the running object) and the CPU's state. XDE's 23
+entries were all kind 5: the 20 states read E through `AirCollFloor`, whose stored angle is only ever one a floor
+sensor wrote; the three screens' DE would be used only by a tile set with no tiles (`unread` and `SETTLED` lines, and
+an `unread` register no longer taken as a known 0). XIY's: the credits' IY is always 4EF8, what `RefreshPalettes`
+leaves (`LEFT_BEHIND`, `left_iy`); the special stage's three start with XIY the object itself (`LEFT_OWN_RECORD`:
+`xiy = xiz`); `Game_AfterAct` and `LvlCS_SaveEnd` read it only with no save block, which the game always makes
+(`SETTLED`); `handed_back`'s check fixed for `Obj_PutOnFloor` (tools/core). The reference's host no longer sets a
+global XIY (console-decomp). 66 of 66; structure 0 problems, every planted fault found.
+
+| | before batch 1 | all six out |
+|---|---|---|
+| uses of the scratch registers as globals | 37582 | 0 |
+| partial writes | 5738 | 1456 |
+| copy-backs | 1072 | 449 |
+| lines of C | 60367 | 59377 |
+| faithful functions | 830 | 776 (parameters named after a register: the naming round left) |
+| `table.c` wrappers | 1 | 188 |
+| values held in 32 bits (a measure) | 3322 | 8256 (batch 14's) |
+
 ## Past the registers: the TLCS-900 out of the C (14-12-2026)
 
 Sebas (14-12-2026): "tenemos que quitar la dependencia de la arquitectura". The registers are one of four ways the C
