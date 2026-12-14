@@ -279,7 +279,7 @@ scenarios about 7 (781 s of the C's runs, two at a time). The rest is reading.
 | Batch | What | Reading by hand | Days |
 |---|---|---|---|
 | 0. Tools | Into the generator: the handoff list printed with each generation (step 1, from `poc.py --consumed`); `measure_c.py` into `tools/` and its counts into `noise_report.py`; the name lines re-keyed when the webs move (a script that finds each line's new web by its sites, and lists the ones it cannot); `narrow_passes`' check fixed for a register out of the context (it stops on `UpdateLvlMap` with XHL out, see the proof of concept); `handed_back`'s first check skipping the restart's tail call; the `pointer` lines re-keyed with the name lines; `NO_KIND_SITES` given by the instruction, not the register | none | 2 |
-| 1. XHL out of the context | The proof of concept above, made the profile's: `SCRATCH_REGISTERS` without 3, three `SETTLED` lines, `NO_KIND_SITES`' entry gone | the 265 name lines and 17 pointer lines it moves (fewer once batch 0 keeps `PASSES_BY_PART`) | 1 |
+| 1. XHL out of the context | **Done (14-12-2026)**, see below. The proof of concept above, made the profile's: `SCRATCH_REGISTERS` without 3, three `SETTLED` lines, `NO_KIND_SITES`' entry gone | the 265 name lines and 17 pointer lines it moves (fewer once batch 0 keeps `PASSES_BY_PART`) | 1 |
 | 2. XWA out | The object loop's XWA as the parameter `table.c` gives (`r13_LinkSend`, `Boss6_GrabHold`, `DoSSTubeScript`); the two BIOS handlers | 3 functions | 1 |
 | 3. XBC out | `Plr_PathMoving`'s C and `TCard_SlideIn`'s high word: read, then kind 1-5 | 2 | 1 |
 | 4. XIX out | 11 screens' top byte (kind 2: needs the lift's "only an address" fact), `Credits_CongIn` (kind 4), `Bios_PowerInt` (kind 3) | 13 | 2 |
@@ -294,6 +294,50 @@ with each batch). Batches 1 to 6 are independent of each other once batch 0 is i
 order above goes from the fewest entries to read to the most. XIZ, the running object (13483 uses), is not in the
 plan: it is a pointer every object routine takes, a global by design (the standard's "running object" remainder),
 and for the Z80 it is 16 bits once typed as a pointer.
+
+### Batch 1 done (14-12-2026)
+
+XHL is out of `SCRATCH_REGISTERS`; its three saves (`ScrlBands_Int`, `Bios_IdFlash2`, `Bios_IdFlash`, a PUSH XHL to
+the memory stack) are `SETTLED` lines. What it took past the proof of concept:
+
+- **The name and pointer lines, re-keyed** (`tools/apply_rekeyed.py --left-out comment`): 45 lines re-keyed into 43,
+  the rest left in `symbols.txt` and `names.txt` as comments with the reason (`[left out, batch1: ...]`): mostly
+  result lines of functions that now hand the value back as their own, and locals that were joined or inlined. Those
+  comments are what to read again when a later batch moves the same webs.
+- **The pointer lines that type a table's address** (13 of them: `DoRoomSelection`, `Boss4_PanelBrk`,
+  `r0F_Top5_Ranks`, ...): with XHL a local, the cleanup put the address into the access that reads it
+  (`ROMBYTE(xhl0)->Value` became `ngp_read8(PAGE_ADD(xix + 7u, xbc0))`), and the line had no set of the register left
+  to type: the bus accesses went from 663 to 684. The core had the answer already, `expressions.KEEP_SITES` (a
+  register set that a pointer line types is not inlined into an address); the generator fills it now from the
+  pointer lines (`pointer_sites`), and the 13 lines are back: 667.
+- **The 51 functions that take XHL as a parameter now**, all of whose lines were faithful but the parameter's name
+  (`xhl0`): named, at the end of `symbols.txt` (`map_size` for CopyTileMap's block, the name `CopyTileMapBlk2` had;
+  `jump_table` for the animation script's; `push_distance`, `data_addr`, `camera`, ...). Most callers of
+  `CopyTileMapBlk` fill in L and H only: the rest of XHL goes through them, untouched, to the caller's caller, which
+  is why they take it at all. `Gbl_FrameLoop`'s is `carried`: what it hands from one call to the next is a different
+  thing for each.
+
+Checks: generation with 0 faults, structure 0 problems, every planted fault found; **66 of 66 scenarios the same in
+state, picture and sound**. The meter, against the C before (the baseline is saved again with this C):
+
+| | before | batch 1 |
+|---|---|---|
+| uses of the scratch registers | 37582 | 34530 |
+| copy-backs | 1072 | 1022 |
+| partial writes | 5738 | 5608 |
+| register names | 6879 | 6775 |
+| faithful functions | 830 | 832 |
+| strict lines | 479 | 480 |
+| bus accesses | 663 | 667 |
+| names made of an address | 1 | 4 (three `call_` wrappers in `table.c` that hand XHL to a slot's routine) |
+| clean functions, per thousand (the older count) | 239 | 228 |
+| values held in 32 bits (a measure) | 3322 | 3947 |
+
+The proofs of batches 2 (XWA), 3 (XBC) and 4 (XIX) were made at the same time, each from the tree before batch 1,
+each 66 of 66; their reports are `build/batch2/report.md`, `build/batch3/report.md` and `build/batch4/report.md`
+(with their diffs). Batch 3 found a bug of the core that gave wrong C (`Boss6_EggBob` indexed a table with 32 bits
+of a register where the original takes 16), seen only by the scenarios. Batch 2 makes `table.c` 304 wrappers while
+XDE is a global: it lands with batch 6 or after it.
 
 ## Past the registers: the TLCS-900 out of the C (14-12-2026)
 

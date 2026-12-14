@@ -306,8 +306,10 @@ OBJECT_ENDS = (0x23780E,)
 # the entry left it, and the program from the entry again (Effect("restart")). It hands the entry no register: of the
 # ones the entry takes, XBC3 it only writes, and XHL3 is settled (SETTLED's 200040)
 RESTARTS = (0x200219,)
-# XWA, XBC, XDE, XHL of bank 0, XIX, XIY (the lift's numbers)
-SCRATCH_REGISTERS = (0, 1, 2, 3, 16, 17)
+# XWA, XBC, XDE of bank 0, XIX, XIY (the lift's numbers). XHL is out since the typed C's batch 1 (14-12-2026): no
+# routine reads what the one before it left in it but the handlers that save it (SETTLED), so it is a register like
+# the rest in every function, its parameters, results and locals the data flow's
+SCRATCH_REGISTERS = (0, 1, 2, 16, 17)
 # the objects' record, its own variables (the places each kind of object uses its own way: from 38h on, and the
 # word at 18h), and the routines that make objects: the new one's routine in XWA, its record back in XIY
 OBJECT = "Object"
@@ -336,8 +338,9 @@ SPAWNERS = {address: (0, lift.XIY) for address in (0x237752, 0x237775, 0x2377A5)
 # clock's, not the object's fields. The cleaned code keeps only 23B22F's LDA XHL,(XIZ+1Eh) (XHL of bank 0, the
 # lift's 3); the SWI pushes XHL and pops it into XHL3, and 23B232's LD XHL3,XHL is gone. Each is given by the
 # instruction alone: the registers it writes are the ones the cleaned code has it write (with XHL out of the scratch
-# context the LDA's value is carried into its use, no register is written there, and there is nothing to mark)
-NO_KIND_SITES = {0x23B22F}
+# context the LDA's value is carried into its use, no register is written there, and there is nothing to mark: the
+# entry went with batch 1, 14-12-2026, and the SWI's XHL3 has a pointer line of its own)
+NO_KIND_SITES = set()
 # what starts the names the listing makes up for its functions and labels (symbols.txt's func and code lines): of
 # their address (sub_23B474, loc_200052, locret_23AE71), or of a number (nullsub_1). They say nothing of the kind of
 # object the code is for, and nor does any other name that is a word and an address (the data's: byte_237842)
@@ -2164,6 +2167,14 @@ def pointer_lines(path=ROOT / "symbols.txt"):
 	        path.read_text(encoding="utf-8").splitlines()) if words[:1] == ["pointer"]]
 
 
+def pointer_sites(lines):
+	"""The (instruction address, register) of every pointer line that types a register as an instruction sets it
+	(expressions.KEEP_SITES: the cleanup keeps those sets)."""
+	registers = {name: index for index, name in lift.NAMES.items()}
+	return {(int(place, 16), registers[words[2]]) for words in lines if len(words) == 4 and words[2] in registers
+	        for place in words[1].split(",") if place != "entry"}
+
+
 # --rekey (main sets it): a batch of the typed C moves the webs, and lines of symbols.txt stop fitting. pointer_hints
 # keeps here what it makes of its own, which write_c writes with the name lines' (variable_names.write_rekeyed)
 REKEY = False
@@ -2494,6 +2505,10 @@ SETTLED = {
 	# only ngp_swi(1) gets to it, at 237692 and 2376A5: a development console's (20001F = FFh, which stops the
 	# generation)
 	(0xFF2772, 12): 0xFF00, (0xFF2772, 13): 0x07FF, (0xFF2772, 15): 0xFFFFFFFF,
+	# XHL out of the scratch context (batch 1): the routines that push it to the stack in memory and pop it back
+	# (ngp_write32(memory_sp, xhl0) in ScrlBands_Int, ngp_write16 in the flash's), for the interrupts that call them;
+	# the stack is the C's own (6B4C-6BFF, which the comparison leaves out), so the push is no read
+	(0x3E8578, 3): 0xFFFFFFFF, (0xFF3097, 3): 0xFFFF, (0xFF309C, 3): 0xFFFF,
 }
 
 
@@ -2676,6 +2691,9 @@ def write_c(program, args, out):
 		if returned is not None and returned[0] == "r" and returned in signature.params:
 			registers.add(returned[1])
 		arguments[entry] = registers
+	# (a register a pointer line types at an instruction stays set there, not inlined into the access it is read in:
+	# out of the context since batch 1, XHL's table addresses would be read as bare addresses, ngp_read8(xix + 7u))
+	expressions.KEEP_SITES = pointer_sites(pointer_lines())
 	whole = set()
 	live_after, live_at_start = {}, {}
 	for entry, function in built.items():

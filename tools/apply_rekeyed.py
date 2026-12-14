@@ -1,7 +1,7 @@
 """
 Name:        apply_rekeyed.py
 Description: puts in names.txt and symbols.txt the lines a generation with decompile_program.py --rekey re-keyed
-Version:     0.2.0
+Version:     0.3.0
 Created:     14-12-2026
 Modified:    14-12-2026
 Author:      Sebastian Toyos
@@ -11,8 +11,9 @@ Each line listed (OUT/rekeyed.txt, by its place in symbols.txt) is replaced by i
 kept on each of them (a line with no new one goes, and its comment stays as a line of its own). names.txt is where
 symbols.txt's name and pointer lines come from (tools/listing_map.py), so it gets the same change, each line found
 there by its words, with its comment there. Every line has to be the old one still, in both: if one is not, neither
-file is written. The lines left out (OUT/names_left_out.txt) are not touched.
-  py tools/apply_rekeyed.py OUT [--symbols symbols.txt] [--names names.txt]
+file is written. The lines left out (OUT/names_left_out.txt) are not touched, or with --left-out comment are made
+comments where they are, with why, so that a batch's generation runs with them and they stay to be read again.
+  py tools/apply_rekeyed.py OUT [--symbols symbols.txt] [--names names.txt] [--left-out keep|comment]
 --names: by default the names.txt beside symbols.txt; - for none (a symbols file of another name needs one of the two).
 """
 import argparse
@@ -41,6 +42,21 @@ def read_rekeyed(path):
 			raise SystemExit(f"{path}:{at}: expected a line's place, '- ' and the line as it was, or '+ ' and a new one")
 	if any(old is None for _, old, _ in found) or len({number for number, _, _ in found}) != len(found):
 		raise SystemExit(f"{path}: a place with no old line, or listed twice")
+	return found
+
+
+def read_left_out(path, out):
+	"""names_left_out.txt as read_rekeyed()'s entries, each line in place of itself as a comment, with why."""
+	found = []
+	for at, text in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+		if not text or text.startswith("#"):
+			continue
+		parts = text.split("\t")
+		where = WHERE.fullmatch(parts[0])
+		if len(parts) != 3 or where is None:
+			raise SystemExit(f"{path}:{at}: expected the line's place, the line and why, separated by tabs")
+		code = parts[1].partition("#")[0].rstrip()
+		found.append((int(where.group(1)), parts[1], [f"# {code}   [left out, {out}: {parts[2]}]"]))
 	return found
 
 
@@ -99,12 +115,19 @@ def main():
 	parser.add_argument("out", help="the folder of a generation with --rekey")
 	parser.add_argument("--symbols", default=str(ROOT / "symbols.txt"), help="the symbols file to change")
 	parser.add_argument("--names", help="the names file to change (default: names.txt beside symbols.txt; -: none)")
+	parser.add_argument("--left-out", choices=("keep", "comment"), default="keep",
+	                    help="the lines left out: as they are, or made comments with why")
 	args = parser.parse_args()
 	symbols = Path(args.symbols)
 	# (a copy under another name is a trial: it must not change the names.txt beside it unasked)
 	if args.names is None and symbols.name != "symbols.txt":
 		parser.error(f"{symbols.name} is not symbols.txt: give --names FILE, or --names - for none")
 	entries = read_rekeyed(Path(args.out) / "rekeyed.txt")
+	if args.left_out == "comment":
+		left = read_left_out(Path(args.out) / "names_left_out.txt", Path(args.out).name)
+		if {number for number, _, _ in left} & {number for number, _, _ in entries}:
+			raise SystemExit("a line is both re-keyed and left out")
+		entries += left
 	text = symbols.read_bytes().decode("utf-8")
 	changed = [(symbols, applied(text, entries, symbols.name))]
 	if args.names != "-":
