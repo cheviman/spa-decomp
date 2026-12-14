@@ -2,9 +2,9 @@
 Name:        variable_names.py
 Description: the names of the decompiled C's parameters, results and local variables: names.txt's lines for them
              (checked, refused where they do not fit), the list of what they can name, and the names put in the C
-Version:     0.1.1
+Version:     0.2.0
 Created:     29-11-2026
-Modified:    09-12-2026
+Modified:    14-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -36,6 +36,11 @@ A name is for one whole variable of the C, and only its name changes:
 Anything that does not fit stops the generation, with every line that does not and, if it can tell, the line of the
 variable that is there now. There is no skipping. Flags, control variables, the decompiler's ignored and
 jump_target, and variables with a value that has no instruction, have no line: variables.txt says why for each one.
+
+A change of the passes moves the variables' sites, so the generator's --rekey goes on where it would stop: rekey()
+gives each line that no longer fits to the variable that has its sites now, where there is one and no doubt of it, and
+leaves the rest out, for that generation. It lists both (rekeyed.txt, names_left_out.txt, with a pointer line's too),
+and tools/apply_rekeyed.py puts the new lines in names.txt and symbols.txt.
 
 The names are not in the analysis, which is kept in build/cache/ with no name of a variable.
 """
@@ -419,3 +424,133 @@ def near(key, other):
 	if key[0] != "local" or other[0] != "local":
 		return key[1] == other[1]
 	return bool(key[2] & other[2] - {"entry"}) or key[1] == other[1] and "entry" in key[2] & other[2]
+
+
+# ---- lines that no longer fit (--rekey) ----
+
+def may_be(line_key, key):
+	"""Whether 'key', a variable's, may be where the variable of a line with 'line_key' went: near() it, and never
+	across what a function takes in and what it sets. A local at entry may be a parameter now, and a parameter a local
+	that is set at entry too; a result stays a result."""
+	if not near(line_key, key):
+		return False
+	if line_key[0] == "local":
+		return key[0] == "local" or key[0] == "param" and "entry" in line_key[2]
+	if line_key[0] == "param":
+		return key[0] == "param" or key[0] == "local" and "entry" in key[2]
+	return key[0] == "result"
+
+
+def rekey(lines, found, names):
+	"""The name lines for the variables as they are now ('found' and 'names' as choose() takes them). A line with a key
+	of no variable goes to the one variable of its register that may_be() it; a line is then given for each key of its
+	variable (an inout's param and result, say), if no other line names that variable. Returns (kept, changes, left):
+	every line that still stands, each one's replacements where it was; (the old line, the lines in its place) for each
+	one re-keyed; and (line, why) for each one left out. Lines of no function of the C are kept as they are."""
+	entries = defaultdict(list)
+	for entry, name in names.items():
+		entries[name].append(entry)
+	given = defaultdict(list)    # {entry: its lines}
+	for line in lines:
+		places = entries.get(line.function, [])
+		if len(places) == 1 and places[0] in found:
+			given[places[0]].append(line)
+	new, why = {}, {}    # {line: the lines in its place}, {line: why it is left out}
+	for entry, its_lines in given.items():
+		variables = found[entry]
+		by_key = {key: number for number, variable in enumerate(variables) for key in variable.keys}
+		exact, moved = defaultdict(list), defaultdict(list)    # {variable's number: its lines}
+		for line in its_lines:
+			if line.key in by_key:
+				exact[by_key[line.key]].append(line)
+				continue
+			close = [number for number, variable in enumerate(variables)
+			         if any(may_be(line.key, key) for key in variable.keys)]
+			same = [number for number in close if any(key[1] == line.key[1] for key in variables[number].keys)]
+			if len(same) == 1:
+				moved[same[0]].append(line)
+			elif same:
+				why[line] = "more than one variable is near it: " + ", ".join(variables[number].name for number in same)
+			elif close:
+				why[line] = "only variables of another register are near it: " \
+				            + ", ".join(variables[number].name for number in close)
+			else:
+				why[line] = "no variable a line can name is near it (inlined, or kept or passed another way now)"
+		for number in sorted(set(exact) | set(moved)):
+			variable = variables[number]
+			its = exact.get(number, [])
+			if its:
+				for line in moved.get(number, []):
+					why[line] = f"another line names {variable.name}"
+				if {line.key for line in its} >= set(variable.keys):
+					if len({line.name for line in its}) > 1:
+						why.update(dict.fromkeys(its, f"{variable.name} is given more than one name"))
+					continue
+			else:
+				its = moved[number]
+			if len(its) > 1:
+				why.update(dict.fromkeys(its, f"more than one line goes to {variable.name}: "
+				                              + ", ".join(sorted(line.name for line in its))))
+			elif any(key[1] != its[0].key[1] for key in variable.keys):
+				why[its[0]] = f"{variable.name} has a key of another register"
+			else:
+				new[its[0]] = [its[0]._replace(key=key) for key in variable.keys]
+	kept, changes, left = [], [], []
+	for line in lines:
+		if line in why:
+			left.append((line, why[line]))
+			continue
+		place = new.get(line, [line])
+		kept += place
+		if place != [line]:
+			changes.append((line, place))
+	return kept, changes, left
+
+
+def choose_rekeyed(lines, found, names, texts, taken):
+	"""choose() with the lines re-keyed, and what it refuses of them left out too (a name its function has already
+	there, say): (chosen, changes, left), changes and left as rekey() gives them."""
+	kept, changes, left = rekey(lines, found, names)
+	originals = {line.where: line for line in lines}
+	while True:
+		try:
+			return choose(kept, found, names, texts, taken), changes, left
+		except SystemExit as stop:
+			refused = {}
+			for where, reason in re.findall(r"^([\w.]+:\d+): (.*)$", str(stop), re.M):
+				refused.setdefault(where, reason)
+			if not any(line.where in refused for line in kept):
+				raise
+			left += [(originals[where], reason) for where, reason in refused.items()]
+			kept = [line for line in kept if line.where not in refused]
+			changes = [(old, place) for old, place in changes if old.where not in refused]
+
+
+def write_rekeyed(folder, symbols, changes, left):
+	"""'folder'/rekeyed.txt, which tools/apply_rekeyed.py puts in symbols.txt, and 'folder'/names_left_out.txt. In
+	'changes' and 'left' (as rekey() gives them), a line is a Line or a pointer line's words; a pointer line's new ones
+	are their text."""
+	texts = symbols.read_text(encoding="utf-8").split("\n")
+	words = defaultdict(list)    # {a line's words: the numbers of the lines that have them}
+	for number, text in enumerate(texts, 1):
+		words[tuple(text.partition("#")[0].split())].append(number)
+
+	def numbered(old):
+		if isinstance(old, Line):
+			return int(old.where.rpartition(":")[2])
+		return words[("pointer", *old)].pop(0)
+
+	entries = sorted([(numbered(old), place, None) for old, place in changes]
+	                 + [(numbered(old), None, reason) for old, reason in left], key=lambda entry: entry[0])
+	rekeyed = [f"# {symbols.name}'s lines re-keyed: where, the line as it was (-) and the lines in its place (+)"]
+	out = [f"# {symbols.name}'s lines left out: where, the line and why, separated by tabs"]
+	for number, place, reason in entries:
+		where = f"{symbols.name}:{number}"
+		if place is None:
+			out.append("\t".join((where, texts[number - 1], reason)))
+			continue
+		rekeyed += [where, "- " + texts[number - 1]]
+		rekeyed += ["+ " + (shown(line.function, line.key, line.name) if isinstance(line, Line) else line)
+		            for line in place]
+	(folder / "rekeyed.txt").write_text("\n".join(rekeyed) + "\n", encoding="utf-8", newline="\n")
+	(folder / "names_left_out.txt").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")

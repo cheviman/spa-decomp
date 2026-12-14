@@ -334,8 +334,10 @@ SPAWNERS = {address: (0, lift.XIY) for address in (0x237752, 0x237775, 0x2377A5)
 # (pointers.NO_KIND), in the code as write_c has cleaned it. InitializeRNG hands the BIOS's clock (VECT_RTCGET) the
 # running object's bytes from 1Eh on as its buffer and reads its minutes and seconds back from there: those are the
 # clock's, not the object's fields. The cleaned code keeps only 23B22F's LDA XHL,(XIZ+1Eh) (XHL of bank 0, the
-# lift's 3); the SWI pushes XHL and pops it into XHL3, and 23B232's LD XHL3,XHL is gone
-NO_KIND_SITES = {(0x23B22F, 3)}
+# lift's 3); the SWI pushes XHL and pops it into XHL3, and 23B232's LD XHL3,XHL is gone. Each is given by the
+# instruction alone: the registers it writes are the ones the cleaned code has it write (with XHL out of the scratch
+# context the LDA's value is carried into its use, no register is written there, and there is nothing to mark)
+NO_KIND_SITES = {0x23B22F}
 # what starts the names the listing makes up for its functions and labels (symbols.txt's func and code lines): of
 # their address (sub_23B474, loc_200052, locret_23AE71), or of a number (nullsub_1). They say nothing of the kind of
 # object the code is for, and nor does any other name that is a word and an address (the data's: byte_237842)
@@ -2162,6 +2164,12 @@ def pointer_lines(path=ROOT / "symbols.txt"):
 	        path.read_text(encoding="utf-8").splitlines()) if words[:1] == ["pointer"]]
 
 
+# --rekey (main sets it): a batch of the typed C moves the webs, and lines of symbols.txt stop fitting. pointer_hints
+# keeps here what it makes of its own, which write_c writes with the name lines' (variable_names.write_rekeyed)
+REKEY = False
+POINTERS_REKEYED, POINTERS_LEFT = [], []    # [(a line's words, [the lines in its place])], [(a line's words, why)]
+
+
 def pointer_hints(lines, names, known, built, flow, families):
 	"""The pointer lines as the analysis takes them, (hints, site_hints, targets):
 	  pointer FUNCTION entry REGISTER TYPE          the register's kind as the function starts, over what its callers
@@ -2172,14 +2180,16 @@ def pointer_hints(lines, names, known, built, flow, families):
 	                                                inlined and no instruction in the C's code sets it)
 	TYPE: a structure of symbols.txt, or STRUCT.FAMILY (its fields as that family names them). A line none of
 	whose places can apply stops the generation; a place of a longer list that the cleaned code no longer sets (the
-	register inlined into its uses: there is nothing there to type) is only counted and listed."""
+	register inlined into its uses: there is nothing there to type) is only counted and listed.
+	With REKEY, a line that sets nothing becomes the FIELD line its instructions load the register from, or is left
+	out: POINTERS_REKEYED and POINTERS_LEFT have them, and none of them is in the unset lines given back."""
 	from decompiler import pointers
 	from v60 import ir
 	registers = {name: index for index, name in lift.NAMES.items()}
 	entries = {name: entry for entry, name in names.items()}
 	declared = set(families.values()) | {family for struct, family in known.scoped}
 	hints, site_hints, targets = {}, {}, {}
-	seen, inlined, unset = set(), [], []
+	seen, inlined, unset, unset_lines = set(), [], [], []
 	for words in lines:
 		text = " ".join(["pointer"] + words)
 		def stop(why):
@@ -2237,6 +2247,7 @@ def pointer_hints(lines, names, known, built, flow, families):
 					applied += 1
 			if not applied:
 				# (all of them are listed at the end, at once: a generation takes a quarter of an hour)
+				unset_lines.append((words, dead))
 				unset.append(f"symbols.txt: '{text}': no instruction of {function} at {', '.join(dead)} sets "
 				             f"{words[2]} in the code the C is written from (a register inlined into its uses: say what "
 				             f"the field points at, 'pointer {function} FIELD {kind_name}')")
@@ -2246,6 +2257,66 @@ def pointer_hints(lines, names, known, built, flow, families):
 		if key in seen:
 			stop("a line for the same place already")
 		seen.add(key)
+	POINTERS_REKEYED.clear()
+	POINTERS_LEFT.clear()
+
+	def loaded_from(place, register):
+		"""(d, bits) where the instruction at 'place' loads 'register' from (XIZ+d), or None."""
+		instruction = flow.analysis.instructions.get(int(place, 16))
+		if instruction is None or instruction.mnemonic != "ld" or len(instruction.operands) != 2:
+			return None
+		target, source = instruction.operands
+		# (XHL and HL are the lift's xhl0, XIX its xix)
+		written = target.reg.lower() if target.mode == "register" else ""
+		written = written if written.startswith("x") else "x" + written
+		if register not in (written, written + "0") or source.mode != "memory" or source.reg != "XIZ" \
+				or source.form not in ("register", "register_disp"):
+			return None
+		return source.disp if source.form == "register_disp" else 0, instruction.size
+
+	def field_at(entry, offset, bits):
+		"""The name a FIELD line of the function gives the Object's field at 'offset', 'bits' wide, or None."""
+		common = {name: (at, width) for (of, at), (name, width) in known.fields.items() if of == OBJECT}
+		scoped = {name: (at, width) for at, (name, width) in known.scoped.get((OBJECT, families.get(entry)), {}).items()}
+		# (the family's name first; a line's name is looked for in the common fields first, as above)
+		for name in [*scoped, *common]:
+			if common.get(name, scoped.get(name)) == (offset, f"u{bits}"):
+				return name
+		return None
+
+	if REKEY:
+		for words, places in unset_lines:
+			function, register, kind_name = words[0], words[2], words[3]
+			entry = entries[function]
+			loads = {place: loaded_from(place, register) for place in places}
+			fields = {None if load is None else (load[0], load[1], field_at(entry, *load)) for load in loads.values()}
+			if None in fields:
+				others = ", ".join(f"{place} ({flow.analysis.instructions[int(place, 16)].text})"
+				                   for place, load in loads.items() if load is None)
+				POINTERS_LEFT.append((words, f"no load of {register} from (XIZ+d) at {others}"))
+				continue
+			if len(fields) != 1:
+				POINTERS_LEFT.append((words, "its places load more than one field"))
+				continue
+			offset, bits, name = fields.pop()
+			if name is None or bits not in (16, 32):
+				POINTERS_LEFT.append((words, f"no {bits}-bit field at (XIZ+{offset:X}h) of the function's family"))
+				continue
+			key = (entry, "field", offset)
+			if key in seen:
+				# (the field has its line already: of the same type, this one only goes)
+				if targets[entry][(OBJECT, offset)][0] == kind_name:
+					POINTERS_REKEYED.append((words, []))
+				else:
+					POINTERS_LEFT.append((words, f"{name} has a line with another type in {function}"))
+				continue
+			seen.add(key)
+			targets.setdefault(entry, {})[(OBJECT, offset)] = (kind_name, bits)
+			POINTERS_REKEYED.append((words, [f"pointer {function} {name} {kind_name}"]))
+		if unset_lines:
+			print(f"pointers:   {len(unset_lines)} lines set nothing now: {len(POINTERS_REKEYED)} re-keyed to their "
+			      f"fields, {len(POINTERS_LEFT)} left out (--rekey)")
+		unset = []
 	if unset:
 		# (they type nothing, and the generation goes on to the name lines, so that one run lists the problems of
 		# both: write_c stops after the names, with these, and writes no C)
@@ -2351,7 +2422,11 @@ def main():
 	                    "checks and no names: to see what a change of the tools writes in a few of them")
 	parser.add_argument("--plant", choices=("raw-read",), help="for the proof of facts.txt only: a byte of the data read "
 	                    "around the reader, into a comment of table.c")
+	parser.add_argument("--rekey", action="store_true", help="symbols.txt's name and pointer lines that no longer "
+	                    "fit: re-key those that can be, leave out the rest, and list both in OUT")
 	args = parser.parse_args()
+	global REKEY
+	REKEY = args.rekey
 	if args.data_set and not args.facts:
 		parser.error("--data-set needs --facts")
 	global PLANT
@@ -2529,6 +2604,41 @@ def rom_writes(texts, names):
 	return written
 
 
+# the scratch context's registers by name, for the lists (the lift's numbers)
+REGISTER_NAMES = {0: "xwa", 1: "xbc", 2: "xde", 3: "xhl", 16: "xix", 17: "xiy"}
+
+
+def write_handoffs(program, built, flow, path):
+	"""What crosses from one routine to the next in the scratch registers (docs/notes-typed-c.md's appendix): the least
+	fixed point of what each boundary function and interrupt handler needs where it starts, with nothing assumed live
+	where a boundary ends, written to 'path' a line an entry and register: the entries a batch of the typed C reads by
+	hand before it takes a register out of the context."""
+	from decompiler import context_masks, needs
+	from decompiler.needs import FULL
+	start = time.time()
+	found = needs.Needs(context_masks.copies_of(built), flow, dataflow.INTERRUPT_EFFECTS)
+	found.boundary_ends = 0
+	found.slot_need = found.interrupt_need = found.context & ~found.scratch
+	for entry in found.code:
+		found.ask((entry, 0))
+	found.settle()
+	live_at_end = found.ends()
+	starts = set(flow.boundaries) | set(found.handlers)
+	lines = []
+	for entry, code in sorted(found.code.items()):
+		if entry not in starts:
+			continue
+		bits = found.live(entry, live_at_end[entry])[code.entry] & found.scratch
+		for register in flow.scratch:
+			if bits >> 32 * register & FULL:
+				lines.append(f"{entry:06X} {program.names.get(entry, '?'):24} {REGISTER_NAMES.get(register, register):5} "
+				             f"{bits >> 32 * register & FULL:08X}{'  handler' if entry in found.handlers else ''}")
+	path.write_text("# entry, function, register, the bits it reads of what the routine before it left\n"
+	                + "\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+	print(f"handoffs:   {len({line[:6] for line in lines})} entries read {len(lines)} scratch registers the routine "
+	      f"before them left ({path.name}, {time.time() - start:.0f} s)", flush=True)
+
+
 def write_c(program, args, out):
 	"""The C: the data flow's results cleaned (decompile_sound.write_c's passes), the names of symbols.txt on the
 	console's memory map, each function written by tlcs900/emit.py's Writer, into out/."""
@@ -2544,6 +2654,7 @@ def write_c(program, args, out):
 	start = time.time()
 	built, flow = analysed(program, args)
 	signatures.GLOBAL_USERS = global_users(built, flow)
+	write_handoffs(program, built, flow, out / "handoffs.txt")
 	symbols = typed_symbols(flow.access_widths, out / "symbols_typed.txt")
 	found = signatures.compute(flow)
 	# (after the signatures and before any cleaning; nothing is solved again after it)
@@ -2614,22 +2725,28 @@ def write_c(program, args, out):
 				ends.update((address, function.name) for address in block.addresses if address in RESTARTS)
 	if sorted(ends) != sorted(RESTARTS):
 		raise SystemExit(f"the restarts found are {sorted(ends)}, not RESTARTS {list(RESTARTS)}")
-	for site, register in sorted(NO_KIND_SITES):
-		# (one that is no longer there would say nothing: an instruction there has to write that register, in the
-		# cleaned code, which is what the types are worked out on)
-		if not any(isinstance(statement, ir.SetReg) and getattr(statement, "origin", None) == site
-		           and statement.index == register for function in built.values()
-		           for block in function.blocks.values() for statement in block.statements):
-			raise SystemExit(f"NO_KIND_SITES: no instruction at {site:06X} writes {lift.NAMES.get(register, register)}")
+	no_kind_sites = set()
+	for site in sorted(NO_KIND_SITES):
+		# (one that is no longer in the code would say nothing: the instruction has to be in a function; the registers
+		# are what it writes in the cleaned code, which is what the types are worked out on)
+		if not any(site in block.addresses for function in built.values() for block in function.blocks.values()):
+			raise SystemExit(f"NO_KIND_SITES: no function has the instruction at {site:06X}")
+		written = {(site, statement.index) for function in built.values() for block in function.blocks.values()
+		           for statement in block.statements
+		           if isinstance(statement, ir.SetReg) and getattr(statement, "origin", None) == site}
+		if not written:
+			print(f"NO_KIND_SITES: the instruction at {site:06X} writes no register in the cleaned code: nothing to "
+			      f"mark", flush=True)
+		no_kind_sites |= written
 	families, family_ways = object_families(names, known, built, flow, out / "families.txt")
 	hints, site_hints, pointers.FUNCTION_TARGETS, unset_pointers = pointer_hints(pointer_lines(), names, known, built,
 	                                                                             flow, families)
-	if overlap := sorted(NO_KIND_SITES & set(site_hints)):
+	if overlap := sorted(no_kind_sites & set(site_hints)):
 		raise SystemExit(f"symbols.txt: pointer lines at NO_KIND_SITES' {overlap[0][0]:06X}")
 	typing = pointers.Program(built, flow, found,
 	                          {entry: call_results(function, found, flow) for entry, function in built.items()},
 	                          signatures.CONTEXT, known.targets, hints,
-	                          {**dict.fromkeys(NO_KIND_SITES, pointers.NO_KIND), **site_hints},
+	                          {**dict.fromkeys(no_kind_sites, pointers.NO_KIND), **site_hints},
 	                          known.scoped_targets, families)
 	fields, accesses = typing.run()
 	for family, places in OBJECT_OWN_FIELDS.items():
@@ -2802,8 +2919,14 @@ def write_c(program, args, out):
 		path.read_text(encoding="utf-8") for folder in (ROOT / "runtime", ROOT / "tools" / "console" / "ngp" / "runtime")
 		for path in sorted((folder / "include").rglob("*.h")))
 	try:
-		chosen = variable_names.choose(name_lines, variables, names, texts,
-		                               lambda name: emitter.local_name(name) is None or name in headers)
+		taken = lambda name: emitter.local_name(name) is None or name in headers
+		if args.rekey:
+			chosen, changes, dropped = variable_names.choose_rekeyed(name_lines, variables, names, texts, taken)
+			variable_names.write_rekeyed(out, ROOT / "symbols.txt", POINTERS_REKEYED + changes, POINTERS_LEFT + dropped)
+			print(f"rekey:      {len(changes)} name lines re-keyed, {len(dropped)} left out; {len(POINTERS_REKEYED)} "
+			      f"pointer lines re-keyed, {len(POINTERS_LEFT)} left out (rekeyed.txt, names_left_out.txt)")
+		else:
+			chosen = variable_names.choose(name_lines, variables, names, texts, taken)
 	except SystemExit as stop:
 		if unset_pointers:
 			raise SystemExit(f"{stop}\nand the {len(unset_pointers)} pointer lines above that set nothing")

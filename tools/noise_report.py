@@ -60,6 +60,13 @@ KEY_ORDER = [
 	"copy_backs",
 	"partial_writes",
 	"context_registers",
+	"scratch_registers",
+	"result_pointers",
+	"u32_values",
+	"address_constants",
+	"ram_variables",
+	"ram_struct_reads",
+	"rom_struct_reads",
 	"invalid_jump",
 	"uncommented",
 	"trace_calls",
@@ -105,6 +112,18 @@ PAGE_RE = re.compile(r"\b(?:LINKED|PAGE_ADD|IN_PAGE)\(")
 COPY_BACK_RE = re.compile(r"^\s*\*p_\w+ = ")
 PARTIAL_RE = re.compile(r"& ~0x[0-9A-F]+u\) \|")
 CTX_RE = re.compile(r"\b(?:xiz|sr_rest|f_alt_rest|memory_sp)\b")
+# the typed C's counts (docs/notes-typed-c.md; tools/measure_c.py has them function by function): the registers
+# routines leave to each other where a function has them as the global (not a parameter or local of its own), the
+# results handed back through a pointer to a register's 32 bits, and the parameters and locals of 32 bits (a measure:
+# a batch that takes a register out declares its webs first, and the widths come down after)
+SCRATCH = ("xwa0", "xbc0", "xde0", "xhl0", "xix", "xiy")
+RESULT_POINTER_RE = re.compile(r"\buint32_t\s*\*\s*p_")
+U32_PARAM_RE = re.compile(r"\buint32_t\s+(?!\*)[A-Za-z_]")
+U32_DECL_RE = re.compile(r"^\t(?:static\s+)?uint32_t\s+([^;(]*);")
+# the memory as the Pocket's address space (notes-typed-c.md's layer 2): an address of the program's written as its
+# name's constant (a state, a script, a table), the RAM variables program.h puts at an address (RAM8..., ram_at), the
+# reads of a record of the RAM by its address (OBJECT(x), ram_at's macros) and of the ROM (data_at's macros)
+ADDRESS_CONSTANT_RE = re.compile(r"\b\w+_ADDRESS\b")
 INVALID_RE = re.compile(r"\b(?:ngp_invalid_jump|unreachable|ngp_unknown_call)\(")
 TRACE_RE = re.compile(r"ngp_trace_function")
 CAST_RE = re.compile(r"\((?:u?int(?:8|16|32)_t)\)")
@@ -206,6 +225,11 @@ def count_noise(src_dir, symbols):
 	all_unk_names = set()
 	all_unk_fields = set()
 	all_rom_names = set()
+	scratch = header_names(src_dir)[0] & set(SCRATCH)
+	ram_variables, ram_structs, rom_structs = address_macros(src_dir)
+	counts["ram_variables"] = len(ram_variables)
+	ram_struct_re = re.compile(r"\b(?:" + "|".join(sorted(ram_structs)) + r")\(") if ram_structs else None
+	rom_struct_re = re.compile(r"\b(?:" + "|".join(sorted(rom_structs)) + r")\(") if rom_structs else None
 
 	for c_file in sorted(src_dir.glob("*.c")):
 		lines = c_file.read_text().splitlines()
@@ -230,6 +254,11 @@ def count_noise(src_dir, symbols):
 		counts["page_links"] += len(PAGE_RE.findall(file_text))
 		counts["partial_writes"] += len(PARTIAL_RE.findall(file_text))
 		counts["context_registers"] += len(CTX_RE.findall(file_text))
+		counts["address_constants"] += len(ADDRESS_CONSTANT_RE.findall(file_text))
+		if ram_struct_re:
+			counts["ram_struct_reads"] += len(ram_struct_re.findall(file_text))
+		if rom_struct_re:
+			counts["rom_struct_reads"] += len(rom_struct_re.findall(file_text))
 		counts["invalid_jump"] += len(INVALID_RE.findall(file_text))
 		counts["trace_calls"] += len(TRACE_RE.findall(file_text))
 		counts["casts"] += len(CAST_RE.findall(file_text))
@@ -246,6 +275,16 @@ def count_noise(src_dir, symbols):
 			# Lines inside the function
 			body_lines = function_body_lines(lines, start, end)
 			counts["lines"] += len(body_lines)
+
+			# the typed C's counts: the scratch registers used as the global, the result pointers, the 32-bit values
+			own = own_names(params, body_lines)
+			if scratch:
+				counts["scratch_registers"] += sum(1 for found in re.findall(r"\b(" + "|".join(sorted(scratch)) + r")\b",
+				                                                             "\n".join(body_lines)) if found not in own)
+			counts["result_pointers"] += len(RESULT_POINTER_RE.findall(params))
+			counts["u32_values"] += len(U32_PARAM_RE.findall(params)) + len(RESULT_POINTER_RE.findall(params)) + sum(
+				len([part for part in found.group(1).split(",") if part.strip()])
+				for found in map(U32_DECL_RE.match, lines[start + 2:end]) if found)
 
 			# sub_functions
 			if SUB_FUNC_RE.match(name):
@@ -615,6 +654,20 @@ def own_names(params, body):
 	return names
 
 
+def address_macros(src_dir):
+	"""program.h's names over the Pocket's addresses: the RAM variables (RAM8..., ram_at), the macros of a RAM record
+	by its address (ram_at) and of a ROM record (data_at)."""
+	header = src_dir / "program.h"
+	if not header.exists():
+		return set(), set(), set()
+	text = header.read_text(encoding="ascii")
+	variables = set(re.findall(r"^#define (\w+) RAM(?:8|16|32)S?\(", text, re.M)) \
+		| set(re.findall(r"^#define (\w+) \(\([\w ]+\*\)ram_at\(", text, re.M))
+	ram = set(re.findall(r"^#define (\w+)\(address\) \(\((?:const )?struct \w+ \*\)ram_at\(", text, re.M))
+	rom = set(re.findall(r"^#define (\w+)\(address\) \(\((?:const )?struct \w+ \*\)data_at\(", text, re.M))
+	return variables, ram, rom
+
+
 def header_names(src_dir):
 	"""The registers the program's functions share (program.h's extern line) and its hardware's real names."""
 	shared, hardware = set(), set()
@@ -910,7 +963,7 @@ def main():
 	if baseline:
 		failures = []
 		for key in KEY_ORDER:
-			if key in ("functions", "lines", "trace_calls", "clean_functions", "bus_registers"):
+			if key in ("functions", "lines", "trace_calls", "clean_functions", "bus_registers", "u32_values"):
 				continue
 			if counts[key] is None:
 				failures.append(f"{key} is not known: {args.src} has no {key}.txt")

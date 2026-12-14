@@ -333,9 +333,9 @@ interface still drives them in the check's build.
 |---|---|---|
 | 9. The RAM image | the generator writes the image's function; with the C as it is today the image is the RAM byte for byte in all 66 scenarios, before anything moves | none |
 | 10. The RAM as C variables | the 461 scalars and 7 arrays as C globals (`uint16_t CollPointX;`); the `_ADDRESS` kept only for the image | what is read by address (tables of RAM addresses, buffers the BIOS or the hardware reads), listed |
-| 11. The objects as pointers | `OBJECT(x)` as `struct Object *`, the running object a parameter; `Prev`, `Next`, `Creator` (16-bit RAM addresses today) as links of the pool | pointer or index of the pool: the families' unions lay their fields at fixed offsets, a pointer is 16 bits on the Z80 and 64 on the PC, an index the same everywhere |
-| 12. The code addresses as C | `State = BadnikExplode_ADDRESS` as a function or a state number; the calls by address (`table.c`, the ~1,660 functions reached by address) as a table of functions | the same width question: `State` is a `uint32_t` inside the unions |
-| 13. The ROM's data as C data | the 72 ROM structs and `TABLE8/16/32` as `const` C data, the addresses inside them (scripts, hit boxes, level data) as pointers or indices; `data_at` and `IN_PAGE` gone; the build lays the data out, as spa-gg's `convert.py` does with the graphics | how a pointer to ROM is held on the Z80 (bank and offset, or an index) |
+| 11. The objects as pointers | `OBJECT(x)` as `struct Object *`, the running object a parameter; `Prev`, `Next`, `Creator` (16-bit RAM addresses today) as links of the pool | decided (14-12-2026, `docs/notes-addresses.md`): C pointers where the code runs; a stored link is a 16-bit `ObjRef`, the pointer on the Game Gear and an index on the PC, so the families' unions keep their layout |
+| 12. The code addresses as C | `State = BadnikExplode_ADDRESS` as a function or a state number; the calls by address (`table.c`, the ~1,660 functions reached by address) as a table of functions | decided (14-12-2026, `docs/notes-addresses.md`): one 16-bit number per routine, in a single list; `State` keeps its 4 bytes |
+| 13. The ROM's data as C data | the 72 ROM structs and `TABLE8/16/32` as `const` C data, the addresses inside them (scripts, hit boxes, level data) as pointers or indices; `data_at` and `IN_PAGE` gone; the build lays the data out, as spa-gg's `convert.py` does with the graphics | decided (14-12-2026, `docs/notes-addresses.md`): a 4-byte `RomRef`, an offset on the PC and a bank and offset on the Game Gear, one bank number standing for RAM (hit boxes inside records) |
 | 14. The widths | each value at the width it carries: parameters, locals and fields that hold 16 or 8 bits in a `uint32_t` | the joins batch 8 leaves |
 | 15. The hardware behind an interface | the K2GE, the sound, the input and the interrupts as calls (video, sound, input); the Pocket's side in `runtime/`, the Game Gear's in spa-gg (its `src/spa_video.c` already stands in for the 9 functions that only copy to the K2GE) | the interface's calls, from what the 258 + 168 + ... accesses do |
 
@@ -346,6 +346,91 @@ family or one table, as XHL's was, and its days are written then.
 Done is: no `ram_at`, `data_at` or `IN_PAGE` in the game's C, no `_ADDRESS` outside the RAM image, no `ngp_*`
 outside the hardware interface, the 66 scenarios the same in state, picture and sound, and spa-gg building the C
 without its `layer.c` standing in for the Pocket's memory.
+
+### Proof of concept: the RAM image and batch 10 (14-12-2026)
+
+131 of the 481 RAM scalars are C globals (`uint16_t CollPointX;`, no `ram_at`), and the 66 scenarios are the same in
+state, picture and sound. Nothing under `tools/` or `runtime/` changed, and nothing was regenerated: the C's names
+are the same, so `build/ram_poc/stage_ram.py` rewrites `program.h` in a copy of `build/decompiled`, writes
+`ram_image.c` beside it, and builds `ngpref_decompiled` with copies of `ngpref.cpp` and `decompiled.hxx` that have the
+image's calls (hooked by `CMAKE_PROJECT_spa_INCLUDE`). `build/ram_poc/ref` is a copy of `build/r25/model/ref_62`.
+
+```
+py -u build/ram_poc/stage_ram.py census9b --census
+py -u tools/run_scenarios.py build/ram_poc/census9b/run --exe build/ram_poc/census9b/bin/ngpref_decompiled.exe
+    --reference build/r25/ref_62/ngpref.exe --reference-out build/ram_poc/ref --jobs 10      (SPA_CENSUS_DIR set)
+py -u build/ram_poc/analyze.py build/ram_poc/census9b
+py -u build/ram_poc/stage_ram.py all131a --move @build/ram_poc/census9b/movable.txt
+py -u tools/run_scenarios.py build/ram_poc/all131a/run ...                                   (SPA_ACTIVITY_DIR set)
+```
+
+A stage builds in 1 to 1.5 minutes and its 66 scenarios take under 3 with `--jobs 10`.
+
+**The image (batch 9).** At the hand-over the moved variables take what the BIOS left in the RAM; at each frame's end,
+before the state's hash, every variable is written at its address; after the hashes the moved variables' bytes are set
+to `A5`, so that a read of one by address shows as a difference. A script's `poke` goes into the variable too (61 of
+the scripts poke the RAM), and the program's two LDIRs that fill RAM with zeros (the start's, 4000-6BFF, and
+`ClearLevelRAM`'s) also clear the moved variables in their range: the generator has to write those as clears.
+
+| Stage | What | The 66 scenarios |
+|---|---|---|
+| `census9b` | nothing moved, the image on, every access not by name recorded | 66 of 66 |
+| `fault9` | (a check of the check) the image writes `GlobalTimer` with a bit changed | `attract` differs from frame 455 |
+| `coll10` | the 10 collision variables (`CollPointX`, `CollPointY`, ...) moved | 66 of 66 |
+| `coll10_noimage` | (a check of the check) the same, not written back | `attract` differs from frame 456 |
+| `all132` | all that the first classification left free | **5 of 66** |
+| `all131a` | the 131 movable ones | 66 of 66 |
+
+`all132` failed on one line, `AS16(SndQueueRdPos) = xwa0`: it also writes `SndQueueWrtPos`, and the classification
+stopped only the variable named. A wide access by name stops every variable it covers. A RAM dump at the first
+frame that differs (`build/ram_poc/dump_diff.py`) showed it.
+
+**What stops a variable** (`analyze.py`, `census9b/variables.csv`; a variable can have several, "first" counts each
+once, in this order):
+
+| What stops it | Variables | First | What it takes |
+|---|---|---|---|
+| In the BIOS's work area, 6C00-6FFF (the BIOS and the hardware write it) | 123 | 123 | batch 15's interface |
+| Shares its bytes with another name (`GlobalTimer`/`GlobalTimerLo`, `CommRecv*`, `Setup*`) | 31 | 29 | one variable, the parts as macros over it (`AS8`) |
+| It is a field of a record the C reaches by a struct pointer (31 of them of `PlayerObject`) | 202 | 175 | the record as a C struct, the name a member of it |
+| Reached by the bus: block copies (the options to and from the save data, `BObj` and window copies) | 77 | 23 | the block written as a struct copy |
+| Reached by `RAM8/16/32` or `ram_at` with an address that is not its name | 0 | 0 | none |
+| Its `_ADDRESS` used as a value (a pointer to it: `NoObject`, `LinkMenuChoice`, `SeqIDCount`) | 63 | 5 | batch 11's pointers |
+| Read or written by name past its own bytes | 6 | 2 | one variable of the wide size |
+
+Of the 481 scalars **131 are free** (219 of the 1148 bytes the variables cover): 36 in 4000-4FFF, 24 in 5000-5FFF and
+71 in 6000-6BFF. None of the 7 arrays is: `CommSendBuf` and `MapQueue` only have their address taken, the others are
+also reached as records or by the bus, and `PalColEntries` is in the BIOS's area. Their lengths come from
+`symbols.txt` (`program.h` has none), and an index past an array's end is checked by nothing here.
+
+**How the generator tells them apart.** It has in the IR what the proof took from the text and the census:
+
+1. Two names whose bytes meet are one storage.
+2. An access at a constant address is by name only at the variable's address and width; any other that meets its bytes
+   stops every variable it covers.
+3. A constant in a variable's bytes used as a value (a `_ADDRESS`, an entry of a table of the ROM) takes its address.
+4. A computed address has the base and field its pointer's kind gives. A site whose base has no kind needs a trace of
+   the original's accesses, as the jumps do (`ngpref --watch 4000 6BFF FILE --watch-reads`).
+5. An LDIR that fills is a clear of the variables in its range; one that copies needs its block as a struct.
+6. 6C00-6FFF, a micro DMA's source or destination and a BIOS call's buffer are outside the program.
+
+What this proof does not cover: the census and the `A5` bytes see only the code the scenarios run (the text's checks
+see all of it); the census does not see the runtime's micro DMA and BIOS (the `A5` bytes do, when the value matters);
+104 of the 131 change between frames in the scenarios, and the other 27 are proven by the C's text alone
+(`census9b/movable.txt` against `all131a/changed.txt`). CTest was not run (the runtime is not changed), and what it
+is worth on the Z80 is not measured.
+
+**The days, now measured.** About **6 days** for batches 9 and 10:
+
+| Work | Days |
+|---|---|
+| Batch 9: the generator writes `ram_image.c` and the LDIRs' clears; the reference's host takes the image's calls | 1 |
+| Batch 10, the free ones: the classification above in the generator, `program.h`'s writer, the globals | 1.5 |
+| Batch 10, the shared and wide names (29 + 2) and the blocks copied by the bus (23): the save's options, `BObj`, the windows | 1.5 |
+| Batch 10, the records that are not in the object list (the joypads, the cameras, the palettes, the scroll bands, the setup's) and the arrays | 2 |
+
+The fields of the records in the object list (`PlayerObject`'s 31 and the others) go with batch 11, and the BIOS
+area's 123 with batch 15.
 
 ## Appendix: the 47 entries that read what the routine before them left
 
