@@ -1,0 +1,411 @@
+# The typed C: the CPU's registers out of the C (13-12-2026): analysis, method, proof of concept, plan
+
+**What this is.** The first step of finishing the decompilation so that the C is C and not the TLCS-900/H's registers
+carried along: where the C comes from, why the registers are still in it, a method that does it function by function
+from the generator, its proof of concept run against the reference, and the work in batches. Nothing under `tools/`
+was changed: the proof of concept sets the generator's settings from scripts of its own (`build/typed/`), which say
+where each change goes once it is decided. The registers are the first of four ways the C depends on the Pocket's
+CPU and console: the other three (the memory as its address space, the widths, the hardware) and their batches are
+in "Past the registers" (14-12-2026).
+
+**Why now.** spa-gg (the Game Gear port) takes this C as it is and compiles it with SDCC for a Z80 at 3.58 MHz. Act 1
+runs at 84 of spa's steps every 2,000 Game Gear frames; the aim is 667 (20 frames a second). spa's C is 37.5% of the
+time, and 27.7% of that goes on writes to a part of a 32-bit register; in the whole game a quarter of the cycles are
+accesses to 32-bit values on the stack. A register kept whole in a 32-bit global, with its bytes written by masks, is
+the CPU emulated in C. The same C is the PC's: what helps the Z80 here makes it read as C too.
+
+## Where the C comes from
+
+The C is written, never edited: `tools/decompile_program.py` (spa's settings and its writer) runs the listing through
+console-decomp's TLCS-900/H code (`tools/console/tlcs900/`: the analysis into functions, the lift of each instruction to
+the IR, `emit.py`'s writer) and arcade-decomp's decompiler (`tools/core/decompiler/`: the stack, the data flow between
+functions, the signatures, the webs of each register, the structure, the C). It is a decompiler with a data flow
+between functions, not a translation an instruction at a time: it already gives each function its parameters, its
+results and its own local variables, each typed by the bits that are read of it.
+
+| Where | What it decides about the registers |
+|---|---|
+| `tools/decompile_program.py`, `SCRATCH_REGISTERS` and `configure()` | Which registers are the program's shared context: XIZ, the SR's rest, `memory_sp`, and the *scratch context*, XWA, XBC, XDE, XHL, XIX and XIY of bank 0 |
+| `tools/core/decompile.py`, `global_users()` | For each scratch register, the functions where it is the global variable |
+| `tools/core/decompiler/dataflow.py` | What each function reads, writes and hands back, between functions, with the boundaries' ends live |
+| `tools/core/decompiler/signatures.py` | Parameters (what callers set before the call) and results (what callers read after it, written through a pointer) |
+| `tools/core/decompiler/variables.py` | Each register's webs in a function: a local of the width that is read of it, or the global |
+| `tools/core/decompiler/emit.py`, `tools/console/tlcs900/emit.py` | The C: a single result returned by value, the rest through `p_` pointers, partial writes as masks |
+
+So **the change goes into the generator, not into a pass over the C.** A pass over the C would need again what the
+generator already has (the data flow between functions, the bits each read needs, the boundaries) and would have to be
+proved again from the text. In the generator every change is checked as the C is written (`handed_in`: every call
+gets what it needs; the structure test) and then run (the 66 scenarios). It is also the rule of the standard: the
+generated C is never edited by hand.
+
+## What is left of the registers, and why
+
+Measured on the C of 10-12-2026, generated again on 13-12-2026 (`build/typed/base`, the same C but for the dates),
+with `build/typed/measure_c.py`:
+
+| | Count |
+|---|---|
+| Functions | 3119 (the program's 3117 and two of `table.c`) |
+| Functions that use a register global | 2569, of which 2185 a scratch one |
+| Uses of the register globals | 51285: `xiz` 13482, `xwa0` 12844, `xbc0` 7121, `xiy` 5151, `xix` 4710, `xde0` 4550, `xhl0` 3206, `memory_sp` 125, `sr_rest` 96 |
+| Uses of the scratch globals (the six) | 37582 |
+| Uses of a register's name that is the function's own parameter or local | 4540 (in the functions none of the six is global in: "a register like the rest", named after it) |
+| Parameters by value | 479 (310 `uint32_t`, 116 `uint16_t`, 53 `uint8_t`) |
+| Result pointers `uint32_t *p_` | 1097, in 401 functions (2 to 6 each); a function with one result already returns it |
+| Writes of a part with a mask, `x = (x & ~M) \| ...` | 5558: **4649 on the register globals**, 541 on parameters and locals named after a register, 368 on other locals |
+| `LINKED`, `IN_PAGE`, `PAGE_ADD` | 467 (the game's own: links by the low word, moves within a page) |
+| Locals named after a register | 1347 |
+
+The data flow, the parameters and the locals typed by width are there. What keeps the registers in the C is one
+thing: **the scratch context.** `global_users()` makes each of the six the global variable in
+
+- every *boundary* function: 1662 functions whose address is in the program's data (an object's state, a script's
+  command, a handler): "what runs next reads what they leave";
+- the 30 that wait for an interrupt and the object loop, which calls through the slot;
+- every function a value of it only goes through (166 to 401 by register);
+- and every function that calls any of those, up to the top.
+
+That is 2193 to 2276 functions for each register (`build/typed/users.json`, written by `build/typed/dump_users.py`). In
+them the register is a 32-bit global whose bytes are written by masks, because another function may read the rest:
+93% of the partial writes are there. In the other functions the same register is already a local of its width.
+
+**What really crosses.** The decompiler's own proof of the masks (`context_masks.needed`, the least fixed point from
+nothing live where a boundary ends) was run with each place it grows from kept apart (`build/typed/poc.py --needs
+--consumed`, `build/typed/base3.consumed.json`). Of the 1662 boundary functions and 9 handlers, **47 read at their start
+a scratch register that what ran before them left**, and nothing reads one after the call through the slot. By
+register:
+
+| Register | Entries that read what the one before left | Which |
+|---|---|---|
+| XDE | 23 | 15 of the player's states and 5 of Knuckles' read E (`Plr_Jumping`, `Knux_Hurt`...); 3 screens read DE's low word (`TCard_Text`, `TrClr_Load`, `Need50_Slide`) |
+| XIX | 13 | 11 screens read its top byte (`TCard_Text`, `PuzzView_*`, `r06_Rank_Load`...); `Credits_CongIn` its low word; `Bios_PowerInt` all of it |
+| XIY | 8 | `Credits_WinOn`, `Credits_SlideIn`, `Credits_SlidOut` its low word (the camera's speed, plan.md's slip); `Game_AfterAct`, `LvlCS_SaveEnd`, `DoSSCheckpoint`, `SSClrMsg1_Init`, `SSClrMsg2_Show` all of it |
+| XWA | 5 | `r13_LinkSend` (top byte), `Boss6_GrabHold` (A), `DoSSTubeScript` (bits 8-15, 24-31), and the two BIOS handlers |
+| XBC | 2 | `Plr_PathMoving` (C), `TCard_SlideIn` (BC's high word) |
+| XHL | 2 | only the BIOS's handlers `Bios_PowerInt` and `Bios_Timer0Int` |
+
+So 47 entries (53 reads, by register) keep six registers global in about 2200 functions each. Every one of them is
+listed in the appendix.
+
+## The method, function by function
+
+The aim, for every function: the registers it takes are parameters, the ones it hands back are its results, and each
+register of its own is split into variables by the part that is used (A, W, WA, XWA...), each of its width. The
+generator does that already wherever a register is not a global. The method takes the globals away, from the outside
+in.
+
+### 1. The boundaries: what crosses from one object's routine to the next
+
+The analysis exists (`context_masks.needed`); it only has to be kept apart by entry and by register part, as
+`build/typed/poc.py --consumed` does, and printed with each generation (a file such as `build/decompiled/handoffs.txt`).
+For each entry that reads a register at its start, and each part, one of:
+
+1. **The object loop's own value.** RunObjList loads XWA with the routine's address before `CALL T,XWA` (237748): a
+   state that reads XWA reads its own address. `Boss6_GrabHold`, `DoSSTubeScript` and `r13_LinkSend` take it as a
+   parameter, which `table.c`'s call by address gives (the code table's wrappers already pass arguments). XWA's mask in
+   `SCRATCH_CONTEXT` is 0 for that reason today, and the register is still global in 2276 functions: it is the
+   closure, not the mask.
+2. **The top byte of an address.** The CPU's addresses are 24 bits: the 11 screens that "read" XIX's top byte use
+   it as a pointer, or pass it to a routine that does. The lift says when a value is only an address; there the top
+   byte is no read. Where it is stored whole (a 32-bit field of a record), it is one, and goes to 4.
+3. **A handler's save.** The BIOS's handlers push the registers they use and pop them before their RETI, on the stack
+   in memory (6B4C-6BFF, which the comparison leaves out, as the stack is the C's own). The runtime keeps the scratch
+   registers around an interrupt (`ngp_game_scratch[]`). A save is no read.
+4. **A real handoff**: the original reads what another routine left. The credits' camera (`Credits_SlideIn` hands the
+   IY the routine before it left to `SetCameraMove`, plan.md's "a slip of the original the C repeats"), and, if the
+   review confirms them, the player's and Knuckles' states that read E. These stay faithful with **one named variable
+   for that part only** (say `obj_left_e`, a `uint8_t`), written at the end of each boundary function that writes that
+   part, read by the consumer. A part, not the register: the rest of the register is a local everywhere.
+5. **A path the game never takes**: the read is there, but on a path the consumer only takes when it is entered
+   directly, where its caller sets the register. `symbols.txt` says so with an `unread` line and its reason, as it
+   already does for other functions (`signatures.UNREAD`).
+
+A register whose parts all fall in 1, 2, 3 or 5 is taken out of `SCRATCH_REGISTERS`: from then on it is a register
+like the rest in every function, and the generator gives it parameters, results and locals as it does now outside the
+users. A part in 4 is the only global left of it.
+
+### 2. Parameters and results
+
+With the globals gone, what a function takes and hands back is what `signatures.py` already works out: the registers
+some caller sets before the call (parameters), and the ones some caller reads after it (results). Today a function
+with one result returns it; with several, they go through `uint32_t *p_x` pointers to the caller's variables. Three
+steps, in this order:
+
+- **The pointer's width**: a result whose caller reads 16 bits is `uint16_t *`, and the copy back that keeps the
+  caller's other bits (`*p = (*p & 0xFFFF0000u) | x`, 1073 lines) goes when no caller reads them (the data flow says
+  so per part: `PASSES_BY_PART`).
+- **Results by value**: the one the callers use most is the return value, the others stay pointers. A `struct` return
+  reads better, but what SDCC 4.5 makes of one for the Z80 (and whether it beats a pointer to a local) is to be measured
+  in spa-gg first; until then, one value returned and the rest by pointer.
+- **A pointer to a parameter of its own** (`AddSpriteObject(..., p_xix, p_xiy)` that writes through `p_xix`) becomes
+  a parameter and a result (`xy = AddSpriteObject(..., xy)`) where the caller does not need the address.
+
+### 3. Each register split by the part that is used
+
+`variables.py` already gives each web of a register the width that is read of it (a web read as a byte is a
+`uint8_t`). What it does not do is split one web into its parts when the code writes them apart: `xbc0 = (xbc0 &
+~0xFF00u) | (b << 8)` and later `(uint8_t)xbc0` are B and C, two variables, joined only where the code reads them
+together (`(uint16_t)(b << 8 | c)`). That is the by-part model plan.md left out (s11: "step B's size for 1% of the
+faithful measure"): for the faithful measure it was 1%; for the Z80 it is the difference between a `uint8_t` in a
+register and a 32-bit read-modify-write. Steps 1 and 2 do not take these writes away: they move them from the global to
+the function's own variables (with XHL out of the context, the proof of concept below, the 370 writes of a part of the
+global `xhl0` became 253 of a part of locals and parameters named `xhl0`). Only this step takes them away.
+
+### What the analyses need, and what is new
+
+| Case | Today | What the method needs |
+|---|---|---|
+| The data flow between functions | `dataflow.Program`, inter-procedural, by register part | Nothing new |
+| Calls through a table of functions (scripts' commands, handlers) | A `switch` on the target with a case each; each entry keeps its signature | The entries that share a call site share what the site passes: the union of their parameters (it is what `signatures` does for a call's targets) |
+| The object loop's call through the slot | A boundary: passes nothing, takes nothing | The handoff list of step 1 instead of the six registers |
+| `longjmp` of the objects (`ngp_object_end`: `LD XSP,(4016); JRL MainLoop_Cont`) and `ngp_restart` | An end of the object's routine | The same as a boundary's end: only the handoff parts are written before it |
+| Routines that go on into the next (848 tail calls, jumps into another function) | A call at the end; the callee's results are the caller's (`dataflow.outputs`) | Nothing new |
+| Interrupts and waits | Handlers called as functions; the runtime keeps the six scratch registers around them | The runtime keeps only what is left in `SCRATCH_REGISTERS` (`ngp_game_scratch[]` is written from it) |
+| The by-part split | Widths per web | New in `variables.py`: a web split at its partial writes, its parts joined where a read takes more than one |
+
+### What is left to read by hand
+
+- The 47 entries of the appendix, each put in one of the five kinds of step 1, with its reason in `names.txt`
+  (`unread` lines) or in the profile (the object loop's XWA, the handoff variables). A first reading of each by the local
+  model is beside it in the appendix; it is a draft, not a finding.
+- The `SETTLED` lines of `decompile_program.py` that name a register taken out of the context.
+- Each function where the by-part split joins parts into a wider read: the join must be the original's.
+
+## How each batch is checked
+
+The same as every round of this repository, with the C written by the generator:
+
+1. The generation itself: `handed_in` (every call is given all it needs, every result read is handed back; 0 faults),
+   `handed_back`, and the narrowing's own checks. A generation that stops is a fault of the change.
+2. `tools/check_structure.py OUT --faults` (what `build/r25/stage.py` runs): 0 problems, every planted fault found.
+3. `tools/check_code_targets.py`: every target the C calls by address accepted.
+4. `ngpref_decompiled` built with that C, CTest.
+5. **The 66 scenarios** (`tools/run_scenarios.py`) against the kept reference (`build/r25/model/ref_62`): the state
+   (all the RAM but the stack, 6B4C-6BFF), the picture and the sound, the same in every frame. The CPU's registers are
+   not compared (`--state-skip`): they are the C's variables, which is what makes this change possible at all.
+6. `tools/noise_report.py` and `build/typed/measure_c.py` before and after: the register globals, the scratch uses,
+   the partial writes, the `uint32_t` values, the result pointers.
+7. spa-gg takes the C as it is (`tools/extract_spa_objects.py`) and runs its own comparison of `objects_1-1`.
+
+## Proof of concept: XHL out of the context
+
+XHL was taken out of the scratch context, whole, with the generator as it is and nothing in `tools/` changed:
+`build/typed/stage_typed.py` imports `decompile_program`, sets `SCRATCH_REGISTERS = (0, 1, 2, 16, 17)` and wraps
+what a batch of the plan would change in the generator. It is XHL because only two of the 47 entries read what the
+routine before them left in it, and both are BIOS interrupt handlers that save it (`Bios_PowerInt`, `Bios_Timer0Int`).
+
+```
+py -u build/typed/stage_typed.py poc_xhl --scratch 0,1,2,16,17 --flag decompiler.dataflow.PASSES_BY_PART=False
+    --settled 3E8578:3:FFFFFFFF,FF3097:3:FFFF,FF309C:3:FFFF
+```
+
+What it took, in the order the generation stopped on it (each is batch 0's or batch 1's work in the plan):
+
+1. `dataflow.narrow_passes` stops on its own check: `UpdateLvlMap: what it reads for ('r', 3, 2) grew`. The proof ran
+   with `PASSES_BY_PART = False`, so it is compared with a base generated the same way (`build/typed/base_nopbp`;
+   that switch alone costs 892 more uses of the globals, 52177 against 51285).
+2. `handed_in`: 12 faults, all one thing: the BIOS handlers and the routines they call push XHL to the memory stack
+   and pop it (`ngp_write32(memory_sp, xhl0)` in `ScrlBands_Int`, `ngp_write16` in `Bios_IdFlash`), which the
+   comparison leaves out (6B4C-6BFF). Three `SETTLED` lines, one for each function that pushes it (`ScrlBands_Int`,
+   `Bios_IdFlash2`, `Bios_IdFlash`); a settle on a handler too is refused as not needed, since a handler's need was
+   only its callee's.
+3. `handed_back`: 1 fault, `CheckGameReset`: its restart path (`ngp_restart()`, a tail call into the entry that never
+   comes back) was taken for a way out that hands XHL back. The second loop of `Check.own_results` already skips
+   `UNWRITTEN_TAIL_CALLS`; the first one (`Check.changed`) now does too.
+4. `NO_KIND_SITES`' `(0x23B22F, 3)`: with XHL a local, `InitializeRNG`'s load of the RTC buffer's address is inlined
+   into its use, and no instruction writes the register there any more; the entry goes.
+5. Names: 265 lines of `symbols.txt` no longer fit a web (170 of them from `PASSES_BY_PART` alone) and 17 `pointer
+   ... xhl0` lines point at a load that is now inlined. They are left out and listed (`names_left_out.txt`,
+   `pointers_left_out.txt`); re-keying them is the script of batch 0.
+
+Then, checked as every batch would be:
+
+| Check | Result |
+|---|---|
+| `handed_in`, `handed_back` | 0 faults (8 needs settled by hand: the 5 of today and the 3 above) |
+| `check_structure.py --faults` | 3117 functions checked, 0 problems; planted faults: condition 2832 of 2832, statement 4656 of 4656, cases 151 of 151, end 4783 of 4783 |
+| `check_code_targets.py` | 187 of 187 things found accepted |
+| `ngpref_decompiled` built from `build/typed/poc_xhl` (`build/typed/msvc`, `build/typed/bin`) | built (exit 0, 47 s) |
+| The 66 scenarios against `build/r25/model/ref_62` | **66 of 66 the same in state, picture and sound** |
+
+What it changed (`measure_c.py`, the proof against `base_nopbp`; "global" counts only the uses of a register's name
+where it is the global, not a parameter or local of the function that has the register's name):
+
+| | `base_nopbp` | `poc_xhl` |
+|---|---|---|
+| The global `xhl0` in `program.h`'s `extern` line | there | **gone** |
+| Uses of the global `xhl0` | 3213 | **0** |
+| Uses of all the register globals | 52177 | 49102 (−3075) |
+| Functions that use a register global | 2569 | 2561 |
+| Parameters and locals named `xhl0` (uses) | 398 | 2505 |
+| Parameters `xhl0` by value | 3 | 41 |
+| Result pointers `p_xhl0` | 65 | 71 |
+| Functions that return a value | 438 | 460 |
+| All result pointers `uint32_t *p_` | 1097 | 1064 |
+| Writes of a part of the global `xhl0` | 370 | 0 |
+| Writes of a part of locals and parameters named `xhl0` | 37 | 253 |
+| `uint32_t` parameters and locals | 3320 | 3936 |
+| Locals named after a register (`xhl0_2`...) | 1428 | 1683 |
+| Lines of C in functions | 62227 | 62970 |
+
+So the register leaves the C as a global and becomes what every function reads and writes of it, but in two
+measures the C gets worse before it gets better: 616 more `uint32_t` (each web of XHL is now declared, and the
+width typing only narrows a web read as one part), and the writes of a part move from the global to the locals. Both
+are what step 3 (batch 8) is for. What it is worth on the Z80 is not measured: spa-gg has not taken this C (a
+local SDCC may keep in registers instead of a global in RAM, but a `uint32_t` local written by parts is the same
+read-modify-write it was).
+
+The six hot functions (global uses / own uses of a register's name, `base_nopbp` → proof):
+
+| Function | `base_nopbp` | Proof | What is left, and which batch takes it |
+|---|---|---|---|
+| `BGCollChk3` | 33 / 0 | 3 / 2 | XHL comes in as `uint8_t xhl0` and what `GetCollDataPtr` hands back is the local `xhl0_2`; `xix` 3 (batch 4); its writes of `xhl0_2`'s bytes (batch 8) |
+| `GetCollDataPtr` | 3 / 0 | 2 / 0 | `xix` 2 (batch 4); one more result pointer, `p_xhl0` (batch 7) |
+| `LoadObjects` | 111 / 0 | 105 / 6 | `xde0` 27, `xiy` 24, `xix` 20, `xbc0` 15, `xiz` 15, `xwa0` 4 (batches 2-6) |
+| `AddSprObjFromIZ` | 7 / 7 | 6 / 8 | `xiz` 5 (the running object), `xbc0` 1 (batch 3) |
+| `DoSpriteAnimat` | 17 / 0 | 17 / 0 | `xbc0` 8, `xiz` 7, `xwa0` 2 (batches 2, 3) |
+| `GetHitBoxCoords` | 0 / 33 | 0 / 33 | no global: its 33 are a `uint32_t xwa0` of its own, written by parts (batch 8) |
+
+`GetHitBoxCoords` shows what the scratch context does not explain: it was never a user of the globals, and its
+`xwa0` is a local that the by-part split, not the context, makes into its parts.
+
+## The work, in batches
+
+Each batch is one change of the generator, generated, checked and run as above; it ends with the C regenerated and
+the meter saved. What one costs, measured in this proof of concept: a generation whose analysis changes takes about
+35 minutes (16 of analysis, 16 of cleaning, the writing and the structure test), the build a few minutes, the 66
+scenarios about 7 (781 s of the C's runs, two at a time). The rest is reading.
+
+| Batch | What | Reading by hand | Days |
+|---|---|---|---|
+| 0. Tools | Into the generator: the handoff list printed with each generation (step 1, from `poc.py --consumed`); `measure_c.py` into `tools/` and its counts into `noise_report.py`; the name lines re-keyed when the webs move (a script that finds each line's new web by its sites, and lists the ones it cannot); `narrow_passes`' check fixed for a register out of the context (it stops on `UpdateLvlMap` with XHL out, see the proof of concept); `handed_back`'s first check skipping the restart's tail call; the `pointer` lines re-keyed with the name lines; `NO_KIND_SITES` given by the instruction, not the register | none | 2 |
+| 1. XHL out of the context | The proof of concept above, made the profile's: `SCRATCH_REGISTERS` without 3, three `SETTLED` lines, `NO_KIND_SITES`' entry gone | the 265 name lines and 17 pointer lines it moves (fewer once batch 0 keeps `PASSES_BY_PART`) | 1 |
+| 2. XWA out | The object loop's XWA as the parameter `table.c` gives (`r13_LinkSend`, `Boss6_GrabHold`, `DoSSTubeScript`); the two BIOS handlers | 3 functions | 1 |
+| 3. XBC out | `Plr_PathMoving`'s C and `TCard_SlideIn`'s high word: read, then kind 1-5 | 2 | 1 |
+| 4. XIX out | 11 screens' top byte (kind 2: needs the lift's "only an address" fact), `Credits_CongIn` (kind 4), `Bios_PowerInt` (kind 3) | 13 | 2 |
+| 5. XIY out | the credits' three (kind 4, the known slip), the five that read all of it (`Game_AfterAct`, `LvlCS_SaveEnd`, the special stage's three) | 8 | 2 |
+| 6. XDE out | the 20 player's and Knuckles' states that read E: most likely one handoff variable for E, written where a boundary ends | 23 | 3 |
+| 7. Results | pointers of the width read, copy-backs gone where no caller reads the rest, the most used result by value | the functions whose prototypes change (401 with result pointers) | 2 |
+| 8. The by-part split | `variables.py`: a web split at its partial writes, joined where a read takes several parts | a sample of the joins | 4 |
+
+About **18 days of work** in all, and nothing of it waits for the port: spa-gg takes each batch's C as it comes (its
+`extract_spa_objects.py`, `widen_int.py` and `narrow_stores.py` do not change; `narrow_stores.py` will have less to do
+with each batch). Batches 1 to 6 are independent of each other once batch 0 is in, and can be done in any order; the
+order above goes from the fewest entries to read to the most. XIZ, the running object (13483 uses), is not in the
+plan: it is a pointer every object routine takes, a global by design (the standard's "running object" remainder),
+and for the Z80 it is 16 bits once typed as a pointer.
+
+## Past the registers: the TLCS-900 out of the C (14-12-2026)
+
+Sebas (14-12-2026): "tenemos que quitar la dependencia de la arquitectura". The registers are one of four ways the C
+still depends on the Pocket's CPU and console. On the Game Gear the four cost together: spa-gg is a 32-bit CPU
+emulated on an 8-bit one, each 32-bit operation is four on the Z80, and every access goes through the Pocket's
+address space. Batches 0 to 8 take only the first.
+
+Measured on `build/decompiled` (14-12-2026):
+
+| Layer | What is in the C | Measure | Batches 0-8 |
+|---|---|---|---|
+| 1. The registers | `xhl0`, `xix`, ... as globals, written by part with masks | 51,285 uses (above) | yes |
+| 2. The memory as the Pocket's address space | each RAM variable is `RAM16(CollPointX_ADDRESS)` over `ram_at`; the objects and other RAM structs are `OBJECT(xiz)` and the like over `ram_at`, with `xiz` a number; the ROM's structs and tables are `ROMBYTE(address)`, `COLLDEF(address)`, `TABLE32(address)`, `IN_PAGE(...)` over `data_at`; code and data addresses are numbers (`OBJECT(xiz)->State = BadnikExplode_ADDRESS`) | 461 scalars and 7 arrays of RAM; 34 RAM struct macros, 14,752 uses (`OBJECT` 14,301); 72 ROM struct macros, 679 uses, `IN_PAGE` 33; 5,220 `_ADDRESS` constants in the C; `->State` 1,747 | no |
+| 3. The widths | values of 16 or 8 bits held in `uint32_t` (`BGCollChk3(uint32_t point_x, ...)`), the struct fields that hold a 24-bit address (`Object`'s `State`, `AniScript`, `LvlData`, `BodyBox`, `AtkBox`) | 3,899 `uint32_t` (5,059 `uint16_t`, 2,957 `uint8_t`) | only the values written by part (batch 8) |
+| 4. The console's hardware | the K2GE, the ports and the interrupts written and read by address from the game's C | `ngp_write8` 258, `ngp_read8` 168, `ngp_write16` 88, `ngp_read16` 75, `ngp_write32` 37, `ngp_read32` 37, `ngp_ei` 42, `ngp_sr_written` 12, `ngp_reti` 5 | no |
+
+What layer 2 costs on the Z80: `ram_at` is an array at 0x8000 with the address worked out in 32 bits; `data_at`
+pages the cartridge's bank and copies the struct to a buffer (spa-gg's `src/layer.c`), or `extract_spa_objects.py`
+rewrites a field's read to page the bank once. Once the addresses are not numbers, most of what layer 3 holds in 32
+bits is gone too: a 24-bit address is what needs a `uint32_t` in most of the struct fields above.
+
+### The check first: the Pocket's RAM written from the C
+
+The 66 scenarios hash all the RAM but the stack by its address, every frame. Once the RAM is C variables and the
+pointers are pointers, the Pocket's RAM no longer exists in the C, and nothing of layers 2 and 3 could be checked
+against `build/r25/model/ref_62`. The way through: the check's build writes the Pocket's RAM image from the C's
+variables every frame (a function the generator writes from `program.h`'s layout: each variable at its address,
+each object in its slot, each pointer and state written back as the Pocket's address it stands for) and hashes that
+image as today. The reference does not change. The image is only in the check's build: neither the PC's nor the Game
+Gear's carries it. The picture and the sound are hashed from the K2GE and the sound chip as today, so layer 4's
+interface still drives them in the check's build.
+
+### The batches, after 0 to 8
+
+| Batch | What | To decide or read |
+|---|---|---|
+| 9. The RAM image | the generator writes the image's function; with the C as it is today the image is the RAM byte for byte in all 66 scenarios, before anything moves | none |
+| 10. The RAM as C variables | the 461 scalars and 7 arrays as C globals (`uint16_t CollPointX;`); the `_ADDRESS` kept only for the image | what is read by address (tables of RAM addresses, buffers the BIOS or the hardware reads), listed |
+| 11. The objects as pointers | `OBJECT(x)` as `struct Object *`, the running object a parameter; `Prev`, `Next`, `Creator` (16-bit RAM addresses today) as links of the pool | pointer or index of the pool: the families' unions lay their fields at fixed offsets, a pointer is 16 bits on the Z80 and 64 on the PC, an index the same everywhere |
+| 12. The code addresses as C | `State = BadnikExplode_ADDRESS` as a function or a state number; the calls by address (`table.c`, the ~1,660 functions reached by address) as a table of functions | the same width question: `State` is a `uint32_t` inside the unions |
+| 13. The ROM's data as C data | the 72 ROM structs and `TABLE8/16/32` as `const` C data, the addresses inside them (scripts, hit boxes, level data) as pointers or indices; `data_at` and `IN_PAGE` gone; the build lays the data out, as spa-gg's `convert.py` does with the graphics | how a pointer to ROM is held on the Z80 (bank and offset, or an index) |
+| 14. The widths | each value at the width it carries: parameters, locals and fields that hold 16 or 8 bits in a `uint32_t` | the joins batch 8 leaves |
+| 15. The hardware behind an interface | the K2GE, the sound, the input and the interrupts as calls (video, sound, input); the Pocket's side in `runtime/`, the Game Gear's in spa-gg (its `src/spa_video.c` already stands in for the 9 functions that only copy to the K2GE) | the interface's calls, from what the 258 + 168 + ... accesses do |
+
+The order: 0 to 8 first (XIZ is a pointer only once the registers are out); 9 before 10 to 14; 15 needs only batch
+0 and goes when it fits. None of 9 to 15 is estimated yet: each starts with a proof of concept on one variable, one
+family or one table, as XHL's was, and its days are written then.
+
+Done is: no `ram_at`, `data_at` or `IN_PAGE` in the game's C, no `_ADDRESS` outside the RAM image, no `ngp_*`
+outside the hardware interface, the 66 scenarios the same in state, picture and sound, and spa-gg building the C
+without its `layer.c` standing in for the Pocket's memory.
+
+## Appendix: the 47 entries that read what the routine before them left
+
+From `build/typed/base3.consumed.json` (the least fixed point, kept apart by entry). The last column is the local
+model's first reading of where the value is used (`build/worker/typed/consume/`): `HANDED_TO_CALLEE` means the value
+goes on into a call before the function writes it, and the reading has to go on there. It is a draft for the review,
+not a finding.
+
+| Entry | Function | Register | Part | First reading |
+|---|---|---|---|---|
+| 23F2E2 | `r13_LinkSend` | XWA | top byte | HANDED_TO_CALLEE |
+| 39991A | `Plr_GA2Fall` | XDE | low byte | HANDED_TO_CALLEE |
+| 39A356 | `Plr_BoosterShot` | XDE | low byte | HANDED_TO_CALLEE |
+| 39A37A | `Plr_FanStart` | XDE | low byte | USED_IN_FUNCTION |
+| 39A39E | `Plr_FanFloat` | XDE | low byte | USED_IN_FUNCTION |
+| 39A40B | `Plr_WindStart` | XDE | low byte | HANDED_TO_CALLEE |
+| 39A422 | `Plr_WindBlown` | XDE | low byte | USED_IN_FUNCTION |
+| 39A52E | `Plr_PlnJumpOff` | XDE | low byte | HANDED_TO_CALLEE |
+| 39A8B6 | `Plr_PathMoving` | XBC | low byte | USED_IN_FUNCTION |
+| 39A98A | `Plr_SpringJump` | XDE | low byte | HANDED_TO_CALLEE |
+| 39A9A3 | `Plr_SpringJump2` | XDE | low byte | HANDED_TO_CALLEE |
+| 39A9AE | `Plr_SpringJump3` | XDE | low byte | USED_IN_FUNCTION |
+| 39AA54 | `Plr_Hurt` | XDE | low byte | HANDED_TO_CALLEE |
+| 39AA86 | `Plr_Jumping` | XDE | low byte | HANDED_TO_CALLEE |
+| 39AAC6 | `Plr_LeaveGround` | XDE | low byte | HANDED_TO_CALLEE |
+| 39AAEB | `Plr_JumpState` | XDE | low byte | HANDED_TO_CALLEE |
+| 39AAF7 | `Plr_Floating` | XDE | low byte | HANDED_TO_CALLEE |
+| 39E534 | `Game_AfterAct` | XIY | all | HANDED_TO_CALLEE |
+| 39EE81 | `LvlCS_SaveEnd` | XIY | all | HANDED_TO_CALLEE |
+| 3A4684 | `Boss6_GrabHold` | XWA | low byte | HANDED_TO_CALLEE |
+| 3C941F | `DoSSTubeScript` | XWA | bits 8-15, 24-31 | USED_IN_FUNCTION |
+| 3CE62C | `TCard_Text` | XDE | low word | HANDED_TO_CALLEE |
+| 3CE62C | `TCard_Text` | XIX | top byte | HANDED_TO_CALLEE |
+| 3CE66F | `TCard_SlideIn` | XBC | high word | HANDED_TO_CALLEE |
+| 3D2172 | `Knux_Hurt` | XDE | low byte | HANDED_TO_CALLEE |
+| 3D21A6 | `Knux_HurtFall` | XDE | low byte | HANDED_TO_CALLEE |
+| 3D229F | `Knux_KOFall` | XDE | low byte | HANDED_TO_CALLEE |
+| 3D22CF | `Knux_KOLand` | XDE | low byte | HANDED_TO_CALLEE |
+| 3D2394 | `Knux_Drop` | XDE | low byte | USED_IN_FUNCTION |
+| 3D43B0 | `DoSSCheckpoint` | XIY | all | USED_IN_FUNCTION |
+| 3D449E | `SSClrMsg1_Init` | XIY | all | HANDED_TO_CALLEE |
+| 3D451D | `SSClrMsg2_Show` | XIY | all | HANDED_TO_CALLEE |
+| 3D4CAA | `r06_Rank_Load` | XIX | top byte | HANDED_TO_CALLEE |
+| 3D4D06 | `r03_Duel_Load` | XIX | top byte | USED_IN_FUNCTION |
+| 3D7AAA | `TrClr_Load` | XDE | low word | HANDED_TO_CALLEE |
+| 3D7AAA | `TrClr_Load` | XIX | top byte | ADDRESS_TOP_BYTE |
+| 3DB230 | `ShowContinueScr` | XIX | top byte | HANDED_TO_CALLEE |
+| 3DE1E1 | `Need50_Slide` | XDE | low word | HANDED_TO_CALLEE |
+| 3DE1E1 | `Need50_Slide` | XIX | top byte | HANDED_TO_CALLEE |
+| 3E4302 | `PuzzView_Load` | XIX | top byte | HANDED_TO_CALLEE |
+| 3E43D1 | `PuzzView_Redraw` | XIX | top byte | ADDRESS_TOP_BYTE |
+| 3E4416 | `PuzzView_FadeIn` | XIX | top byte | HANDED_TO_CALLEE |
+| 3E4491 | `PuzzView_Show` | XIX | top byte | HANDED_TO_CALLEE |
+| 3E4A07 | `ContSel_Draw` | XIX | top byte | HANDED_TO_CALLEE |
+| 3E6BDF | `Credits_WinOn` | XIY | low word | HANDED_TO_CALLEE |
+| 3E6BEA | `Credits_SlideIn` | XIY | low word | HANDED_TO_CALLEE |
+| 3E6DA7 | `Credits_SlidOut` | XIY | low word | HANDED_TO_CALLEE |
+| 3E6E3D | `Credits_CongIn` | XIX | low word | HANDED_TO_CALLEE |
+| FF1898 | `Bios_PowerInt` | XWA | low word | (handler) |
+| FF1898 | `Bios_PowerInt` | XHL | low word | (handler) |
+| FF1898 | `Bios_PowerInt` | XIX | all | (handler) |
+| FF22A5 | `Bios_Timer0Int` | XWA | all | (handler) |
+| FF22A5 | `Bios_Timer0Int` | XHL | all | (handler) |
