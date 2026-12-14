@@ -339,6 +339,26 @@ each 66 of 66; their reports are `build/batch2/report.md`, `build/batch3/report.
 of a register where the original takes 16), seen only by the scenarios. Batch 2 makes `table.c` 304 wrappers while
 XDE is a global: it lands with batch 6 or after it.
 
+### XWA, XBC and XIX out too (14-12-2026)
+
+Batches 2, 3 and 4 landed together on batch 1: `SCRATCH_REGISTERS = (2, 17)`, only XDE and XIY left in the context.
+What went in: the three proofs' diffs (`tools/core`: `needs.py` addresses as 24 bits, `sameblocks.py`, `emit.py`'s
+32-bit table index fix and the object loop's XWA in `signatures.py`/`emit.py`; the generator: `LEFT_BEHIND` and
+`left_ix`, `BANK_REGISTERS`, the `unread` lines read, from the typed copy of `symbols.txt`), their `SETTLED` lines
+(`Bios_PowerInt`, `Timer0Int`, `Plr_PathMoving`, `TCard_GetTimeBn`, the flash's PUSH XIX), the name lines re-keyed
+(535) and four counts of `tools/code_targets_accepted.txt`. 66 of 66; structure 0 problems, every planted fault found.
+
+| | batch 1 | four out |
+|---|---|---|
+| uses of the scratch registers | 34530 | 9257 |
+| partial writes | 5608 | 3094 |
+| copy-backs | 1022 | 727 |
+| faithful functions | 832 | 725 (parameters named after a register, not named yet) |
+| `table.c` wrappers | 1 | 318 (XDE still a global: they go with it) |
+
+With every register out, the generation stops on 61 entries of XDE (the player's and Knuckles' states that read E,
+three screens DE's low word) and XIY (the credits' camera, the special stage's): the last step.
+
 ## Past the registers: the TLCS-900 out of the C (14-12-2026)
 
 Sebas (14-12-2026): "tenemos que quitar la dependencia de la arquitectura". The registers are one of four ways the C

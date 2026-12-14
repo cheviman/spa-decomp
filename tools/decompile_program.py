@@ -31,6 +31,7 @@ of ten. --no-cache neither takes it nor keeps it.
 """
 import argparse
 import ast
+import dataclasses
 import hashlib
 import inspect
 import pickle
@@ -309,7 +310,7 @@ RESTARTS = (0x200219,)
 # XWA, XBC, XDE of bank 0, XIX, XIY (the lift's numbers). XHL is out since the typed C's batch 1 (14-12-2026): no
 # routine reads what the one before it left in it but the handlers that save it (SETTLED), so it is a register like
 # the rest in every function, its parameters, results and locals the data flow's
-SCRATCH_REGISTERS = (0, 1, 2, 16, 17)
+SCRATCH_REGISTERS = (2, 17)
 # the objects' record, its own variables (the places each kind of object uses its own way: from 38h on, and the
 # word at 18h), and the routines that make objects: the new one's routine in XWA, its record back in XIY
 OBJECT = "Object"
@@ -332,6 +333,16 @@ OBJECT_OWN_FIELDS = {
 	"Boss6": {0x2E: "u16"},
 }
 SPAWNERS = {address: (0, lift.XIY) for address in (0x237752, 0x237775, 0x2377A5)}
+# XIX (batch 4 of the typed C): the registers whose writes of an address's bank clear its top byte (bank_writes)
+BANK_REGISTERS = (lift.XIX,)
+# what a routine reads of the register the one before it left, a real handoff (kind 4 of docs/notes-typed-c.md): a
+# variable of the program's for that part only, so that the register is a local everywhere else. LEFT_IX is its place
+# among the context's variables (left_ix). Each entry: the variable, the register, the bits, the instruction that
+# leaves the value (its function, its address) and the routine that takes it.
+# 3E6E3D (Credits_CongIn) gives SetCameraMove the IX it finds as the plane's X speed: the low word of Plane2_PosX's
+# address, which ResetAllCamMove's LD XIX (29111C) left in the global object's frame before it, a slip of the original
+LEFT_IX = 40
+LEFT_BEHIND = ((LEFT_IX, "left_ix", lift.XIX, 16, (0x29110F, 0x29111C), 0x3E6E3D),)
 # the registers that point at nothing known where an instruction writes them, whatever their value's kind
 # (pointers.NO_KIND), in the code as write_c has cleaned it. InitializeRNG hands the BIOS's clock (VECT_RTCGET) the
 # running object's bytes from 1Eh on as its buffer and reads its minutes and seconds back from there: those are the
@@ -1349,7 +1360,13 @@ def following_ret(memory_image, instructions, start):
 
 def configure():
 	"""The TLCS-900/H's profile, and the program's own: XIZ the context, the objects' routine at slot 0."""
-	cpu.use(profile.TLCS900)
+	# the variables of what one routine leaves to another (LEFT_BEHIND) are registers of the profile's own
+	found = profile.TLCS900
+	kept = {place: name for place, name, *_ in LEFT_BEHIND}
+	cpu.use(dataclasses.replace(found, registers=found.registers + tuple(kept),
+	                            register_bits={**found.register_bits, **dict.fromkeys(kept, 32)},
+	                            register_names={**found.register_names, **kept},
+	                            variable_names={**found.variable_names, **kept}))
 	conditions.DIRECT_FLAGS = True
 	# the flags a statement reads (an SCC's condition, an ADC's carry) are the comparison or the value that set them, as
 	# a branch's are: not 'zero = x == 0u; carry = (zero == 0u) >> 0;'
@@ -1365,6 +1382,8 @@ def configure():
 	# what a call reads for each part of a register it hands back, not for the whole register, once everything is
 	# solved (write_c's narrow_passes): a byte write whose other parts nothing reads after the call needs none of them
 	dataflow.PASSES_BY_PART = True
+	# the CPU's addresses are 24 bits: what an access reads of the register it takes its address from
+	needs.ADDRESS = 0xFFFFFF
 	# each saved register is put back by its PUSH and its POP on every way, checked where the saves are taken out
 	preserved.VERIFY = needs.verify_saved
 	# at each way out, a scratch register live there is in its global variable (handed_in.WAY_OUT, flags-22)
@@ -1385,7 +1404,8 @@ def configure():
 	# (but no part of XWA: the object loop writes all of it, LD XWA,(XIZ+0) at 237748, before its next call, and an
 	# object's end goes back through MainLoop_Cont; it is still read whole where interrupts come and at the call)
 	signatures.SCRATCH_CONTEXT[0] = 0
-	signatures.CONTEXT = (lift.XIZ, lift.SR_REST, lift.F_ALT_REST, stack.MEMORY_SP) + SCRATCH_REGISTERS
+	signatures.CONTEXT = (lift.XIZ, lift.SR_REST, lift.F_ALT_REST, stack.MEMORY_SP) + SCRATCH_REGISTERS \
+		+ tuple(place for place, *_ in LEFT_BEHIND)
 	signatures.CONSTANT = {}
 	memory.HOST = None
 	memory.HOST_VARIABLES = frozenset()
@@ -1627,6 +1647,91 @@ def hands_stack_over(function):
 	return False
 
 
+def bank_write(statement):
+	"""What "R = (R & FF00FFFFh) | rest" puts in bits 16-23 (rest, which sets no other bits), or None."""
+	from decompiler import needs
+	from v60 import ir
+	value = statement.value
+	if not (isinstance(value, ir.Op) and value.name == "or"):
+		return None
+	kept, rest = value.args
+	if not (isinstance(kept, ir.Op) and kept.name == "and" and isinstance(kept.args[0], ir.Reg)
+			and kept.args[0].index == statement.index and isinstance(kept.args[1], ir.Const)
+			and kept.args[1].value == 0xFF00FFFF):
+		return None
+	return None if needs.possible(rest) & ~0xFF0000 else rest
+
+
+def bank_writes(built, flow):
+	"""A write of an address's bank (LD QIXL,n: bits 16-23, the top byte kept) that nothing reads the top byte of
+	writes it too, with 0. The data flow goes by parts (0-7, 8-15 and 16-31) and takes the kept byte for a read of
+	what the caller left there, which makes the register a parameter up to the objects' routines; the needs, bit by
+	bit and with an address read as 24 bits (needs.ADDRESS), say whether anything does read it: the generation stops
+	on a write where something does, and on a routine that reads the top byte of what the one before it left."""
+	from decompiler import context_masks, needs
+	from v60 import ir
+	sites = {(entry, label, position): bank_write(statement)
+	         for entry, function in built.items() for label, block in function.blocks.items()
+	         for position, statement in enumerate(block.statements)
+	         if isinstance(statement, ir.SetReg) and statement.index in BANK_REGISTERS}
+	sites = {site: rest for site, rest in sites.items() if rest is not None}
+	# (SETTLED: a handler's save of the register on the stack in memory, and its callees', is no read)
+	found = needs.Needs(context_masks.copies_of(built), flow, dataflow.INTERRUPT_EFFECTS, settled=SETTLED)
+	found.boundary_ends = 0
+	found.slot_need = found.interrupt_need = found.context & ~found.scratch
+	for entry in found.code:
+		found.ask((entry, 0))
+	found.settle()
+	live_at_end = found.ends()
+	top = 0
+	for register in BANK_REGISTERS:
+		top |= needs.register_bits(register, 0xFF000000)
+	for entry in sorted(set(flow.boundaries) | set(found.handlers)):
+		if entry in found.code and found.live(entry, live_at_end[entry])[found.code[entry].entry] & top:
+			raise SystemExit(f"BANK_REGISTERS: {entry:06X} reads the top byte of what the routine before it left")
+	for entry in sorted({site[0] for site in sites}):
+		code = found.code[entry]
+		into = found.live(entry, live_at_end[entry])
+		for label, block in code.blocks.items():
+			live = found.end_back(code, block, into, live_at_end[entry] & ~code.preserved, found.need)
+			for position in reversed(range(len(block.statements))):
+				statement = block.statements[position]
+				if (entry, label, position) in sites and live >> 32 * statement.index & 0xFF000000:
+					raise SystemExit(f"BANK_REGISTERS: {entry:06X}: the top byte kept by {statement} is read after it")
+				live = found.back(code, statement, live, found.need)
+	for (entry, label, position), rest in sites.items():
+		statement = built[entry].blocks[label].statements[position]
+		low = ir.op("and", (ir.Reg(statement.index), ir.Const(0xFFFF, 32)), 32)
+		statement.value = ir.op("or", (low, rest), 32)
+	print(f"bank writes: {len(sites)} clear the top byte nothing reads, in "
+	      f"{len({site[0] for site in sites})} functions", flush=True)
+
+
+def left_behind(built):
+	"""LEFT_BEHIND's variables in the code: the value kept after the instruction that leaves it, and taken into the
+	register where the routine that reads it starts."""
+	from v60 import ir
+
+	def part(register, bits):
+		return ir.op("zext", (ir.op("trunc", (ir.Reg(register),), bits),), 32)
+
+	for place, name, register, bits, (function, instruction), reader in LEFT_BEHIND:
+		found = [(block, position) for block in built[function].blocks.values()
+		         for position, statement in enumerate(block.statements)
+		         if isinstance(statement, ir.SetReg) and statement.index == register
+		         and getattr(statement, "origin", None) == instruction]
+		if len(found) != 1:
+			raise SystemExit(f"LEFT_BEHIND: {name}: {len(found)} writes of the register at {instruction:06X}")
+		block, position = found[0]
+		kept = ir.SetReg(place, part(register, bits))
+		kept.origin = instruction
+		block.statements.insert(position + 1, kept)
+		rest = ir.op("and", (ir.Reg(register), ir.Const(0xFFFFFFFF & ~((1 << bits) - 1), 32)), 32)
+		taken = ir.SetReg(register, ir.op("or", (rest, part(place, bits)), 32))
+		taken.origin = reader
+		built[reader].blocks[reader].statements.insert(0, taken)
+
+
 def analyse(program, built, builder=None):
 	"""Stack slots, the data flow, the registers each function keeps, the conditions; in place."""
 	for entry, function in list(built.items()):
@@ -1652,6 +1757,8 @@ def analyse(program, built, builder=None):
 					called.add(statement.target)
 	signatures.OPEN = {entry for entry in program.orphans if entry in built and entry not in called}
 	flow.declared = {}
+	left_behind(built)
+	bank_writes(built, flow)
 	flow.solve()
 	# (between these solves only the functions whose saves the pass takes out have changed: the others' summaries
 	# stand, unless one they looked up changes)
@@ -1733,12 +1840,13 @@ def analysis_key(args, program):
 	             unreached_reasons, check_unreached,
 	             check_xiz, check_nowhere, check_pokes, check_game,
 	             check_object_banks, hand_over_bank, walk_banks, code_banks, pushes, bios_code, check_runs, pushed_word, following_ret, configure, build_functions, stack_in_memory,
-	             slots_unwritable, split_slots, hands_stack_over, analyse, code_table, access_widths):
+	             slots_unwritable, split_slots, hands_stack_over, bank_write, bank_writes, left_behind, analyse, code_table,
+	             access_widths):
 		add(part.__name__, inspect.getsource(part).encode())
 	add("constants", repr((OBJECT_CALL, sorted(REDIRECTS.items()), CODE_COPIES, sorted(POWER_OFF.items()),
 	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, RESTARTS, SCRATCH_REGISTERS,
 	                       sorted(COPIED_HANDLERS.items()), SYSTEM_CALL, SYSTEM_CALL_JUMP, sorted(HANDLED),
-	                       sorted(DEBUG_SWIS), RAM_VECTORS, SYSTEM_CALL_POINTER, TABLE_WRITES)).encode())
+	                       sorted(DEBUG_SWIS), RAM_VECTORS, SYSTEM_CALL_POINTER, TABLE_WRITES, BANK_REGISTERS, LEFT_BEHIND)).encode())
 	add("targets", repr((sorted(program.object_routines), sorted(program.poked_routines),
 	                     sorted((jump, sorted(targets)) for jump, targets in program.computed.items()))).encode())
 	for path in (Path(find_rom(args.rom)), Path(recompile.find_bios(args.rom)),
@@ -2493,6 +2601,10 @@ def main():
 	return write_c(program, args, Path(args.out))
 
 
+# (entry, register): taken as a parameter though nothing calls the function, so that its code is not cleaned as if the
+# register started at 0: FlipTMapMonoPal (dead) counts its tiles and lines in A and W, which it is given
+TAKEN_BY_HAND = {(0x23C4DF, 0)}
+
 # What a function needs of a register, (its entry, the register): the bits, that the C does not give it and does not
 # have to, read by hand (decompiler/handed_in.py). One that is out of date is a fault.
 SETTLED = {
@@ -2505,10 +2617,21 @@ SETTLED = {
 	# only ngp_swi(1) gets to it, at 237692 and 2376A5: a development console's (20001F = FFh, which stops the
 	# generation)
 	(0xFF2772, 12): 0xFF00, (0xFF2772, 13): 0x07FF, (0xFF2772, 15): 0xFFFFFFFF,
+	# C is saved around DoPlrMainAction (PUSH C, POP C): the entry's gets through only where PathMove_Exec leaves BC
+	# as it was (PathMove_Delay's count), whose carry is clear, so the routine returns without reading it
+	(0x39A8B6, 1): 0x000000FF,
+	# the bonus comes from TCard_TimeBonus: the entry's XBC would be left only if TCard_TimeLims' first word were
+	# FFFFh, and it is 900
+	(0x3CE8EA, 1): 0xFFFFFFFF,
+	# XWA out (batch 2): Bios_PowerInt's PUSH WA and Timer0Int's PUSH XWA, saves around the handler
+	(0xFF1898, 0): 0xFFFF, (0x3A59D4, 0): 0xFFFFFFFF,
 	# XHL out of the scratch context (batch 1): the routines that push it to the stack in memory and pop it back
 	# (ngp_write32(memory_sp, xhl0) in ScrlBands_Int, ngp_write16 in the flash's), for the interrupts that call them;
 	# the stack is the C's own (6B4C-6BFF, which the comparison leaves out), so the push is no read
 	(0x3E8578, 3): 0xFFFFFFFF, (0xFF3097, 3): 0xFFFF, (0xFF309C, 3): 0xFFFF,
+	# XIX out of the scratch context (batch 4): the flash's routines' PUSH XIX to the stack in memory, for the power
+	# button's handler, as XHL's above
+	(0xFF3097, 16): 0xFFFFFFFF, (0xFF309C, 16): 0xFFFFFFFF,
 }
 
 
@@ -2654,12 +2777,24 @@ def write_handoffs(program, built, flow, path):
 	      f"before them left ({path.name}, {time.time() - start:.0f} s)", flush=True)
 
 
+def forget_written(function, results, flow, register):
+	"""Adds 'register' to what each call of 'results' (call_results) leaves unknown where the call may write it (a call
+	through a slot may), for the constants and the known bits."""
+	from v60 import ir
+	for block in function.blocks.values():
+		for statement in block.statements:
+			if isinstance(statement, ir.Call) and (statement.slot is not None or any(
+					value[:2] == ("r", register) for target in flow.call_targets(statement)
+					for value in flow.summaries[target].writes)):
+				results[id(statement)].add(register)
+
+
 def write_c(program, args, out):
 	"""The C: the data flow's results cleaned (decompile_sound.write_c's passes), the names of symbols.txt on the
 	console's memory map, each function written by tlcs900/emit.py's Writer, into out/."""
 	import disassemble
 	from decompile import IDENTIFIER, call_results, global_users, grouped_prototypes, write_sources
-	from decompile import keep_joined_ways, ways_out_joined
+	from decompile import keep_joined_ways, ways_out_joined, declared_unread
 	from decompiler import cleanup, expressions, knownbits, pointers
 	from tlcs900 import emit
 
@@ -2669,8 +2804,21 @@ def write_c(program, args, out):
 	start = time.time()
 	built, flow = analysed(program, args)
 	signatures.GLOBAL_USERS = global_users(built, flow)
-	write_handoffs(program, built, flow, out / "handoffs.txt")
 	symbols = typed_symbols(flow.access_widths, out / "symbols_typed.txt")
+	# (symbols.txt's unread lines: no input of the function, it starts at 0 there; read from the typed copy, whose io
+	# lines have their widths, which the core's reader wants)
+	import decompile as core_decompile
+	core_decompile.SYMBOLS = symbols
+	signatures.UNREAD = declared_unread(program)
+	# the object loop (OBJECT_CALL, CALL T,XWA) gives each object's routine its own address in XWA: out of the context,
+	# a routine that reads XWA where it starts takes it (table.c's wrapper gives it)
+	slot_routines = program.object_routines.keys() | program.poked_routines.keys()
+	xwa = set() if 0 in SCRATCH_REGISTERS else {("r", 0)}
+	signatures.SLOT_GIVES = dict.fromkeys(slot_routines, xwa)
+	for entry, register in TAKEN_BY_HAND:
+		if register not in SCRATCH_REGISTERS:
+			signatures.SLOT_GIVES[entry] = signatures.SLOT_GIVES.get(entry, set()) | {("r", register)}
+	write_handoffs(program, built, flow, out / "handoffs.txt")
 	found = signatures.compute(flow)
 	# (after the signatures and before any cleaning; nothing is solved again after it)
 	parts, narrowed, rounds = flow.narrow_passes()
@@ -2696,11 +2844,17 @@ def write_c(program, args, out):
 	expressions.KEEP_SITES = pointer_sites(pointer_lines())
 	whole = set()
 	live_after, live_at_start = {}, {}
+	dead = {int(words[0], 16) for words in (line.split("#", 1)[0].split()
+	        for line in UNREACHED.read_text(encoding="utf-8").splitlines()) if words[1:2] == ["dead"]}
 	for entry, function in built.items():
 		expressions.drop_repacks(function, flow)
 		after, begin = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
 		expressions.tidy(function, flow, after, whole)
 		results_of_calls = call_results(function, found, flow)
+		if 0 not in SCRATCH_REGISTERS:
+			# (XWA out of the context: after a call that may write it and does not hand it back, the C's variable keeps
+			# what it held, but the code before the cleaning may find anything there, as handed_in compares it)
+			forget_written(function, results_of_calls, flow, 0)
 		if expressions.propagate_constants(function, results_of_calls, signatures.CONTEXT) \
 				| expressions.fold_kept_constants(function, results_of_calls, signatures.CONTEXT):
 			after, begin = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
@@ -2710,7 +2864,14 @@ def write_c(program, args, out):
 		if expressions.switch_values(function, flow):
 			after, begin = cleanup.eliminate(flow, function, found[entry].results, signatures.CONTEXT, arguments)
 			expressions.tidy(function, flow, after, whole)
-		knownbits.simplify(function, found[entry], signatures.CONTEXT, results_of_calls)
+		# (a function nothing gets to reads registers no caller sets: one taken out of the context is a local there,
+		# known 0, but handed_in compares it with code that has whatever was in it: unknown to the known bits)
+		unknown = signatures.CONTEXT
+		if entry in dead:
+			taken_out = {0, 1, 2, 3, 16, 17} - set(SCRATCH_REGISTERS)
+			unknown += tuple(value[1] for value in found[entry].zeroed
+			                 if value[0] == "r" and value[1] in taken_out and value[1] not in unknown)
+		knownbits.simplify(function, found[entry], unknown, results_of_calls)
 		expressions.simplify_function(function)
 		live_after[entry] = after
 		live_at_start[entry] = begin
@@ -2837,7 +2998,8 @@ def write_c(program, args, out):
 	if unknown:
 		raise SystemExit("the code table has what is no object's routine or handler: "
 		                 + " ".join(f"{address:06X}" for address in sorted(unknown)))
-	given.outside(sorted(outside), context, "the runtime")
+	given.outside(sorted(outside - slot_routines), context, "the runtime")
+	given.outside(sorted(outside & slot_routines), context | xwa, "the object loop")
 	given.outside([program.hand_over], {("r", register) for register in range(20)} | context, "the BIOS's hand-over")
 	for entry, writer in writers.items():
 		try:
@@ -3292,6 +3454,10 @@ def write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 		if source not in entries:
 			raise SystemExit(f"{source:06X}: no function, and {copy:06X} is its copy")
 		table[copy] = source
+	# RunObjList's CALL T,XWA leaves the routine's own address in XWA: an object's routine that takes XWA (Boss6_GrabHold's
+	# A is GetCameraPos' plane) gets it from its wrapper
+	emitter.slot_values = {entry: {("r", 0): entry} for entry in program.object_routines.keys() | program.poked_routines.keys()}
+	emitter.slot_note = "the address in XWA, as the object loop's CALL T,XWA leaves it"
 	wrappers, rows = {}, []
 	for address, entry in sorted(table.items()):
 		wrapper = emitter.wrapper(entry)

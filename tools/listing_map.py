@@ -110,6 +110,11 @@ def read_names(path):
 		if text[0] in variable_names.KINDS:
 			variables.append((variable_names.parse(text, where), " ".join(text)))
 			continue
+		if text[0] == "unread":
+			if len(text) != 3 or not text[1].isidentifier() or not re.fullmatch(r"R[0-9]+", text[2]):
+				raise SystemExit(f"{where}: expected 'unread FUNCTION RN'")
+			records.append(line.rstrip("\n"))
+			continue
 		if text[0] == "family":
 			if len(text) != 3 or not text[1].isidentifier() or not text[2].isidentifier():
 				raise SystemExit(f"{where}: expected 'family FUNCTION FAMILY'")
