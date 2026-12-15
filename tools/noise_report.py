@@ -94,6 +94,7 @@ UNK_RE = re.compile(r"\bunk_[0-9A-F]{4,6}\b")
 # a field of a record with a name made of its offset (OBJECT(xiz)->unk_3A, a family's own: ->Boss6.unk_3A), distinct
 UNK_FIELD_RE = re.compile(r"(?:->|\.)((?:\w+\.)?unk_[0-9A-F]{2})\b")
 ROM_RE = re.compile(r"\brom_[0-9A-F]{6}\b")
+POCKET_SIDE_FILES = ("bios", "pocket_")
 BUS_RE = re.compile(r"\bngp_(?:read|write)(?:8|16|32)\(")
 # of the bus's accesses, those at one constant address: a register's name (a measure: they have to stay on the bus), a
 # number, and a name made of the address (K2GE_009350)
@@ -246,11 +247,14 @@ def count_noise(src_dir, symbols):
 		file_text = "\n".join(lines)
 
 		counts["goto"] += len(GOTO_RE.findall(file_text))
-		counts["bus_access"] += len(BUS_RE.findall(file_text))
-		made_up = len(BUS_MADE_UP_RE.findall(file_text))
-		counts["bus_registers"] += len(BUS_REGISTER_RE.findall(file_text)) - made_up
-		counts["bus_numbers"] += len(BUS_NUMBER_RE.findall(file_text))
-		counts["bus_made_up"] += made_up
+		# (the bus: the game's own files; the Pocket's side, bios*.c and pocket_*.c, is the hardware, and keeps its
+		# accesses by address: tools/hardware.py)
+		if not c_file.name.startswith(POCKET_SIDE_FILES):
+			counts["bus_access"] += len(BUS_RE.findall(file_text))
+			made_up = len(BUS_MADE_UP_RE.findall(file_text))
+			counts["bus_registers"] += len(BUS_REGISTER_RE.findall(file_text)) - made_up
+			counts["bus_numbers"] += len(BUS_NUMBER_RE.findall(file_text))
+			counts["bus_made_up"] += made_up
 		counts["rom_reads"] += len(ROM_READ_RE.findall(file_text))
 		counts["data_reads"] += len(DATA_READ_RE.findall(file_text))
 		counts["wide_access"] += len(WIDE_RE.findall(file_text))

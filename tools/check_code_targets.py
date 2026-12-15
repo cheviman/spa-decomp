@@ -123,7 +123,7 @@ DEFINITION = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
 PLACES = re.compile(r"\b(?:ngp_unknown_call|ngp_swi|ngp_invalid_jump|ngp_trace_function)\(.*")
 CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\(")
 NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ref_step", "ref_link", "ref_at", "ref_read8", "ref_read16",
-             "ref_read32", "ngp_read8",
+             "ref_read32", "ROM_AT8", "ROM_AT16", "ROM_AT32", "ngp_read8",
              "obj_from_ref", "obj_ref", "obj_addr",
              "ngp_read16", "ngp_read32", "DATA8", "DATA16", "DATA32", "RAM8", "RAM16", "RAM32",
              # the types' records and accesses (types-1): OBJECT(xiz)->Signal is no call
@@ -237,9 +237,12 @@ class Game:
         return kind, found
 
 
+# a datum's NAME_ADDRESS: the number, or ROM_DATA(array, place in it, number) where the data is C arrays
+ADDRESS_DEFINE = r"^#define (\w+)_ADDRESS (?:0x([0-9A-F]+)u|ROM_DATA\(\w+, 0x[0-9A-F]+u, 0x([0-9A-F]+)u\))"
+
+
 def names_of(header):
-    return {name: int(value, 16) for name, value in
-            re.findall(r"^#define (\w+)_ADDRESS 0x([0-9A-F]+)u", header, re.M)}
+    return {name: int(value or array, 16) for name, value, array in re.findall(ADDRESS_DEFINE, header, re.M)}
 
 
 def table_base(text, names):
@@ -248,7 +251,7 @@ def table_base(text, names):
     if paged:
         return int(paged.group(1), 16) << 16 | int(paged.group(2), 16)
     named = re.search(r"\b(\w+)_ADDRESS\b", text) or re.search(r"\b(\w+)\[", text) \
-        or re.search(r"\bTABLE32\((\w+),", text)
+        or re.search(r"\b(?:TABLE32|ROM_AT32)\((\w+),", text)
     if named and named.group(1) in names:
         return names[named.group(1)]
     numbers = [int(value, 16) for value in NUMBER.findall(text) if value != "FFFFFF"]
@@ -381,7 +384,7 @@ def main():
                     kinds[kind][address].append(f"{name}: {text}"
                                                 + (" (a case of a switch)" if address in cases else ""))
             stored = re.fullmatch(rf"(?:ngp_write32\((.*?), |(?:{'|'.join(OBJECTS)}) = )(.*?)\)?;", text)
-            put = re.fullmatch(r"(x[a-z]+\d*(?:_\d+)?) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32)\(.*);", text)
+            put = re.fullmatch(r"(x[a-z]+\d*(?:_\d+)?) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32)\(.*);", text)
             if stored and not re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1) or ""):
                 value = stored.group(2)
             elif put and use_of_variable(lines, at, put.group(1)) == "new object":
@@ -389,7 +392,7 @@ def main():
             else:
                 continue
             base = followed(lines, at, value, names) if re.fullmatch(r"\*?\w+", value) else \
-                table_base(value, names) if re.search(r"ngp_read32|ref_read32|DATA32|TABLE32|\w\[", value) else None
+                table_base(value, names) if re.search(r"ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32|\w\[", value) else None
             if base is None or base in game.code:
                 continue
             found = game.entries(base)[1]
@@ -553,8 +556,8 @@ def named_values(folder):
     path = folder / "names_printed.txt"
     if not path.exists():
         return {}
-    addresses = {name: int(value, 16) for name, value in
-                 re.findall(r"^#define (\w+)_ADDRESS (0x[0-9A-F]+)u$", rom_refs.header_text(folder), re.M)}
+    addresses = {name: int(value or array, 16) for name, value, array in
+                 re.findall(ADDRESS_DEFINE.replace("0x([0-9A-F]+)u|", "0x([0-9A-F]+)u|") + "$", rom_refs.header_text(folder), re.M)}
     parts = {"whole": lambda target: target, "low": lambda target: target & 0xFFFF,
              "high": lambda target: target >> 16, "page": lambda target: target & 0xFFFF0000}
     found = {}

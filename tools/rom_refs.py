@@ -67,7 +67,11 @@ typedef uint32_t RomRef;
 
 #ifdef NGP_REF_PORT
 #include "ref_port.h"
+/* a datum's reference: the place 'offset' bytes into the array that holds it (ref_port.h's ROM_REF_IN) */
+#define ROM_DATA(array, offset, address) ROM_REF_IN(array, offset)
 #else
+/* (rom_refs.h, where the data is laid out as arrays: the PC's reference is the Pocket's address) */
+#define ROM_DATA(array, offset, address) (address)
 /* a struct or a byte of the data, where it can be read */
 #define ref_at(ref)     data_at(ref)
 /* what a reference points at, the cartridge's or the RAM's */

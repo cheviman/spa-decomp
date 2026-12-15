@@ -186,8 +186,9 @@ def copies(path, text, addresses):
 	return found
 
 
-def analyse(sources, header, symbols, reached):
-	"""(the storages, the copies, the copies' sides that reach variables: {(path, loop's start, address)})."""
+def analyse(sources, header, symbols, reached, skip=()):
+	"""(the storages, the copies, the copies' sides that reach variables: {(path, loop's start, address)}). 'skip' are the
+	(first, end) of the runs of records that tools/ram_records.py decides on: their variables stay in the RAM here."""
 	variables = layout(header, symbols)
 	by_name = {v.name: v for v in variables}
 	addresses = defined_addresses(header)
@@ -263,6 +264,9 @@ def analyse(sources, header, symbols, reached):
 			keep(int(number, 16), f"the number {number} ({path.name})")
 	for name in unknown_parts:
 		keep(by_name[name].address, f"an AT of {name} at an offset worked out")
+	for variable in variables:
+		if any(first <= variable.address < end for first, end in skip):
+			keep(variable.address, "in a run of records (tools/ram_records.py)")
 
 	# the bytes reached by address. A copy from or to a variable's address (not a fill) reaches the variables through
 	# spa_ram_get8... where that variable is one of C's: its bus accesses are no reason to keep those it covers. A
@@ -389,14 +393,14 @@ def declare(storage):
 
 
 def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / "ram_reached.txt", fault=None,
-            listing=None):
+            listing=None, skip=()):
 	"""Changes the C in 'out' (program.h, its .c files; ram.c and ram_image.c written) and returns a line of what moved."""
 	out = Path(out)
 	header = (out / "program.h").read_text(encoding="utf-8")
 	sources = {path: path.read_text(encoding="utf-8") for path in sorted(out.glob("*.c")) if path.name not in OWN_FILES}
 	symbols = Path(symbols_path).read_text(encoding="utf-8")
 	storages, found, reaching = analyse(sources, header, symbols,
-	                                    reached_bytes(Path(reached_path).read_text(encoding="utf-8")))
+	                                    reached_bytes(Path(reached_path).read_text(encoding="utf-8")), skip)
 	moved = [s for s in storages if not s.why]
 
 	def touches(first, end):

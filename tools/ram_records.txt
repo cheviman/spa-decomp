@@ -1,0 +1,31 @@
+# The work RAM's runs of one record that tools/ram_records.py turns into C storage (NAME_rec) where nothing else reaches
+# them; where something does, the RAM keeps them and the generation prints why (and OUT/ram_variables.txt lists the names).
+# Each line is the first name of the run, the record and how many there are: the C's constants of the record's macros
+# (JOYPAD(JoypadHold_ADDRESS), PALSLOT(PalObj_Sprite_ADDRESS + n), ...) start inside one of these, and the names of the RAM
+# inside it (Plane1_PosY, JoypadPress, CamLimitMinX...) are parts of the storage.
+# Taken from the C (the constants that the record macros take, and the loops that walk them) and symbols.txt (the names
+# that end each run; where a record's fields have names of their own, the count is the loop's).
+#
+# NAME             RECORD[COUNT]    what is there
+Plane1_PosX        PlaneCam[2]      the cameras of the two scroll planes (Plane1_PosX 5056, Plane2_PosX 506C; the second ends at 5082)
+JoypadHold         Joypad[2]        the player 1 and player 2 pads (4D40, 4D46)
+curLevelHdrOfs     LevelCur[1]      the level's header and the draw position that follows it (508E-5097)
+ScrlBandTbl        ScrollBand[6]    the line effects' bands, 4 bytes each, 6 of them (SlideBands_In's count; ScrlBand0Scroll is the third byte of the first)
+PalObj_Sprite      PalSlot[50]      the palette slots, one array: sprite 16 (4D68), plane 1 16 (4DE8), plane 2 16 (4E68), background 2 (4EE8); the code walks and clears them as one run
+PaletteRAM         Colour[132]      the palette RAM's copy: colours (4EF8-5001)
+SpriteTileIDs      TileWord[64]     the tile numbers of the sprites (4C6E-4CED)
+MapQueue           MapSlot[2]       the map queue (502E-5035)
+PushHitboxes       PushBox[10]      the player's push boxes (6690-66FD)
+NameEntryBuf       u8[16]           the name entry's text
+TrialTimes_TT      BestTime[14]     the time trial's best times (6A66-6A9D) and the adventure's (6A9E-6AD5)
+TrialTimes_Adv     BestTime[14]
+PlrTrialName       u8[16]           the trial's player name
+PuzzleMemory       u8[96]           the puzzle's parts, a byte each (6AEA-6B49)
+SRAMWorkData       u8[2918]         the save data's work area (509A-5C00), the options, the times and the top five are copies of it
+CommRecvBuf        u8[4]            what the link received
+
+# Not here, and why (the walks of the original's code that no one array stops):
+#   LvlObjFlags (67E2-68DF, 254 flags, one for each level object): the loader's pointer goes on past its end, over the next
+#     variables up to 69E0 (a slot number up to 255 plus a count up to 255, bytes of SSTiles, DecDigits, ScrlBand... that the game
+#     reads as flags); a record array that ends at 68DF would take it into another variable of the C. The RAM keeps the whole
+#     run, and with it SSTiles1_Src/SSTiles2_Src, DecDigits and SeqIDBuffer, which a flag's pointer reaches too.

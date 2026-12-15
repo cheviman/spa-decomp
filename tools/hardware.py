@@ -25,7 +25,9 @@ POCKET_FILES = {
 	"pocket_video": "the Pocket's side: the functions that only write the screen (tile maps, patterns, sprites, "
 	                "palettes, window, line effects)",
 	"pocket_sound": "the Pocket's side: the Z80's memory and timer, and the sample's stream to the DAC",
-	"pocket_link": "the Pocket's side: the serial port's interrupt and its setup",
+	"pocket_save": "the Pocket's side: the save blocks in the cartridge's flash (the BIOS's flash calls)",
+	"pocket_link": "the Pocket's side: the serial port, its interrupt and its setup, and the link cable's driver "
+	               "(the BIOS's communication calls)",
 }
 JOBS = dict.fromkeys((
 	# what spa-gg's src/spa_video.c stands in for already, and DrawLvlBlock
@@ -42,10 +44,17 @@ JOBS = dict.fromkeys((
 	# the line effects: timer 0's callbacks, which hand over to each other through Timer0Callback
 	"Tmr0_Plane2Spl1", "Tmr0_Plane2Spl2", "Tmr0_Plane2Spl3", "ScrlBands_Int", "ScrollPlane1", "ScrollPlane2",
 	"ScrollPlane2b", "ShowP_Duel_Tmr0", "ShowP_Stry_Tmr0", "ShowP_M5_Tmr0", "RestartTimer0", "Tmr0Callbk_Stop",
+	"SetTmr0Callback", "ClearTmr0Callbk", "Timer0Int",
 ), "pocket_video")
 JOBS.update(dict.fromkeys(("RefreshZ80Timer", "CopyZ80Data", "WaitForZ80Tick", "DoDACStream", "StopDACStream"),
                           "pocket_sound"))
-JOBS.update(dict.fromkeys(("SerialCommInit", "SerialComm_Int", "Serial_RecvData"), "pocket_link"))
+JOBS.update(dict.fromkeys(("SerialCommInit", "SerialComm_Int", "Serial_RecvData",
+                          # the link cable's driver: the game's calls of the BIOS's communication routines through
+                          # SYSTEM_CALL, with the interrupts off around each; the game's link code calls these
+                          "Comm_RecvStart", "Comm_EnableRTS", "Comm_DisableRTS", "Comm_SendData", "Comm_Init",
+                          "Comm_RecvWait", "Comm_GetData", "Comm_Receive", "Comm_MainGet"), "pocket_link"))
+# a save block erased and written in the flash by the BIOS's calls, and its sums checked: the Pocket's save memory
+JOBS["WriteSRAMBlock"] = "pocket_save"
 # the files whose functions keep their accesses by address: the Pocket's side
 POCKET_SIDE = set(POCKET_FILES) | {"bios", "bios_calls"}
 
@@ -89,13 +98,40 @@ RULES = {
 	"CalcSRAMChkSum": [("read8", "cursor", None, "save_read({address})")],
 }
 
-# the interrupts and the frame's wait: the same calls in the same places, under the interface's names
+# function -> [(the text, what it becomes)]: where the game reaches the hardware with no access by address, through
+# a register's address that it keeps in a variable (a read of the Z80's command counter by RAMBYTE), or by a loop of its
+# own over the BIOS's RAM (the interrupt vectors the program puts in place). Each text is once in its function, and
+# is written before the accesses are looked at
+REWRITES = {
+	"WriteZ80CmdWait": [
+		("\tram_byte = Z80CmdCount;\n", ""),
+		("\tuint32_t ram_byte = 0, xde0 = 0;\n", "\tuint32_t xde0 = 0;\n"),
+		("RAMBYTE(ram_byte)->Value == Z80CmdExpect", "ngp_read8(Z80CmdCount) == Z80CmdExpect"),
+	],
+	"EntryPoint": [
+		("\trom_word = IntVectors_ADDRESS;\n\tram_word = BIOSIntVectors_ADDRESS;\n\txbc0 = 0x24u;\n\tdo\n\t{\n"
+		 "\t\tvectors_left = xbc0 - 1u;\n\t\tRAMWORD(ram_word)->Value = ROMWORD(rom_word)->Value;\n"
+		 "\t\txbc0 = vectors_left;\n\t\tram_word += 2u;\n\t\trom_word += 2u;\n\t} while (vectors_left != 0u);\n",
+		 "\tirq_vectors_install(IntVectors_ADDRESS);\n"),
+		("\tuint32_t ram_word = 0, rom_word = 0, dest = 0, src = 0, xwa0 = 0;\n", "\tuint32_t dest = 0, src = 0, xwa0 = 0;\n"),
+		("\tuint16_t bytes_left = 0, vectors_left = 0;\n", "\tuint16_t bytes_left = 0;\n"),
+	],
+}
+
+# the interrupts and the frame's wait: the same calls in the same places, under the interface's names. The game's DI and
+# EI are the SR's level written and then the EI call (the level is the C's: sr_rest): the pair is one call, whose
+# Pocket's side does both, and an EI 7 with no level before it is a system call's (the SWI's, which the BIOS's entry
+# masks): system_call_begin. A PUSH of the SR and its POP are irq_save and irq_restore
+SR_LEVELS = [
+	(re.compile(r"^(\t+)sr_rest = \(sr_rest & 0x8FFFu\) \| 0x7000u;\n\1ngp_ei\(7\);$", re.M), "irq_off();"),
+	(re.compile(r"^(\t+)sr_rest = sr_rest & 0x8FFFu;\n\1ngp_ei\(0\);$", re.M), "irq_on();"),
+	(re.compile(r"^(\t+)(\w+) = sr_rest & ~0xD7u;$", re.M), "irq_save"),
+	(re.compile(r"^(\t+)sr_rest = (\w+);\n\1ngp_sr_written\(\);$", re.M), "irq_restore"),
+]
 EFFECTS = {
-	"ngp_ei(7);": "irq_off();",
-	"ngp_ei(0);": "irq_on();",
+	"ngp_ei(7);": "system_call_begin();",
 	"ngp_check();": "irq_point();",
-	"ngp_reti();": "irq_return();",
-	"ngp_sr_written();": "irq_restored();",
+	"ngp_reti();": "system_call_end();",
 	"ngp_frame_wait();": "frame_wait();",
 }
 
@@ -186,15 +222,33 @@ class _Function:
 			done.append(call)
 			position = end
 
+	def rewrites(self, text):
+		for before, after in REWRITES.get(self.name, ()):
+			if text.count(before) != 1:
+				raise SystemExit(f"hardware.py: {self.name}: a rewrite's text is not once in the function: {before[:60]!r}")
+			text = text.replace(before, after)
+			self.counts["rewrites"] = self.counts.get("rewrites", 0) + 1
+		return text
+
 	def effects(self, text):
+		for pattern, call in SR_LEVELS:
+			def level(match):
+				name = call.split("(")[0]
+				self.counts[name] = self.counts.get(name, 0) + 1
+				if call == "irq_save":
+					return f"{match.group(1)}{match.group(2)} = irq_save();"
+				if call == "irq_restore":
+					return f"{match.group(1)}irq_restore({match.group(2)});"
+				return f"{match.group(1)}{call}"
+			text = pattern.sub(level, text)
 		for before, after in EFFECTS.items():
 			found = text.count(before)
 			if found:
 				call = after.split("(")[0]
 				self.counts[call] = self.counts.get(call, 0) + found
 				text = text.replace(before, after)
-		if re.search(r"\bngp_ei\(", text):
-			raise SystemExit(f"hardware.py: {self.name}: EI with a level that has no call")
+		if re.search(r"\bngp_(?:ei|sr_written)\(", text):
+			raise SystemExit(f"hardware.py: {self.name}: an EI or an SR written that has no call")
 		return text
 
 	def bios_area(self, text):
@@ -237,7 +291,7 @@ def apply(texts, names, files, registers):
 		if side[entry] in POCKET_SIDE:
 			continue
 		function = _Function(name, registers, counts, used)
-		text = function.bios_area(function.effects(function.rewrite(text)))
+		text = function.bios_area(function.effects(function.rewrite(function.rewrites(text))))
 		for match in ACCESS.finditer(text):
 			parts, _ = _arguments(text, match.end())
 			if parts[0].strip() in registers:
@@ -245,7 +299,7 @@ def apply(texts, names, files, registers):
 		changed[entry] = text
 	missed = [f"{name}: {rule[0]} of {rule[1]}" for name, rules in RULES.items()
 	          for index, rule in enumerate(rules) if (name, index) not in used]
-	absent = sorted(set(JOBS) - written)
+	absent = sorted((set(JOBS) | set(REWRITES)) - written)
 	if left or missed or absent:
 		raise SystemExit("\n".join(["hardware.py:"] + [f"  a register with no call: {line}" for line in left]
 		                           + [f"  a rule that matched nothing: {line}" for line in missed]

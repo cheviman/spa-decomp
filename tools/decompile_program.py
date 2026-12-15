@@ -69,7 +69,9 @@ import hardware  # noqa: E402
 import object_pointers  # noqa: E402
 import by_part  # noqa: E402
 import program_files  # noqa: E402
+import ram_records  # noqa: E402
 import ram_variables  # noqa: E402
+import rom_arrays  # noqa: E402
 import rom_refs  # noqa: E402
 import widths  # noqa: E402
 import routine_names  # noqa: E402
@@ -2569,6 +2571,9 @@ def main():
 	                    "checks and no names: to see what a change of the tools writes in a few of them")
 	parser.add_argument("--plant", choices=("raw-read",), help="for the proof of facts.txt only: a byte of the data read "
 	                    "around the reader, into a comment of table.c")
+	parser.add_argument("--ram-records", choices=("on", "skip", "off"), default="on",
+	                    help="tools/ram_records.py, the last pass (the RAM's records as pointers and C's storage): on; skip: "
+	                         "only leave the regions' names alone in tools/ram_variables.py (the C it is applied to); off")
 	parser.add_argument("--rekey", action="store_true", help="symbols.txt's name and pointer lines that no longer "
 	                    "fit: re-key those that can be, leave out the rest, and list both in OUT")
 	args = parser.parse_args()
@@ -2576,8 +2581,9 @@ def main():
 	REKEY = args.rekey
 	if args.data_set and not args.facts:
 		parser.error("--data-set needs --facts")
-	global PLANT
+	global PLANT, RAM_RECORDS
 	PLANT = args.plant
+	RAM_RECORDS = args.ram_records
 	program, args.function_banks, args.waits = load_program(args)
 	configure()
 	from decompiler import emit as core_emit
@@ -3233,7 +3239,8 @@ def write_c(program, args, out):
 	check_unused_tables(out, unused)
 	if RAM_VARIABLES:
 		# (batches 9 and 10: the variables nothing reaches by address are C's; ram.c and, for the check, ram_image.c)
-		print(ram_variables.rewrite(out, ROOT / "symbols.txt", listing=out / "ram_variables.txt"))
+		print(ram_variables.rewrite(out, ROOT / "symbols.txt", listing=out / "ram_variables.txt",
+		                            skip=ram_records.skip_ranges(out) if RAM_RECORDS != "off" else ()))
 	left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
 	gotos = sum(text.count("goto ") for text in texts.values())
 	print(f"functions:  {len(entries)} in {out}")
@@ -3262,6 +3269,15 @@ def write_c(program, args, out):
 		print(f"by part:    {by_part.apply(out)}")
 	# (batch 14: each value at the width it carries, over the C with its pointers)
 	print(f"widths:     {widths.apply(out, ROOT)}")
+	# (the rest of batch 13, last of all: the data as const arrays, and the tables read as NAME[i]; needs the pieces
+	# tools/data_assets.py builds from the data of the cartridge: with no assets/pieces the C keeps its reads)
+	if PIECES.is_dir():
+		print(f"arrays:     {rom_arrays.apply(out, PIECES)}")
+	else:
+		print(f"arrays:     none: {PIECES} is not there (py tools/data_assets.py builds it), the tables stay TABLEn")
+	if RAM_RECORDS == "on":
+		# (the rest of batch 10: the RAM's records that are not objects as pointers, the ones nothing reaches as C's)
+		print(f"records:    {ram_records.apply(out, ROOT / 'symbols.txt', listing=out / 'ram_variables.txt')}")
 	if PLANT == "raw-read":
 		plant_raw_read(program, out)
 	write_facts(program, out)
@@ -3272,6 +3288,10 @@ def write_c(program, args, out):
 RAM_VARIABLES = True
 # Whether a variable written by parts is a variable for each part (by_part.py)
 BY_PART = True
+# the cartridge's data as the game's runtime loads it (tools/data_assets.py), for the arrays (tools/rom_arrays.py)
+PIECES = ROOT / "assets" / "pieces"
+# tools/ram_records.py: "on", "skip" (only the regions' names left to it) or "off" (--ram-records)
+RAM_RECORDS = "on"
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"

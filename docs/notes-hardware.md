@@ -38,6 +38,35 @@ inventory and the proposal it was made from; where it differs from the code, the
 - **Left by address in the game's C**: the work RAM and the cartridge's data at worked out addresses (batches 10, 11
   and 13), and the stack's. The BIOS's two files stay as they are, the Pocket's side.
 
+## Done (rest of batch 15, 15-12-2026)
+
+What the first pass left in the game's C: interrupt levels, system calls, the BIOS's vector table, the link driver's and
+the save's BIOS calls, and the question of what the ~90 `ngp_read/write` that remain are.
+
+- **Interrupts**: `sr_rest` in the game's files 58 -> 6, `SYSTEM_CALL` 13 -> 0. The game's C no longer writes the SR's
+  level bits: `irq_off()` / `irq_on()` (level 7 / 0), `irq_save()` / `irq_restore(state)` (the SR kept and given back),
+  `system_call_begin()` / `system_call_end()` (a BIOS call's `EI 7` and `RETI`), `irq_vectors_install(table)` (the
+  copy of the game's 36 vectors into the BIOS's table: `EntryPoint`'s loop) and `frame_wait()`. The six `sr_rest` left
+  are the boss's F flags (`boss_gigantic_angel.c`, bits 3 and 5 of the SR saved and given back as data, not the level).
+- **BIOS calls**: the link cable's driver (`Comm_*`, 9 functions) and the timer 0's callbacks (`SetTmr0Callback`,
+  `ClearTmr0Callbk`, `Timer0Int`) go whole to `pocket_link.c` and `pocket_video.c`; `WriteSRAMBlock` (the save's
+  flash write) to the new `pocket_save.c`. Left by name, as the BIOS's entry points the port provides: `Bios_ClockGear`,
+  `Bios_Shutdown`, `Bios_RTCGet`, `SYS_PATCH` and `WAVE_OUT`.
+- **`WriteZ80CmdWait`** reads the sound's done count through `sound_done_count()` (a rule in `REWRITES`, which fixes
+  the text of two functions before the rules run).
+- **What stays on the bus** (88 accesses in the game's files, 21 files; each one proved by a run of the 66 scenarios
+  with `tools/bus_census.py`, which notes the region of each address reached): the work RAM at a computed address
+  (an object's field at `obj_addr(self) + offset`, a buffer, a table's row: batches 10-12 turn them into names when
+  the base is known), the cartridge's data (ROM reads that `rom_refs` leaves where the table is not typed), and the
+  stack: `memory_sp` pushes and pops in `text.c`, `special_stage.c` and `system.c` (18 sites; the stack is the port's
+  until the game's C holds its values as locals). None reaches the K2GE, the sound, the input, a port or the BIOS's
+  work area (6C00-6FFF).
+- **The 123 names in the BIOS's work area**: the game's C uses none; only `bios.c`, `bios_calls.c`, `table.c` and the
+  `pocket_*.c` do. The 7 it used were turned into calls by the first pass, `BIOSIntVectors` by `irq_vectors_install`.
+- **The meter**: the bus's counts (`bus_access` and the others) count the game's files only; `bios*.c` and
+  `pocket_*.c` are the Pocket's side and keep their registers by address. Without that, moving a function whole to the
+  Pocket's side would have raised the count (490 -> 497) for work that left the game's C.
+
 ## 1. Inventory
 
 ### The calls

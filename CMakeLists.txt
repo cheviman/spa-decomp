@@ -55,9 +55,25 @@ set(SPA_DECOMPILED_DIR ${CMAKE_SOURCE_DIR}/build/decompiled CACHE PATH
 set(SPA_DECOMPILED_SOUND_DIR ${CMAKE_SOURCE_DIR}/build/decompiled_sound CACHE PATH
 	"The Z80's decompiled sound program (tools/decompile_sound_program.py writes it)")
 if(EXISTS ${SPA_DECOMPILED_DIR}/table.c AND (SPA_REFERENCE_TOOLS OR SPA_GAME))
-	file(GLOB SPA_DECOMPILED_SOURCES CONFIGURE_DEPENDS ${SPA_DECOMPILED_DIR}/*.c)
+	# (the cartridge's data as C arrays, tools/rom_arrays.py: in rom_data/ where it has been written)
+	file(GLOB SPA_DECOMPILED_SOURCES CONFIGURE_DEPENDS ${SPA_DECOMPILED_DIR}/*.c ${SPA_DECOMPILED_DIR}/rom_data/*.c)
 	add_library(spa_decompiled STATIC ${SPA_DECOMPILED_SOURCES})
 	target_link_libraries(spa_decompiled PUBLIC ngp_game)
+	# (rom_data/'s C includes the program's headers)
+	target_include_directories(spa_decompiled PRIVATE ${SPA_DECOMPILED_DIR})
+	# The check of the cartridge's data as C arrays (tools/rom_arrays.py, tools/rom_data_check.c): the PC's build
+	# against the cartridge, and the same bytes as a port's build (NGP_REF_PORT) has them, which
+	# tools/check_rom_data.py reads
+	if(SPA_REFERENCE_TOOLS AND EXISTS ${SPA_DECOMPILED_DIR}/rom_data/rom_map.c)
+		file(GLOB SPA_ROM_DATA_SOURCES CONFIGURE_DEPENDS ${SPA_DECOMPILED_DIR}/rom_data/*.c)
+		add_executable(rom_data_check tools/rom_data_check.c ${SPA_ROM_DATA_SOURCES})
+		target_include_directories(rom_data_check PRIVATE ${SPA_DECOMPILED_DIR})
+		target_include_directories(rom_data_check PRIVATE $<TARGET_PROPERTY:ngp_game,INTERFACE_INCLUDE_DIRECTORIES>)
+		add_executable(rom_data_dump_port tools/rom_data_check.c ${SPA_ROM_DATA_SOURCES})
+		target_compile_definitions(rom_data_dump_port PRIVATE NGP_REF_PORT=1)
+		target_include_directories(rom_data_dump_port PRIVATE ${SPA_DECOMPILED_DIR}/rom_data/port_test ${SPA_DECOMPILED_DIR})
+		target_include_directories(rom_data_dump_port PRIVATE $<TARGET_PROPERTY:ngp_game,INTERFACE_INCLUDE_DIRECTORIES>)
+	endif()
 	if(MSVC)
 		# (the program's own cuts and signs: a wide value kept in a byte, an unsigned one negated, the two compared)
 		target_compile_options(spa_decompiled PRIVATE /wd4244 /wd4146 /wd4018)

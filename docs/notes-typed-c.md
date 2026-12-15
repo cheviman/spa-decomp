@@ -448,7 +448,7 @@ interface still drives them in the check's build.
 | 12. The code addresses as C | `State = BadnikExplode_ADDRESS` as a function or a state number; the calls by address (`table.c`, the ~1,660 functions reached by address) as a table of functions | decided (14-12-2026, `docs/notes-addresses.md`): one 16-bit number per routine, in a single list; `State` keeps its 4 bytes |
 | 13. The ROM's data as C data | the 72 ROM structs and `TABLE8/16/32` as `const` C data, the addresses inside them (scripts, hit boxes, level data) as pointers or indices; `data_at` and `IN_PAGE` gone; the build lays the data out, as spa-gg's `convert.py` does with the graphics | done in part (14-12-2026, below): `RomRef`, its accessors and the addresses in `rom_refs.h`; the layout itself is the port's build |
 | 14. The widths | each value at the width it carries: parameters, locals and fields that hold 16 or 8 bits in a `uint32_t` | the joins batch 8 leaves |
-| 15. The hardware behind an interface | the K2GE, the sound, the input and the interrupts as calls (video, sound, input); the Pocket's side in `runtime/`, the Game Gear's in spa-gg (its `src/spa_video.c` already stands in for the 9 functions that only copy to the K2GE) | the interface's calls, from what the 258 + 168 + ... accesses do |
+| 15. The hardware behind an interface | the K2GE, the sound, the input and the interrupts as calls (video, sound, input); the Pocket's side in `runtime/`, the Game Gear's in spa-gg (its `src/spa_video.c` already stands in for the 9 functions that only copy to the K2GE) | done (14-12 and 15-12-2026, `notes-hardware.md`): the interface's calls and the Pocket's side; the interrupts' levels, the system calls, the vector table and the BIOS's link and save drivers too; what the game's C keeps on the bus is RAM, the cartridge and the stack |
 
 The order: 0 to 8 first (XIZ is a pointer only once the registers are out); 9 before 10 to 14; 15 needs only batch
 0 and goes when it fits. None of 9 to 15 is estimated yet: each starts with a proof of concept on one variable, one
@@ -749,8 +749,77 @@ The three passes after `object_pointers` (`routine_refs`, `rom_refs`, `widths`),
 scenarios (12 and 13 alone, then with 14), code targets 173 of 173, structure 0 problems and every planted fault found
 in the merged generation. Against the C of `1e0e237`: `_ADDRESS` 8120 -> 3431 (the routines as numbers), `data_at` 72
 -> 1 and `IN_PAGE` 14 -> 0 (the ROM's data by `RomRef`), values held in 32 bits 6654 -> 5638, bus accesses 608 -> 490.
-Not done: the ROM's data as `const` arrays (the build lays them out: a port's), the routines' pointers inside the
-cartridge's data (with that layout), batch 8 (above).
+Not done then (the ROM's data as `const` arrays and the routines' pointers inside it: the batch 13 rest, above),
+batch 8 (above).
+
+### Batch 13, the rest: the cartridge's data as `const` arrays (15-12-2026)
+
+`tools/rom_arrays.py`, after `widths.apply` and before the facts. It reads `assets/pieces` (`py tools/data_assets.py`
+builds it from a previous generation's `table.c` registry); without that folder the pass says so and the TABLEs stay.
+
+- One `const` array per group of pieces, in `rom_data/rom_<theme>.c`: 2988 arrays for 5282 pieces, 1,912,432 bytes.
+  A group is a `follows` chain, the pieces a `dist16` spans (the distance has to stay), or the sprites' 64 KB block
+  (`ROMBase`, 0xCB34 bytes, the code holes zeroed), so a `ref16` stays a place in that block. A piece alone in its
+  group, read only scaled by one width, is typed (`uint16_t`, `uint32_t`, `RomRef`); every other array is `uint8_t`.
+- `rom_refs.h`: `#define NAME_ADDRESS ROM_DATA(ARRAY, 0xOFFu, 0xADDRu)`. The PC build keeps the Pocket's address
+  (the RAM hash is the same); a build with `NGP_REF_PORT` takes `ROM_REF_IN(array, offset)` from `ref_port.h`.
+  `SaveBlock1/2` (the flash save area) stay literal.
+- The pointers inside the data (`rom_data.h`): data to data is `ROM_PTR` (a reference to the array), data to code is
+  `ROM_CODE` (batch 12's routine number in the port build; 380, `EntryPoint` has none and stays an address), a 2-byte
+  link is `ROM_LINK`, a `dist16` is a number.
+- The 291 `TABLE8/16/32`: 24 are `NAME[i]` (the index proved inside the table, from literals, masks, shifts, `%` and the
+  declared types), 192 are `ROM_AT8/16/32(NAME, i)` (the PC build reads an index past the table from the cartridge, as
+  the Pocket's program did: an object of type 0 reads `ObjectPtrList` at `(uint16_t)(-1 * 4)`; a port's is the plain
+  index), 67 stay `TABLEn` and are listed in `rom_data/rest.txt` with why: 42 whose offset is not an index scaled by the
+  width, 9 of the BIOS's tables, about 12 of tables kept as bytes, 3 others. The 8 `DATAn` are `ref_readN`.
+  The 35 registry views of `program.h` (`NAME_data` and its macro) are gone, 9 scalar reads are `NAME[0]`.
+- The index of a `ROM_AT` keeps the cast that narrowed the original offset: `(uint16_t)((X) * 4u) / 4u`.
+
+Checks: `tools/check_rom_data.py` builds the PC and the port variants of `rom_data/*.c` and compares: the PC arrays
+equal the cartridge but the pad byte after a stretch (197) and the Z80 driver's zeros (1895); 1,892,371 bytes of
+non-pointer data are the same in both; the 6534 pointers of the port dump decode to the PC's address. The structure
+check (0 problems, every planted fault found) and the 66 scenarios and the probe are in `build/rom-arrays/merge.md`.
+`check_code_targets.py` now reads `ROM_DATA(...)` addresses and `ROM_AT(Name, ...)` / `Name[...]` reads: 173 of 173.
+Noise: `data_reads` 8 -> 0, casts 11567 -> 11474, clean functions 2562 -> 2564.
+
+### Batch 10, the rest: the RAM's records as C storage (15-12-2026)
+
+`tools/ram_records.py`, the last pass (after `widths`; `--ram-records on|skip|off`), in two layers over the final C.
+
+- **Typing**, as batch 11 does for the objects: a variable, a parameter or a result that is the argument of a record macro
+  (`JOYPAD(x)`, `PLANECAM(x)`, `PALSLOT(x)`... the 33 besides `OBJECT`) and is only given a record's address (a constant of
+  the RAM, 0, another such variable, a call's result of the same kind, a link field, `such + n`) becomes `struct S *`;
+  stepping by a multiple of the record's size is `p + n`; a number made one is `K(number)`, a pointer read as a number
+  `rec_addr(p)`. A variable that the C compares with a number that is not an address (`0xFFFF`, the end of a list) stays a
+  number: `K(0xFFFF)` is outside the RAM, and `rec_addr` of what `ram_at` gives there is not 0xFFFF. A declared value that is
+  the other kind's lifetime's (a register that is a number first and a pointer later) is `= 0` in the pointer, not the
+  number converted: a converted value that is not an address is an address outside the RAM, which the check counts.
+- **Storage**: the runs in `tools/ram_records.txt` (first name, record, count) that nothing else reaches become
+  `struct S NAME_rec[N]` in `ram.c`; the names inside are `AT8/AT16/AT32(NAME_rec, offset)`, a constant of the run is
+  `&NAME_rec[i]`, and the macros of the other uses go through `spa_rec(address)`, which looks the run up (`spa_regions` in
+  `ram.c`) and gives the RAM's byte (`ram_at`) when it is none: a record's number is still its Pocket address wherever it is
+  stored (a link field, `rec_addr`), and `ram_image.c` writes each run back at its address, so the scenarios' hash is the same.
+  What stays in the RAM prints its reasons at the generation (`ram_records: NAME stays in the RAM: ...`): reached by address
+  at a place the trace calls `bus` (a loop on numbers, a copy), its address is a number in the C (`x = NAME_ADDRESS`), a fill
+  reaches it, the number of one of its bytes is in the C, the BIOS area.
+
+Two walks showed what a run must be: the **palettes** (50 slots in one loop over `PalObj_Sprite`, 16+16+16+2, cleared by
+count) stay one run, which the bus reaches; and **`LvlObjFlags`**: the level loader's flag pointer is a slot number (up to
+255) plus a count (up to 255) from 67E2, so it reads and writes up to 69E0, over `objCnt_*`, the special stage's tiles,
+`DecDigits`, the tube's... A 254-flag array as C storage would take those into the C's next variables; it stays in the RAM
+with the run that its pointer reaches (the scenario `test_stage1` is the one that sees it: with `SSTiles1_Src` as storage,
+`objCnt_Failed` differs from frame 1116 because the pointer reads the RAM's poisoned copy of the tiles' bytes).
+
+### The rest of batches 10, 13 and 15 together (15-12-2026)
+
+`ram_records` (last pass), `rom_arrays` (after `widths`) and `hardware.py`'s rest, merged over 2188a1a: structure 0
+problems and every planted fault found, code targets 173 of 173, build with no error, 66 of 66 scenarios in state,
+picture and sound. Against 2188a1a: bus accesses in the game's files 88 (the meter now counts only those), `DATAn` 8 -> 0,
+the RAM's record reads by number 539 -> 86, RAM names left 356 -> 342, address constants 1540 -> 1527, values held in
+32 bits 3639 -> 3542. The cartridge's data is 2988 `const` arrays (`rom_data/`), 380 pointers to code in it as routine
+numbers. Not done: 168 records still reached by number (their addresses are numbers in the C: `left_ix =
+Plane2_PosX_ADDRESS`), 192 `ROM_AT` reads whose index is not proved inside its table, 67 `TABLEn` left (`rom_data/rest.txt`).
+spa-gg's side (its `ref_port.h`, the layout of the arrays in banks, `hardware.h`'s calls, `extract_spa_objects.py`) is the port's.
 
 ## Appendix: the 47 entries that read what the routine before them left
 
