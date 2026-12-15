@@ -710,8 +710,12 @@ version repeated nine calls, `asJ9_CallCode`'s among them, and neither the compi
 so). Checked: structure 3117 functions, 0 problems, every planted fault found; code targets 173 of 173, with two
 counts moved (an address written by parts is read as no use). Not run alone (4 of 66 when it was cut); in the merge
 with batches 12-14 it makes 3 of the 66 differ (`attract`, `boss_2-2`, `objects_3-1`: the player's speed, `PlayerSpeedX`
-and `PlayerSpeedY`, from frames 5642, 5172 and 6296), so `BY_PART` is off until that is fixed, and the two counts are
-back at 1766 and 487.
+and `PlayerSpeedY`, from frames 5642, 5172 and 6296), the cause, fixed on 15-12-2026: the pass
+masked a value only as far as a C type reaches, so `(uint16_t)(a + b) >> 1` became `(uint16_t)((a + b) >> 1)` and
+the sum's bit 16 came into bit 15 (`Obj34_Main`, the spring); other truncations of the kind no scenario reached
+(the second boss's `MoveSpeed`), and `ROUTINE(X)` after `routine_refs` taken for a number to split. With batches
+12-14: 66 of 66, code targets 173 of 173 (the two counts 1764 and 486). Partial writes 1241 -> 58, values held in
+32 bits 5638 -> 3641; the price: lines 59649 -> 67206, casts 7433 -> 11567, copy-backs 371 -> 622.
 ### Batch 14: the widths (14-12-2026)
 
 `tools/widths.py`, the writer's last pass (after `object_pointers.py`; `ram.c` and `ram_image.c` are left as they are).

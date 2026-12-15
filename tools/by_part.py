@@ -778,7 +778,9 @@ def address(program, node):
     """True for a constant that is an address: its number stays whole where the C writes it."""
     node = node.bare()
     if node.kind == "id":
-        return node.op.endswith("_ADDRESS") or program.constants.get(node.op, 0) > 0xFFFF
+        return node.op.endswith(("_ADDRESS", "_ROUTINE")) or program.constants.get(node.op, 0) > 0xFFFF
+    if node.kind == "call":     # (a routine kept in a field or a variable: its address, by name)
+        return node.kids[0].bare().kind == "id" and node.kids[0].bare().op == "ROUTINE"
     return node.kind == "num" and (const_value(node) or 0) > 0xFFFF
 
 
@@ -1231,7 +1233,19 @@ class Rewriter:
     # -- the bits of an expression --
 
     def extract(self, function, node, offset, width):
-        """A Value of bits offset..offset+width of 'node', or None where they are zero."""
+        """A Value of bits offset..offset+width of 'node', or None where they are zero; no bits above them."""
+        if offset < 32:     # (a value has 32 bits: above them there is nothing to take)
+            width = min(width, 32 - offset)
+        found = self.bits_of(function, node, offset, width)
+        if found is None or found.bits <= width or re.fullmatch(r"(?:0x[0-9A-F]+|\d+)u", found.text):
+            return found
+        # (a C type keeps 8, 16 or 32 bits: any other width, as the 15 of a half shifted down once, is a mask)
+        if width in (8, 16, 32):
+            return Value(f"({unsigned(width)}){wrap(found.text)}", width)
+        return Value(f"({unsigned(width)})({wrap(found.text)} & 0x{mask_of(width):X}u)", width)
+
+    def bits_of(self, function, node, offset, width):
+        """'extract' before that cut. A Value's bits say how many its C can have, which may be more than asked."""
         node = node.bare()
         most = self.max_bits(function, node)
         # (bits a value does not have are no bits: asked by an assignment, a call that reaches no part is not
@@ -1241,10 +1255,10 @@ class Rewriter:
         value = const_value(node)
         if value is None and node.kind == "id" and address(self.program, node):
             text = f"{node.text()} >> {offset}" if offset else node.text()
-            return Value(f"({unsigned(width)})({text})" if offset else f"({unsigned(width)}){text}", width)
+            return Value(f"({unsigned(width)})({text})" if offset else f"({unsigned(width)}){text}", round_bits(width))
         if value is not None and node.kind == "num" and value > 0xFFFF and width < 32:
             text = f"({node.text()} >> {offset})" if offset else node.text()
-            return Value(f"({unsigned(width)}){text}", width)
+            return Value(f"({unsigned(width)}){text}", round_bits(width))
         if value is not None:
             found = value >> offset & mask_of(width)
             if not found:
@@ -1269,6 +1283,10 @@ class Rewriter:
             if node.op in UNSIGNED:
                 if offset >= bits:
                     return None
+                # ((uint16_t)(a + b) >> 1: the cast value shifted, not bits 1 to 15 of the sum's parts)
+                inner = node.kids[0].bare()
+                if offset and bits - offset < width and inner.kind != "id" and not self.split_name(function, inner):
+                    return self.cut(function, node, self.full(function, node), offset, width)
                 return self.extract(function, node.kids[0], offset, min(width, bits - offset))
             if bits and offset + width <= bits:
                 return self.extract(function, node.kids[0], offset, width)
@@ -1299,19 +1317,21 @@ class Rewriter:
                     return self.extract(function, left, offset - shift, width)
                 if offset + width <= shift:
                     return None
-                found = self.extract(function, left, 0, offset + width - shift)
+                found = self.extract(function, left, 0, round_bits(offset + width - shift))
                 if found is None:
                     return None
                 up = shift - offset
-                if found.bits + up <= 16:
+                if found.bits + up <= min(16, width):
                     return Value(f"(uint16_t)((uint16_t){wrap(found.text)} << {up})", found.bits + up)
-                return Value(f"({unsigned(width)})((uint32_t){wrap(found.text)} << {up})", width)
+                return Value(f"({unsigned(width)})((uint32_t){wrap(found.text)} << {up})",
+                             min(round_bits(width), found.bits + up))
             if node.op in ("+", "-", "*") and offset == 0 and width < 32:
                 a = self.extract(function, left, 0, width)
                 b = self.extract(function, right, 0, width)
                 a, b = a or Value("0u", 1), b or Value("0u", 1)
                 lead = "(uint32_t)" if node.op == "*" and width > 8 else ""
-                return Value(f"({unsigned(width)})({lead}{wrap(a.text)} {node.op} {wrap(b.text)})", width)
+                return Value(f"({unsigned(width)})({lead}{wrap(a.text)} {node.op} {wrap(b.text)})",
+                             round_bits(width))
         if node.kind == "ternary":
             condition = self.full(function, node.kids[0])
             a = self.extract(function, node.kids[1], offset, width) or Value("0u", 1)
@@ -1327,12 +1347,12 @@ class Rewriter:
             found = f"{wrap(text)} >> {offset}" if most <= 32 else f"(uint32_t){wrap(text)} >> {offset}"
             if most <= offset + width and most <= 32:
                 return Value(f"({found})", max(0, most - offset))
-            return Value(f"({unsigned(width)})({found})", width)
+            return Value(f"({unsigned(width)})({found})", min(round_bits(width), max(0, most - offset)))
         if most <= width:
             return Value(text, most)
         if width >= 32:
             return Value(text, 32)
-        return Value(f"({unsigned(width)}){wrap(text)}", width)
+        return Value(f"({unsigned(width)}){wrap(text)}", min(round_bits(width), most))
 
     def join(self, function, name, offset, width):
         """The parts of 'name' that hold bits offset..offset+width, joined."""
@@ -1345,9 +1365,9 @@ class Rewriter:
             take_low = max(low, offset)
             take = min(high, offset + width) - take_low
             if take_low > low:
-                text, have = f"(uint8_t)({text} >> {take_low - low})", take
+                text, have = f"({unsigned(take)})({text} >> {take_low - low})", min(round_bits(take), high - take_low)
             elif take < have:
-                text, have = f"({unsigned(take)}){text}", take
+                text, have = f"({unsigned(take)}){text}", min(round_bits(take), have)
             pieces.append((take_low - offset, have, text))
         if not pieces:
             return None

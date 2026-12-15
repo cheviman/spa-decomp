@@ -179,8 +179,8 @@ count | 3117 | functions | what s2 has
 count | 1672 | addresses in the code table | what s2 has
 count | 227 | cases | what s2 has
 count | 49979 | instructions | what s2 has
-count | 1766 | numbers (routine) | what s2 has
-count | 487 | numbers (new object) | what s2 has
+count | 1764 | numbers (routine) | what s2 has, less 2: Plr_TakeHit puts Plr_CSKnockInit and Plr_CSHurtInit in a register written by parts (by_part.py), and no use is read in a part of one; both are still there by name
+count | 486 | numbers (new object) | what s2 has, less 1: ScatterRings puts LostRing in a register written by parts (by_part.py)
 count | 19 | numbers (callback) | what s2 has
 count | 4 | numbers (at an offset) | what s2 has
 count | 0 | numbers (routine (the BIOS's)) | what s2 has

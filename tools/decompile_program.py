@@ -3271,7 +3271,7 @@ def write_c(program, args, out):
 # the work RAM's variables that nothing reaches by address, C's own (tools/ram_variables.py)
 RAM_VARIABLES = True
 # Whether a variable written by parts is a variable for each part (by_part.py)
-BY_PART = False
+BY_PART = True
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"
