@@ -40,9 +40,12 @@ import ram_variables  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 OWN_FILES = ("ram.c", "ram_image.c")
 RAM_FIRST, RAM_END = 0x4000, 0x8000
-MACRO_RE = re.compile(r"^#define ([A-Z0-9]+)\(address\) \(\(struct (\w+) \*\)ram_at\(address\)\)$", re.M)
+MACRO_RE = re.compile(r"^#define ([A-Z0-9]+)\(address\) \(\(struct (\w+) \*\)(?:ram_at|spa_rec)\(address\)\)$", re.M)
 SIZE_RE = re.compile(r"^_Static_assert\(sizeof\(struct (\w+)\) == 0x([0-9A-F]+),", re.M)
 ADDRESS_RE = re.compile(r"^#define (\w+)_ADDRESS 0x([0-9A-F]+)u$", re.M)
+# the records of a plain byte, word or long (what the bus's access of the RAM is): a variable that is the argument of
+# one of these and of another record's macro is a pointer to the other; the plain one reads or writes its first bytes
+PLAIN = ("RAMBYTE", "RAMWORD", "RAMLONG")
 
 
 class Kind:
@@ -84,6 +87,18 @@ def balanced_call(text):
 		if depth == 0 and at != len(text) - 1:
 			return False
 	return True
+
+
+def fully_wrapped(text):
+	"""Whether the text is one parenthesis opened at its start and closed at its end"""
+	if not text.startswith("("):
+		return False
+	depth = 0
+	for at, char in enumerate(text):
+		depth += {"(": 1, ")": -1}.get(char, 0)
+		if depth == 0 and at != len(text) - 1:
+			return False
+	return depth == 0
 
 
 class Program:
@@ -214,7 +229,9 @@ class Program:
 	def visit_call(self, function, node, names):
 		name, args = node.kids[0].op, node.kids[1:]
 		if name in self.kinds:
-			if (key := self.variable(function, args[0], names)) is not None:
+			# (the plain accesses never type a variable: a walk over bytes crosses the variables, so it stays a number
+			# that spa_rec looks up each time; a pointer that was walked would leave its variable's storage)
+			if name not in PLAIN and (key := self.variable(function, args[0], names)) is not None:
 				self.seeds[key].add(name)
 			return
 		callee = self.prototypes.get(name)
@@ -268,10 +285,11 @@ class Program:
 		# (a seed gives its macro to what flows into it; a key two macros reach is neither)
 		kind_of, conflict, pending = {}, set(), []
 		for key, macros in self.seeds.items():
-			if len(macros) > 1:
+			strong = macros - set(PLAIN)
+			if len(strong or macros) > 1:
 				conflict.add(key)
 			else:
-				kind_of[key] = next(iter(macros))
+				kind_of[key] = next(iter(strong or macros))
 				pending.append(key)
 		while pending:
 			key = pending.pop()
@@ -498,7 +516,8 @@ class Writer:
 		if kind == "member":
 			base = node.kids[0]
 			written = self.natural(base)
-			if base.kind == "call" and not (re.fullmatch(r"[\w.]+", written) or balanced_call(written)):
+			if base.kind == "call" and not (re.fullmatch(r"[\w.]+", written) or balanced_call(written)
+			                                or fully_wrapped(written)):
 				written = f"({written})"
 			return self.rebuilt(node, [(base, written)])
 		if kind == "unary" and node.op == "&":
@@ -519,7 +538,11 @@ class Writer:
 			arg = args[0]
 			if self.pointer(arg) == name or self.pointer(op.unwrap(arg)) == name:
 				return self.natural(op.unwrap(arg))
-			self.counts["records still by number"] += 1
+			if name in PLAIN and (other := self.pointer(op.unwrap(arg))):
+				# (the first bytes of another record, where the plain one is wanted: the pointer, cast)
+				self.counts["plain accesses of a record's pointer"] += 1
+				return f"(({self.kinds[name].pointer})(void *){self.natural(op.unwrap(arg))})"
+			self.counts["plain accesses by number" if name in PLAIN else "records still by number"] += 1
 			return self.rebuilt(node, [(arg, self.number(arg))])
 		if name in self.program.prototypes:
 			parts = []
@@ -625,6 +648,7 @@ struct SpaRegion
 {
 	uint32_t first, end;
 	uint8_t *at;
+	uint32_t past;   /* 1 where the storage has a byte more than the region, for a pointer one past its end */
 };
 
 static const struct SpaRegion spa_regions[] = {
@@ -642,6 +666,59 @@ void *spa_rec(uint32_t address)
 	return ram_at(address);
 }
 
+/* Reads a byte of the work RAM by its address (a reference into it, a buffer the game walks): the variable's own storage
+   where the C keeps it, as spa_rec finds it; the bus's byte (the cartridge's) where the address is not the RAM's. */
+uint32_t spa_read8(uint32_t address)
+{
+	return address - 0x4000u < 0x3000u ? *(const uint8_t *)spa_rec(address) : ngp_read8(address);
+}
+
+/* Reads two bytes by address, one at a time, so a variable boundary between them makes no difference. */
+uint32_t spa_read16(uint32_t address)
+{
+	return address - 0x4000u < 0x3000u ? spa_read8(address) | spa_read8(address + 1u) << 8 : ngp_read16(address);
+}
+
+/* Reads four bytes by address, one at a time. */
+uint32_t spa_read32(uint32_t address)
+{
+	return address - 0x4000u < 0x3000u ? spa_read16(address) | spa_read16(address + 2u) << 16 : ngp_read32(address);
+}
+
+/* Writes a byte of the work RAM by its address, where the variable is: its storage, or the RAM's byte; the bus's write
+   where the address is not the RAM's (the cartridge's: the demo's recording writes there, and nothing changes). */
+void spa_write8(uint32_t address, uint32_t value)
+{
+	if (address - 0x4000u < 0x3000u)
+		*(uint8_t *)spa_rec(address) = value & 0xFFu;
+	else
+		ngp_write8(address, value);
+}
+
+/* Writes two bytes by address, one at a time. */
+void spa_write16(uint32_t address, uint32_t value)
+{
+	if (address - 0x4000u < 0x3000u)
+	{
+		spa_write8(address, value);
+		spa_write8(address + 1u, value >> 8);
+	}
+	else
+		ngp_write16(address, value);
+}
+
+/* Writes four bytes by address, one at a time. */
+void spa_write32(uint32_t address, uint32_t value)
+{
+	if (address - 0x4000u < 0x3000u)
+	{
+		spa_write16(address, value);
+		spa_write16(address + 2u, value >> 16);
+	}
+	else
+		ngp_write32(address, value);
+}
+
 /* The Pocket address of a record that spa_rec gave: what a link field or a number holds of it */
 uint32_t spa_rec_addr(const void *record)
 {
@@ -651,7 +728,7 @@ uint32_t spa_rec_addr(const void *record)
 	if (!at)
 		return 0u;
 	for (each = 0; each < sizeof(spa_regions) / sizeof(spa_regions[0]); each++)
-		if ((uintptr_t)(at - spa_regions[each].at) < spa_regions[each].end - spa_regions[each].first)
+		if ((uintptr_t)(at - spa_regions[each].at) < spa_regions[each].end - spa_regions[each].first + spa_regions[each].past)
 			return spa_regions[each].first + (uint32_t)(at - spa_regions[each].at);
 	return (uint32_t)(at - ram_at(0x4000u)) + 0x4000u;
 }
@@ -743,9 +820,16 @@ def decide(regions, sources, kinds, header, symbols, reached, addresses):
 			for region in inside(addresses.get(name, 0), addresses.get(name, 0) + 1):
 				if not any(why.startswith(f"{name}_ADDRESS") for why in region.why):
 					region.why.append(f"{name}_ADDRESS is a number in {path.name}")
+		# (a name's address by rec_addr is the number as it was: whatever has it can walk past the array's end)
+		for name in set(re.findall(r"\brec_addr\(&?(\w+)\)", text)):
+			if name in by_name:
+				for region in inside(by_name[name].address, by_name[name].address + 1):
+					if not any(why.startswith(f"{name}_ADDRESS") for why in region.why):
+						region.why.append(f"{name}_ADDRESS is a number in {path.name}")
 		for match in re.finditer(r"&\s*\(?\s*([A-Za-z_]\w*)", text):
 			before = text[max(0, match.start() - 40):match.start()].rstrip()
-			if match[1] in by_name and (not before or not (before[-1].isalnum() or before[-1] in "_)]&")):
+			if match[1] in by_name and (not before or not (before[-1].isalnum() or before[-1] in "_)]&")) \
+					and not before.endswith("rec_addr("):
 				for region in inside(by_name[match[1]].address, by_name[match[1]].address + 1):
 					region.why.append(f"&{match[1]} in {path.name}")
 		for groups in ram_variables.NUMBER_RE.findall(NOT_ADDRESS.sub("", text)):
@@ -823,9 +907,8 @@ def skip_ranges(out, regions_path=ROOT / "tools" / "ram_records.txt"):
 	return [(region.first, region.end) for region in read_regions(regions_path, addresses, kinds_of(header))]
 
 
-def apply(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / "ram_reached.txt", listing=None,
-          regions_path=ROOT / "tools" / "ram_records.txt"):
-	"""Writes OUT's C again with the records as pointers and the ones nothing reaches as C's storage; a line of what it did"""
+def typing(out):
+	"""The first half of apply: the records as pointers. Writes OUT's C and program.h; (the counts, the variables typed)"""
 	out = Path(out)
 	header_path = out / "program.h"
 	header = header_path.read_text(encoding="ascii")
@@ -851,18 +934,8 @@ def apply(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / 
 			writer.run()
 			edits += writer.edits
 		texts[path] = op.edited(texts[path], edits)
-	# the storage
-	symbols = Path(symbols_path).read_text(encoding="utf-8")
-	regions = read_regions(regions_path, addresses, kinds)
-	skip_less = ram_variables.reached_bytes(Path(reached_path).read_text(encoding="utf-8"))
-	decide(regions, texts, kinds, header, symbols, skip_less, addresses)
-	moved = [region for region in regions if region.moved]
-	made = 0
-	for path in paths:
-		texts[path], found = pointers_in(texts[path], regions, kinds, addresses)
-		made += found
 		path.write_text(texts[path], encoding="ascii", newline="\n")
-	# program.h: the macros look the address up, the prototypes take the pointers, the names of a region are macros
+	# program.h: the macros look the address up, the prototypes take the pointers
 	for macro, kind in kinds.items():
 		header, found = re.subn(rf"^(#define {macro}\(address\) \(\(struct {kind.struct} \*\))ram_at\(address\)\)$",
 		                        r"\1spa_rec(address))", header, flags=re.M)
@@ -876,6 +949,38 @@ def apply(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / 
 		return new + ";"
 
 	header = re.sub(r"^(?!typedef|extern|static)([A-Za-z_][\w ]*[ *])(\w+)\(([^;{}]*)\);", prototype, header, flags=re.M)
+	include = '#include "ngp/game.h"\n'
+	if header.count(include) != 1:
+		raise SystemExit("ram_records: program.h has no include of ngp/game.h to declare after")
+	header = header.replace(include, include + "\n" + HELPERS, 1)
+	header_path.write_text(header, encoding="ascii", newline="\n")
+	return counts, len(program.typed)
+
+
+def storage(out, counts, typed, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / "ram_reached.txt",
+            listing=None, regions_path=ROOT / "tools" / "ram_records.txt", game_bus_done=False):
+	"""The second half of apply: the runs nothing reaches as C's storage, over the C typing left. 'game_bus_done': the
+	game's bus accesses are record accesses by address (tools/ram_addresses.py), which find the storage"""
+	out = Path(out)
+	header_path = out / "program.h"
+	header = header_path.read_text(encoding="ascii")
+	kinds = kinds_of(header)
+	addresses = {name: int(value, 16) for name, value in ADDRESS_RE.findall(header)}
+	paths = [path for path in sorted(out.glob("*.c")) if path.name not in OWN_FILES]
+	texts = {path: path.read_text(encoding="ascii") for path in paths}
+	symbols = Path(symbols_path).read_text(encoding="utf-8")
+	regions = read_regions(regions_path, addresses, kinds)
+	skip_less = ram_variables.reached_bytes(Path(reached_path).read_text(encoding="utf-8"), split=game_bus_done)
+	if game_bus_done:
+		skip_less = {byte: there - {"bus", "field"} for byte, there in skip_less.items()}
+	decide(regions, texts, kinds, header, symbols, skip_less, addresses)
+	moved = [region for region in regions if region.moved]
+	made = 0
+	for path in paths:
+		texts[path], found = pointers_in(texts[path], regions, kinds, addresses)
+		made += found
+		path.write_text(texts[path], encoding="ascii", newline="\n")
+	# program.h: the names of a region are macros over its storage
 	names, region_names = {}, defaultdict(list)
 	for variable in ram_variables.layout(header, symbols):
 		for region in regions:
@@ -890,19 +995,21 @@ def apply(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / 
 					header, flags=re.M)
 				if found != 1:
 					raise SystemExit(f"ram_records: program.h has {found} lines for {variable.name}")
-	include = '#include "ngp/game.h"\n'
-	if header.count(include) != 1:
-		raise SystemExit("ram_records: program.h has no include of ngp/game.h to declare after")
-	header = header.replace(include, include + "\n" + HELPERS, 1)
 	if moved:
-		externs = "".join(f"extern {r.type} {r.storage}[{r.count}];\n" for r in moved)
+		externs = "".join(f"extern {r.type} {r.storage}[{r.count + 1}];\n" for r in moved)
 		header = header.replace("\n#endif\n", "\n/* the work RAM's records that are C's (ram.c) */\n" + externs + "\n#endif\n", 1)
 	header_path.write_text(header, encoding="ascii", newline="\n")
 	# ram.c: the storage, the lookup and the clears; ram_image.c: the check's image
 	ram_c = out / "ram.c"
 	text = ram_c.read_text(encoding="ascii")
-	defs = "".join(f"{r.type} {r.storage}[{r.count}];\n" for r in moved)
-	table = "".join(f"\t{{0x{r.first:04X}u, 0x{r.end:04X}u, (uint8_t *){r.storage}}},\n" for r in moved) or "\t{0u, 0u, 0}\n"
+	# (an element more than the run has: a pointer that stepped past the last is not the next array's first)
+	defs = "".join(f"{r.type} {r.storage}[{r.count + 1}];\n" for r in moved)
+	table = "".join(f"\t{{0x{r.first:04X}u, 0x{r.end:04X}u, (uint8_t *){r.storage}, 1u}},\n" for r in moved)
+	# (the variables the second run of tools/ram_variables.py moved: a handle of one, and a record's constant at one,
+	# find it here)
+	for s in ram_variables.PRIOR.get("second", []):
+		table += f"\t{{0x{s.first:04X}u, 0x{s.end:04X}u, (uint8_t *){'' if s.block or s.whole.count else '&'}{s.object}, 0u}},\n"
+	table = table or "\t{0u, 0u, 0, 0u}\n"
 	clears = "".join(f"\tmemset({r.storage}, 0, {r.size});\n" for r in moved if r.first >= 0x4000 and r.end <= 0x6C00)
 	if "void spa_ram_fill_4000(void)" in text:
 		at = text.index("}", text.index("void spa_ram_fill_4000(void)"))
@@ -928,10 +1035,17 @@ def apply(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / 
 	for region in regions:
 		if not region.moved:
 			print(f"ram_records: {region.name} ({region.type}[{region.count}]) stays in the RAM: " + "; ".join(region.why[:3]))
-	return (f"{len(program.typed)} variables are records; "
+	return (f"{typed} variables are records; "
 	        + ", ".join(f"{count} {what}" for what, count in sorted(counts.items()))
 	        + f"; {len(moved)} of {len(regions)} regions are C's ({sum(r.size for r in moved)} bytes, {len(names)} names), "
 	        f"{made} constants as storage")
+
+
+def apply(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / "ram_reached.txt", listing=None,
+          regions_path=ROOT / "tools" / "ram_records.txt", game_bus_done=False):
+	"""Writes OUT's C again with the records as pointers and the ones nothing reaches as C's storage; a line of what it did"""
+	counts, typed = typing(out)
+	return storage(out, counts, typed, symbols_path, reached_path, listing, regions_path, game_bus_done)
 
 
 def main():

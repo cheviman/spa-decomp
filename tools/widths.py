@@ -33,13 +33,15 @@ from object_pointers import parse_file
 
 COMPARE = frozenset("== != < > <= >=".split())
 CAST_BITS = {"uint8_t": (8, False), "int8_t": (8, True), "uint16_t": (16, False), "int16_t": (16, True),
-             "uint32_t": (32, False), "int32_t": (32, True), "ObjRef": (16, False), "RomRef": (32, False), "bool": (1, False)}
+             "uint32_t": (32, False), "int32_t": (32, True), "ObjRef": (16, False), "RomRef": (32, False), "RoutineRef": (32, False), "bool": (1, False)}
 SCALARS = frozenset(CAST_BITS) | {"uint64_t", "int64_t", "int", "unsigned", "char", "size_t"}
 # the macros that read by address: what they give (their arguments are addresses or offsets, read whole)
 MACRO_READS = {f"{name}{bits}{sign}": (bits, bool(sign))
                for name in ("RAM", "DATA") for bits in (8, 16, 32) for sign in ("", "S")}
 MACRO_READS.update({f"{name}{bits}{sign}": (bits, bool(sign))
                     for name in ("TABLE", "data") for bits in (8, 16, 32) for sign in ("", "S")})
+# (the last run only: what rom_arrays.py and rom_refs.py leave: an element of a table whose index is not proved, a read through a reference)
+FINAL_READS = {f"{name}{bits}": (bits, False) for name in ("ROM_AT", "ref_read", "rom_at") for bits in (8, 16, 32)}
 # how C works an expression out, as the Z80's compiler has it (int has 16 bits): int, unsigned, long, unsigned long
 S16, U16, S32, U32 = range(4)
 MODE_CAST = {U32: "uint32_t", S32: "int32_t", U16: "uint16_t"}
@@ -77,7 +79,7 @@ def type_words(words):
 
 
 class Storage:
-    __slots__ = ("key", "bits", "signed", "pinned", "v", "d", "parent", "users", "width")
+    __slots__ = ("key", "bits", "signed", "pinned", "v", "d", "parent", "users", "width", "ctype", "classes", "proved")
 
     def __init__(self, key, bits, signed):
         self.key, self.bits, self.signed = key, bits, signed
@@ -86,6 +88,8 @@ class Storage:
         self.parent = self
         self.users = set()      # the functions whose walk reads this
         self.width = bits
+        self.ctype = None       # "RomRef" or "RoutineRef" where the value is only that (Kinds)
+        self.classes, self.proved = None, frozenset()
 
     def root(self):
         node = self
@@ -98,23 +102,41 @@ class Storage:
 class Header:
     """program.h and the runtime's headers: the types of what a function names but does not declare"""
 
-    def __init__(self, header, runtime):
+    def __init__(self, header, runtime, final=False):
         self.fields = {}        # a member's name -> (bits, signed), the widest of those of that name
+        self.field_kinds = defaultdict(set)     # a member's name -> all the (bits, signed) it is declared with
+        self.ref_fields, self.u32_fields = set(), set()     # the members declared RomRef; and uint32_t
+        self.ref_globals, self.rom_names, self.ref_arrays = set(), set(), set()
         self.globals = {}       # a variable's, an array's or a table's element
         self.defines = {}       # a constant: its value
         self.calls = {}         # a runtime function's: (result, [parameters]), each (bits, signed) or None
+        fields_re = r"\b(u?int(?:8|16|32)_t|ObjRef" + ("|RomRef" if final else "") + r"|bool)\s+(\w+)\s*(?:\[[^\]]*\]\s*)*(?=[;,])"
+        extern_re = r"extern (" + ("const " if final else "") + r")?(u?int(?:8|16|32)_t|ObjRef|bool) (.*);"
         depth = 0
+        pending = False         # (a "struct Name" line, its "{" on the next one: how program.h writes them)
         for line in header.splitlines():
+            if pending:
+                pending = False
+                if final and line.strip() == "{":
+                    depth = 1
+                    continue
             if re.match(r"(typedef )?(struct|union)\b[^;]*\{?\s*$", line) or depth:
+                pending = not depth and "{" not in line
                 depth += line.count("{") - line.count("}")
-                for found in re.finditer(r"\b(u?int(?:8|16|32)_t|ObjRef|bool)\s+(\w+)\s*(?:\[[^\]]*\]\s*)*(?=[;,])", line):
+                for found in re.finditer(fields_re, line):
                     self.field(found.group(2), CAST_BITS[found.group(1)])
+                    if found.group(1) == "RomRef":
+                        self.ref_fields.add(found.group(2))
+                    elif found.group(1) == "uint32_t":
+                        self.u32_fields.add(found.group(2))
                 for found in re.finditer(r"\*\s*(\w+)\s*(?:\[[^\]]*\]\s*)*;", line):
                     self.field(found.group(1), (32, False))
                 continue
-            if found := re.match(r"extern (u?int(?:8|16|32)_t|ObjRef|bool) (.*);", line):
-                for part in found.group(2).split(","):
-                    self.globals[part.split("[")[0].strip()] = CAST_BITS[found.group(1)]
+            if final and (found := re.match(r"extern RomRef (\w+);", line)):
+                self.ref_globals.add(found.group(1))
+            if found := re.match(extern_re, line):
+                for part in found.group(3).split(","):
+                    self.globals[part.split("[")[0].strip()] = CAST_BITS[found.group(2)]
             elif found := re.match(r"#define (\w+) RAM(8|16|32)(S?)\(", line):
                 self.globals[found.group(1)] = (int(found.group(2)), bool(found.group(3)))
             elif found := re.match(r"#define (\w+) \(\((?:const )?(u?int(?:8|16|32)_t) \*\)", line):
@@ -132,6 +154,7 @@ class Header:
                 self.calls.setdefault(found.group(4), (result, params))
 
     def field(self, name, kind):
+        self.field_kinds[name].add(kind)
         old = self.fields.get(name, (0, False))
         self.fields[name] = (max(old[0], kind[0]), old[1] or kind[1])
 
@@ -149,9 +172,10 @@ class Unit:
 
 
 class Program:
-    def __init__(self, functions, header):
+    def __init__(self, functions, header, final=False):
         self.functions = functions
         self.header = header
+        self.final = final      # (the last run, over the C as it is written: more is cut, see apply)
         self.units = {}
         for function in functions:
             self.units[function.name] = self.declare(function)
@@ -404,6 +428,8 @@ class Flow:
                 return self.held(result) if result is not None else (32, False)
             if name in MACRO_READS:
                 return MACRO_READS[name]
+            if self.program.final and name in FINAL_READS:
+                return FINAL_READS[name]
             if name in self.header.calls and self.header.calls[name][0]:
                 return self.header.calls[name][0]
             if name is None and is_ref_cast(node):
@@ -677,6 +703,212 @@ def cast_value(value, kind):
     return min(bits, width), False
 
 
+
+# ---- what a 32-bit value is: a reference to the cartridge's data, or a routine ----
+
+ROM, ROUTINE = "RomRef", "RoutineRef"
+BOTH = frozenset((ROM, ROUTINE))
+MOVES = frozenset(("LINKED", "PAGE_ADD", "IN_PAGE", "ref_link", "ref_step"))
+ROUTINE_FIELDS = frozenset(("State",))
+
+
+class Kinds:
+    """The storages that only ever hold a reference to the cartridge's data (RomRef) or a routine (RoutineRef), by what
+    is put in them: the literal 0, what is a reference for certain (a datum's address, a field declared RomRef, a read
+    through a reference, a move within a page, ROUTINE(name), the State of an object) or another such storage. A kind
+    is one of two: a storage that gets both stays a plain number. On the PC both are 32 bits; the port's RomRef is its
+    own, and its RoutineRef is the routine's number"""
+
+    def __init__(self, program):
+        self.program, self.header = program, program.header
+        self.flows = {}
+        self.puts = []      # (storage, the value put in it, the function)
+        self.killed = set()
+        self.roots = {}     # id -> root, the candidates
+        for unit in program.units.values():
+            self.collect(unit)
+
+    def candidate(self, storage):
+        if storage is None:
+            return None
+        root = storage.root()
+        if root.pinned or root.signed or root.bits != 32 or root.key[0] not in ("local", "param", "result", "pointee"):
+            return None
+        return root
+
+    def collect(self, unit):
+        function = unit.function
+        for what, node in function.body:
+            if what == "declaration":
+                for _, local, init, _ in node[1]:
+                    storage = self.candidate(unit.names.get(local))
+                    if storage is not None and init is not None and not name_is_sink(storage, unit):
+                        self.puts.append((storage, init, unit))
+                tops = [init for _, _, init, _ in node[1] if init is not None]
+            elif what == "return":
+                storage = self.candidate(unit.result)
+                if storage is not None:
+                    self.puts.append((storage, node, unit))
+                tops = [node]
+            else:
+                tops = [node]
+            for top in tops:
+                for each in top.walk():
+                    self.visit(each, unit)
+
+    def target(self, node, unit):
+        while node.kind == "paren":
+            node = node.kids[0]
+        if node.kind == "id":
+            return self.candidate(unit.names.get(node.op))
+        if node.kind == "unary" and node.op == "*" and node.kids[0].kind == "id":
+            return self.candidate(unit.pointees.get(node.kids[0].op))
+        return None
+
+    def visit(self, node, unit):
+        program = self.program
+        if node.kind == "assign":
+            storage = self.target(node.kids[0], unit)
+            if storage is not None:
+                if node.op == "=":
+                    self.puts.append((storage, node.kids[1], unit))
+                elif node.op not in ("+=", "-="):
+                    self.killed.add(id(storage))
+        elif node.kind == "call":
+            name = program.callee(node)
+            if name in program.units:
+                for arg, (how, storage) in zip(node.kids[1:], program.units[name].order):
+                    storage = self.candidate(storage) if how == "value" else None
+                    if storage is not None:
+                        self.puts.append((storage, arg, unit))
+
+    def classes(self, node, unit, strong):
+        """the kinds 'node' can be, given what is known of the storages: a set of ROM, ROUTINE; with 'strong', the
+        literal 0 is no kind (it is what any may be) and a storage is of the kinds proved of it so far"""
+        kind = node.kind
+        header = self.header
+        if kind == "num":
+            if strong:
+                return frozenset()
+            value = literal(node.op)
+            return BOTH if value and value[0] == 0 else frozenset()
+        if kind == "paren":
+            return self.classes(node.kids[0], unit, strong)
+        if kind == "cast":
+            found = type_words(node.op)
+            return self.classes(node.kids[0], unit, strong) if found and found[0] == 32 else frozenset()
+        if kind == "assign":
+            return self.classes(node.kids[1], unit, strong) if node.op == "=" else frozenset()
+        if kind == "id":
+            name = node.op
+            if name in unit.names:
+                root = self.candidate(unit.names[name])
+                return self.of(root, strong)
+            if name.endswith("_ADDRESS"):
+                return frozenset((ROM,)) if name[:-8] in header.rom_names else frozenset()
+            return frozenset((ROM,)) if name in header.ref_globals else frozenset()
+        if kind == "member":
+            if node.op in header.ref_fields and node.op not in header.u32_fields:
+                return frozenset((ROM,))
+            if node.op in ROUTINE_FIELDS and header.field_kinds.get(node.op) == {(32, False)}:
+                return frozenset((ROUTINE,))
+            return frozenset()
+        if kind == "index":
+            head = node.kids[0]
+            return frozenset((ROM,)) if head.kind == "id" and head.op in header.ref_arrays else frozenset()
+        if kind == "unary":
+            if node.op == "*" and node.kids[0].kind == "id" and node.kids[0].op in unit.pointees:
+                return self.of(self.candidate(unit.pointees[node.kids[0].op]), strong)
+            return frozenset()
+        if kind == "choose":
+            return self.classes(node.kids[1], unit, strong) & self.classes(node.kids[2], unit, strong) if not strong \
+                else self.classes(node.kids[1], unit, strong) | self.classes(node.kids[2], unit, strong)
+        if kind == "call":
+            name = self.program.callee(node)
+            args = node.kids[1:]
+            if name in ("ROUTINE", "routine_stored"):
+                return frozenset((ROUTINE,))
+            # (rom_refs' ROM_REF(NAME), a datum of the cartridge by name: the reference NAME_ADDRESS is)
+            if name == "ROM_REF" and len(args) == 1 and args[0].kind == "id":
+                return frozenset((ROM,)) if args[0].op in header.rom_names else frozenset()
+            if name in self.program.units:
+                return self.of(self.candidate(self.program.units[name].result), strong)
+            if name in MOVES and args:
+                return self.classes(args[0], unit, strong) & frozenset((ROM,))
+            if name in ("ROM_AT32", "TABLE32", "DATA32", "data32") and args:
+                head = args[0]
+                return frozenset((ROM,)) if name in ("TABLE32", "DATA32", "data32") or head.kind == "id" \
+                    and head.op in header.ref_arrays else frozenset()
+            if name in ("ref_read32", "ngp_read32") and args:
+                return self.classes(args[0], unit, strong) & frozenset((ROM,))
+            return frozenset()
+        if kind == "binary":
+            left, right = node.kids
+            op = node.op
+            if op in ("+", "-", "|"):
+                if self.plain(right, unit):
+                    return self.classes(left, unit, strong)
+                if op != "-" and self.plain(left, unit):
+                    return self.classes(right, unit, strong)
+                return frozenset()
+            if op == "&":
+                for one, other in ((left, right), (right, left)):
+                    mask = self.flow(unit).constant(other)
+                    if mask is not None and mask > 0xFFFF:
+                        return self.classes(one, unit, strong)
+            return frozenset()
+        return frozenset()
+
+    def of(self, root, strong):
+        if root is None or id(root) in self.killed:
+            return frozenset()
+        return (root.classes if root.classes is not None else BOTH) if not strong else root.proved
+
+    def flow(self, unit):
+        found = self.flows.get(unit.function.name)
+        if found is None:
+            found = self.flows[unit.function.name] = Flow(self.program, unit, set())
+        return found
+
+    def plain(self, node, unit):
+        """a number, not a reference: a literal or a value of 16 bits or less"""
+        return self.flow(unit).value(node)[0] <= 16
+
+    def solve(self):
+        roots = {}
+        for storage, _, _ in self.puts:
+            roots[id(storage)] = storage
+        for root in roots.values():
+            root.classes, root.proved = BOTH, frozenset()
+        for root in roots.values():
+            if id(root) in self.killed:
+                root.classes = frozenset()
+        changed = True
+        while changed:
+            changed = False
+            for storage, node, unit in self.puts:
+                found = storage.classes & self.classes(node, unit, False)
+                if found != storage.classes:
+                    storage.classes = found
+                    changed = True
+        for root in roots.values():
+            root.proved = frozenset()
+        changed = True
+        while changed:
+            changed = False
+            for storage, node, unit in self.puts:
+                found = (storage.proved | self.classes(node, unit, True)) & storage.classes
+                if found != storage.proved:
+                    storage.proved = found
+                    changed = True
+        count = Counter()
+        for root in roots.values():
+            if len(root.proved) == 1 and root.classes == root.proved:
+                root.ctype = next(iter(root.proved))
+                count[f"{root.key[0]} {root.ctype}"] += 1
+        return count
+
+
 def solve(program):
     """V and D to their least values"""
     pending = list(program.units)
@@ -718,6 +950,7 @@ def choose(program, counts):
             need = min(root.v, root.d)
             width = 8 if need <= 8 else 16 if need <= 16 else root.bits
             storage.width = width
+            storage.ctype = root.ctype if width == 32 else None
             if width != root.bits:
                 counts[f"{storage.key[0]} {root.bits}->{width}"] += 1
     # (a local only results go to is as wide as what writes it: one variable for each width, and no call gets one twice)
@@ -760,6 +993,7 @@ class Writer:
         self.flow = Flow(program, unit, set())
         self.edits = []     # (first, past, text)
         self.modes = {}
+        self.zeros = set()  # the expressions written 0u
 
     def width_of(self, name, new):
         storage = self.unit.names.get(name)
@@ -854,17 +1088,37 @@ class Writer:
         bits, negative = self.flow.value(node)
         return not negative and bits <= (16 if new_mode == U16 else 15)
 
-    def visit(self, node, demand):
-        """the operands first, then the operation: 'demand' the low bits of it that are read"""
+    def visit(self, node, demand, direct=False):
+        """the operands first, then the operation: 'demand' the low bits of it that are read; 'direct': the value goes
+        as it is into a variable, a field, an argument or a result, which converts it to its own type"""
         kind = node.kind
         if kind == "paren":
-            self.visit(node.kids[0], demand)
+            self.visit(node.kids[0], demand, direct)
+            if id(node.kids[0]) in self.zeros:      # ((x >> 16)) written 0u: no parentheses round it
+                self.zeros.add(id(node))
+                self.edits.append((node.start, node.start + 1, ""))
+                self.edits.append((node.end - 1, node.end, ""))
             return
         if kind == "cast":
             found = type_words(node.op)
             self.visit(node.kids[0], min(demand, found[0]) if found and found[0] > 1 else 32)
-            if found and not found[1] and self.redundant(node.kids[0], found[0]):
+            if found and id(node.kids[0]) in self.zeros and self.program.final:
+                # ((uint8_t)0u: the value has no more bits than any type)
+                self.zeros.add(id(node))
                 self.edits.append((node.start, node.kids[0].start, ""))
+                self.modes[id(node)] = self.mode(node)[0], U16
+                self.counts["casts dropped"] += 1
+                return
+            if found and not found[1] and (self.redundant(node.kids[0], found[0])
+                                           or self.program.final and self.goes(node, found[0], demand, direct)):
+                inner = node.kids[0]
+                if direct and inner.kind == "paren":
+                    # (the whole expression: its parentheses say nothing now)
+                    self.edits.append((node.start, inner.start + 1, ""))
+                    self.edits.append((inner.end - 1, inner.end, ""))
+                else:
+                    self.edits.append((node.start, inner.start, ""))
+                self.modes[id(node)] = self.mode(node)[0], self.mode(inner)[1]
                 self.counts["casts dropped"] += 1
             return
         if kind == "binary":
@@ -899,6 +1153,54 @@ class Writer:
         for kid in node.kids:
             self.visit(kid, 32)
 
+    def exact_type(self, node):
+        """(bits, signed) of what 'node' is in C, now that the variables have their widths; None if not known"""
+        while node.kind == "paren":
+            node = node.kids[0]
+        kind = node.kind
+        if kind == "id":
+            if node.op in self.unit.names:
+                return self.width_of(node.op, True) if self.unit.names[node.op] is not None else None
+            return self.header.globals.get(node.op)
+        if kind == "unary" and node.op == "*" and node.kids[0].kind == "id" and node.kids[0].op in self.unit.pointees:
+            return self.pointee_kind(node.kids[0].op, True)
+        if kind == "member":
+            found = self.header.field_kinds.get(node.op)
+            return next(iter(found)) if found and len(found) == 1 else None
+        if kind == "cast":
+            found = type_words(node.op)
+            return found if found and found[0] > 1 else None
+        if kind == "call":
+            name = self.program.callee(node)
+            if name in self.program.units:
+                result = self.program.units[name].result
+                return (result.width, result.signed) if result is not None else None
+            if name in MACRO_READS:
+                return MACRO_READS[name]
+            if self.program.final and name in FINAL_READS:
+                return FINAL_READS[name]
+            if name in self.header.calls and self.header.calls[name][0]:
+                return self.header.calls[name][0]
+        return None
+
+    def goes(self, node, width, demand, direct):
+        """an unsigned cast to 'width' that says nothing: its operand already is that type; or it only widens an
+        unsigned value, where a context converts it anyway ('direct') or reads no bit it adds; or its value fits"""
+        inner = node.kids[0]
+        kind = self.exact_type(inner)
+        if kind is not None and kind == (width, False):
+            return True
+        bits, negative = self.flow.value(inner)
+        if negative or bits > width:
+            return False
+        if direct:
+            return True
+        return kind is not None and not kind[1] and kind[0] < width and demand <= kind[0]
+
+    def pure(self, node):
+        return not any(each.kind in ("call", "assign", "step") or each.kind == "unary" and each.op in ("++", "--")
+                       for each in node.walk())
+
     def redundant(self, node, width):
         """an unsigned cast to the width its operand already has"""
         while node.kind == "paren":
@@ -913,6 +1215,23 @@ class Writer:
 
     def visit_binary(self, node, demand):
         op, (left, right) = node.op, node.kids
+        if op == ">>" and self.program.final:
+            # (a shift of a value by as many bits as it has gives 0: written so, as a variable of 8 bits shifted by 8
+            # is no C on the Z80 and the compiler says so)
+            amount = self.flow.constant(right)
+            if amount is not None:
+                bits, negative = self.flow.value(left)
+                if left.kind == "id" and self.unit.names.get(left.op) is not None:
+                    # (a variable narrowed to the width or less: nothing reads the bits it cut, or it would not be)
+                    narrowed = self.width_of(left.op, True)
+                    if narrowed[0] <= amount and not narrowed[1]:
+                        bits, negative = min(bits, narrowed[0]), False
+                if not negative and bits <= amount and self.pure(left):
+                    self.edits.append((node.start, node.end, "0u"))
+                    self.zeros.add(id(node))
+                    self.modes[id(node)] = self.mode(node)[0], U16
+                    self.counts["shifts to 0"] += 1
+                    return
         if op in ("+", "-", "*", "|", "^"):
             wanted = demand, demand
         elif op == "&":
@@ -983,7 +1302,7 @@ class Writer:
             wanted = 32 if wanted == 1 else wanted
         if node.op in ("<<=", ">>=", "/=", "%="):
             wanted = 32
-        self.visit(source, wanted)
+        self.visit(source, wanted, node.op == "=")
 
     def visit_call(self, node):
         name = self.program.callee(node)
@@ -991,7 +1310,7 @@ class Writer:
         if name in self.program.units:
             for arg, (how, storage) in zip(args, self.program.units[name].order):
                 if how == "value":
-                    self.visit(arg, self.flow.demanded(storage))
+                    self.visit(arg, self.flow.demanded(storage), True)
                 elif how == "pointer":
                     renamed = getattr(self.unit, "renamed", {}).get(id(arg))
                     if renamed is not None and self.text[arg.start:arg.end] != f"&{renamed}":
@@ -1007,7 +1326,7 @@ class Writer:
         kinds = self.header.calls.get(name, (None, []))[1]
         for place, arg in enumerate(args):
             kind = kinds[place] if place < len(kinds) else None
-            self.visit(arg, kind[0] if kind and kind[0] > 1 else 32)
+            self.visit(arg, kind[0] if kind and kind[0] > 1 else 32, kind is not None)
 
     def body(self):
         for what, node in self.unit.function.body:
@@ -1015,10 +1334,10 @@ class Writer:
                 for _, local, init, _ in node[1]:
                     if init is not None:
                         storage = self.unit.names.get(local)
-                        self.visit(init, self.flow.demanded(storage) if storage is not None else 32)
+                        self.visit(init, self.flow.demanded(storage) if storage is not None else 32, storage is not None)
             elif what == "return":
                 result = self.unit.result
-                self.visit(node, 32 if result is None else self.flow.demanded(result))
+                self.visit(node, 32 if result is None else self.flow.demanded(result), result is not None)
             elif what == "test":
                 self.visit(node, 32)
             elif what == "expression":
@@ -1036,7 +1355,7 @@ class Writer:
         missing = dict(sinks)
         for node in statements:
             words, declarators, start, end = node
-            scalar = words in ("uint8_t", "uint16_t", "uint32_t") and all(
+            scalar = words in ("uint8_t", "uint16_t", "uint32_t", "RomRef", "RoutineRef") and all(
                 self.unit.names.get(local) is not None for _, local, _, _ in declarators)
             plain = scalar and all(init is None or init.kind == "num" for _, _, init, _ in declarators)
             if run and (not plain or self.text[run[-1][3]:start].strip()):
@@ -1064,10 +1383,10 @@ class Writer:
             if width != self.unit.names[local].bits:
                 text = re.sub(r"= \(uint\d+_t\)(?=\*p_\w+$)", "= ", text) \
                     if self.redundant_copy(text, width) else text
-            by_width[width].append(text)
+            by_width[(width, self.unit.names[local].ctype or "")].append(text)
         for name, width in list(missing.items()):
             if words == "" or width == CAST_BITS.get(words, (0,))[0]:
-                by_width[width].append(f"{name} = 0")
+                by_width[(width, "")].append(f"{name} = 0")
                 del missing[name]
         return grouped(by_width)
 
@@ -1081,17 +1400,17 @@ class Writer:
         declarators = [each for node in run for each in node[1]]
         stored = {local for _, local, _, _ in declarators if local in sunk}
         if not stored and all(self.unit.names[local].width == self.unit.names[local].bits
-                              for _, local, _, _ in declarators):
+                              and not self.unit.names[local].ctype for _, local, _, _ in declarators):
             return
         widths = defaultdict(list)
         for node in run:
             for _, local, _, text in node[1]:
                 if local in sunk:
                     continue
-                widths[self.unit.names[local].width].append(text)
+                widths[(self.unit.names[local].width, self.unit.names[local].ctype or "")].append(text)
                 missing.pop(local, None)
         for name, width in list(missing.items()):
-            widths[width].append(f"{name} = 0")
+            widths[(width, "")].append(f"{name} = 0")
             del missing[name]
         lines = grouped(widths)
         self.replace(run[0][2], run[-1][3], lines, run)
@@ -1101,9 +1420,10 @@ class Writer:
         inside = [edit for edit in self.edits if start <= edit[0] and edit[1] <= end]
         if inside:      # (an initialiser with casts of its own: only its type changes)
             words, declarators = nodes[0][0], nodes[0][1]
-            width = self.unit.names[declarators[0][1]].width
-            if len(declarators) == 1 and words != f"uint{width}_t":
-                self.edits.append((start, start + len(words), f"uint{width}_t"))
+            storage = self.unit.names[declarators[0][1]]
+            wanted = storage.ctype or f"uint{storage.width}_t"
+            if len(declarators) == 1 and words != wanted:
+                self.edits.append((start, start + len(words), wanted))
             return
         new = "\n\t".join(lines)
         if new != self.text[start:end]:
@@ -1113,27 +1433,29 @@ class Writer:
 
 
 def grouped(by_width):
-    """a line for each width, the names in the emitter's order"""
-    return [f"uint{width}_t " + ", ".join(sorted(by_width[width], key=lambda each: each.split(" ")[0])) + ";"
-            for width in sorted(by_width)]
+    """a line for each width (and each kind of reference), the names in the emitter's order"""
+    return [(ctype or f"uint{width}_t") + " " + ", ".join(sorted(by_width[(width, ctype)],
+                                                                key=lambda each: each.split(" ")[0])) + ";"
+            for width, ctype in sorted(by_width)]
 
 
 def header_types(text, unit):
     """'text', a function's header or prototype, with its types"""
     changes = []
     for name, storage in unit.names.items():
-        if storage is not None and storage.key[0] == "param" and storage.width != storage.bits:
-            changes.append((rf"\buint{storage.bits}_t( ){name}\b(?=\s*[,)])", storage.width, name))
+        if storage is not None and storage.key[0] == "param" and (storage.width != storage.bits or storage.ctype):
+            changes.append((rf"\buint{storage.bits}_t( ){name}\b(?=\s*[,)])", storage, name))
     for name, storage in unit.pointees.items():
-        if storage.width != storage.bits:
-            changes.append((rf"\buint{storage.bits}_t( \*){name}\b", storage.width, name))
-    for pattern, width, name in changes:
-        text, found = re.subn(pattern, rf"uint{width}_t\g<1>{name}", text)
+        if storage.width != storage.bits or storage.ctype:
+            changes.append((rf"\buint{storage.bits}_t( \*){name}\b", storage, name))
+    for pattern, storage, name in changes:
+        text, found = re.subn(pattern, rf"{storage.ctype or f'uint{storage.width}_t'}\g<1>{name}", text)
         if found != 1:
             raise SystemExit(f"widths: {name} not in {text!r}")
     result = unit.result
-    if result is not None and result.width != result.bits:
-        text, found = re.subn(rf"\buint{result.bits}_t(?= {unit.function.name}\()", f"uint{result.width}_t", text)
+    if result is not None and (result.width != result.bits or result.ctype):
+        text, found = re.subn(rf"\buint{result.bits}_t(?= {unit.function.name}\()",
+                              result.ctype or f"uint{result.width}_t", text)
         if found != 1:
             raise SystemExit(f"widths: no result type in {text!r}")
     return text
@@ -1162,8 +1484,10 @@ def named_outside(root):
     return words
 
 
-def apply(out, root):
-    """Writes OUT's C again with each value at its width; a line of what it did"""
+def apply(out, root, final=False):
+    """Writes OUT's C again with each value at its width; a line of what it did. 'final': the run over the finished C
+    (after rom_arrays and ram_records), which also reads the structures of program.h written with their brace on the
+    next line, drops the casts that say nothing and writes a shift by as many bits as the value has as 0"""
     out, root = Path(out), Path(root)
     texts, functions = {}, []
     for path in sorted(out.glob("*.c")):
@@ -1173,7 +1497,7 @@ def apply(out, root):
     header_text = header_path.read_text(encoding="ascii")
     runtime = [path.read_text(encoding="utf-8", errors="replace")
                for path in sorted((root / "tools/console/ngp/runtime/include").rglob("*.h"))]
-    program = Program(functions, Header(header_text, runtime))
+    program = Program(functions, Header(header_text, runtime, final), final)
     if len(program.units) != len(functions):
         counted = Counter(function.name for function in functions)
         raise SystemExit("widths: two functions of one name: " + " ".join(n for n, c in counted.items() if c > 1))
@@ -1196,6 +1520,15 @@ def apply(out, root):
         program.link(unit)
     solve(program)
     counts = Counter()
+    if final:
+        header = program.header
+        rom_refs = out / "rom_refs.h"
+        header.rom_names = set(re.findall(r"#define (\w+)_ADDRESS ROM_DATA\(", rom_refs.read_text(encoding="ascii"))) \
+            if rom_refs.exists() else set()
+        rom_data = out / "rom_data.h"
+        header.ref_arrays = set(re.findall(r"extern const RomRef (\w+)\[", rom_data.read_text(encoding="ascii"))) \
+            if rom_data.exists() else set()
+        counts.update(Kinds(program).solve())
     choose(program, counts)
 
     for path, text in texts.items():
@@ -1222,6 +1555,15 @@ def apply(out, root):
         return header_types(match.group(0), unit) if unit else match.group(0)
 
     new = re.sub(r"^(?!#|static inline|extern)[A-Za-z_][^\n(=]*?\b(\w+)\([^\n]*\);", prototype, header_text, flags=re.M)
+    if final and any(each.ctype == ROUTINE for unit in program.units.values() for each in all_storages(unit)) \
+            and "typedef uint32_t RoutineRef;" not in new:
+        # (what a variable keeps of a routine: the number in the Game Gear's build, the Pocket's address on the PC)
+        new, found = re.subn(r"^#ifdef NGP_ROUTINE_NUMBERS\n(?=#define ROUTINE\(name\))",
+                             "#ifdef NGP_ROUTINE_NUMBERS\ntypedef uint16_t RoutineRef;     /* a routine's number */\n#else\n"
+                             "typedef uint32_t RoutineRef;     /* its address on the Pocket (the PC's build) */\n#endif\n"
+                             "#ifdef NGP_ROUTINE_NUMBERS\n", new, count=1, flags=re.M)
+        if found != 1:
+            raise SystemExit("widths: no ROUTINE() in program.h to put RoutineRef before")
     header_path.write_text(new, encoding="ascii", newline="\n")
     return ", ".join(f"{count} {what}" for what, count in sorted(counts.items()))
 
@@ -1229,4 +1571,4 @@ def apply(out, root):
 if __name__ == "__main__":
     import sys
 
-    print(apply(sys.argv[1], Path(__file__).resolve().parent.parent))
+    print(apply(sys.argv[1], Path(__file__).resolve().parent.parent, "--final" in sys.argv[2:]))

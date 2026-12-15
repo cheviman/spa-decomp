@@ -1,10 +1,18 @@
-# The work RAM's bytes the program reaches other than by a variable's own name: a record's field through a
-# pointer (record), the bus at an address it works out (bus). tools/ram_variables.py keeps a variable on these bytes in
-# the RAM. Taken from the 66 scenarios (13-12-2026, build/ram_poc/census9b: every such access of a stage of the C
-# recorded with its site; the two fills of the RAM left out, the C has them as clears). A variable moved by mistake
-# shows in the check as a difference: the image's host sets its bytes in the RAM to A5 after each frame.
+# The work RAM's bytes the program reaches other than by a variable's own name, from the 66 scenarios (13-12-2026,
+# build/ram_poc/census9b: every such access of a stage of the C recorded with its site; the two fills of the RAM left
+# out, the C has them as clears). tools/ram_variables.py keeps a variable on these bytes in the RAM. A variable moved by
+# mistake shows in the check as a difference: the image's host sets its bytes in the RAM to A5 after each frame.
+# The kinds, by what reaches the byte and from where (15-12-2026: each site of the census by the function it is in):
+#   record  a field of an object (the pool, the named objects), or any field the Pocket's side reaches, through a pointer
+#           that ram_at gave: stays in the RAM
+#   field   a field of any other record, through a pointer of the game's (a pointer that walks leaves its variable's
+#           storage, so the bytes stay in the RAM as a record's do; the kind only tells the game's from the Pocket's)
+#   bus     the bus at an address the game works out (ngp_read*, ngp_write*): tools/ram_addresses.py turns each into the
+#           RAM's accessor (spa_read8, spa_write8...), which finds the storage a byte at a time (the second run does not count it)
+#   pocket  the bus from the Pocket's side (the BIOS, the hardware's jobs, pocket_*.c, and the save checksum that reads the
+#           work copy through save_read), which no pass changes: those bytes stay in the RAM
 # first-last kinds
-4000-4001 record
+4000-4001 field
 401A-4021 record
 4024-4024 record
 4066-4075 record
@@ -271,206 +279,931 @@
 49BA-49C0 record
 49C3-49C4 record
 49D4-49D7 record
-49FA-49FB record
-4A06-4B6D record
-4B6E-4C6D bus record
-4C6E-4CED record
-4CF0-4D2F bus record
-4D40-4D4B record
-4D68-4D69 record
-4D6B-4D6B record
-4D6E-4D71 record
-4D73-4D73 record
-4D76-4D79 record
-4D7B-4D7B record
-4D7E-4D81 record
-4D83-4D83 record
-4D86-4DA1 record
-4DA3-4DA3 record
-4DA6-4DA9 record
-4DAB-4DAB record
-4DAE-4DB1 record
-4DB3-4DB3 record
-4DB6-4DB9 record
-4DBB-4DBB record
-4DBE-4DC1 record
-4DC3-4DC3 record
-4DC6-4DC9 record
-4DCB-4DCB record
-4DCE-4DD1 record
-4DD3-4DD3 record
-4DD6-4DD9 record
-4DDB-4DDB record
-4DDE-4DE1 record
-4DE3-4DE3 record
-4DE6-4E23 record
-4E24-4E24 bus record
-4E25-4E33 record
-4E36-4E3B record
-4E3E-4E43 record
-4E46-4E4B record
-4E4E-4E53 record
-4E56-4E5B record
-4E5E-4E63 record
-4E66-4EF3 record
-4EF6-4EF6 record
-4EF8-4F11 record
-4F12-4F15 bus record
-4F16-4F17 record
-4F18-4F1B bus record
-4F1C-4F1D record
-4F1E-4F21 bus record
-4F22-4F59 record
-4F5A-4F5D bus record
-4F5E-4F5F record
-4F60-4F63 bus record
-4F64-4F65 record
-4F66-4F69 bus record
-4F6A-4F6B record
-4F6C-4F6F bus record
-4F70-4F71 record
-4F72-4F75 bus record
-4F76-4F77 record
-4F78-4F7B bus record
-4F7C-4F7D record
-4F7E-4F81 bus record
-4F82-4F83 record
-4F84-4F87 bus record
-4F88-4F89 record
-4F8A-4F8D bus record
-4F8E-4FB9 record
-4FBA-4FBD bus record
-4FBE-4FBF record
-4FC0-4FC3 bus record
-4FC4-4FC5 record
-4FC6-4FC9 bus record
-4FCA-4FCB record
-4FCC-4FCF bus record
-4FD0-4FD1 record
-4FD2-4FD5 bus record
-4FD6-4FD7 record
-4FD8-4FDB bus record
-4FDC-4FDD record
-4FDE-4FE1 bus record
-4FE2-4FE3 record
-4FE4-4FE7 bus record
-4FE8-4FE9 record
-4FEA-4FED bus record
-4FEE-4FEF record
-4FF0-4FF3 bus record
-4FF4-4FF5 record
-4FF6-4FF9 bus record
-4FFA-4FFB record
-4FFC-4FFF bus record
-5000-5001 record
-5002-5005 bus record
-5006-5007 record
-5008-500B bus record
-500C-500D record
-500E-5011 bus record
-5012-5013 record
-5014-5017 bus record
-5018-5019 record
-501A-501D bus record
-501E-5023 record
-502A-502D bus
-5056-5081 record
-508E-5097 record
-509A-50AB bus
-50AC-50B1 bus record
-50B2-50B4 bus
-50B5-50B9 bus record
-50BA-50BB bus
-50BC-50C2 bus record
-50C3-50C6 bus
-50C7-50CC bus record
-50CD-50CF bus
-50D0-50D5 bus record
-50D6-50D8 bus
-50D9-50DE bus record
-50DF-50DF bus
-50E0-50E7 bus record
-50E8-50E8 bus
-50E9-50F1 bus record
-50F2-50F3 bus
-50F4-50FA bus record
-50FB-50FC bus
-50FD-5115 bus record
-5116-5116 bus
-5117-511D bus record
-511E-511E bus
-511F-5121 bus record
-5122-5125 bus
-5126-512A bus record
-512B-512C bus
-512D-5141 bus record
-5142-5145 bus
-5146-5150 bus record
-5151-5151 bus
-5152-5153 bus record
-5154-5154 bus
-5155-5158 bus record
-5159-5159 bus
-515A-516A bus record
-516B-516C bus
-516D-5177 bus record
-5178-5178 bus
-5179-517C bus record
-517D-517E bus
-517F-518A bus record
-518B-518C bus
-518D-51BC bus record
-51BD-51BD bus
-51BE-51E0 bus record
-51E1-51E1 bus
-51E2-523E bus record
-523F-5242 bus
-5243-531B bus record
-531C-531D bus
-531E-53BB bus record
-53BC-53BC bus
-53BD-5C99 bus record
-5C9A-5DF6 record
-5DF8-5E2C record
-5E2E-5E49 record
-5E4B-5E73 record
-5E77-5EB4 record
-5EB6-5ED3 record
-5ED5-5EF3 record
-5EF6-5F4D record
-5F50-5F78 record
-5F7A-5FAD record
-5FAF-5FD4 record
-5FD9-602D record
-6031-6048 record
-604A-604F record
-6052-6053 record
+49FA-49FB field
+4A06-4B6D field
+4B6E-4C6D field pocket
+4C6E-4CED field record
+4CF0-4D2F field pocket
+4D40-4D4B field
+4D68-4D69 field
+4D6B-4D6B field
+4D6E-4D71 field
+4D73-4D73 field
+4D76-4D79 field
+4D7B-4D7B field
+4D7E-4D81 field
+4D83-4D83 field
+4D86-4DA1 field
+4DA3-4DA3 field
+4DA6-4DA9 field
+4DAB-4DAB field
+4DAE-4DB1 field
+4DB3-4DB3 field
+4DB6-4DB9 field
+4DBB-4DBB field
+4DBE-4DC1 field
+4DC3-4DC3 field
+4DC6-4DC9 field
+4DCB-4DCB field
+4DCE-4DD1 field
+4DD3-4DD3 field
+4DD6-4DD9 field
+4DDB-4DDB field
+4DDE-4DE1 field
+4DE3-4DE3 field
+4DE6-4E23 field
+4E24-4E24 bus field
+4E25-4E33 field
+4E36-4E3B field
+4E3E-4E43 field
+4E46-4E4B field
+4E4E-4E53 field
+4E56-4E5B field
+4E5E-4E63 field
+4E66-4EF3 field
+4EF6-4EF6 field
+4EF8-4F11 field record
+4F12-4F15 bus field record
+4F16-4F17 field record
+4F18-4F1B bus field record
+4F1C-4F1D field record
+4F1E-4F21 bus field record
+4F22-4F59 field record
+4F5A-4F5D bus field record
+4F5E-4F5F field record
+4F60-4F63 bus field record
+4F64-4F65 field record
+4F66-4F69 bus field record
+4F6A-4F6B field record
+4F6C-4F6F bus field record
+4F70-4F71 field record
+4F72-4F75 bus field record
+4F76-4F77 field record
+4F78-4F7B bus field record
+4F7C-4F7D field record
+4F7E-4F81 bus field record
+4F82-4F83 field record
+4F84-4F87 bus field record
+4F88-4F89 field record
+4F8A-4F8D bus field record
+4F8E-4FB9 field record
+4FBA-4FBD bus field record
+4FBE-4FBF field record
+4FC0-4FC3 bus field record
+4FC4-4FC5 field record
+4FC6-4FC9 bus field record
+4FCA-4FCB field record
+4FCC-4FCF bus field record
+4FD0-4FD1 field record
+4FD2-4FD5 bus field record
+4FD6-4FD7 field record
+4FD8-4FDB bus field record
+4FDC-4FDD field record
+4FDE-4FE1 bus field record
+4FE2-4FE3 field record
+4FE4-4FE7 bus field record
+4FE8-4FE9 field record
+4FEA-4FED bus field record
+4FEE-4FEF field record
+4FF0-4FF3 bus field record
+4FF4-4FF5 field record
+4FF6-4FF9 bus field record
+4FFA-4FFB field record
+4FFC-4FFF bus field record
+5000-5001 field record
+5002-5005 bus field record
+5006-5007 field record
+5008-500B bus field record
+500C-500D field record
+500E-5011 bus field record
+5012-5013 field record
+5014-5017 bus field record
+5018-5019 field
+501A-501D bus field
+501E-5023 field
+502A-502D pocket
+5056-5056 field record
+5057-5057 field
+5058-5058 field record
+5059-506B field
+506C-506C field record
+506D-506D field
+506E-506E field record
+506F-5081 field
+508E-5097 field
+509A-50AB bus pocket
+50AC-50B1 bus pocket record
+50B2-50B4 bus pocket
+50B5-50B9 bus pocket record
+50BA-50BB bus pocket
+50BC-50C2 bus pocket record
+50C3-50C6 bus pocket
+50C7-50C9 bus pocket record
+50CA-50CB bus field pocket record
+50CC-50CC bus field pocket
+50CD-50CF bus pocket
+50D0-50D2 bus pocket record
+50D3-50D4 bus field pocket record
+50D5-50D5 bus field pocket
+50D6-50D8 bus pocket
+50D9-50DB bus pocket record
+50DC-50DD bus field pocket record
+50DE-50DE bus field pocket
+50DF-50DF bus pocket
+50E0-50E4 bus pocket record
+50E5-50E6 bus field pocket record
+50E7-50E7 bus field pocket
+50E8-50E8 bus pocket
+50E9-50ED bus pocket record
+50EE-50F1 bus field pocket record
+50F2-50F3 bus pocket
+50F4-50F6 bus pocket record
+50F7-50F8 bus field pocket record
+50F9-50FA bus field pocket
+50FB-50FC bus pocket
+50FD-5104 bus field pocket record
+5105-5108 bus pocket record
+5109-510A bus field pocket record
+510B-510C bus field pocket
+510D-510D bus field pocket record
+510E-5115 bus pocket record
+5116-5116 bus pocket
+5117-5118 bus field pocket record
+5119-511C bus pocket record
+511D-511D bus field pocket
+511E-511E bus pocket
+511F-5121 bus pocket record
+5122-5125 bus pocket
+5126-5126 bus pocket record
+5127-5127 bus field pocket record
+5128-512A bus pocket record
+512B-512C bus pocket
+512D-5132 bus pocket record
+5133-5133 bus field pocket record
+5134-5134 bus pocket record
+5135-5136 bus field pocket
+5137-5137 bus field pocket record
+5138-513B bus pocket record
+513C-513C bus field pocket record
+513D-5141 bus pocket record
+5142-5145 bus pocket
+5146-514A bus pocket record
+514B-514C bus field pocket record
+514D-5150 bus pocket record
+5151-5151 bus pocket
+5152-5152 bus field pocket record
+5153-5153 bus pocket record
+5154-5154 bus pocket
+5155-5156 bus field pocket record
+5157-5158 bus pocket record
+5159-5159 bus pocket
+515A-515A bus field pocket
+515B-515B bus field pocket record
+515C-5161 bus pocket record
+5162-5163 bus field pocket record
+5164-516A bus pocket record
+516B-516C bus pocket
+516D-516E bus pocket record
+516F-5171 bus field pocket record
+5172-5174 bus pocket record
+5175-5175 bus field pocket record
+5176-5177 bus pocket record
+5178-5178 bus pocket
+5179-517B bus field pocket record
+517C-517C bus pocket record
+517D-517E bus pocket
+517F-5183 bus pocket record
+5184-518A bus field pocket record
+518B-518C bus pocket
+518D-518D bus pocket record
+518E-5190 bus field pocket record
+5191-5192 bus pocket record
+5193-5194 bus field pocket record
+5195-5195 bus pocket record
+5196-5199 bus field pocket
+519A-519F bus field pocket record
+51A0-51A3 bus pocket record
+51A4-51A4 bus field pocket record
+51A5-51A7 bus pocket record
+51A8-51AF bus field pocket record
+51B0-51B0 bus field pocket
+51B1-51B3 bus field pocket record
+51B4-51B4 bus pocket record
+51B5-51BA bus field pocket record
+51BB-51BC bus pocket record
+51BD-51BD bus pocket
+51BE-51BF bus field pocket record
+51C0-51C0 bus field pocket
+51C1-51C6 bus field pocket record
+51C7-51C7 bus pocket record
+51C8-51C9 bus field pocket record
+51CA-51CB bus pocket record
+51CC-51CF bus field pocket record
+51D0-51D1 bus pocket record
+51D2-51D4 bus field pocket record
+51D5-51D8 bus field pocket
+51D9-51DE bus field pocket record
+51DF-51E0 bus pocket record
+51E1-51E1 bus pocket
+51E2-51E2 bus field pocket record
+51E3-51E4 bus pocket record
+51E5-51EE bus field pocket record
+51EF-51EF bus pocket record
+51F0-51F9 bus field pocket record
+51FA-51FD bus field pocket
+51FE-5202 bus field pocket record
+5203-5205 bus pocket record
+5206-5206 bus field pocket record
+5207-5207 bus pocket record
+5208-521F bus field pocket record
+5220-5220 bus pocket record
+5221-523E bus field pocket record
+523F-5242 bus pocket
+5243-5243 bus pocket record
+5244-526B bus field pocket record
+526C-526D bus pocket record
+526E-526E bus field pocket record
+526F-5270 bus pocket record
+5271-527A bus field pocket record
+527B-527B bus pocket record
+527C-528F bus field pocket record
+5290-5291 bus pocket record
+5292-5293 bus field pocket record
+5294-5295 bus pocket record
+5296-5296 bus field pocket record
+5297-5299 bus pocket record
+529A-52A6 bus field pocket record
+52A7-52A8 bus pocket record
+52A9-52AC bus field pocket record
+52AD-52AD bus pocket record
+52AE-52B6 bus field pocket record
+52B7-52B9 bus pocket record
+52BA-52BB bus field pocket record
+52BC-52BC bus pocket record
+52BD-52BD bus field pocket record
+52BE-52C1 bus pocket record
+52C2-52D0 bus field pocket record
+52D1-52D4 bus pocket record
+52D5-52DC bus field pocket record
+52DD-52DD bus field pocket
+52DE-52DE bus field pocket record
+52DF-52DF bus pocket record
+52E0-52E0 bus field pocket record
+52E1-52E2 bus pocket record
+52E3-52E5 bus field pocket record
+52E6-52E7 bus pocket record
+52E8-52F7 bus field pocket record
+52F8-52F9 bus pocket record
+52FA-52FB bus field pocket record
+52FC-52FD bus pocket record
+52FE-5306 bus field pocket record
+5307-5308 bus pocket record
+5309-531A bus field pocket record
+531B-531B bus pocket record
+531C-531D bus pocket
+531E-531E bus pocket record
+531F-5320 bus field pocket record
+5321-5322 bus pocket record
+5323-5323 bus field pocket record
+5324-5324 bus pocket record
+5325-532F bus field pocket record
+5330-5330 bus pocket record
+5331-5331 bus field pocket record
+5332-5332 bus pocket record
+5333-533B bus field pocket record
+533C-533C bus field pocket
+533D-5345 bus field pocket record
+5346-5348 bus pocket record
+5349-535E bus field pocket record
+535F-5360 bus pocket record
+5361-536A bus field pocket record
+536B-536B bus pocket record
+536C-5371 bus field pocket record
+5372-5372 bus pocket record
+5373-537F bus field pocket record
+5380-5381 bus pocket record
+5382-5383 bus field pocket record
+5384-5384 bus pocket record
+5385-5385 bus field pocket record
+5386-5388 bus pocket record
+5389-5395 bus field pocket record
+5396-5398 bus pocket record
+5399-539B bus field pocket record
+539C-539C bus pocket record
+539D-53AB bus field pocket record
+53AC-53AE bus pocket record
+53AF-53BA bus field pocket record
+53BB-53BB bus pocket record
+53BC-53BC bus pocket
+53BD-53BD bus pocket record
+53BE-53BF bus field pocket record
+53C0-53C1 bus pocket record
+53C2-53D4 bus field pocket record
+53D5-53D8 bus pocket record
+53D9-53EA bus field pocket record
+53EB-53ED bus pocket record
+53EE-53F7 bus field pocket record
+53F8-53F8 bus pocket record
+53F9-53F9 bus field pocket record
+53FA-53FA bus pocket record
+53FB-540A bus field pocket record
+540B-540B bus pocket record
+540C-5413 bus field pocket record
+5414-5414 bus pocket record
+5415-5419 bus field pocket record
+541A-541D bus field pocket
+541E-541E bus field pocket record
+541F-5421 bus pocket record
+5422-5434 bus field pocket record
+5435-5437 bus pocket record
+5438-543C bus field pocket record
+543D-543D bus pocket record
+543E-5449 bus field pocket record
+544A-544B bus pocket record
+544C-544D bus field pocket record
+544E-544E bus pocket record
+544F-544F bus field pocket record
+5450-5450 bus pocket record
+5451-545A bus field pocket record
+545B-545B bus pocket record
+545C-5473 bus field pocket record
+5474-5475 bus pocket record
+5476-5483 bus field pocket record
+5484-5485 bus pocket record
+5486-5488 bus field pocket record
+5489-5489 bus pocket record
+548A-548A bus field pocket record
+548B-548C bus pocket record
+548D-5496 bus field pocket record
+5497-5497 bus pocket record
+5498-5498 bus field pocket record
+5499-5499 bus pocket record
+549A-54BE bus field pocket record
+54BF-54C0 bus pocket record
+54C1-54EE bus field pocket record
+54EF-54EF bus pocket record
+54F0-54FD bus field pocket record
+54FE-54FE bus pocket record
+54FF-5501 bus field pocket record
+5502-5502 bus pocket record
+5503-5503 bus field pocket record
+5504-5505 bus pocket record
+5506-5518 bus field pocket record
+5519-5519 bus pocket record
+551A-5536 bus field pocket record
+5537-5539 bus pocket record
+553A-553D bus field pocket record
+553E-553F bus pocket record
+5540-5575 bus field pocket record
+5576-5576 bus pocket record
+5577-5578 bus field pocket record
+5579-5579 bus pocket record
+557A-557A bus field pocket record
+557B-557B bus pocket record
+557C-559C bus field pocket record
+559D-559F bus pocket record
+55A0-55A1 bus field pocket record
+55A2-55A2 bus pocket record
+55A3-55B8 bus field pocket record
+55B9-55B9 bus pocket record
+55BA-55C8 bus field pocket record
+55C9-55C9 bus pocket record
+55CA-55CC bus field pocket record
+55CD-55CD bus pocket record
+55CE-55D6 bus field pocket record
+55D7-55D7 bus pocket record
+55D8-55D8 bus field pocket record
+55D9-55D9 bus pocket record
+55DA-55DB bus field pocket record
+55DC-55DC bus pocket record
+55DD-55FF bus field pocket record
+5600-5600 bus pocket record
+5601-5603 bus field pocket record
+5604-5604 bus pocket record
+5605-562A bus field pocket record
+562B-562B bus pocket record
+562C-569E bus field pocket record
+569F-56A0 bus pocket record
+56A1-56BC bus field pocket record
+56BD-56BD bus pocket record
+56BE-56C9 bus field pocket record
+56CA-56CB bus pocket record
+56CC-56E4 bus field pocket record
+56E5-56E5 bus pocket record
+56E6-56EE bus field pocket record
+56EF-56EF bus pocket record
+56F0-56F8 bus field pocket record
+56F9-56F9 bus pocket record
+56FA-5704 bus field pocket record
+5705-5705 bus pocket record
+5706-5734 bus field pocket record
+5735-5735 bus pocket record
+5736-5766 bus field pocket record
+5767-5767 bus pocket record
+5768-577A bus field pocket record
+577B-577B bus pocket record
+577C-5793 bus field pocket record
+5794-5798 bus pocket record
+5799-57AC bus field pocket record
+57AD-57AD bus pocket record
+57AE-57B8 bus field pocket record
+57B9-57B9 bus pocket record
+57BA-57CA bus field pocket record
+57CB-57CB bus pocket record
+57CC-57CD bus field pocket record
+57CE-57CF bus pocket record
+57D0-57D1 bus field pocket record
+57D2-57D3 bus pocket record
+57D4-57DE bus field pocket record
+57DF-57DF bus pocket record
+57E0-57E8 bus field pocket record
+57E9-57E9 bus pocket record
+57EA-57F6 bus field pocket record
+57F7-57F8 bus pocket record
+57F9-5806 bus field pocket record
+5807-5807 bus pocket record
+5808-582E bus field pocket record
+582F-582F bus pocket record
+5830-5831 bus field pocket record
+5832-5833 bus pocket record
+5834-585D bus field pocket record
+585E-585F bus pocket record
+5860-5896 bus field pocket record
+5897-5899 bus pocket record
+589A-58AB bus field pocket record
+58AC-58AC bus pocket record
+58AD-58AE bus field pocket record
+58AF-58AF bus pocket record
+58B0-58BD bus field pocket record
+58BE-58BE bus pocket record
+58BF-58CE bus field pocket record
+58CF-58CF bus pocket record
+58D0-58E6 bus field pocket record
+58E7-58E7 bus pocket record
+58E8-5937 bus field pocket record
+5938-5938 bus pocket record
+5939-5949 bus field pocket record
+594A-594A bus pocket record
+594B-5974 bus field pocket record
+5975-5975 bus pocket record
+5976-59C6 bus field pocket record
+59C7-59C7 bus pocket record
+59C8-59EE bus field pocket record
+59EF-59EF bus pocket record
+59F0-59FA bus field pocket record
+59FB-59FB bus pocket record
+59FC-5A18 bus field pocket record
+5A19-5A19 bus pocket record
+5A1A-5A36 bus field pocket record
+5A37-5A38 bus pocket record
+5A39-5A3A bus field pocket record
+5A3B-5A3B bus pocket record
+5A3C-5A4A bus field pocket record
+5A4B-5A4B bus pocket record
+5A4C-5A4E bus field pocket record
+5A4F-5A4F bus pocket record
+5A50-5A8B bus field pocket record
+5A8C-5A8C bus pocket record
+5A8D-5A8E bus field pocket record
+5A8F-5A8F bus pocket record
+5A90-5AD7 bus field pocket record
+5AD8-5AD8 bus pocket record
+5AD9-5B14 bus field pocket record
+5B15-5B15 bus pocket record
+5B16-5B16 bus field pocket record
+5B17-5B17 bus pocket record
+5B18-5B1B bus field pocket record
+5B1C-5B1C bus pocket record
+5B1D-5B3A bus field pocket record
+5B3B-5B3C bus pocket record
+5B3D-5B77 bus field pocket record
+5B78-5B78 bus pocket record
+5B79-5B7B bus field pocket record
+5B7C-5B7C bus pocket record
+5B7D-5BCC bus field pocket record
+5BCD-5BCD bus pocket record
+5BCE-5BF7 bus field pocket record
+5BF8-5BF8 bus pocket record
+5BF9-5C18 bus field pocket record
+5C19-5C1B bus pocket record
+5C1C-5C2C bus field pocket record
+5C2D-5C2D bus pocket record
+5C2E-5C3E bus field pocket record
+5C3F-5C40 bus pocket record
+5C41-5C55 bus field pocket record
+5C56-5C56 bus pocket record
+5C57-5C75 bus field pocket record
+5C76-5C7A field pocket record
+5C7B-5C7B pocket record
+5C7C-5C8D field pocket record
+5C8E-5C8E pocket record
+5C8F-5C99 field pocket record
+5C9A-5CBF field record
+5CC0-5CC0 record
+5CC1-5CD0 field record
+5CD1-5CD1 record
+5CD2-5CF2 field record
+5CF3-5CF6 record
+5CF7-5D16 field record
+5D17-5D18 record
+5D19-5D1A field record
+5D1B-5D1B record
+5D1C-5D45 field record
+5D46-5D46 record
+5D47-5D4E field record
+5D4F-5D4F record
+5D50-5D52 field record
+5D53-5D54 record
+5D55-5D64 field record
+5D65-5D66 record
+5D67-5D72 field record
+5D73-5D73 record
+5D74-5D76 field record
+5D77-5D77 record
+5D78-5D78 field record
+5D79-5D79 record
+5D7A-5D7F field record
+5D80-5D81 record
+5D82-5D87 field record
+5D88-5D89 record
+5D8A-5D94 field record
+5D95-5D95 record
+5D96-5D97 field record
+5D98-5D98 record
+5D99-5D9D field record
+5D9E-5D9F record
+5DA0-5DA3 field record
+5DA4-5DA6 record
+5DA7-5DAC field record
+5DAD-5DAE record
+5DAF-5DB3 field record
+5DB4-5DB4 record
+5DB5-5DBA field record
+5DBB-5DBB record
+5DBC-5DBF field record
+5DC0-5DC1 record
+5DC2-5DC7 field record
+5DC8-5DC9 record
+5DCA-5DCF field record
+5DD0-5DD0 record
+5DD1-5DD5 field record
+5DD6-5DD9 record
+5DDA-5DDA field record
+5DDB-5DDB record
+5DDC-5DDE field record
+5DDF-5DDF record
+5DE0-5DE5 field record
+5DE6-5DE6 record
+5DE7-5DE7 field record
+5DE8-5DE8 record
+5DE9-5DEC field record
+5DED-5DEF record
+5DF0-5DF0 field record
+5DF1-5DF1 record
+5DF2-5DF3 field record
+5DF4-5DF6 record
+5DF8-5DF8 record
+5DF9-5DF9 field record
+5DFA-5DFA record
+5DFB-5E02 field record
+5E03-5E04 record
+5E05-5E05 field record
+5E06-5E06 record
+5E07-5E08 field record
+5E09-5E0A record
+5E0B-5E15 field record
+5E16-5E1A record
+5E1B-5E1E field record
+5E1F-5E1F record
+5E20-5E22 field record
+5E23-5E23 record
+5E24-5E24 field record
+5E25-5E29 record
+5E2A-5E2C field record
+5E2E-5E2E record
+5E2F-5E34 field record
+5E35-5E35 record
+5E36-5E36 field record
+5E37-5E37 record
+5E38-5E42 field record
+5E43-5E43 record
+5E44-5E46 field record
+5E47-5E49 record
+5E4B-5E4C field record
+5E4D-5E4E record
+5E4F-5E53 field record
+5E54-5E54 record
+5E55-5E56 field record
+5E57-5E59 record
+5E5A-5E5B field record
+5E5C-5E5C record
+5E5D-5E5D field record
+5E5E-5E5F record
+5E60-5E61 field record
+5E62-5E62 record
+5E63-5E67 field record
+5E68-5E68 record
+5E69-5E6D field record
+5E6E-5E6F record
+5E70-5E72 field record
+5E73-5E73 field
+5E77-5E77 record
+5E78-5E7B field record
+5E7C-5E7C record
+5E7D-5E7D field record
+5E7E-5E7F record
+5E80-5E81 field record
+5E82-5E82 record
+5E83-5E86 field record
+5E87-5E87 record
+5E88-5E88 field record
+5E89-5E8A record
+5E8B-5E8C field record
+5E8D-5E8D record
+5E8E-5E98 field record
+5E99-5E99 record
+5E9A-5E9D field record
+5E9E-5E9E record
+5E9F-5EA1 field record
+5EA2-5EA2 record
+5EA3-5EA5 field record
+5EA6-5EA7 record
+5EA8-5EA8 field record
+5EA9-5EAA record
+5EAB-5EAD field record
+5EAE-5EB0 record
+5EB1-5EB3 field record
+5EB4-5EB4 record
+5EB6-5EB6 record
+5EB7-5EBD field record
+5EBE-5EBE record
+5EBF-5EC8 field record
+5EC9-5ECA record
+5ECB-5ECC field record
+5ECD-5ECD record
+5ECE-5ED0 field record
+5ED1-5ED1 record
+5ED2-5ED3 field
+5ED5-5ED5 field record
+5ED6-5ED7 record
+5ED8-5ED8 field record
+5ED9-5ED9 record
+5EDA-5EE0 field record
+5EE1-5EE1 record
+5EE2-5EE8 field record
+5EE9-5EEA record
+5EEB-5EEC field record
+5EED-5EEF record
+5EF0-5EF3 field record
+5EF6-5EF9 record
+5EFA-5EFB field record
+5EFC-5EFC record
+5EFD-5F04 field record
+5F05-5F06 record
+5F07-5F09 field record
+5F0A-5F0A record
+5F0B-5F0D field record
+5F0E-5F0E record
+5F0F-5F13 field record
+5F14-5F15 record
+5F16-5F17 field record
+5F18-5F19 record
+5F1A-5F1D field record
+5F1E-5F1E record
+5F1F-5F24 field record
+5F25-5F25 record
+5F26-5F28 field record
+5F29-5F2A record
+5F2B-5F2B field record
+5F2C-5F2E record
+5F2F-5F30 field record
+5F31-5F31 record
+5F32-5F34 field record
+5F35-5F35 record
+5F36-5F38 field record
+5F39-5F39 record
+5F3A-5F44 field record
+5F45-5F45 record
+5F46-5F49 field record
+5F4A-5F4A record
+5F4B-5F4B field record
+5F4C-5F4D record
+5F50-5F50 record
+5F51-5F53 field record
+5F54-5F59 record
+5F5A-5F5B field record
+5F5C-5F5C record
+5F5D-5F61 field record
+5F62-5F62 record
+5F63-5F6D field record
+5F6E-5F70 record
+5F71-5F75 field record
+5F76-5F78 record
+5F7A-5F80 field record
+5F81-5F83 record
+5F84-5F8B field record
+5F8C-5F8D record
+5F8E-5F8E field record
+5F8F-5F8F record
+5F90-5F94 field record
+5F95-5F96 record
+5F97-5F98 field record
+5F99-5F99 record
+5F9A-5F9B field record
+5F9C-5F9C record
+5F9D-5FA0 field record
+5FA1-5FA3 record
+5FA4-5FA5 field record
+5FA6-5FA6 record
+5FA7-5FA9 field record
+5FAA-5FAA record
+5FAB-5FAB field record
+5FAC-5FAD record
+5FAF-5FB0 record
+5FB1-5FB5 field record
+5FB6-5FB8 record
+5FB9-5FC0 field record
+5FC1-5FC1 record
+5FC2-5FC3 field record
+5FC4-5FC4 record
+5FC5-5FC5 field record
+5FC6-5FC8 record
+5FC9-5FC9 field record
+5FCA-5FCA record
+5FCB-5FCB field record
+5FCC-5FCE record
+5FCF-5FCF field record
+5FD0-5FD1 record
+5FD2-5FD3 field record
+5FD4-5FD4 record
+5FD9-5FE0 field record
+5FE1-5FE3 record
+5FE4-5FE7 field record
+5FE8-5FE8 record
+5FE9-5FF2 field record
+5FF3-5FF3 record
+5FF4-5FF4 field record
+5FF5-5FF5 record
+5FF6-5FF8 field record
+5FF9-5FF9 record
+5FFA-5FFB field record
+5FFC-5FFC record
+5FFD-600B field record
+600C-600C record
+600D-6012 field record
+6013-6013 record
+6014-6015 field record
+6016-6016 record
+6017-6025 field record
+6026-602A record
+602B-602B field record
+602C-602D record
+6031-6031 record
+6032-6032 field record
+6033-6033 record
+6034-6037 field record
+6038-6038 record
+6039-6047 field record
+6048-6048 record
+604A-604E field record
+604F-604F record
+6052-6052 field record
+6053-6053 record
 6056-6057 record
-6059-6073 record
-6075-60A6 record
-60A8-60AD record
-60B2-60D0 record
-60D2-60D4 record
-60DA-60F4 record
-60F6-6106 record
-610A-611F record
-6121-6125 record
+6059-6059 record
+605A-605E field record
+605F-605F record
+6060-6062 field record
+6063-6063 record
+6064-606B field record
+606C-606C record
+606D-6070 field record
+6071-6071 record
+6072-6072 field record
+6073-6073 record
+6075-6075 field record
+6076-6076 record
+6077-607B field record
+607C-6081 record
+6082-6082 field record
+6083-6083 record
+6084-6085 field record
+6086-608A record
+608B-608D field record
+608E-608E record
+608F-6096 field record
+6097-6097 record
+6098-6098 field record
+6099-6099 record
+609A-609B field record
+609C-609C record
+609D-609D field record
+609E-609F record
+60A0-60A0 field record
+60A1-60A1 record
+60A2-60A2 field record
+60A3-60A3 record
+60A4-60A5 field record
+60A6-60A6 record
+60A8-60AA record
+60AB-60AD field record
+60B2-60B2 field record
+60B3-60B5 record
+60B6-60BE field record
+60BF-60BF record
+60C0-60C1 field record
+60C2-60C2 record
+60C3-60C5 field record
+60C6-60C7 record
+60C8-60C8 field record
+60C9-60CA record
+60CB-60CD field record
+60CE-60D0 record
+60D2-60D2 field
+60D3-60D4 record
+60DA-60DB field record
+60DC-60E0 record
+60E1-60E9 field record
+60EA-60EA record
+60EB-60EE field record
+60EF-60EF record
+60F0-60F0 field record
+60F1-60F1 record
+60F2-60F3 field record
+60F4-60F4 record
+60F6-60F8 field record
+60F9-60F9 record
+60FA-60FB field record
+60FC-6103 record
+6104-6105 field record
+6106-6106 record
+610A-610B record
+610C-6114 field record
+6115-6115 record
+6116-6119 field record
+611A-611A record
+611B-611B field record
+611C-611D record
+611E-611E field record
+611F-611F record
+6121-6123 field record
+6124-6124 record
+6125-6125 field record
 6129-612A record
-6132-6132 record
-6136-614A record
-614C-6150 record
+6132-6132 field
+6136-6136 record
+6137-613D field record
+613E-613E record
+613F-613F field record
+6140-6140 record
+6141-6144 field record
+6145-6145 record
+6146-6146 field record
+6147-6148 record
+6149-6149 field record
+614A-614A record
+614C-614E field record
+614F-6150 record
 6154-6155 record
-6161-6168 record
-616C-616F record
-6174-6174 record
-6179-6179 record
+6161-6161 record
+6162-6162 field record
+6163-6165 record
+6166-6166 field
+6167-6167 field record
+6168-6168 record
+616C-616C field
+616D-616E field record
+616F-616F field
+6174-6174 field
+6179-6179 field
 618E-6190 record
 6192-6193 record
 6198-6199 record
 61B9-61BB record
 61E4-61E6 record
 620F-6211 record
-623A-63B9 bus record
+623A-623D bus field
+623E-6279 bus field pocket
+627A-6281 bus field pocket record
+6282-6285 bus field pocket
+6286-6291 bus field pocket record
+6292-6293 bus field pocket
+6294-62AF bus field pocket record
+62B0-62B5 bus field pocket
+62B6-62B9 bus field pocket record
+62BA-62BB bus field pocket
+62BC-62EF bus field pocket record
+62F0-62F7 bus field pocket
+62F8-62F9 bus field pocket record
+62FA-62FB bus field pocket
+62FC-632F bus field pocket record
+6330-6337 bus field pocket
+6338-6339 bus field pocket record
+633A-633D bus field pocket
+633E-633F bus field pocket record
+6340-6343 bus field pocket
+6344-6347 bus field pocket record
+6348-63B9 bus record
 63BA-63C5 bus
 63C6-643D bus record
 643E-6459 bus
@@ -486,8 +1219,8 @@
 6642-6659 bus
 665A-6661 bus record
 6662-6679 bus
-6690-66C6 record
-66CF-66D1 record
+6690-66C6 field
+66CF-66D1 field
 6708-6714 record
 6715-6715 bus record
 6716-6721 record
@@ -499,15 +1232,26 @@
 6752-676B record
 676E-677C record
 6782-679B record
-67E2-68DF record
-68E1-6936 record
-6937-694E bus record
-694F-69EB record
+67E2-68DF field
+68E1-6936 field
+6937-6938 bus field
+6939-693A bus field record
+693B-693C bus field
+693D-693E bus field record
+693F-6940 bus field
+6941-6942 bus field record
+6943-6944 bus field
+6945-6946 bus field record
+6947-6948 bus field
+6949-694A bus field record
+694B-694C bus field
+694D-694E bus field record
+694F-69EB field
 69EC-69FB bus
 6A60-6A65 bus
-6A66-6AE5 bus record
+6A66-6AE5 bus field
 6AE6-6AE9 bus
-6AEA-6B49 bus record
+6AEA-6B49 bus field
 6B4A-6B4B bus
 6BE9-6BE9 bus
-6BF8-6BFF bus
+6BF8-6BFF bus pocket

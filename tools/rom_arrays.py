@@ -36,15 +36,21 @@ Pieces that nothing joins are an array each. A table is typed (16-bit, 32-bit va
 every read of it is scaled by the element's width, and its bytes are whole elements.
 """
 import bisect
+import os
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from extract_assets import find_rom
 import routine_refs
+import value_ranges
 from object_pointers import edited, number_of, parse_file
 
 SIZES = {"ref": 4, "ref24": 3, "ref16": 2, "dist16": 2}
 BLOCK = (0x200000, 0x210000)                      # the sprites' block: a ref16 is a place in it
+OBJECT_PTR_LIST = 0x39F580                                  # the cartridge address of ObjectPtrList
+OBJECT_DEF_NONE_AT = 0xFFF8FFE8                         # what the type 0 object's definition is, the program reads it from the bytes past the table
+PAST_READS = {"ObjectPtrList": "object_def"}      # tables whose index the game takes past the end, and the call that says what it reads
 TABLE_CALLS = {"TABLE8": 1, "TABLE16": 2, "TABLE32": 4}
 DATA_CALLS = {"DATA8": ("ref_read8", ""), "DATA16": ("ref_read16", ""), "DATA32": ("ref_read32", ""),
               "DATA8S": ("ref_read8", "int8_t"), "DATA16S": ("ref_read16", "int16_t"),
@@ -52,6 +58,7 @@ DATA_CALLS = {"DATA8": ("ref_read8", ""), "DATA16": ("ref_read16", ""), "DATA32"
 ELEMENTS = {1: "uint8_t", 2: "uint16_t", 4: "uint32_t"}
 TYPE_RANGE = {"uint8_t": (0, 0xFF), "int8_t": (-0x80, 0x7F), "uint16_t": (0, 0xFFFF), "int16_t": (-0x8000, 0x7FFF)}
 CAST_LIMIT = {"uint8_t": 0xFF, "int8_t": 0x7F, "uint16_t": 0xFFFF, "int16_t": 0x7FFF}
+CHECK_PROVED = bool(os.environ.get("ROM_CHECK_PROVED"))   # a variant of the C for the check: each proved index is read checked
 CAST_OF = {limit: name for name, limit in CAST_LIMIT.items()}
 RAM_WIDTH = {"8": "uint8_t", "16": "uint16_t", "32": "uint32_t"}
 PER_LINE = 24                                      # bytes in a line of an array
@@ -85,29 +92,80 @@ MACROS = """/* The cartridge's data as C arrays (tools/rom_arrays.py). An array 
 #define CODEV(name, address)          ROM_CODE(name, address)
 #define LINKV(array, offset, address) ROM_LINK(array, offset, address)
 
-/* an element of a table, its index not proved to be inside it (ROM_AT8/16/32 by the width of the element). The PC's
-   build reads past the end the cartridge's bytes, as the Pocket's program did; a port's is the plain index */
+/* a datum's reference, as a RomRef: the Pocket's address on the PC, the place in the array in a port (ref.h) */
+#define ROM_REF(name) name##_ADDRESS
+
+/* a read past the end of a table's array is told apart: ROM_AT (below) notes it in the PC's build */
+extern void rom_past_note(const char *table, uint32_t index);
+
+/* an element of a table, its index not proved to be inside it (ROM_AT8/16/32 by the width of the element): the
+   index is the game's own, and a read past the end is the game's bug. The PC's build notes it (rom_past_note) and reads
+   what the cartridge holds there; a port's is the plain index, which reads what the array's layout has after it */
 #ifdef NGP_REF_PORT
 #define ROM_AT8(table, index)  ((table)[index])
 #define ROM_AT16(table, index) ((table)[index])
 #define ROM_AT32(table, index) ((table)[index])
 #else
-static inline uint8_t rom_at8(const uint8_t *table, uint32_t index, uint32_t count, uint32_t address)
+static inline uint8_t rom_at8(const char *name, const uint8_t *table, uint32_t index, uint32_t count, uint32_t address)
 {
-	return index < count ? table[index] : (uint8_t)ref_read8(address + index);
+	if (index < count)
+		return table[index];
+	rom_past_note(name, index);
+	return (uint8_t)ref_read8(address + index);
 }
-static inline uint16_t rom_at16(const uint16_t *table, uint32_t index, uint32_t count, uint32_t address)
+static inline uint16_t rom_at16(const char *name, const uint16_t *table, uint32_t index, uint32_t count, uint32_t address)
 {
-	return index < count ? table[index] : (uint16_t)ref_read16(address + index * 2u);
+	if (index < count)
+		return table[index];
+	rom_past_note(name, index);
+	return (uint16_t)ref_read16(address + index * 2u);
 }
-static inline uint32_t rom_at32(const uint32_t *table, uint32_t index, uint32_t count, uint32_t address)
+static inline uint32_t rom_at32(const char *name, const uint32_t *table, uint32_t index, uint32_t count, uint32_t address)
 {
-	return index < count ? table[index] : (uint32_t)ref_read32(address + index * 4u);
+	if (index < count)
+		return table[index];
+	rom_past_note(name, index);
+	return (uint32_t)ref_read32(address + index * 4u);
 }
-#define ROM_AT8(table, index)  rom_at8(table, (uint32_t)(index), table##_COUNT, table##_ADDRESS)
-#define ROM_AT16(table, index) rom_at16(table, (uint32_t)(index), table##_COUNT, table##_ADDRESS)
-#define ROM_AT32(table, index) rom_at32(table, (uint32_t)(index), table##_COUNT, table##_ADDRESS)
+#define ROM_AT8(table, index)  rom_at8(#table, table, (uint32_t)(index), table##_COUNT, table##_ADDRESS)
+#define ROM_AT16(table, index) rom_at16(#table, table, (uint32_t)(index), table##_COUNT, table##_ADDRESS)
+#define ROM_AT32(table, index) rom_at32(#table, table, (uint32_t)(index), table##_COUNT, table##_ADDRESS)
 #endif
+"""
+CHECK_MACROS = """/* (ROM_CHECK_PROVED: the variant for checking the proofs) an index the analysis proved inside its table, read checked:
+   a read past the array's end is noted as ROM_PAST_LOG's file says */
+#ifndef NGP_REF_PORT
+static inline uint32_t rom_idx(const char *name, uint32_t index, uint32_t count)
+{
+	if (index >= count)
+		rom_past_note(name, index);
+	return index;
+}
+#define ROM_IDX(table, index) rom_idx(#table, (uint32_t)(index), table##_COUNT)
+#else
+#define ROM_IDX(table, index) (index)
+#endif
+"""
+AFTER_COUNTS = """/* a level object's definition, by its type (ObjectPtrList[type - 1]). The table has 7Ah entries and the type is a
+   byte: the program reads the 4 bytes at the index all the same, past the table's end. What it reads there is the
+   cartridge's bytes after the table (ObjectPtrList_Past, index 7Ah to FEh, 133 words in rom_extra.c, mostly not
+   references to anything: the bus has nothing at most of what they say, so a read through them gives 0, and the
+   scenarios reach 18 of the indices), and for type 0 the index is 3FFFh (the cartridge's 3AF57C: FFF8FFE8h, a
+   reference to nothing too): OBJECT_DEF_NONE, a definition of zeros, ObjectDef_None. A port keeps the 133 words
+   as the cartridge has them, and a type read through one gives what the reference gives (zeros if nothing is there) */
+#define OBJECT_DEF_NONE ROM_REF(ObjectDef_None)
+extern const uint8_t ObjectDef_None[0x10];
+extern const RomRef ObjectPtrList_Past[0x85];
+static inline RomRef object_def(uint8_t type)
+{
+	const uint32_t index = (uint16_t)((type - 1u) * 4u) / 4u;
+
+	if (index < ObjectPtrList_COUNT)
+		return ObjectPtrList[index];
+	if (type == 0u)
+		return OBJECT_DEF_NONE;
+	return ObjectPtrList_Past[index - ObjectPtrList_COUNT];
+}
 """
 PORT_TEST = """/* A port's references as the check has them (tools/rom_data_check.c, built with NGP_REF_PORT): where rom_ids.h lays
    the array out, and the place in it. A port gives its own: integer constants (24 bits, for the 3-byte pointers),
@@ -399,16 +457,39 @@ def table_reads(functions):
 	return reads
 
 
+def table_values(pieces):
+	"""A function (name, width, first offset, last offset) -> (lowest, highest) of the entries of that table that an
+	offset in the range can read, None where the table's bytes are not all plain data or the range leaves it"""
+	cache = {}
+
+	def values(name, width, first, last):
+		piece = pieces.get(name)
+		if piece is None or first < 0:
+			return None
+		if name not in cache:
+			cache[name] = (b"".join(item[1] for item in piece.items) if all(item[0] == "hex" for item in piece.items)
+			               else None)
+		data = cache[name]
+		if data is None or last + width > len(data):
+			return None
+		found = [int.from_bytes(data[at:at + width], "little") for at in range(first, last + 1)]
+		return min(found), max(found)
+	return values
+
+
 def words_of(text):
 	"""The words of a C text, with its comments out"""
 	return set(re.findall(r"\b\w+\b", re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"', "", text, flags=re.S)))
 
 
-def apply(out, pieces_folder):
-	"""Writes OUT's C again with the data as arrays; a line of what it did"""
+def apply(out, pieces_folder, rom=None):
+	"""Writes OUT's C again with the data as arrays; a line of what it did. rom: the folder with the cartridge's file
+	(the bytes the program reads past a table's end), the repository's rom/ where there is none"""
 	out = Path(out)
+	image = Path(find_rom(rom or Path(__file__).resolve().parents[1] / "rom")).read_bytes()
 	counts = Counter()
 	pieces, code, follows = load(pieces_folder)
+	assert pieces["ObjectPtrList"].address == OBJECT_PTR_LIST, "ObjectPtrList is not where object_past reads"
 	groups = groups_of(pieces, follows)
 	by_address = sorted(pieces.values(), key=lambda piece: piece.address)
 	starts = [piece.address for piece in by_address]
@@ -443,8 +524,12 @@ def apply(out, pieces_folder):
 
 	# the tables the C reads, and how: typed where every read is scaled by the element's width
 	by_table = defaultdict(list)
-	for function, node in table_reads(functions):
+	reads = table_reads(functions)
+	for function, node in reads:
 		by_table[node.kids[1].op if node.kids[1].kind == "id" else ""].append((function, node))
+	ranges = value_ranges.analyse(functions, header, routines, table_values(pieces), {
+		id(scaled(node.kids[2])[0]) for _, node in reads})
+	counts["sweeps of the value ranges"] = ranges.sweeps
 	rest = []                                   # (function, node, why, whether it is written as ROM_AT)
 	edits = defaultdict(list)
 	plan = {}
@@ -496,18 +581,29 @@ def apply(out, pieces_folder):
 			else:
 				shown = index_text(texts[function.path], index)
 				bounds = range_of(index, types, scopes[function.name])
+				found = ranges.range_of(index)
+				if found is not None:
+					bounds = found if bounds is None else value_ranges.meet(bounds, found) or found
 				proved = bool(bounds) and bounds[0] >= 0 and bounds[1] < count and bounds[1] * factor <= limit
 			if proved:
 				counts["TABLE -> NAME[index], proved"] += 1
-				new = f"{name}[{shown}]"
+				new = f"{name}[ROM_IDX({name}, {shown})]" if CHECK_PROVED else f"{name}[{shown}]"
+			elif name in PAST_READS and literal is None and index.kind == "binary" and index.op == "-" \
+					and number_of(index.kids[1]) == 1 and factor == 4 and element == 4:
+				# (the type of a level object, minus one: type 0 reads the bytes past the table, so it is a call
+				# that says what they are, rom_data.h's object_def)
+				counts["TABLE -> object_def(type), the bytes past the end named"] += 1
+				new = f"{PAST_READS[name]}({texts[function.path][index.kids[0].start:index.kids[0].end]})"
+				rest.append((function, node, f"index {shown} of {count} elements: type 0 reads the bytes past the table "
+				             f"(object_def says what they are)", "named"))
 			else:
 				counts["TABLE -> ROM_AT(NAME, index), not proved"] += 1
 				if limit < 0xFFFFFFFF and (literal is None or literal * factor > limit):
 					# the cast keeps part of the offset, as the Pocket's program read it
 					shown = f"({CAST_OF[limit]})(({shown}) * {factor}u)" + (f" / {factor}u" if factor > 1 else "")
 				new = f"ROM_AT{element * 8}({name}, {shown})"
-				reason = ("its range is not known" if bounds is None else "its range reaches past the table"
-				          if bounds[1] >= count else "its range goes below 0 or past what the cast keeps")
+				reason = ("its range is not known" if bounds is None else f"its range {bounds[0]}..{bounds[1]} reaches past the table"
+				          if bounds[1] >= count else f"its range {bounds[0]}..{bounds[1]} goes below 0 or past what the cast keeps")
 				rest.append((function, node, f"index {shown} of {count} elements: {reason}", True))
 			edits[function.path].append((node.start, node.end, new))
 		for function, node, width in loose:
@@ -578,7 +674,18 @@ def apply(out, pieces_folder):
 				array, where = spot(piece, offset)
 				line = f"#define {match.group(1)}_ADDRESS ROM_DATA({array}, 0x{where:X}u, {match.group(2)}u){match.group(3)}"
 		lines.append(line)
-	rest_lines = write_data(out, pieces, groups, code, routines, named, spot, plan, counts)
+	lines.append(f"#define ObjectDef_None_ADDRESS ROM_DATA(ObjectDef_None, 0x0u, 0x{OBJECT_DEF_NONE_AT:06X}u)")
+	rest_lines = write_data(out, pieces, groups, code, routines, named, spot, plan, counts, image)
+	# the game's references by the name of the data: ROM_REF(NAME) (rom_data.h), no address in the game's C
+	data_names = {match.group(1) for line in lines for match in [re.fullmatch(r"#define (\w+)_ADDRESS ROM_DATA\(.*", line)] if match}
+	reference = re.compile(r"\b(\w+)_ADDRESS\b")
+	for path in paths:
+		if path.name == "table.c":
+			continue                                 # (the registry of the runtime keeps the addresses)
+		text = new_texts[path]
+		text, found = reference.subn(lambda m: f"ROM_REF({m.group(1)})" if m.group(1) in data_names else m.group(0), text)
+		counts["_ADDRESS -> ROM_REF(NAME)"] += found
+		new_texts[path] = text
 
 	for path, text in new_texts.items():
 		if text != texts[path]:
@@ -590,9 +697,9 @@ def apply(out, pieces_folder):
 	for function, node, why, checked in sorted(rest, key=lambda entry: (entry[0].path.name, entry[1].start)):
 		text = new_texts[function.path] if False else texts[function.path]
 		line = text.count("\n", 0, node.start) + 1
-		listed.append(f"{function.path.name}:{line}: {'ROM_AT ' if checked else 'TABLE  '}{text[node.start:node.end]}: {why}")
+		listed.append(f"{function.path.name}:{line}: {'ROM_AT ' if checked is True else 'NAMED  ' if checked else 'TABLE  '}{text[node.start:node.end]}: {why}")
 	(out / "rom_data" / "rest.txt").write_text("\n".join(listed) + "\n", encoding="ascii", newline="\n")
-	counts["reads left as TABLE"] = sum(1 for entry in rest if not entry[3])
+	counts["reads left as TABLE"] = sum(1 for entry in rest if entry[3] is False)
 	return ", ".join(f"{count} {what}" for what, count in sorted(counts.items()))
 
 
@@ -611,7 +718,7 @@ def typable(piece, width):
 	return True
 
 
-def write_data(out, pieces, groups, code, routines, named, spot, plan, counts):
+def write_data(out, pieces, groups, code, routines, named, spot, plan, counts, image):
 	"""rom_data.h, rom_data/rom_*.c and rom_map.c"""
 	folder = out / "rom_data"
 	folder.mkdir(exist_ok=True)
@@ -699,16 +806,20 @@ def write_data(out, pieces, groups, code, routines, named, spot, plan, counts):
 			declarations.append(f"#define {name} (&{group.name}[0x{offset // group.element:X}])")
 		declarations.append(f"#define {name}_COUNT 0x{-(-(group.size - offset) // group.element):X}u")
 		counted.add(name)
+	declarations += ["", AFTER_COUNTS]
+	if CHECK_PROVED:
+		declarations += ["", CHECK_MACROS]
 	(out / "rom_data.h").write_text("\n".join(declarations + ["", "#endif", ""]), encoding="ascii", newline="\n")
 
-	table = ['#include <stdint.h>', '#include <stdio.h>', '', '#include "program.h"', '',
+	(folder / "rom_extra.c").write_text("\n".join(EXTRA + object_past(image)), encoding="ascii", newline="\n")
+	table = ['#include <stdint.h>', '#include <stdio.h>', '#include <stdlib.h>', '', '#include "program.h"', '',
 	         "typedef struct { uint32_t address, size; const void *array; uint32_t offset; unsigned width; } rom_piece;",
 	         "", "extern const rom_piece rom_pieces[];", "extern const unsigned rom_piece_count;", "",
 	         "const rom_piece rom_pieces[] =", "{"]
 	for piece, group in sorted(rows, key=lambda row: row[0].address):
 		table.append(f"\t{{ 0x{piece.address:06X}u, 0x{piece.size:X}u, {group.name}, "
 		             f"0x{piece.address - group.head.address:X}u, {group.element} }},")
-	table += ["};", "", f"const unsigned rom_piece_count = {len(rows)};"]
+	table += ["};", "", f"const unsigned rom_piece_count = {len(rows)};", ""] + PAST_NOTE
 	(folder / "rom_map.c").write_text("\n".join(table) + "\n", encoding="ascii", newline="\n")
 	# a port's side as the check has it (tools/rom_data_check.c): the arrays laid out one after the other from 10000h
 	# (so every reference is over 10000h, and the sprites' block starts at a multiple of 64 KB), a reference its
@@ -719,6 +830,8 @@ def write_data(out, pieces, groups, code, routines, named, spot, plan, counts):
 	for group in groups:
 		bases.append(f"#define ROM_BASE_{group.name} 0x{base:X}u\n")
 		base += (group.size + 15) & ~15
+	bases.append(f"#define ROM_BASE_ObjectDef_None 0x{base:X}u\n")
+	base += 16
 	if base > 0xFFFFFF:
 		raise SystemExit("rom_arrays: the arrays do not fit the 24 bits of a 3-byte pointer")
 	(port / "rom_ids.h").write_text("/* where the check's port has each array (tools/rom_arrays.py) */\n" + "".join(bases),
@@ -729,6 +842,44 @@ def write_data(out, pieces, groups, code, routines, named, spot, plan, counts):
 	return []
 
 
+EXTRA = ["#include <stdint.h>", "", '#include "program.h"', "",
+         "/* the definition of a level object of type 0: zeros, as every read through the reference the program has gives */",
+         "const uint8_t ObjectDef_None[0x10] = { 0 };", ""]
+PAST_FIRST, PAST_LAST = 0x7A, 0xFE          # the indices of ObjectPtrList the program reads past its end (type 7Bh to FFh)
+
+
+def object_past(image):
+	"""The C of ObjectPtrList_Past: the cartridge's words after ObjectPtrList, as the program reads them"""
+	start = OBJECT_PTR_LIST - 0x200000
+	words = [int.from_bytes(image[start + 4 * index:start + 4 * index + 4], "little") for index in range(PAST_FIRST, PAST_LAST + 1)]
+	lines = ["/* what the program reads past the end of ObjectPtrList (rom_data.h's object_def): the cartridge's words after it */",
+	         f"const RomRef ObjectPtrList_Past[0x{len(words):X}] =", "{"]
+	lines += [f"\t0x{word:08X}u," for word in words]
+	return lines + ["};", ""]
+PAST_NOTE = [
+	"/* a read past the end of a table (ROM_AT, ROM_PAST), in the PC's build: the file ROM_PAST_LOG names gets a line */",
+	"void rom_past_note(const char *table, uint32_t index)",
+	"{",
+	"\tstatic FILE *log;",
+	"\tstatic int tried;",
+	"",
+	"\tif (!tried)",
+	"\t{",
+	"\t\tconst char *name = getenv(\"ROM_PAST_LOG\");",
+	"",
+	"\t\ttried = 1;",
+	"\t\tlog = name ? fopen(name, \"a\") : NULL;",
+	"\t}",
+	"\tif (log)",
+	"\t{",
+	"\t\tfprintf(log, \"%s %u\\n\", table, (unsigned)index);",
+	"\t\tfflush(log);",
+	"\t}",
+	"}",
+	"",
+]
+
+
 def zeros(count):
 	"""The bytes of a hole between pieces (the sprites' block has the program's code there)"""
 	return ["\t" + ",".join(["0x00"] * min(PER_LINE, count - first)) + "," for first in range(0, count, PER_LINE)]
@@ -736,4 +887,4 @@ def zeros(count):
 
 if __name__ == "__main__":
 	import sys
-	print(apply(sys.argv[1], sys.argv[2]))
+	print(apply(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None))

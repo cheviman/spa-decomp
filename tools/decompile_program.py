@@ -36,6 +36,7 @@ import hashlib
 import inspect
 import pickle
 import re
+import shutil
 import sys
 import time
 import types
@@ -69,10 +70,14 @@ import hardware  # noqa: E402
 import object_pointers  # noqa: E402
 import by_part  # noqa: E402
 import program_files  # noqa: E402
+import ram_addresses  # noqa: E402
 import ram_records  # noqa: E402
 import ram_variables  # noqa: E402
 import rom_arrays  # noqa: E402
 import rom_refs  # noqa: E402
+import rom_structs  # noqa: E402
+import results  # noqa: E402
+import use_names  # noqa: E402
 import widths  # noqa: E402
 import routine_names  # noqa: E402
 import routine_refs  # noqa: E402
@@ -2574,6 +2579,10 @@ def main():
 	parser.add_argument("--ram-records", choices=("on", "skip", "off"), default="on",
 	                    help="tools/ram_records.py, the last pass (the RAM's records as pointers and C's storage): on; skip: "
 	                         "only leave the regions' names alone in tools/ram_variables.py (the C it is applied to); off")
+	parser.add_argument("--snapshot", help="keep a copy of the C there once it is written and before the passes over "
+	                    "its text; --from-snapshot runs them again from it")
+	parser.add_argument("--from-snapshot", help="no decompiling: copy this snapshot to --out and run the passes over "
+	                    "its text (ram_stage, typed_stage)")
 	parser.add_argument("--rekey", action="store_true", help="symbols.txt's name and pointer lines that no longer "
 	                    "fit: re-key those that can be, leave out the rest, and list both in OUT")
 	args = parser.parse_args()
@@ -2584,6 +2593,13 @@ def main():
 	global PLANT, RAM_RECORDS
 	PLANT = args.plant
 	RAM_RECORDS = args.ram_records
+	if args.from_snapshot:
+		out = Path(args.out)
+		shutil.rmtree(out, ignore_errors=True)
+		shutil.copytree(args.from_snapshot, out)
+		ram_stage(out)
+		typed_stage(out, args.rom)
+		return 0
 	program, args.function_banks, args.waits = load_program(args)
 	configure()
 	from decompiler import emit as core_emit
@@ -2834,6 +2850,65 @@ def forget_written(function, results, flow, register):
 					value[:2] == ("r", register) for target in flow.call_targets(statement)
 					for value in flow.summaries[target].writes)):
 				results[id(statement)].add(register)
+
+
+def ram_stage(out):
+	"""The first pass over the written C: the RAM's addresses given up where nothing uses them, then the variables
+	nothing reaches by address as C's (batches 9 and 10)"""
+	if RAM_VARIABLES:
+		# (batches 9 and 10: the variables nothing reaches by address are C's; ram.c and, for the check, ram_image.c)
+		print(ram_variables.rewrite(out, ROOT / "symbols.txt", listing=out / "ram_variables.txt",
+		                            skip=ram_records.skip_ranges(out) if RAM_RECORDS != "off" else ()))
+
+
+def typed_stage(out, rom=None):
+	"""The passes over the written C's text, in their order (batches 11 to 14 and the rest of 10 and 13)"""
+	# (batch 11: the objects as pointers, over the C as written)
+	print(f"pointers:   {object_pointers.apply(out)}")
+	if ROUTINE_NUMBERS:
+		# (batch 12: the routines reached by address by number, over the C as written)
+		print(f"routines:   {routine_refs.apply(out, ROOT / 'symbols.txt')}")
+	# (batch 13, last: the ROM's data by reference)
+	print(f"references: {rom_refs.apply(out)}")
+	# (batch 8: each variable written by parts split into them, over the C the passes above left)
+	if BY_PART:
+		print(f"by part:    {by_part.apply(out)}")
+	# (batch 14: each value at the width it carries, over the C with its pointers)
+	print(f"widths:     {widths.apply(out, ROOT)}")
+	# (the rest of batch 13, last of all: the data as const arrays, and the tables read as NAME[i]; needs the pieces
+	# tools/data_assets.py builds from the data of the cartridge: with no assets/pieces the C keeps its reads)
+	if PIECES.is_dir():
+		print(f"arrays:     {rom_arrays.apply(out, PIECES, rom)}")
+	else:
+		print(f"arrays:     none: {PIECES} is not there (py tools/data_assets.py builds it), the tables stay TABLEn")
+	# (the cartridge's structs: one pointer taken once where several fields of it are read, for a banked port)
+	print(f"structs:    {rom_structs.apply(out)}")
+	# (the RAM's accessors by address are written with the records' storage: no records, no addresses)
+	addresses = RAM_ADDRESSES and RAM_RECORDS == "on"
+	if addresses:
+		# (the rest of batch 10: the RAM's addresses as what they stand for, before the records are typed)
+		print(f"addresses:  {ram_addresses.apply(out)}")
+	if RAM_RECORDS == "on":
+		# (the rest of batch 10: the RAM's records that are not objects as pointers, the ones nothing reaches as C's)
+		counts, typed = ram_records.typing(out)
+		if addresses:
+			print(f"addresses:  {ram_addresses.leftovers(out)}")
+			# (what the game reached by number is now by record or by the storage's number: the variables again)
+			print(ram_variables.rewrite(out, ROOT / "symbols.txt", listing=out / "ram_variables.txt",
+			                            skip=ram_records.skip_ranges(out), again=True))
+		print(f"records:    {ram_records.storage(out, counts, typed, listing=out / 'ram_variables.txt', game_bus_done=addresses)}")
+		if addresses:
+			print(f"addresses:  {ram_addresses.leftovers(out, final=True)}")
+	# (batch 16, over the C everything above left: the results no caller reads out)
+	if RESULTS:
+		print(f"results:    {results.apply(out)}")
+	# (batch 14, second round: what the passes after the first run left in 32 bits typed by what it
+	# holds: ROM references as RomRef, routines as RoutineRef, the casts the types make redundant gone, and the shifts
+	# of a value by its width or more written as 0)
+	print(f"widths 2:   {widths.apply(out, ROOT, final=True)}")
+	# (batch 16, last of all: the variables still named after a register named after what the C says they hold)
+	if NAMES:
+		print(f"names:      {use_names.apply(out)}")
 
 
 def write_c(program, args, out):
@@ -3237,10 +3312,11 @@ def write_c(program, args, out):
 	write_sources(out, files, texts, "program.h")
 	write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 	check_unused_tables(out, unused)
-	if RAM_VARIABLES:
-		# (batches 9 and 10: the variables nothing reaches by address are C's; ram.c and, for the check, ram_image.c)
-		print(ram_variables.rewrite(out, ROOT / "symbols.txt", listing=out / "ram_variables.txt",
-		                            skip=ram_records.skip_ranges(out) if RAM_RECORDS != "off" else ()))
+	if args.snapshot:
+		# (the C as it is before the passes over its text: post_passes() starts from here again, to work on them)
+		shutil.rmtree(args.snapshot, ignore_errors=True)
+		shutil.copytree(out, args.snapshot)
+	ram_stage(out)
 	left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
 	gotos = sum(text.count("goto ") for text in texts.values())
 	print(f"functions:  {len(entries)} in {out}")
@@ -3257,27 +3333,7 @@ def write_c(program, args, out):
 	print(f"statements: {left} ({before - left} dead ones removed)")
 	print(f"branches:   {flow.conditions_recovered} now compare values instead of flags")
 	print(f"gotos:      {gotos}")
-	# (batch 11: the objects as pointers, over the C as written)
-	print(f"pointers:   {object_pointers.apply(out)}")
-	if ROUTINE_NUMBERS:
-		# (batch 12: the routines reached by address by number, over the C as written)
-		print(f"routines:   {routine_refs.apply(out, ROOT / 'symbols.txt')}")
-	# (batch 13, last: the ROM's data by reference)
-	print(f"references: {rom_refs.apply(out)}")
-	# (batch 8: each variable written by parts split into them, over the C the passes above left)
-	if BY_PART:
-		print(f"by part:    {by_part.apply(out)}")
-	# (batch 14: each value at the width it carries, over the C with its pointers)
-	print(f"widths:     {widths.apply(out, ROOT)}")
-	# (the rest of batch 13, last of all: the data as const arrays, and the tables read as NAME[i]; needs the pieces
-	# tools/data_assets.py builds from the data of the cartridge: with no assets/pieces the C keeps its reads)
-	if PIECES.is_dir():
-		print(f"arrays:     {rom_arrays.apply(out, PIECES)}")
-	else:
-		print(f"arrays:     none: {PIECES} is not there (py tools/data_assets.py builds it), the tables stay TABLEn")
-	if RAM_RECORDS == "on":
-		# (the rest of batch 10: the RAM's records that are not objects as pointers, the ones nothing reaches as C's)
-		print(f"records:    {ram_records.apply(out, ROOT / 'symbols.txt', listing=out / 'ram_variables.txt')}")
+	typed_stage(out, args.rom)
 	if PLANT == "raw-read":
 		plant_raw_read(program, out)
 	write_facts(program, out)
@@ -3288,10 +3344,15 @@ def write_c(program, args, out):
 RAM_VARIABLES = True
 # Whether a variable written by parts is a variable for each part (by_part.py)
 BY_PART = True
+# the results no caller reads (tools/results.py) and the register names (tools/use_names.py)
+RESULTS = True
+NAMES = True
 # the cartridge's data as the game's runtime loads it (tools/data_assets.py), for the arrays (tools/rom_arrays.py)
 PIECES = ROOT / "assets" / "pieces"
 # tools/ram_records.py: "on", "skip" (only the regions' names left to it) or "off" (--ram-records)
 RAM_RECORDS = "on"
+# tools/ram_addresses.py: the RAM's addresses out of the game's C as numbers
+RAM_ADDRESSES = True
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"

@@ -48,6 +48,23 @@ BIOS_AREA = 0x6C00
 SIZES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2, "uint32_t": 4, "int32_t": 4}
 # the files of the C that are this tool's (never read as the C's)
 OWN_FILES = ("ram.c", "ram_image.c")
+# the program's stack for the values the code keeps there (tools/ram_addresses.py's stack_push32, stack_pop32)
+STACK_C = """/* Pushes a 32-bit value on the program's stack: the stack pointer moves down and the value goes there. */
+void stack_push32(uint32_t value)
+{
+	memory_sp = memory_sp - 4u;
+	ngp_write32(memory_sp, value);
+}
+
+/* Pops a 32-bit value off the program's stack: the value is taken and the stack pointer moves up. */
+uint32_t stack_pop32(void)
+{
+	const uint32_t value = ngp_read32(memory_sp);
+
+	memory_sp = memory_sp + 4u;
+	return value;
+}
+"""
 HEADER = "/* Written by tools/decompile_program.py (tools/ram_variables.py): {what} */\n"
 
 # a loop that copies: the count's step, the access, then the rest, until the count is over
@@ -125,16 +142,65 @@ def record_bytes(header, symbols):
 	return found
 
 
-def reached_bytes(text):
-	"""{byte: {kinds}} of tools/ram_reached.txt."""
+def reached_bytes(text, split=False):
+	"""{byte: {kinds}} of tools/ram_reached.txt: record, field, bus, pocket and wide (its header says which). Not split, the
+	first run's: the pocket's is the bus, and a field is a record."""
 	found = {}
 	for line in text.splitlines():
 		words = line.partition("#")[0].split()
 		if words:
 			first, _, last = words[0].partition("-")
+			kinds = set(words[1:])
+			if not split:
+				kinds = {{"pocket": "bus", "field": "record"}.get(kind, kind) for kind in kinds}
 			for byte in range(int(first, 16), int(last or first, 16) + 1):
-				found[byte] = set(words[1:])
+				found[byte] = set(kinds)
 	return found
+
+
+def lone_fields(reached, variables):
+	"""'reached' without the 'field' of the runs of bytes a record's pointer reached that lie in one variable: a record
+	of one variable is found by its address (spa_rec) whatever it does. A run that goes on past its variable (a pointer
+	that steps from one record to the next: the three colours of a palette, each a variable of its own) leaves the
+	variable's storage, so it stays as a reason"""
+	fields = sorted(byte for byte, kinds in reached.items() if "field" in kinds)
+	runs, run = [], []
+	for byte in fields:
+		if run and byte != run[-1] + 1:
+			runs.append(run)
+			run = []
+		run.append(byte)
+	if run:
+		runs.append(run)
+	kept = {byte: set(kinds) for byte, kinds in reached.items()}
+	for run in runs:
+		if any(v.address <= run[0] and run[-1] < v.address + v.size for v in variables):
+			for byte in run:
+				kept[byte].discard("field")
+	return {byte: kinds for byte, kinds in kept.items() if kinds}
+
+
+def record_macros(header):
+	"""The macros of program.h that are a record of the RAM at an address (spa_rec), but the objects'"""
+	return re.findall(r"^#define ([A-Z0-9]+)\(address\) \(\(struct \w+ \*\)spa_rec\(address\)\)$", header, re.M)
+
+
+def blank_macro_arguments(text, macros):
+	"""The text with the argument of each record macro taken out: what goes through them finds the C's storage by its
+	address (spa_rec), whatever the address is"""
+	if not macros:
+		return text
+	pattern = re.compile(r"\b(?:%s)\(" % "|".join(macros))
+	out, at = [], 0
+	while match := pattern.search(text, at):
+		depth, end = 1, match.end()
+		while depth:
+			depth += {"(": 1, ")": -1}.get(text[end], 0)
+			end += 1
+		out += [text[at:match.end()], "0)"]
+		at = end
+	out.append(text[at:])
+	return "".join(out)
 
 
 def assigned(text, variable):
@@ -145,7 +211,8 @@ def assigned(text, variable):
 		found = match
 	if not found:
 		return None
-	value = re.fullmatch(ADDRESS_VALUE, found[1])
+	# (tools/ram_addresses.py wrote a variable's address as rec_addr(&NAME), the same address)
+	value = re.fullmatch(ADDRESS_VALUE, re.sub(r"^rec_addr\(&?(\w+)\)", r"\1_ADDRESS", found[1]))
 	if not value:
 		return None
 	return found, value[1], value[2], int(value[3] or "0", 0)
@@ -186,7 +253,7 @@ def copies(path, text, addresses):
 	return found
 
 
-def analyse(sources, header, symbols, reached, skip=()):
+def analyse(sources, header, symbols, reached, skip=(), macros=()):
 	"""(the storages, the copies, the copies' sides that reach variables: {(path, loop's start, address)}). 'skip' are the
 	(first, end) of the runs of records that tools/ram_records.py decides on: their variables stay in the RAM here."""
 	variables = layout(header, symbols)
@@ -251,13 +318,14 @@ def analyse(sources, header, symbols, reached, skip=()):
 				before = before[:where] + before[where + len(side[2]):]
 		rest[copy.path] = text[:start] + before + text[copy.loop.start():]
 	for path, text in rest.items():
-		text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+		text = re.sub(r"/\*.*?\*/", " ", blank_macro_arguments(text, macros), flags=re.S)
 		for name in set(re.findall(r"\b(\w+)_ADDRESS\b", text)):
 			if RAM_FIRST <= addresses.get(name, 0) < RAM_END:
 				keep(addresses[name], f"its address is taken ({path.name})")
 		for match in re.finditer(r"&\s*\(?\s*([A-Za-z_]\w*)", text):
 			before = text[max(0, match.start() - 40):match.start()].rstrip()
-			if match[1] in by_name and (not before or not (before[-1].isalnum() or before[-1] in "_)]&")):
+			if match[1] in by_name and (not before or not (before[-1].isalnum() or before[-1] in "_)]&")) \
+					and not before.endswith("rec_addr("):
 				keep(by_name[match[1]].address, f"&{match[1]} ({path.name})")
 		for groups in NUMBER_RE.findall(text):
 			number = groups[0] or groups[1]
@@ -282,7 +350,7 @@ def analyse(sources, header, symbols, reached, skip=()):
 			copied.update(range(side[0], side[0] + copy.count * copy.width))
 		for byte, kinds in reached.items():
 			if byte in at:
-				left = sorted(kinds - {"bus"} if byte in copied else kinds)
+				left = sorted(kinds - {"bus"} if byte in copied else kinds)  # (a copy's own access reaches the variables)
 				if left:
 					keep(byte, "reached by address (" + " ".join(left) + ")")
 		kept = [(copy, side) for copy, side in sides if side[0] in at and at[side[0]].why]
@@ -315,7 +383,7 @@ def accessor(width, moved):
 	return get + [""] + put
 
 
-def write_ram_c(moved, fills, widths, copied):
+def write_ram_c(moved, fills, widths, copied, stack=False):
 	lines = [HEADER.format(what="the work RAM's variables that are C's"), '#include "program.h"', ""]
 	for storage in moved:
 		if storage.whole:
@@ -340,6 +408,8 @@ def write_ram_c(moved, fills, widths, copied):
 	for width in sorted(widths):
 		lines += [""] + accessor(width, [s for s in moved if any(s.first < end and first < s.end for first, end in copied)])
 	text = "\n".join(lines) + "\n"
+	if stack:
+		text += "\n" + STACK_C
 	if "memset(" in text:
 		text = text.replace('#include "program.h"', '#include <string.h>\n#include "program.h"', 1)
 	return text
@@ -392,16 +462,29 @@ def declare(storage):
 	return lines
 
 
+# what a first run moved, for the second (again=True) to write beside it: ram.c, ram_image.c and the lookup of
+# tools/ram_records.py are one file each
+PRIOR = {"moved": [], "fills": [], "widths": set(), "copied": set()}
+
+
 def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" / "ram_reached.txt", fault=None,
-            listing=None, skip=()):
-	"""Changes the C in 'out' (program.h, its .c files; ram.c and ram_image.c written) and returns a line of what moved."""
+            listing=None, skip=(), again=False):
+	"""Changes the C in 'out' (program.h, its .c files; ram.c and ram_image.c written) and returns a line of what moved.
+	'again': the second run, over the C tools/ram_addresses.py has written: the game's bus accesses of the RAM are record
+	accesses by address (which find the C's storage), so only the Pocket's side keeps a byte of a variable in the RAM;
+	what the first run moved stays moved"""
 	out = Path(out)
 	header = (out / "program.h").read_text(encoding="utf-8")
 	sources = {path: path.read_text(encoding="utf-8") for path in sorted(out.glob("*.c")) if path.name not in OWN_FILES}
 	symbols = Path(symbols_path).read_text(encoding="utf-8")
-	storages, found, reaching = analyse(sources, header, symbols,
-	                                    reached_bytes(Path(reached_path).read_text(encoding="utf-8")), skip)
+	reached = reached_bytes(Path(reached_path).read_text(encoding="utf-8"), split=again)
+	if again:
+		reached = lone_fields(reached, layout(header, symbols))
+		reached = {byte: kinds - {"bus"} for byte, kinds in reached.items() if kinds - {"bus"}}
+	storages, found, reaching = analyse(sources, header, symbols, reached, skip,
+	                                    record_macros(header) if again else ())
 	moved = [s for s in storages if not s.why]
+	prior = PRIOR if again else {"moved": [], "fills": [], "widths": set(), "copied": set()}
 
 	def touches(first, end):
 		return any(s.first < end and first < s.end for s in moved)
@@ -419,6 +502,8 @@ def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" 
 			if copy.fill not in fills:
 				fills.append(copy.fill)
 			call = f"{loop['tab']}spa_ram_fill_{copy.fill[0]:04X}();\n"
+			if text[:loop.start()].endswith(call):
+				continue
 			texts[copy.path] = text[:loop.start()] + call + text[loop.start():]
 			continue
 		sides = [bool(side and (copy.path, loop.start(), side[0]) in reaching) for side in (copy.dest, copy.src)]
@@ -449,7 +534,7 @@ def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" 
 		functions += [f"uint{width * 8}_t spa_ram_get{width * 8}(uint32_t address);",
 		              f"void spa_ram_set{width * 8}(uint32_t address, uint{width * 8}_t value);"]
 	include = '#include "ngp/game.h"\n'
-	added = "".join(line + "\n" for line in blocks + functions)
+	added = "".join(line + "\n" for line in blocks + functions if line not in header)
 	if header.count(include) != 1:
 		raise SystemExit("ram_variables: program.h has no include of ngp/game.h to declare after")
 	if added:
@@ -458,22 +543,34 @@ def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" 
 	for path, text in texts.items():
 		if text != sources[path]:
 			path.write_text(text, encoding="utf-8", newline="\n")
-	(out / "ram.c").write_text(write_ram_c(moved, sorted(fills), widths, blocks_copied), encoding="ascii", newline="\n")
+	everything = prior["moved"] + moved
+	all_fills = sorted(set(prior["fills"]) | set(fills))
+	all_widths, all_copied = prior["widths"] | widths, prior["copied"] | blocks_copied
+	PRIOR.update(moved=everything, fills=all_fills, widths=all_widths, copied=all_copied)
+	if again:
+		PRIOR["second"] = PRIOR.get("second", []) + moved
+	(out / "ram.c").write_text(write_ram_c(everything, all_fills, all_widths, all_copied, "stack_push32" in header), encoding="ascii", newline="\n")
 	fault_at = None
 	if fault:
 		places = [v.address for s in storages for v in s.variables if v.name == fault]
 		if not places:
 			raise SystemExit(f"ram_variables: no variable {fault}")
 		fault_at = places[0]
-	(out / "ram_image.c").write_text(write_image_c(moved, fault_at), encoding="ascii", newline="\n")
+	(out / "ram_image.c").write_text(write_image_c(everything, fault_at), encoding="ascii", newline="\n")
 	names = sum(len(s.variables) for s in moved)
 	total = sum(len(s.variables) for s in storages)
 	if listing:
-		Path(listing).write_text("".join(
-			f"{v.address:04X} {v.name} {v.size} {'moved' if not s.why else 'kept: ' + '; '.join(s.why)}\n"
-			for s in storages for v in s.variables), encoding="utf-8", newline="\n")
+		lines = {}
+		if again:
+			for line in Path(listing).read_text(encoding="utf-8").splitlines(True):
+				lines[line.split()[1]] = line
+		for s in storages:
+			for v in s.variables:
+				lines[v.name] = f"{v.address:04X} {v.name} {v.size} {'moved' if not s.why else 'kept: ' + '; '.join(s.why)}\n"
+		Path(listing).write_text("".join(sorted(lines.values(), key=lambda line: (int(line.split()[0], 16), line))) if again
+		                         else "".join(lines.values()), encoding="utf-8", newline="\n")
 	return (f"ram:        {names} of {total} variables of the work RAM are C's ({sum(s.size for s in moved)} bytes, "
-	        f"{len(blocks)} blocks); {len(fills)} fills clear them")
+	        f"{len(blocks)} blocks); {len(fills)} fills clear them" + (" (the second run)" if again else ""))
 
 
 def main():

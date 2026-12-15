@@ -752,6 +752,42 @@ in the merged generation. Against the C of `1e0e237`: `_ADDRESS` 8120 -> 3431 (t
 Not done then (the ROM's data as `const` arrays and the routines' pointers inside it: the batch 13 rest, above),
 batch 8 (above).
 
+### Batch 14, second round: the widths over the C as it ends (15-12-2026)
+
+`tools/widths.py --final` (`widths.apply(out, ROOT, final=True)`), run again as the very last pass of `write_c`, after
+`ram_records`, over the C with its pointers, its arrays and its records. The first run (after `by_part`) is as it was,
+byte for byte. What the second one does that the first could not:
+
+- **The structs' fields.** The header's reader did not see a struct whose `{` is on the line after its name, which is
+  how `program.h` writes all of them: every `self->Field` was read as 32 bits. They are read now, with `RomRef` and
+  `RoutineRef` as field types, and the ROM's reads (`ROM_AT8/16/32`, `ref_read8/16/32`) give their own width.
+- **Typed references.** A parameter, a local, a result or a pointee that is 32 bits and holds only ROM references
+  (`NAME_ADDRESS`, an element of a `const RomRef` array, a `ref_read32`) or only routines (`ROUTINE(...)`, a `State`
+  field) is declared `RomRef` / `RoutineRef` (`program.h` gets `typedef uint32_t RoutineRef;`, or `uint16_t` under
+  `NGP_ROUTINE_NUMBERS`). The two classes are a greatest fixpoint (nothing else flows in) proved by a least one (the
+  source is there), so a name used for two things stays a `uint32_t`.
+- **Casts.** A cast to the type the value already has, or to a wider one in a direct place (an assignment's source, a
+  by-value argument, a return) of a value whose bits fit and are not negative, goes; so do the parentheses it held. A
+  mask or a truncation stays at the width it cut (batch 8's `(uint16_t)(a + b) >> 1`).
+- **Shifts by the width.** `x >> n` of a value of `n` bits or less (or of a variable narrowed to `n` or less: nothing reads
+  the bits the narrowing cut, or it would not be narrowed) is written `0u`. They are the 384 MSVC C4333 warnings: 380 a
+  value of 8 bits shifted by 8 (the high part of a register that the 8-bit one fills), 3 of 16 bits by 16, 1 in `bios.c`.
+
+| | before | second round |
+|---|---|---|
+| values held in 32 bits (`u32_values`) | 3542 | 2499 |
+| casts (the meter's) | 11467 | 8758 |
+| `part_reads` | 115 | 69 |
+| C4333 | 384 | 0 |
+| `RomRef` / `RoutineRef` locals, params, results, pointees | | 783 + 56 + 5 + 3 / 50 + 3 |
+
+What stays: the casts that join parts (`(uint16_t)(w0 << 8 | a0)`, about 1,250, and `(uint32_t)hi << 16 | lo`, about
+1,000) are batch 8's, there because a callee's result pointer or parameter needs the whole; and the `uint32_t` that are
+a register chain returned whole, an address that is both a ROM reference and a number, or tied by a result pointer to a
+32-bit pointee. Giving every value of a register its own name (`by_part.py`, tried and left out: `build/widths-2/by_part_every_value.diff`)
+takes the casts to 8,025 but `u32_values` to 2,636 and the register names from 5,300 to 12,728 (`xwa0_7`...), so it is not
+on.
+
 ### Batch 13, the rest: the cartridge's data as `const` arrays (15-12-2026)
 
 `tools/rom_arrays.py`, after `widths.apply` and before the facts. It reads `assets/pieces` (`py tools/data_assets.py`
@@ -820,6 +856,69 @@ the RAM's record reads by number 539 -> 86, RAM names left 356 -> 342, address c
 numbers. Not done: 168 records still reached by number (their addresses are numbers in the C: `left_ix =
 Plane2_PosX_ADDRESS`), 192 `ROM_AT` reads whose index is not proved inside its table, 67 `TABLEn` left (`rom_data/rest.txt`).
 spa-gg's side (its `ref_port.h`, the layout of the arrays in banks, `hardware.h`'s calls, `extract_spa_objects.py`) is the port's.
+
+### The ROM's side: the tables' reads proved or named, the references as data, the structs once (15-12-2026)
+
+Four things over `rom_arrays`, in `build/rom-reads/merge.md` with the numbers.
+
+- **Proofs** (`tools/value_ranges.py`, used by `rom_arrays.py`): an interval analysis over the C itself, not over the
+  Pocket's code: the range of every variable, field of a record, global, parameter and result, joined from everything
+  that is stored in it (C's promotions and wraps, the guards `if (x < n)` and the casts that narrow, loops widened at
+  40/600 steps and the functions run again until their own facts stop moving; 7 sweeps over the program). The functions
+  the routine numbers reach by number have unknown parameters. Where the range of an index is inside its table the read
+  is `NAME[i]`; where it is not it keeps `ROM_AT8/16/32(NAME, i)` and `rom_data/rest.txt` says why (its range, or that
+  it is not known). A record's fields are taken as written before they are read (the objects are recycled, not zeroed):
+  `ROM_CHECK_PROVED=1 py tools/rom_arrays.py OUT assets/pieces` writes a variant where each proved read is
+  `NAME[ROM_IDX(NAME, i)]`, which notes a read past the array (`ROM_PAST_LOG=file`), so the scenarios can check the proofs.
+- **The reads past a table's end that scenarios reach**: `ObjectPtrList[type - 1]` has 7Ah entries and the type is a
+  byte. Type 0 reads index 3FFFh, the 4 bytes after the table (the cartridge's 3AF57C: FFF8FFE8h), a reference to nothing,
+  through which every read gives 0 (`ngp_read8` of what is not mapped is 0): a type 0 object has a definition of zeros.
+  Types 7Bh to FFh read the cartridge's words after the table (indices 7Ah to FEh), and the scenarios reach 18 of them
+  (the PC's check variant notes them): of the 133 words, most say an address that is not the cartridge's (a read through
+  it is 0), a few say one that is (the indices 184, 191 and 237 give a definition whose flag byte has bit 1 set: such
+  an object is made). All of it is `object_def(type)` in `rom_data.h`: inside the table the element, type 0
+  `OBJECT_DEF_NONE` (`ObjectDef_None`, 16 zeros), and the rest `ObjectPtrList_Past[index - 7Ah]`, the 133 words as the
+  cartridge has them, in `rom_data/rom_extra.c` (`rom_arrays.apply(out, pieces, rom)` reads them from the cartridge).
+- **`NAME_ADDRESS` of the ROM** is `ROM_REF(NAME)` in the game's C (1251 uses): the PC's map keeps `rom_refs.h`'s numbers
+  (`#define NAME_ADDRESS ROM_DATA(...)`), the port defines `ROM_REF(name)` as what its bank layout needs.
+- **The structs once** (`tools/rom_structs.py`, after `rom_arrays`): where a function reads two or more fields of the
+  same cartridge struct through the same reference (`ANIWAIT(xix)->Frames`, `->Sprites`), the pointer is taken once
+  (`ani_wait = ANIWAIT(xix);`) and the fields are read through it: a banked port maps the bank once.
+### Batch 10, the rest: the RAM's addresses out of the game's C as numbers (15-12-2026)
+
+`tools/ram_addresses.py`, between `rom_arrays` and `ram_records`, and a second run of `ram_variables` before
+`ram_records.storage`. What it does: the game's `ngp_readN(address)` / `ngp_writeN(address, value)` on the work RAM become
+`spa_readN` / `spa_writeN`, the RAM's accessors (`ram.c`): they go a byte at a time and look each byte up where the C keeps
+it (`spa_rec`), and take the bus's `ngp_*` for an address that is not the RAM's (the demo's recorder writes to the
+cartridge's addresses and nothing changes). A word that straddles two variables, a fill by words (`LoadFontTiles`) and a
+walk over a buffer are right by construction. `ref.h`'s `ref_readN` are the same accessors (a reference may point into
+the RAM). The objects' addresses given to `OBJECT()` are `ROOT_OBJECT`, `PLAYER_OBJECT` and the others; the stack's
+`memory_sp -= 4; ngp_write32(memory_sp, X)` is `stack_push32(X)`; the RAM's addresses left over are `rec_addr(&NAME)`
+(the Pocket's address of C's variable, as a number only where one is wanted: a link field, a save-data offset).
+The two RAM fill loops (`system.c`, `level.c`) stay as loops, plus a call that clears the variables that are C's.
+
+What stays at its Pocket address, behind `rec_addr`/the accessors: the BIOS's work area (112 names), the objects and the
+Pocket-side `Setup*` records, the save data (`SRAMWorkData`, `TrialTimes_*`) and the link buffers (`CommRecvBuf`), and
+46 variables a typed pointer steps over (`field`: a pointer that walks leaves its variable's storage, so it stays; the
+`BGBorderPal` palette-colour pointer writing past its 2 bytes into `DemoKeys_Delay` is the case that proved it). A run of
+records that is C's array has a last element more, so a pointer that steps one past the end is not the next array's first
+(`direction`, frame 2094: `Plane2` camera read `PalObj_Sprite_rec`'s end).
+Against 4fbfade: `_ADDRESS` of RAM names in the game's files 161 in 42 names -> 0; `ngp_read/write` in the game's files 82
+lines -> 2 (the fill loops); bus accesses (meter) 88 -> 12; address constants 1527 -> 1366; RAM names kept 342 -> 316;
+the RAM's record reads by number 86 -> 60. Structure 0 problems and every planted fault found, code targets 173 of 173,
+build with no error, 66 of 66 scenarios in state, picture and sound.
+
+### RAM addresses, ROM reads, widths 2 and results together (15-12-2026)
+
+The four passes of the fourth round (`ram_addresses`, `value_ranges`/`rom_structs`, `widths` second run, `results` and
+`use_names`) merged over 4fbfade, the passes in `typed_stage`: arrays, structs, addresses, records, results, widths 2,
+names. Structure 0 problems and every planted fault found, code targets 173 of 173, no C4333, 66 of 66 scenarios.
+The merge needed one fix: the second widths run knew a reference to the cartridge only as `NAME_ADDRESS`, and the ROM's
+pass now writes `ROM_REF(NAME)` (`widths.py` reads it as a reference: 32-bit values 3079 -> 2533). Against 4fbfade:
+address constants 1527 -> 114, bus accesses 88 -> 12, casts 11467 -> 8693, 32-bit values 3542 -> 2533, register names
+5300 -> 3405, context registers 250 -> 169, copy-backs 622 -> 589, RAM names left 342 -> 316, ROM struct reads 686 -> 560,
+clean functions 77.6% -> 81.7%. Left: the joins batch 8 writes (`w0 << 8 | a0`, about 2250), copy-backs a caller reads,
+149 `ROM_AT` and 67 `TABLEn`, and `spa_read`/`spa_write`'s search of the regions by byte (a port's to make fast).
 
 ## Appendix: the 47 entries that read what the routine before them left
 

@@ -109,7 +109,7 @@ ZERO_FIELDS = set()
 # each function's own variables by name (its parameters and the variables it declares), by its lines' identity: since
 # tools/variable_names.py names them, a variable of the function is not always a register's name, and is never the RAM's
 OWN_VARIABLES = {}
-DECLARED = re.compile(r"^\t(?:const )?(?:u?int(?:8|16|32|64)_t|bool|struct Object)\b(.*);$")
+DECLARED = re.compile(r"^\t(?:const )?(?:u?int(?:8|16|32|64)_t|bool|struct Object|RomRef|RoutineRef)\b(.*);$")
 
 
 def field_kind(match):
@@ -123,7 +123,7 @@ DEFINITION = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
 PLACES = re.compile(r"\b(?:ngp_unknown_call|ngp_swi|ngp_invalid_jump|ngp_trace_function)\(.*")
 CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\(")
 NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ref_step", "ref_link", "ref_at", "ref_read8", "ref_read16",
-             "ref_read32", "ROM_AT8", "ROM_AT16", "ROM_AT32", "ngp_read8",
+             "ref_read32", "ROM_AT8", "ROM_AT16", "ROM_AT32", "ROM_REF", "ROM_PAST8", "ROM_PAST16", "ROM_PAST32", "object_def", "ngp_read8",
              "obj_from_ref", "obj_ref", "obj_addr",
              "ngp_read16", "ngp_read32", "DATA8", "DATA16", "DATA32", "RAM8", "RAM16", "RAM32",
              # the types' records and accesses (types-1): OBJECT(xiz)->Signal is no call
@@ -146,7 +146,7 @@ def functions(folder):
             if match and at + 1 < len(lines) and lines[at + 1] == "{":
                 end = lines.index("}", at)
                 found[match.group(1)] = body = lines[at + 2:end]
-                own = set(re.findall(r"(?:u?int(?:8|16|32|64)_t|bool|struct Object) \**(\w+)", match.group(2)))
+                own = set(re.findall(r"(?:u?int(?:8|16|32|64)_t|bool|struct Object|RomRef|RoutineRef) \**(\w+)", match.group(2)))
                 for line in body:
                     declared = DECLARED.match(line)
                     if declared:
@@ -250,7 +250,8 @@ def table_base(text, names):
     paged = re.search(r"0x([0-9A-F]{2})0000u \| \(uint16_t\)\((?:0x([0-9A-F]+)u)", text)
     if paged:
         return int(paged.group(1), 16) << 16 | int(paged.group(2), 16)
-    named = re.search(r"\b(\w+)_ADDRESS\b", text) or re.search(r"\b(\w+)\[", text) \
+    named = re.search(r"\bROM_REF\((\w+)\)", text) or re.search(r"\b(\w+)_ADDRESS\b", text) \
+        or re.search(r"\b(\w+)\[", text) \
         or re.search(r"\b(?:TABLE32|ROM_AT32)\((\w+),", text)
     if named and named.group(1) in names:
         return names[named.group(1)]
