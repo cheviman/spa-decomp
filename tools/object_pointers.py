@@ -49,7 +49,7 @@ TOKEN = re.compile(r"""(?P<ws>\s+)|(?P<comment>/\*.*?\*/|//[^\n]*)|(?P<pp>^\#(?:
 |(?P<op><<=|>>=|\.\.\.|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\+=|-=|\*=|/=|%=|&=|\^=|\|=|[{}()\[\];,.?:~!%^&*+\-=|<>/])
 """, re.S | re.M | re.X)
 TYPES = frozenset("uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t bool void char int unsigned "
-                  "signed struct const static float double size_t".split())
+                  "signed struct const static float double size_t RomRef".split())
 BINARY = {"||": 1, "&&": 2, "|": 3, "^": 4, "&": 5, "==": 6, "!=": 6, "<": 7, ">": 7, "<=": 7, ">=": 7,
           "<<": 8, ">>": 8, "+": 9, "-": 9, "*": 10, "/": 10, "%": 10}
 ASSIGN = frozenset("= += -= *= /= %= &= |= ^= <<= >>=".split())

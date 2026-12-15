@@ -286,7 +286,7 @@ scenarios about 7 (781 s of the C's runs, two at a time). The rest is reading.
 | 5. XIY out | the credits' three (kind 4, the known slip), the five that read all of it (`Game_AfterAct`, `LvlCS_SaveEnd`, the special stage's three) | 8 | 2 |
 | 6. XDE out | the 20 player's and Knuckles' states that read E: most likely one handoff variable for E, written where a boundary ends | 23 | 3 |
 | 7. Results | pointers of the width read, copy-backs gone where no caller reads the rest, the most used result by value | the functions whose prototypes change (401 with result pointers) | 2 |
-| 8. The by-part split | `variables.py`: a web split at its partial writes, joined where a read takes several parts | a sample of the joins | 4 |
+| 8. The by-part split | **Done (14-12-2026)**, see below: `tools/by_part.py`, a pass over the written C (not `variables.py`) | | 4 |
 
 About **18 days of work** in all, and nothing of it waits for the port: spa-gg takes each batch's C as it comes (its
 `extract_spa_objects.py`, `widen_int.py` and `narrow_stores.py` do not change; `narrow_stores.py` will have less to do
@@ -446,7 +446,7 @@ interface still drives them in the check's build.
 | 10. The RAM as C variables | the 461 scalars and 7 arrays as C globals (`uint16_t CollPointX;`); the `_ADDRESS` kept only for the image | what is read by address (tables of RAM addresses, buffers the BIOS or the hardware reads), listed |
 | 11. The objects as pointers | `OBJECT(x)` as `struct Object *`, the running object a parameter; `Prev`, `Next`, `Creator` (16-bit RAM addresses today) as links of the pool | decided (14-12-2026, `docs/notes-addresses.md`): C pointers where the code runs; a stored link is a 16-bit `ObjRef`, the pointer on the Game Gear and an index on the PC, so the families' unions keep their layout |
 | 12. The code addresses as C | `State = BadnikExplode_ADDRESS` as a function or a state number; the calls by address (`table.c`, the ~1,660 functions reached by address) as a table of functions | decided (14-12-2026, `docs/notes-addresses.md`): one 16-bit number per routine, in a single list; `State` keeps its 4 bytes |
-| 13. The ROM's data as C data | the 72 ROM structs and `TABLE8/16/32` as `const` C data, the addresses inside them (scripts, hit boxes, level data) as pointers or indices; `data_at` and `IN_PAGE` gone; the build lays the data out, as spa-gg's `convert.py` does with the graphics | decided (14-12-2026, `docs/notes-addresses.md`): a 4-byte `RomRef`, an offset on the PC and a bank and offset on the Game Gear, one bank number standing for RAM (hit boxes inside records) |
+| 13. The ROM's data as C data | the 72 ROM structs and `TABLE8/16/32` as `const` C data, the addresses inside them (scripts, hit boxes, level data) as pointers or indices; `data_at` and `IN_PAGE` gone; the build lays the data out, as spa-gg's `convert.py` does with the graphics | done in part (14-12-2026, below): `RomRef`, its accessors and the addresses in `rom_refs.h`; the layout itself is the port's build |
 | 14. The widths | each value at the width it carries: parameters, locals and fields that hold 16 or 8 bits in a `uint32_t` | the joins batch 8 leaves |
 | 15. The hardware behind an interface | the K2GE, the sound, the input and the interrupts as calls (video, sound, input); the Pocket's side in `runtime/`, the Game Gear's in spa-gg (its `src/spa_video.c` already stands in for the 9 functions that only copy to the K2GE) | the interface's calls, from what the 258 + 168 + ... accesses do |
 
@@ -614,6 +614,139 @@ Left: batch 8 (1150 of the partial writes are of variables that cross calls, two
 records reached by stored addresses (cameras, joypads, palettes, the arrays: they need batch 11's pointers for
 records not in the object list), batches 12 to 14. Not measured on the Game Gear: spa-gg needs its side of the
 hardware interface and its own `ObjRef` conversions first.
+
+### Batch 12: the routines by number (14-12-2026)
+
+`tools/routine_refs.py`, the writer's last pass (after `object_pointers.apply`, switch `ROUTINE_NUMBERS`), as
+`docs/notes-addresses.md` decided: one 16-bit number for every routine reached by address, its row in `table.c`'s
+`ngp_game_code` (0 is `NO_ROUTINE`; the rows are by address).
+
+- **In the C:** `self->State = ROUTINE(BadnikExplode);`, `PlayerObject == ROUTINE(Plr_HoldBox)`, and a switch on a
+  stored routine is `switch (routine_of(...))` with `case Name_ROUTINE:`. `State` and the other fields keep their width.
+- **The PC's build** keeps the Pocket's address (`ROUTINE(x)` is `routine_stored(x_ROUTINE)`, and `routine_of()` a binary
+  search of the rows), so the RAM and its hash are unchanged. **A build with `NGP_ROUTINE_NUMBERS`** (the Game Gear's)
+  keeps the number, and `routine_of()` is nothing.
+- **A call by address** (`call_code`) is `ngp_game_code[number].function`: with no function in the row, the routine is
+  only ever switched on, and a call of it stops the program as before.
+- **A jump into a table of jumps** (`AniScriptJmpTbl` and the like) is a switch over the offset into the table, which
+  is no stored routine: the table's address stays, in the stop of its `default`.
+
+Measured: 1,885 routines in the list, 1,672 of them called by address; `_ADDRESS` in the C's `.c` and `.h` 8,120 ->
+3,446, the routines' in the game's `.c` 2,926 -> 18 (the tables of jumps' bases and two places it stops at); structure 0
+problems, every planted fault found, code targets 173 of 173.
+
+What the Game Gear's build still has to do with it: its own `call_code` over the number (spa-gg's
+`extract_spa_objects.py` reads `table.c`'s rows), and the cartridge's pointers to code written as numbers where the
+data is laid out (with batch 13): a `routine_of()` of the Pocket's address read from the ROM gives nothing there.
+### Batch 13: the ROM's data by reference (14-12-2026)
+
+`tools/rom_refs.py`, the last pass over the written C (after the object pointers). The C's ROM reads were already
+behind macros; what tied it to the Pocket's map was that the addresses were numbers of `program.h`, that part of the
+reads went over the console's bus and that moves inside a 64 KB block were written as masks. Now:
+
+- `rom_refs.h` holds the 1037 `NAME_ADDRESS` of the cartridge's data. A port's build gives that file anew.
+- `ref.h`: `RomRef` (4 bytes) and `ref_at`, `ref_read8/16/32`, `ref_step` (a move within a block), `ref_link` (a
+  2-byte pointer, the sprites'). On the PC a `RomRef` is the Pocket's address, so the RAM holds what it held. A port
+  defines `NGP_REF_PORT` and gives `ref_port.h`; a value under 10000h stays the Pocket's RAM (a box inside a record,
+  a null pointer).
+- The 72 ROM structs are read at `ref_at(ref)`; the fields that hold a reference are `RomRef`, and so are the RAM
+  variables given one.
+- `data_at` 72 -> 0 (in the game's C; `DATA8/16/32` and `TABLE8/16/32` are the runtime's macros over it). `IN_PAGE`
+  14 -> 0: none of the 14 moved a reference, they write a number's low byte and are written out.
+
+The check that no read of the cartridge is left on the bus: a build that reports any `ngp_read*` left that reads the
+cartridge, over the 66 scenarios: not run (the batch's run was cut by the merge); `build/rom-data/probe_reads.py` does it.
+
+What a port's build has to lay out: the pieces of `assets/pieces`, each one's `NAME_ADDRESS` in `rom_refs.h`, and the
+pointers inside them (their `ref`, `ref24`, `ref16` and `dist16` items: 6594) rewritten to where it put what they
+point at. Pieces that follow each other without a gap stay together (a table read past its end, a stream). A `ref16`
+is a place in the sprites' 64 KB block (`ref_link`). The data is 1.98 MB of the cartridge's 2 MB: keeping the
+Pocket's order costs nothing, and then no pointer needs rewriting, only the references' base.
+
+Not done: the data is not written as C arrays. On the PC it is what the runtime loads from the pieces; on a banked
+Z80 a `const` array is read through its bank the same way as a reference. The 267 `TABLE8/16/32` stay reads at an
+offset: the generator writes `NAME[i]` only where the index is proved to be inside the table. Locals and parameters
+that hold a reference are still `uint32_t` (a register's name often holds a number too): batch 14 must not narrow
+them.
+### Batch 8 done (14-12-2026): each variable split by the part that is used
+
+One pass over the written C, the last one (`tools/by_part.py`, `decompile_program.BY_PART`), not the change of
+`variables.py`, the emitter and the generation's two checks that batch 7's session thought it needed: the writer and
+its checks stay as they were, and what checks the pass is the C itself (the compiler's prototypes, the code targets and
+the 66 scenarios). A variable, parameter or result pointer written by parts gets a cut at each byte boundary of the
+write's mask (and at 16 bits, so that each part is a `uint8_t` or a `uint16_t`); a result pointer and every variable
+it reaches share their cuts. A read of one part takes it alone and a read of several joins them. A part nothing reads
+goes, and a function takes only the parts it reads, writes or hands on. Parts above 16 bits stay one (`qwa0`); the two
+bank writes there stay as masks.
+
+Three things keep the C readable where a plain split did not (each measured before it was added):
+
+- **The values of one name, apart.** The writer gives one variable to values of a register that are never read
+  together (an object's routine for `AddObjToGblList` and, further down, a byte). The values written by parts get names
+  of their own first (reaching definitions over the function's lines), so that the addresses stay whole.
+- **A parameter a caller hands an address keeps its signature**, and its parts are taken at the start of the body.
+- **A result pointer that takes a variable holding an address stays whole** (`AddObjToGblList`'s): a split variable
+  goes through it joined before the call and parted after it (`passed32`).
+
+What it leaves: joins where a value really is read whole (the animation script's XWA: its command byte and its frame
+count are two values, its `AniTimer` store reads both), copy-backs of each part, and temporaries where a call's result
+is stored in parts (`split32`).
+
+| | before | batch 8 |
+|---|---|---|
+| partial writes | 1241 | 59 |
+| `u32_values` | 6654 | 6061 |
+| `uint32_t` / `uint16_t` / `uint8_t` in the C | 5870 / 6095 / 5145 | 6615 / 10317 / 9360 |
+| result pointers (`p_x...`) | 284 | 93 |
+| copy-backs | 371 | 622 |
+| casts | 7619 | 11529 |
+| lines | 59891 | 70254 |
+| strict functions (noise_report's own) | 298 of 3306 | 322 of 3306 |
+
+The counts that went up are the price: each part is its own line, and a whole read joins them with casts. The
+`uint32_t` count goes up because a join says its width. 1456 variables split (384 kinds), 267 functions' parameters.
+A routine is called as many times as before in every function: the pass counts it and stops otherwise (the first
+version repeated nine calls, `asJ9_CallCode`'s among them, and neither the compiler nor the structure check says
+so). Checked: structure 3117 functions, 0 problems, every planted fault found; code targets 173 of 173, with two
+counts moved (an address written by parts is read as no use). Not run alone (4 of 66 when it was cut); in the merge
+with batches 12-14 it makes 3 of the 66 differ (`attract`, `boss_2-2`, `objects_3-1`: the player's speed, `PlayerSpeedX`
+and `PlayerSpeedY`, from frames 5642, 5172 and 6296), so `BY_PART` is off until that is fixed, and the two counts are
+back at 1766 and 487.
+### Batch 14: the widths (14-12-2026)
+
+`tools/widths.py`, the writer's last pass (after `object_pointers.py`; `ram.c` and `ram_image.c` are left as they are).
+A parameter, a result, what a result pointer points at or a local declared `uint32_t` or `uint16_t` takes the width of
+min(V, D): V the bits of the values put in it (forward, through calls), D the low bits its reads take (backward). The
+variables a caller passes to a result pointer are one storage with it. An emitter's `ignored` takes the width of what
+writes it, one for each width. A routine something names without calling it, or that no call reaches, keeps its
+signature. Where an operation that was in 32 bits is now in 16 (the Z80's `int`) and the bits read can differ, an
+operand is cast back; an unsigned cast to the width its operand now has is dropped. A `bool` reads every bit of what is
+put in it: without that rule, 3 of the first 4 scenarios to end differed.
+
+| | before | batch 14 |
+|---|---|---|
+| `uint32_t` in the C | 5870 | 5415 |
+| `uint16_t` | 6095 | 5822 |
+| `uint8_t` | 5145 | 5441 |
+| values held in 32 bits (`u32_values`) | 6654 | 5632 |
+| result pointers `uint32_t *p_` | 284 | 274 |
+| casts (the meter's) | 7619 | 7441 |
+| functions whose prototype changes | | 84 |
+
+What stays in 32 bits, about 4 in 5 because it is an address or goes with one (the ROM's, the routines', the objects'
+as numbers: batches 12 and 13, and the fields `State`, `AniScript`, `LvlData`, `BodyBox`, `AtkBox`); about 1 in 12
+is written by parts or holds two values (batch 8); the rest are longs of the game (the score, the clear times, the path
+speeds) and the registers the animation interpreter hands around. The struct fields are not narrowed: they are the
+records' layout in the Pocket's RAM. Running the pass again after batches 8, 12 and 13 narrows what those free.
+
+### Batches 12, 13 and 14 together (15-12-2026)
+
+The three passes after `object_pointers` (`routine_refs`, `rom_refs`, `widths`), batch 8's `by_part` off: 66 of 66
+scenarios (12 and 13 alone, then with 14), code targets 173 of 173, structure 0 problems and every planted fault found
+in the merged generation. Against the C of `1e0e237`: `_ADDRESS` 8120 -> 3431 (the routines as numbers), `data_at` 72
+-> 1 and `IN_PAGE` 14 -> 0 (the ROM's data by `RomRef`), values held in 32 bits 6654 -> 5638, bus accesses 608 -> 490.
+Not done: the ROM's data as `const` arrays (the build lays them out: a port's), the routines' pointers inside the
+cartridge's data (with that layout), batch 8 (above).
 
 ## Appendix: the 47 entries that read what the routine before them left
 

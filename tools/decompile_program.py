@@ -67,9 +67,13 @@ from tlcs900.analysis import Program  # noqa: E402
 from tlcs900.function import Builder  # noqa: E402
 import hardware  # noqa: E402
 import object_pointers  # noqa: E402
+import by_part  # noqa: E402
 import program_files  # noqa: E402
 import ram_variables  # noqa: E402
+import rom_refs  # noqa: E402
+import widths  # noqa: E402
 import routine_names  # noqa: E402
+import routine_refs  # noqa: E402
 import variable_names  # noqa: E402
 
 BUILDER = None
@@ -85,6 +89,9 @@ DATA_NAMES = True
 # routine handed on, a case of a switch on one. The same number to the compiler: only the C's text changes, once
 # everything that reads its words is done
 ROUTINE_NAMES = True
+# and every routine reached by address has a number, its row in table.c's table, which the C keeps and switches on
+# (tools/routine_refs.py, the writer's last pass; it needs ROUTINE_NAMES)
+ROUTINE_NUMBERS = True
 # a function that hands results back through pointers is also written with all its ways back going on to one end, where
 # it writes them back once, and that way is kept where it writes them back before fewer returns, with no more control
 # variables and no gotos (decompile.ways_out_joined and keep_joined_ways, as arcade-decomp's write_c does)
@@ -3245,6 +3252,16 @@ def write_c(program, args, out):
 	print(f"gotos:      {gotos}")
 	# (batch 11: the objects as pointers, over the C as written)
 	print(f"pointers:   {object_pointers.apply(out)}")
+	if ROUTINE_NUMBERS:
+		# (batch 12: the routines reached by address by number, over the C as written)
+		print(f"routines:   {routine_refs.apply(out, ROOT / 'symbols.txt')}")
+	# (batch 13, last: the ROM's data by reference)
+	print(f"references: {rom_refs.apply(out)}")
+	# (batch 8: each variable written by parts split into them, over the C the passes above left)
+	if BY_PART:
+		print(f"by part:    {by_part.apply(out)}")
+	# (batch 14: each value at the width it carries, over the C with its pointers)
+	print(f"widths:     {widths.apply(out, ROOT)}")
 	if PLANT == "raw-read":
 		plant_raw_read(program, out)
 	write_facts(program, out)
@@ -3253,6 +3270,8 @@ def write_c(program, args, out):
 
 # the work RAM's variables that nothing reaches by address, C's own (tools/ram_variables.py)
 RAM_VARIABLES = True
+# Whether a variable written by parts is a variable for each part (by_part.py)
+BY_PART = False
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"

@@ -32,6 +32,7 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+import rom_refs
 
 ROOT = Path(__file__).resolve().parent.parent
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
@@ -77,7 +78,7 @@ def value_of(text):
 
 
 def defines(folder):
-    return {name: int(value, 16) for name, value in DEFINE.findall((folder / "program.h").read_text(encoding="ascii"))}
+    return {name: int(value, 16) for name, value in DEFINE.findall(rom_refs.header_text(folder))}
 
 
 def as_numbers(text, addresses):

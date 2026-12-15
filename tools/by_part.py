@@ -1,0 +1,2000 @@
+#!/usr/bin/env python3
+"""by_part.py - each variable split by the parts that are written apart (the typed C's batch 8).
+
+    Name:        by_part.py
+    Description: a pass over the written C: a variable written by parts ((x & ~0xFF00u) | (b << 8)) becomes a
+                 variable for each part, joined only where a read takes several; parameters and result pointers
+                 split with it, and parts nothing reads go
+    Version:     0.1.0
+    Created:     14-12-2026
+    Modified:    14-12-2026
+    Author:      Sebastian Toyos
+
+The C's variables are still the CPU's 32-bit registers where the halves or bytes of one are two values. The pass
+reads every function of the C written into OUT (the .c files and program.h), and:
+
+- a variable, parameter or result pointer of 8 to 32 unsigned bits with a partial write gets a cut at each byte
+  boundary of the mask; a result pointer and the variable it points at share their cuts (and so does every function
+  they are handed on to);
+- every part is a variable of its own; a read of several parts joins them, a read of one takes it alone;
+- a part nothing reads goes, with its writes and its parameters (a copy of a part into another is no read);
+- a variable whose address goes anywhere else, or a function called by address, stays whole.
+
+The pass works on the text the writer made, the last one over it: it parses each line's expressions, and writes
+again only the ones that name a part or a function whose parameters changed.
+
+Before the cuts, the values of one name that are never read together get names of their own where some are
+written by parts and others not (a new object's address and, further down, a byte into the same register). A
+parameter by value that a caller hands an address keeps its signature, its parts taken at the start; a result
+pointer that takes a variable holding an address stays whole too, and a split variable goes through it joined
+before the call and parted after it.
+
+A routine is called as many times as before in every function: a value with a call that the parts would repeat or
+lose is worked out once, into a variable, and the pass stops if a function's calls changed.
+
+    py -I tools/by_part.py OUT            rewrites OUT in place and prints what it did
+"""
+
+import collections
+import pathlib
+import re
+import sys
+
+UNSIGNED = {"uint8_t": 8, "uint16_t": 16, "uint32_t": 32}
+PURE = {"obj_addr", "obj_ref", "obj_from_ref", "ref_read8", "ref_read16", "ref_read32", "ref_step", "ref_link",
+        "ref_at", "routine_of", "routine_stored", "if", "while", "for", "switch", "return", "sizeof"}
+SIGNED = {"int8_t": 8, "int16_t": 16, "int32_t": 32, "int": 32}
+TYPE_WORDS = set(UNSIGNED) | set(SIGNED) | {"bool", "void", "char", "float", "double", "ObjRef", "RomRef", "size_t", "unsigned",
+                                             "signed", "long", "short", "struct", "const", "union", "enum",
+                                             "uintptr_t", "intptr_t", "uint64_t", "int64_t"}
+TOKEN = re.compile(r"""\s*(?:
+      (?P<comment>//.*$|/\*.*?\*/)
+    | (?P<num>(?:0[xX][0-9A-Fa-f]+|\d+(?:\.\d+)?)[uUlLfF]*)
+    | (?P<id>[A-Za-z_]\w*)
+    | (?P<str>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')
+    | (?P<op><<=|>>=|\.\.\.|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\+=|-=|\*=|/=|%=|&=|\^=|\|=|[-+*/%<>=!~&|^?:;,.(){}\[\]])
+    )""", re.VERBOSE)
+BINARY = [("||",), ("&&",), ("|",), ("^",), ("&",), ("==", "!="), ("<", ">", "<=", ">="), ("<<", ">>"),
+          ("+", "-"), ("*", "/", "%")]
+ASSIGN = {"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="}
+
+
+class ParseError(Exception):
+    pass
+
+
+class Node:
+    __slots__ = ("kind", "op", "kids", "start", "end", "src")
+
+    def __init__(self, kind, op, kids, start, end, src):
+        self.kind, self.op, self.kids, self.start, self.end, self.src = kind, op, kids, start, end, src
+
+    def text(self):
+        return self.src[self.start:self.end]
+
+    def bare(self):
+        node = self
+        while node.kind == "paren":
+            node = node.kids[0]
+        return node
+
+    def walk(self):
+        stack = [self]
+        while stack:
+            node = stack.pop()
+            yield node
+            stack.extend(node.kids)
+
+
+def synth(kind, op, kids, text):
+    return Node(kind, op, kids, 0, len(text), text)
+
+
+def tokenize(line):
+    tokens, position = [], 0
+    length = len(line.rstrip())
+    while position < length:
+        found = TOKEN.match(line, position)
+        if not found:
+            raise ParseError(f"no token at {line[position:]!r}")
+        kind = found.lastgroup
+        if kind != "comment":
+            tokens.append((kind, found.group(kind), found.start(kind), found.end(kind)))
+        position = found.end()
+    return tokens
+
+
+class Parser:
+    def __init__(self, src, tokens):
+        self.src, self.tokens, self.at = src, tokens, 0
+
+    def peek(self, ahead=0):
+        return self.tokens[self.at + ahead][1] if self.at + ahead < len(self.tokens) else None
+
+    def next(self):
+        token = self.tokens[self.at]
+        self.at += 1
+        return token
+
+    def expect(self, text):
+        if self.peek() != text:
+            raise ParseError(f"wanted {text!r}, found {self.peek()!r} in {self.src!r}")
+        return self.next()
+
+    def done(self):
+        return self.at >= len(self.tokens)
+
+    def node(self, kind, op, kids, start):
+        return Node(kind, op, kids, start, self.tokens[self.at - 1][3], self.src)
+
+    def here(self):
+        return self.tokens[self.at][2]
+
+    def expression(self):
+        start = self.here()
+        left = self.ternary()
+        if self.peek() in ASSIGN:
+            op = self.next()[1]
+            right = self.expression()
+            return self.node("assign", op, [left, right], start)
+        return left
+
+    def ternary(self):
+        start = self.here()
+        condition = self.binary(0)
+        if self.peek() == "?":
+            self.next()
+            yes = self.expression()
+            self.expect(":")
+            no = self.ternary()
+            return self.node("ternary", "?", [condition, yes, no], start)
+        return condition
+
+    def binary(self, level):
+        if level == len(BINARY):
+            return self.unary()
+        start = self.here()
+        left = self.binary(level + 1)
+        while self.peek() in BINARY[level]:
+            op = self.next()[1]
+            right = self.binary(level + 1)
+            left = self.node("binary", op, [left, right], start)
+        return left
+
+    def type_at(self, ahead):
+        """The index after a type's name starting 'ahead' tokens from here if it ends at ')', or None."""
+        word = self.peek(ahead)
+        if word not in TYPE_WORDS:
+            return None
+        while self.peek(ahead) in TYPE_WORDS or self.peek(ahead) == "*" \
+                or self.peek(ahead - 1) in ("struct", "union", "enum"):
+            ahead += 1
+        return ahead if self.peek(ahead) == ")" else None
+
+    def unary(self):
+        start = self.here()
+        word = self.peek()
+        if word == "(" and self.type_at(1) is not None:
+            end = self.type_at(1)
+            self.next()
+            kind = self.src[self.here():self.tokens[self.at + end - 2][3]]
+            self.at += end - 1
+            self.expect(")")
+            operand = self.unary()
+            return self.node("cast", kind, [operand], start)
+        if word in ("!", "~", "-", "+", "*", "&", "++", "--"):
+            self.next()
+            operand = self.unary()
+            return self.node("unary", word, [operand], start)
+        if word == "sizeof":
+            self.next()
+            depth = 0
+            while True:
+                token = self.next()[1]
+                depth += token == "("
+                depth -= token == ")"
+                if depth == 0:
+                    return self.node("num", "sizeof", [], start)
+        return self.postfix()
+
+    def postfix(self):
+        start = self.here()
+        kind, word = self.next()[:2]
+        if kind == "num":
+            node = self.node("num", word, [], start)
+        elif kind == "str":
+            node = self.node("str", word, [], start)
+        elif kind == "id":
+            node = self.node("id", word, [], start)
+        elif word == "(":
+            inner = self.expression()
+            self.expect(")")
+            node = self.node("paren", "()", [inner], start)
+        elif word == "{":
+            items = []
+            while self.peek() != "}":
+                items.append(self.expression())
+                if self.peek() == ",":
+                    self.next()
+            self.next()
+            node = self.node("list", "{}", items, start)
+        else:
+            raise ParseError(f"unexpected {word!r} in {self.src!r}")
+        while True:
+            word = self.peek()
+            if word == "(":
+                self.next()
+                arguments = []
+                while self.peek() != ")":
+                    arguments.append(self.expression() if self.peek() not in TYPE_WORDS else self.type_argument())
+                    if self.peek() == ",":
+                        self.next()
+                self.next()
+                node = self.node("call", "()", [node] + arguments, start)
+            elif word == "[":
+                self.next()
+                index = self.expression()
+                self.expect("]")
+                node = self.node("index", "[]", [node, index], start)
+            elif word in (".", "->"):
+                self.next()
+                name = self.next()[1]
+                node = self.node("member", word + name, [node], start)
+            elif word in ("++", "--"):
+                self.next()
+                node = self.node("postfix", word, [node], start)
+            else:
+                return node
+
+    def type_argument(self):
+        start = self.here()
+        while self.peek() not in (",", ")"):
+            self.next()
+        return self.node("num", "type", [], start)
+
+
+# ---- the program ----
+
+def number(word):
+    word = word.rstrip("uUlL")
+    return int(word, 16) if word[:2].lower() == "0x" else int(word, 10)
+
+
+def const_value(node):
+    node = node.bare()
+    if node.kind == "num":
+        if node.op in ("sizeof", "type") or "." in node.op:
+            return None
+        return number(node.op)
+    if node.kind == "unary" and node.op == "~":
+        value = const_value(node.kids[0])
+        return None if value is None else ~value & 0xFFFFFFFF
+    return None
+
+
+class Function:
+    def __init__(self, name, file, start, end, prefix, params):
+        self.name, self.file, self.start, self.end = name, file, start, end
+        self.prefix = prefix            # "static bool " ...
+        self.params = params            # [(type text, pointer depth, name)]
+        self.lines = []                 # parsed body lines
+        self.types = {}                 # local and parameter name -> (type text, pointer depth)
+        self.pointers = set()           # the names of the pointer parameters of integers
+        self.identifiers = set()
+
+
+class Line:
+    __slots__ = ("raw", "kind", "indent", "exprs", "data", "tail")
+
+    def __init__(self, raw, kind, indent, exprs=(), data=None, tail=""):
+        self.raw, self.kind, self.indent, self.exprs, self.data, self.tail = raw, kind, indent, list(exprs), data, tail
+
+
+HEADER = re.compile(r"^((?:static |const )*(?:(?:struct|union|enum) )?\w+(?: \*+| )\*?)(\w+)\((.*)\)$")
+DECLARATION = re.compile(r"^(?:static |const )*(?:(?:struct|union|enum) \w+|unsigned \w+|\w+)(?= +\**[A-Za-z_])")
+NOT_TYPES = {"return", "else", "goto", "case", "if", "while", "for", "switch", "do", "sizeof"}
+
+
+def split_top(text, sep=","):
+    parts, depth, last = [], 0, 0
+    for index, char in enumerate(text):
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif char == sep and depth == 0:
+            parts.append(text[last:index])
+            last = index + 1
+    parts.append(text[last:])
+    return parts
+
+
+def parse_params(text):
+    if text.strip() in ("", "void"):
+        return []
+    found = []
+    for part in split_top(text):
+        match = re.match(r"^\s*(.*?)\s*(\**)\s*(\w+)\s*((?:\[[^\]]*\])*)\s*$", part)
+        if not match:
+            return None
+        found.append((match.group(1), len(match.group(2)) + bool(match.group(4)), match.group(3)))
+    return found
+
+
+def parse_line(raw):
+    indent = raw[:len(raw) - len(raw.lstrip())]
+    tokens = tokenize(raw)
+    if not tokens:
+        return Line(raw, "other", indent)
+    words = [token[1] for token in tokens]
+    parser = Parser(raw, tokens)
+    tail = raw[tokens[-1][3]:]
+    first = words[0]
+    if first in ("{", "}", "break", "continue", "goto", "case", "default") and not (first == "}" and "while" in words):
+        return Line(raw, "other", indent)
+    if words[-1] == ":" and len(words) == 2:
+        return Line(raw, "other", indent)
+    if first in ("if", "while", "switch") or words[:2] == ["else", "if"]:
+        lead = 2 if first == "else" else 1
+        parser.at = lead
+        parser.expect("(")
+        condition = parser.expression()
+        parser.expect(")")
+        if not parser.done() and words[parser.at:] != [";"]:
+            raise ParseError(f"more after the condition: {raw!r}")
+        return Line(raw, "head", indent, [condition], tail=tail)
+    if words[:2] == ["}", "while"]:
+        parser.at = 2
+        parser.expect("(")
+        condition = parser.expression()
+        return Line(raw, "head", indent, [condition], tail=tail)
+    if first in ("else", "do"):
+        if len(words) > 1:
+            raise ParseError(f"a statement after {first}: {raw!r}")
+        return Line(raw, "other", indent)
+    if first == "for":
+        parser.at = 1
+        parser.expect("(")
+        exprs = []
+        while parser.peek() != ")":
+            if parser.peek() == ";":
+                parser.next()
+                continue
+            if parser.peek() in TYPE_WORDS:
+                raise ParseError(f"a declaration in a for: {raw!r}")
+            exprs.append(parser.expression())
+            while parser.peek() == ",":
+                parser.next()
+                exprs.append(parser.expression())
+        parser.next()
+        if not parser.done():
+            raise ParseError(f"more after the for: {raw!r}")
+        return Line(raw, "for", indent, exprs, tail=tail)
+    if words[-1] != ";":
+        raise ParseError(f"no semicolon: {raw!r}")
+    if first == "return":
+        if len(words) == 2:
+            return Line(raw, "other", indent)
+        parser.at = 1
+        value = parser.expression()
+        parser.expect(";")
+        return Line(raw, "return", indent, [value], tail=tail)
+    match = DECLARATION.match(raw.lstrip())
+    if match and match.group(0).split()[-1] not in NOT_TYPES:
+        kind = match.group(0)
+        while parser.here() < len(indent) + len(kind):
+            parser.next()
+        declarators = []
+        while True:
+            depth = 0
+            while parser.peek() == "*":
+                parser.next()
+                depth += 1
+            name = parser.next()[1]
+            dims = ""
+            while parser.peek() == "[":
+                begin = parser.here()
+                while parser.next()[1] != "]":
+                    pass
+                dims += raw[begin:parser.tokens[parser.at - 1][3]]
+            value = None
+            if parser.peek() == "=":
+                parser.next()
+                value = parser.expression()
+            declarators.append((depth, name, dims, value))
+            if parser.peek() == ",":
+                parser.next()
+                continue
+            parser.expect(";")
+            break
+        return Line(raw, "declare", indent, [d[3] for d in declarators if d[3] is not None], (kind, declarators), tail)
+    value = parser.expression()
+    parser.expect(";")
+    if not parser.done():
+        raise ParseError(f"more than one statement: {raw!r}")
+    return Line(raw, "statement", indent, [value], tail=tail)
+
+
+class Program:
+    def __init__(self, out):
+        self.out = out
+        self.header = (out / "program.h").read_text(encoding="utf-8").split("\n")
+        self.files = {path: path.read_text(encoding="utf-8").split("\n") for path in sorted(out.glob("*.c"))}
+        self.functions = {}
+        self.global_types = {}        # name -> (type text, pointer depth)
+        self.fields = {}              # field name -> (widest unsigned bits, or 33 where one is signed or not an integer)
+        self.returns = {}             # function name -> return type text
+        self.macro_structs = {}       # OBJECT, ANICMD... -> the structure its pointer is of
+        self.struct_fields = {}       # (structure, field) -> widest bits
+        self.constants = {}           # a #define of one number -> it
+        self.scan_header()
+        for path, lines in self.files.items():
+            self.scan_file(path, lines)
+
+    def field(self, struct, name, kind, depth):
+        bits = UNSIGNED.get(kind, 33) if not depth else 33
+        self.fields[name] = max(self.fields.get(name, 0), bits)
+        self.struct_fields[struct, name] = max(self.struct_fields.get((struct, name), 0), bits)
+
+    def scan_header(self):
+        member = re.compile(r"^\s+(?:const |volatile )*((?:struct |union |enum )?\w+)\s+(\**)\s*(\w+)\s*((?:\[[^\]]*\])*)\s*;")
+        depth = 0
+        struct = None
+        for line in self.header:
+            code = line.split("//")[0]
+            if not depth:
+                found = re.match(r"^struct (\w+)", code)
+                struct = found.group(1) if found else struct
+                found = re.match(r"#define (\w+)\(\w+\) \(\((?:const )?struct (\w+) \*\)", code)
+                if found:
+                    self.macro_structs[found.group(1)] = found.group(2)
+                found = re.match(r"#define (\w+) (0x[0-9A-Fa-f]+|\d+)u?\s*$", code)
+                if found:
+                    self.constants[found.group(1)] = number(found.group(2))
+            if depth:
+                found = member.match(code)
+                if found:
+                    self.field(struct, found.group(3), found.group(1), len(found.group(2)))
+                else:
+                    other = re.match(r"^\s+(?:const )*(\w+)\s+([\w\s,\[\]]+);", code)
+                    if other:
+                        for name in other.group(2).split(","):
+                            self.field(struct, name.strip().split("[")[0], other.group(1), 0)
+            elif re.match(r"^extern ", code):
+                found = re.match(r"^extern (?:const )*((?:struct )?\w+)\s+(\**)\s*(\w+)", code)
+                if found:
+                    self.global_types[found.group(3)] = (found.group(1), len(found.group(2)))
+            elif code.startswith("#define"):
+                found = re.match(r"#define (\w+) (?:\(\*?\()?\s*(?:\*\(\w+ \*\))?RAM(8|16|32)\(", code)
+                if found:
+                    self.global_types[found.group(1)] = (f"uint{found.group(2)}_t", 0)
+            else:
+                found = HEADER.match(code.rstrip().rstrip(";"))
+                if found:
+                    self.returns[found.group(2)] = found.group(1).replace("static ", "").strip()
+            depth += code.count("{") - code.count("}")
+
+    def scan_file(self, path, lines):
+        index = 0
+        while index < len(lines):
+            found = HEADER.match(lines[index]) if index + 1 < len(lines) and lines[index + 1] == "{" else None
+            if not found:
+                if index + 1 < len(lines) and lines[index + 1] == "{" and lines[index].endswith(")"):
+                    raise SystemExit(f"by_part: {path.name}:{index + 1}: a function not understood: {lines[index]!r}")
+                top = re.match(r"^(?:static )?(?:const )?((?:struct )?\w+)\s+(\**)\s*(\w+)\s*(?:\[[^\]]*\])*\s*(?:=|;|,)",
+                               lines[index])
+                if top and top.group(1) not in NOT_TYPES:
+                    self.global_types[top.group(3)] = (top.group(1), len(top.group(2)))
+                index += 1
+                continue
+            params = parse_params(found.group(3))
+            if params is None:
+                raise SystemExit(f"by_part: {path.name}: parameters of {found.group(2)}: {found.group(3)!r}")
+            end = index + 2
+            while lines[end] != "}":
+                end += 1
+            function = Function(found.group(2), path, index, end, found.group(1), params)
+            for kind, depth, name in params:
+                function.types[name] = (kind, depth)
+                function.identifiers.add(name)
+                if depth == 1 and kind in UNSIGNED:
+                    function.pointers.add(name)
+            for number_, raw in enumerate(lines[index + 2:end]):
+                try:
+                    line = parse_line(raw)
+                except (ParseError, IndexError) as error:
+                    raise SystemExit(f"by_part: {path.name}:{index + 3 + number_}: {error}: {raw!r}")
+                if line.kind == "declare":
+                    kind, declarators = line.data
+                    for depth, name, dims, _ in declarators:
+                        kind_ = (kind, depth + bool(dims))
+                        if function.types.get(name, kind_) != kind_:
+                            function.types[name] = ("mixed", 0)    # (two variables of one name: stays whole)
+                        else:
+                            function.types[name] = kind_
+                        function.identifiers.add(name)
+                for expr in line.exprs:
+                    for node in expr.walk():
+                        if node.kind == "id":
+                            function.identifiers.add(node.op)
+                function.lines.append(line)
+            self.functions[function.name] = function
+            self.returns[function.name] = found.group(1).replace("static ", "").strip()
+            index = end + 1
+
+
+# ---- the values of one name apart ----
+#
+# The writer gives the values of a register that are never read together one variable where their widths match. An
+# address handed to a new object and, further down, a byte written into the same register are two variables: split
+# first, so that only the one written by parts is split.
+
+def statements(lines):
+    """The function's lines as a tree: ("line", index), ("if", index, then, else), ("loop", index, body),
+    ("switch", index, body), ("do", index of its while, body), ("block", [them])."""
+    code = [index for index, line in enumerate(lines) if line.raw.strip() and not line.raw.lstrip().startswith(("//", "/*"))]
+
+    def one(at):
+        index = code[at]
+        word = lines[index].raw.strip()
+        if word == "{":
+            found, at = [], at + 1
+            while lines[code[at]].raw.strip() not in ("}", "};"):
+                node, at = one(at)
+                found.append(node)
+            return ("block", found), at + 1
+        if word.startswith(("if (", "else if (")):
+            then, at = one(at + 1)
+            other = None
+            if at < len(code):
+                following = lines[code[at]].raw.strip()
+                if following == "else":
+                    other, at = one(at + 1)
+                elif following.startswith("else if ("):
+                    other, at = one(at)
+            return ("if", index, then, other), at
+        if word.startswith(("while (", "for (", "switch (")):
+            body, at = one(at + 1)
+            return ("switch" if word.startswith("switch") else "loop", index, body), at
+        if word == "do":
+            found, at = [], at + 2
+            while not lines[code[at]].raw.strip().startswith("} while"):
+                node, at = one(at)
+                found.append(node)
+            return ("do", code[at], ("block", found)), at + 1
+        if word.startswith("goto") or re.match(r"^[A-Za-z_]\w*:(?: ;)?$", word) and word != "default:":
+            raise ParseError(f"a flow the webs do not follow: {word!r}")
+        return ("line", index), at + 1
+
+    found, at = [], 0
+    while at < len(code):
+        node, at = one(at)
+        found.append(node)
+    return ("block", found)
+
+
+def successors(lines):
+    """({line: the lines that run next}, the first line); -1 is the function's end."""
+    following = {}
+
+    def build(node, after, out, again):
+        kind = node[0]
+        if kind == "block":
+            for each in reversed(node[1]):
+                after = build(each, after, out, again)
+            return after
+        index = node[1]
+        word = lines[index].raw.strip()
+        if kind == "do":
+            body = build(node[2], index, after, index)
+            following[index] = [body, after]
+            return body
+        if kind == "line":
+            following[index] = [-1] if word.startswith("return") else [out] if word == "break;" \
+                else [again] if word == "continue;" else [after]
+        elif kind == "if":
+            following[index] = [build(node[2], after, out, again), build(node[3], after, out, again) if node[3] else after]
+        elif kind == "loop":
+            body = build(node[2], index, after, index)
+            following[index] = [body] if word.startswith("for (;;)") else [body, after]
+        else:
+            body = node[2]
+            build(body, after, after, again)
+            entries = [each[1] for each in body[1] if each[0] == "line"
+                       and lines[each[1]].raw.strip().startswith(("case ", "default:"))]
+            if not any(lines[each].raw.strip().startswith("default:") for each in entries):
+                entries.append(after)
+            following[index] = entries
+        return index
+
+    first = build(statements(lines), -1, -1, -1)
+    return following, first
+
+
+def events(line, names):
+    """What a line does to the variables of 'names', in order: (reads [(name, node)], handed [(name, node)],
+    writes [(name, node or None, keeps)])."""
+    reads, handed, writes = [], [], []
+    top = line.exprs[0] if line.kind == "statement" else None
+    target = None
+    if top is not None and top.kind == "assign" and top.kids[0].bare().kind == "id":
+        target = top.kids[0].bare()
+    for expr in line.exprs:
+        stack = [expr]
+        while stack:
+            node = stack.pop()
+            if node is target and top.op == "=":
+                continue
+            if node.kind == "unary" and node.op == "&" and node.kids[0].bare().kind == "id":
+                inner = node.kids[0].bare()
+                if inner.op in names:
+                    handed.append((inner.op, inner))
+                continue
+            if node.kind == "id" and node.op in names:
+                reads.append((node.op, node))
+            stack.extend(node.kids)
+    if target is not None and target.op in names:
+        writes.append((target.op, target))
+    return reads, handed, writes
+
+
+def split_values(function):
+    """Gives each set of values of a name that are never read together its own name, where some are written by
+    parts and others not. Returns the count of names made."""
+    partial = set()
+    for line in function.lines:
+        if line.kind == "statement" and line.exprs[0].kind == "assign":
+            top = line.exprs[0]
+            name = variable_of(function, top.kids[0])
+            if name is not None and top.op == "=" and width_of(function, name) and partial_masks(function, name, top.kids[1]):
+                partial.add(name)
+    parameters = {name for _, _, name in function.params}
+    names = {name for name in partial - parameters - function.pointers if not name.startswith("ignored")}
+    if not names:
+        return 0
+    following, first = successors(function.lines)
+    done = {}
+    for index, line in enumerate(function.lines):
+        if line.kind == "declare":
+            done[index] = ([], [], [(name, None) for _, name, _, _ in line.data[1] if name in names])
+        else:
+            done[index] = events(line, names)
+    webs = Union()
+    before = {first: {}}
+    pending = [first]
+    while pending:
+        index = pending.pop()
+        if index < 0:
+            continue
+        state = dict(before[index])
+        reads, handed, writes = done.get(index, ([], [], []))
+        for name, _ in reads + handed:
+            for each in state.get(name, ()):
+                webs.join(next(iter(state[name])), each)
+        for name, _ in handed:
+            here = (name, index)
+            for each in state.get(name, ()):
+                webs.join(here, each)
+            webs.find(here)
+            state[name] = frozenset([here])
+        for name, _ in writes:
+            here = (name, index)
+            webs.find(here)
+            if any(read == name for read, _ in reads):
+                for each in state.get(name, ()):
+                    webs.join(here, each)
+            state[name] = frozenset([here])
+        for after in following.get(index, ()):
+            old = before.get(after)
+            merged = state if old is None else {name: old.get(name, frozenset()) | state.get(name, frozenset())
+                                                for name in set(old) | set(state)}
+            if old != merged:
+                before[after] = dict(merged)
+                pending.append(after)
+    # (which webs have a partial write)
+    parted = set()
+    for index, line in enumerate(function.lines):
+        for name, _ in done[index][2]:
+            if index in before and line.kind == "statement" and partial_masks(function, name, line.exprs[0].kids[1] if line.exprs[0].kind == "assign" else line.exprs[0]):
+                parted.add(webs.find((name, index)))
+    of_name = {}
+    for item in list(webs.parent):
+        of_name.setdefault(item[0], set()).add(webs.find(item))
+    renamed, added = {}, {}
+    declared = {name: index for index, line in enumerate(function.lines) if line.kind == "declare"
+                for _, name, _, _ in line.data[1]}
+    for name, roots in of_name.items():
+        if len(roots) < 2 or not roots & parted or not roots - parted or name not in declared:
+            continue
+        kept = webs.find((name, declared[name]))
+        # (the webs written by parts move to names of their own; the others keep it)
+        for root in sorted(roots & parted - {kept}, key=lambda root: root[1]):
+            base = re.sub(r"_\d+$", "", name)
+            number = 2
+            while f"{base}_{number}" in function.identifiers:
+                number += 1
+            renamed[root] = f"{base}_{number}"
+            function.identifiers.add(renamed[root])
+            added.setdefault(name, []).append(renamed[root])
+    if not renamed:
+        return 0
+    changes = {}    # line -> [(start, end, new name)]
+    for index, line in enumerate(function.lines):
+        if index not in before or line.kind == "declare":
+            continue
+        reads, handed, writes = done[index]
+        state = before[index]
+        for name, node in reads + handed:
+            if state.get(name):
+                new = renamed.get(webs.find(next(iter(state[name]))))
+                if new is None and (name, node) in handed:
+                    new = renamed.get(webs.find((name, index)))
+                if new:
+                    changes.setdefault(index, []).append((node.start, node.end, new))
+            elif (name, node) in handed and renamed.get(webs.find((name, index))):
+                changes.setdefault(index, []).append((node.start, node.end, renamed[webs.find((name, index))]))
+        for name, node in writes:
+            new = renamed.get(webs.find((name, index)))
+            if new:
+                changes.setdefault(index, []).append((node.start, node.end, new))
+    for index, found in changes.items():
+        raw = function.lines[index].raw
+        for start, end, new in sorted(set(found), reverse=True):    # (x |= y reads and writes one x)
+            raw = raw[:start] + new + raw[end:]
+        function.lines[index] = parse_line(raw)
+    for name, new in added.items():
+        index = declared[name]
+        line = function.lines[index]
+        kind = function.types[name][0]
+        raw = line.raw.rstrip()
+        assert raw.endswith(";"), raw
+        function.lines[index] = parse_line(raw[:-1] + "".join(f", {each} = 0" for each in new) + ";" + line.tail)
+        for each in new:
+            function.types[each] = function.types[name]
+    return len(renamed)
+
+
+# ---- which variables split, and at which boundaries ----
+
+class Union:
+    def __init__(self):
+        self.parent = {}
+
+    def find(self, item):
+        parent = self.parent.setdefault(item, item)
+        while parent != self.parent[parent]:
+            parent = self.parent[parent]
+        while item != parent:
+            self.parent[item], item = parent, self.parent[item]
+        return parent
+
+    def join(self, a, b):
+        a, b = self.find(a), self.find(b)
+        if a != b:
+            self.parent[b] = a
+
+
+def address(program, node):
+    """True for a constant that is an address: its number stays whole where the C writes it."""
+    node = node.bare()
+    if node.kind == "id":
+        return node.op.endswith("_ADDRESS") or program.constants.get(node.op, 0) > 0xFFFF
+    return node.kind == "num" and (const_value(node) or 0) > 0xFFFF
+
+
+def whole_parameters(program):
+    """(function, parameter) of the parameters by value some caller hands an address: the signature keeps them
+    whole, and the body takes their parts."""
+    found = set()
+    for function in program.functions.values():
+        for line in function.lines:
+            for expr in line.exprs:
+                for node in expr.walk():
+                    if node.kind != "call" or node.kids[0].bare().kind != "id":
+                        continue
+                    target = program.functions.get(node.kids[0].bare().op)
+                    if target is None:
+                        continue
+                    for argument, (kind, depth, name) in zip(node.kids[1:], target.params):
+                        if not depth and address(program, argument):
+                            found.add((target.name, name))
+    return found
+
+
+def barrier_parameters(program):
+    """(function, pointer parameter) that carry no cuts from one caller to another: some caller hands them a
+    variable that holds an address and is written by no part, which stays whole. A split variable goes through one
+    as a whole value, joined before the call and parted after it."""
+    partial, addressed = set(), set()
+    for function in program.functions.values():
+        for line in function.lines:
+            if line.kind == "statement" and line.exprs[0].kind == "assign":
+                top = line.exprs[0]
+                name = variable_of(function, top.kids[0])
+                if name is None or top.op != "=" or not width_of(function, name):
+                    continue
+                if partial_masks(function, name, top.kids[1]):
+                    partial.add((function.name, name))
+                elif address(program, top.kids[1]):
+                    addressed.add((function.name, name))
+    found = set()
+    for function in program.functions.values():
+        for line in function.lines:
+            for expr in line.exprs:
+                for node in expr.walk():
+                    if node.kind != "call" or node.kids[0].bare().kind != "id":
+                        continue
+                    target = program.functions.get(node.kids[0].bare().op)
+                    if target is None:
+                        continue
+                    for argument, (kind, depth, name) in zip(node.kids[1:], target.params):
+                        argument = argument.bare()
+                        if name not in target.pointers or argument.kind != "unary" or argument.op != "&":
+                            continue
+                        inner = argument.kids[0].bare()
+                        if (function.name, inner.op) in addressed - partial and (target.name, name) not in partial:
+                            found.add((target.name, name))
+    return found
+
+
+def only_addressed(function):
+    """The locals whose only use is their address: the variables calls hand results nothing reads."""
+    addressed, read = set(), set()
+    for line in function.lines:
+        for expr in line.exprs:
+            stack = [expr]
+            while stack:
+                node = stack.pop()
+                if node.kind == "unary" and node.op == "&" and node.kids[0].bare().kind == "id":
+                    addressed.add(node.kids[0].bare().op)
+                    continue
+                if node.kind == "id":
+                    read.add(node.op)
+                stack.extend(node.kids)
+    return {name for name in addressed - read if name in function.types and name.startswith("ignored")}
+
+
+def variable_of(function, node):
+    """The name of the variable 'node' is (x, or *p for a pointer parameter), or None."""
+    node = node.bare()
+    if node.kind == "id":
+        return node.op if node.op in function.types and node.op not in function.pointers else None
+    if node.kind == "unary" and node.op == "*":
+        inner = node.kids[0].bare()
+        if inner.kind == "id" and inner.op in function.pointers:
+            return inner.op
+    return None
+
+
+def width_of(function, name):
+    kind, depth = function.types[name]
+    if name in function.pointers:
+        return UNSIGNED.get(kind)
+    return UNSIGNED.get(kind) if depth == 0 else None
+
+
+def partial_masks(function, name, value):
+    """The masks K of each (name & K) in the chain of ors at the top of 'value'."""
+    value = value.bare()
+    while value.kind == "cast" and UNSIGNED.get(value.op, 0) >= (width_of(function, name) or 33):
+        value = value.kids[0].bare()
+    if value.kind != "binary":
+        return []
+    if value.op == "|":
+        return partial_masks(function, name, value.kids[0]) + partial_masks(function, name, value.kids[1])
+    if value.op == "&" and variable_of(function, value.kids[0]) == name:
+        keep = const_value(value.kids[1])
+        return [keep] if keep is not None else []
+    return []
+
+
+def analyse(program):
+    """(the groups of variables that share their parts, {group: its cuts}, the sinks, the groups kept whole)."""
+    barriers = barrier_parameters(program)
+    while True:
+        groups, splits, sinks, pinned = grouped(program, barriers)
+        # (a barrier that splits after all, handed on to a parameter that does, is none)
+        split = {each for each in barriers if groups.find(each) in splits}
+        if not split:
+            return groups, splits, sinks, pinned
+        barriers -= split
+
+
+def grouped(program, barriers):
+    """{slot's group: the cuts (sorted bit positions from 0 to the width)} of the variables that split."""
+    groups, cuts, pinned = Union(), {}, set()
+    sinks = {}
+    for function in program.functions.values():
+        sinks[function.name] = only_addressed(function)
+    for function in program.functions.values():
+        called = set()    # ids of the nodes that are a call's function or an argument taken care of
+
+        def pin(name):
+            pinned.add((function.name, name))
+
+        for line in function.lines:
+            top = line.exprs[0] if line.kind == "statement" else None
+            if line.kind == "declare":
+                for depth, name, dims, value in line.data[1]:
+                    if value is not None and width_of(function, name) and partial_masks(function, name, value):
+                        raise SystemExit(f"by_part: {function.name}: a partial write in a declaration: {line.raw!r}")
+            if top is not None and top.kind == "assign":
+                name = variable_of(function, top.kids[0])
+                if name is not None and top.op == "=" and width_of(function, name):
+                    for keep in partial_masks(function, name, top.kids[1]):
+                        bits = cuts.setdefault((function.name, name), set())
+                        for cut in (8, 16):    # (a part above 16 bits stays one: the bank writes are two)
+                            if (keep >> (cut - 1) & 1) != (keep >> cut & 1) and cut < width_of(function, name):
+                                bits.add(cut)
+            for expr in line.exprs:
+                for node in expr.walk():
+                    if node.kind == "call":
+                        callee = node.kids[0].bare()
+                        target = program.functions.get(callee.op) if callee.kind == "id" else None
+                        called.add(id(callee))
+                        for index, argument in enumerate(node.kids[1:]):
+                            argument = argument.bare()
+                            to = None
+                            if target is not None and index < len(target.params) and target.params[index][2] in target.pointers:
+                                to = (target.name, target.params[index][2])
+                            if argument.kind == "unary" and argument.op == "&":
+                                inner = argument.kids[0].bare()
+                                if inner.kind == "id" and inner.op in function.types:
+                                    called.add(id(inner))
+                                    if to is None:
+                                        pin(inner.op)
+                                    elif inner.op not in sinks[function.name] and to not in barriers:
+                                        groups.join((function.name, inner.op), to)
+                                elif to is not None:
+                                    pinned.add(to)
+                            elif argument.kind == "id" and argument.op in function.pointers and to is not None:
+                                called.add(id(argument))
+                                if to not in barriers:
+                                    groups.join((function.name, argument.op), to)
+                            elif to is not None:
+                                pinned.add(to)
+                    elif node.kind == "unary" and node.op == "*":
+                        inner = node.kids[0].bare()
+                        if inner.kind == "id" and inner.op in function.pointers:
+                            called.add(id(inner))
+                    elif node.kind in ("assign", "unary", "postfix") and node is not top \
+                            and (node.kind == "assign" or node.op in ("++", "--")):
+                        name = variable_of(function, node.kids[0])
+                        if name is not None:
+                            pin(name)
+                    elif node.kind == "index" and node.kids[0].bare().kind == "id":
+                        if node.kids[0].bare().op in function.types:
+                            pin(node.kids[0].bare().op)
+            for expr in line.exprs:
+                for node in expr.walk():
+                    if node.kind == "unary" and node.op == "&" and node.kids[0].bare().kind == "id":
+                        inner = node.kids[0].bare()
+                        if inner.op in function.types and id(inner) not in called:
+                            pin(inner.op)
+                    if node.kind == "id" and node.op in function.pointers and id(node) not in called:
+                        pin(node.op)
+            for expr in line.exprs:
+                # (ROUTINE(Name) is the number of a routine, as Name_ADDRESS is its address: no use of the function)
+                numbered = {id(each.kids[1].bare()) for each in expr.walk() if each.kind == "call"
+                            and each.kids[0].bare().kind == "id" and each.kids[0].bare().op == "ROUTINE"}
+                for node in expr.walk():
+                    # (a function's name used as a value: it is called by address, its parameters stay)
+                    if node.kind == "id" and id(node) not in called and id(node) not in numbered \
+                            and node.op in program.functions and node.op not in function.types:
+                        for kind, depth, name in program.functions[node.op].params:
+                            pinned.add((node.op, name))
+    for lines in program.files.values():
+        for line in lines:
+            if line.startswith("\t") and "(" not in line:
+                for word in re.findall(r"\b[A-Za-z_]\w*\b", line):
+                    if word in program.functions and line.rstrip().endswith(","):
+                        for kind, depth, name in program.functions[word].params:
+                            pinned.add((word, name))
+    pinned_groups = {groups.find(slot) for slot in pinned}
+    merged = {}
+    for slot, bits in cuts.items():
+        if bits:
+            merged.setdefault(groups.find(slot), set()).update(bits)
+    splits = {}
+    for root, bits in merged.items():
+        if root in pinned_groups:
+            continue
+        width = width_of(program.functions[root[0]], root[1])
+        if width == 32:
+            bits.add(16)
+        splits[root] = [0] + sorted(bits) + [width]
+    return groups, splits, sinks, pinned_groups
+
+
+# ---- the new C ----
+
+REGISTER_NAME = re.compile(r"^x(wa|bc|de|hl|ix|iy|iz)(\d?)((?:_\d+)?)$")
+LOW = {"wa": ("a", "w"), "bc": ("c", "b"), "de": ("e", "d"), "hl": ("l", "h"),
+       "ix": ("ixl", "ixh"), "iy": ("iyl", "iyh"), "iz": ("izl", "izh")}
+
+
+def lane_name(name, low, high, width):
+    pointer = name.startswith("p_")
+    base = name[2:] if pointer else name
+    found = REGISTER_NAME.match(base)
+    if found:
+        register, bank, suffix = found.groups()
+        if high - low == 16 and width == 32:
+            stem = register + bank if low == 0 else "q" + register + bank
+        else:
+            stem = ("q" if low >= 16 else "") + LOW[register][low // 8 % 2] + bank
+        stem += suffix
+    elif high - low == 16 and width == 32:
+        stem = base + ("_lo" if low == 0 else "_hi")
+    elif width == 16:
+        stem = base + ("_lo" if low == 0 else "_hi")
+    else:
+        stem = base + f"_b{low // 8}"
+    return ("p_" if pointer else "") + stem
+
+
+def mask_of(bits):
+    return (1 << bits) - 1
+
+
+def round_bits(bits):
+    return 8 if bits <= 8 else 16 if bits <= 16 else 32
+
+
+def unsigned(bits):
+    return f"uint{round_bits(bits)}_t"
+
+
+def wrap(text):
+    """'text' as an operand."""
+    text = text.strip()
+    if re.fullmatch(r"\*?[\w.]+(?:->[\w.]+)*", text):
+        return text
+    if re.fullmatch(r"\w+\((?:[^()]|\([^()]*\))*\)(?:->[\w.]+)?", text):
+        return text
+    if text.startswith("("):
+        depth = 0
+        for index, char in enumerate(text):
+            depth += char == "("
+            depth -= char == ")"
+            if depth == 0:
+                if index == len(text) - 1:
+                    return text
+                break
+    return f"({text})"
+
+
+class Value:
+    """The C of some bits of an expression: its text and the bits it can have set."""
+
+    def __init__(self, text, bits):
+        self.text, self.bits = text, bits
+
+
+class Rewriter:
+    bits_only = False   # (extract: see there)
+
+    def __init__(self, program, groups, splits, sinks, live=None, takes=None, written=None):
+        self.program, self.groups, self.splits, self.sinks = program, groups, splits, sinks
+        self.live = live          # None: every part is live, and the reads are recorded
+        self.takes = takes        # (function, parameter, low): the parts it takes (None: every one)
+        self.written = written or set()    # (function, variable, low): the parts a function writes or hands on
+        self.used = set()         # ... and (function, variable, low): the parts its text reads or writes
+        self.writes = set()
+        self.edges = {}           # part -> the parts it is made of
+        self.roots = set()        # the parts something reads
+        self.sink = None          # the part being written, whose reads are not reads by themselves
+        self.changed = {}         # function -> True if its parameters change
+        self.whole_params = whole_parameters(program)
+        self.names = {}           # (function, variable) -> [(low, high, name)]
+        self.typed = {}           # a part's C -> its type
+        self.keep = set()         # (function, variable, low): the parts whose variable is declared
+        for function in program.functions.values():
+            self.changed[function.name] = any(self.divided(function, name) for _, _, name in function.params)
+
+    # -- parts --
+
+    def cuts(self, function, name):
+        if name not in function.types:
+            return None
+        return self.splits.get(self.groups.find((function.name, name)))
+
+    def divided(self, function, name):
+        """The cuts of a parameter whose signature splits."""
+        return None if (function.name, name) in self.whole_params else self.cuts(function, name)
+
+    def lanes(self, function, name):
+        """[(low, high, name of the part)]"""
+        key = (function.name, name)
+        found = self.names.get(key)
+        if found is None:
+            cuts = self.cuts(function, name)
+            width = cuts[-1]
+            found = []
+            for low, high in zip(cuts, cuts[1:]):
+                part = lane_name(name, low, high, width)
+                bare = part[2:] if name.startswith("p_") else part
+                while part in function.identifiers or bare in function.identifiers or part in self.program.global_types:
+                    part += "_r"
+                    bare += "_r"
+                found.append((low, high, part))
+            self.names[key] = found
+        return found
+
+    def part_key(self, function_name, name, low):
+        return self.groups.find((function_name, name)), low
+
+    def is_live(self, function_name, name, low):
+        return self.live is None or self.part_key(function_name, name, low) in self.live
+
+    def read(self, key):
+        if self.sink is None:
+            self.roots.add(key)
+        else:
+            self.edges.setdefault(self.sink, set()).add(key)
+
+    def takes_part(self, function, name, low):
+        """True if the function takes the part of its parameter 'name'."""
+        if not self.is_live(function.name, name, low):
+            return False
+        return self.takes is None or (function.name, name, low) in self.takes
+
+    def part_text(self, function, name, low, part):
+        self.used.add((function.name, name, low))
+        self.read(self.part_key(function.name, name, low))
+        text = "*" + part if name in function.pointers else part
+        high = next(high for each, high, _ in self.lanes(function, name) if each == low)
+        self.typed[text] = unsigned(high - low)
+        return text
+
+    # -- what an expression is --
+
+    def split_name(self, function, node):
+        name = variable_of(function, node)
+        return name if name is not None and self.cuts(function, name) else None
+
+    def touched(self, function, node):
+        """True if the text of 'node' changes: it reads a part, or calls a function whose parameters change."""
+        for each in node.walk():
+            if each.kind == "id" and each.op in function.types and self.cuts(function, each.op):
+                return True
+            if each.kind == "call" and self.changed.get(each.kids[0].bare().op):
+                return True
+        return False
+
+    def max_bits(self, function, node):
+        """The bits of a value that can be set (33: a signed value, or not known)."""
+        node = node.bare()
+        value = const_value(node)
+        if value is not None:
+            return value.bit_length() if node.kind == "num" else 33
+        if node.kind == "id" and node.op in self.program.constants and node.op not in function.types:
+            return self.program.constants[node.op].bit_length()
+        if node.kind == "id" or node.kind == "unary" and node.op == "*":
+            name = variable_of(function, node)
+            if name is not None:
+                return UNSIGNED.get(function.types[name][0], 33)
+            if node.kind == "id":
+                kind, depth = self.program.global_types.get(node.op, ("?", 0))
+                return UNSIGNED.get(kind, 33) if not depth else 33
+            return 33
+        if node.kind == "cast":
+            bits = UNSIGNED.get(node.op)
+            return 33 if bits is None else min(bits, self.max_bits(function, node.kids[0]))
+        if node.kind == "member":
+            return self.field_bits(node)
+        if node.kind == "call":
+            callee = node.kids[0].bare()
+            if callee.kind == "id":
+                sized = re.fullmatch(r"(?:ngp_read|ref_read|DATA|RAM|ROM)(8|16)", callee.op)
+                if sized:
+                    return int(sized.group(1))
+                return UNSIGNED.get(self.program.returns.get(callee.op), 33)
+            return 33
+        if node.kind == "unary" and node.op == "!":
+            return 1
+        if node.kind == "binary":
+            if node.op in ("==", "!=", "<", ">", "<=", ">=", "&&", "||"):
+                return 1
+            left, right = self.max_bits(function, node.kids[0]), self.max_bits(function, node.kids[1])
+            if node.op == "&":
+                return min(left, right)
+            if node.op in ("|", "^"):
+                return max(left, right)
+            shift = const_value(node.kids[1])
+            if node.op == ">>" and shift is not None and left <= 32:
+                return max(0, left - shift)
+            if node.op == "<<" and shift is not None and left <= 32:
+                return min(32, left + shift)
+            return 33
+        if node.kind == "ternary":
+            return max(self.max_bits(function, node.kids[1]), self.max_bits(function, node.kids[2]))
+        return 33
+
+    def field_bits(self, node):
+        """The widest unsigned bits of a member (33: signed, or not an integer)."""
+        name = node.op.lstrip("->.")
+        base = node.kids[0].bare()
+        while base.kind == "member":
+            base = base.kids[0].bare()
+        struct = None
+        if base.kind == "call" and base.kids[0].bare().kind == "id":
+            struct = self.program.macro_structs.get(base.kids[0].bare().op)
+        elif base.kind == "id" and base.op == "self":
+            struct = "Object"
+        return self.program.struct_fields.get((struct, name)) or self.program.fields.get(name, 33)
+
+    def has_call(self, node):
+        return any(each.kind == "call" and not (each.kids[0].bare().kind == "id"
+                                                and each.kids[0].bare().op.isupper()) for each in node.walk())
+
+    # -- the bits of an expression --
+
+    def extract(self, function, node, offset, width):
+        """A Value of bits offset..offset+width of 'node', or None where they are zero."""
+        node = node.bare()
+        most = self.max_bits(function, node)
+        # (bits a value does not have are no bits: asked by an assignment, a call that reaches no part is not
+        # written there, and the count of calls below says whether it still is made once)
+        if most <= offset and (self.bits_only or not self.has_call(node)):
+            return None
+        value = const_value(node)
+        if value is None and node.kind == "id" and address(self.program, node):
+            text = f"{node.text()} >> {offset}" if offset else node.text()
+            return Value(f"({unsigned(width)})({text})" if offset else f"({unsigned(width)}){text}", width)
+        if value is not None and node.kind == "num" and value > 0xFFFF and width < 32:
+            text = f"({node.text()} >> {offset})" if offset else node.text()
+            return Value(f"({unsigned(width)}){text}", width)
+        if value is not None:
+            found = value >> offset & mask_of(width)
+            if not found:
+                return None
+            if offset == 0 and found == value and node.kind == "num":
+                return Value(node.text(), found.bit_length())
+            return Value(f"0x{found:X}u" if found > 9 else f"{found}u", found.bit_length())
+        name = self.split_name(function, node)
+        if name is not None:
+            return self.join(function, name, offset, width)
+        if node.kind == "binary" and node.op == "<<":
+            shift = const_value(node.kids[1])
+            if shift is not None:
+                if offset + width <= shift:
+                    return None
+                if offset >= shift and self.max_bits(function, node.kids[0]) <= 32 - shift:
+                    return self.extract(function, node.kids[0], offset - shift, width)
+        if not self.touched(function, node):
+            return self.cut(function, node, node.text(), offset, width)
+        if node.kind == "cast":
+            bits = UNSIGNED.get(node.op) or SIGNED.get(node.op)
+            if node.op in UNSIGNED:
+                if offset >= bits:
+                    return None
+                return self.extract(function, node.kids[0], offset, min(width, bits - offset))
+            if bits and offset + width <= bits:
+                return self.extract(function, node.kids[0], offset, width)
+        if node.kind == "binary":
+            left, right = node.kids
+            if node.op == "&":
+                keep = const_value(right)
+                if keep is not None:
+                    keep = keep >> offset & mask_of(width)
+                    if not keep:
+                        return None
+                    found = self.extract(function, left, offset, width)
+                    if found is None or keep & mask_of(found.bits) == mask_of(found.bits):
+                        return found
+                    return Value(f"({wrap(found.text)} & 0x{keep:X}u)", min(found.bits, keep.bit_length()))
+            if node.op in ("|", "^"):
+                a = self.extract(function, left, offset, width)
+                b = self.extract(function, right, offset, width)
+                if a is None or b is None:
+                    return a or b
+                bits = max(a.bits, b.bits)
+                return Value(f"({wrap(a.text)} {node.op} {wrap(b.text)})", bits)
+            shift = const_value(right)
+            if node.op == ">>" and shift is not None and self.max_bits(function, left) <= 32:
+                return self.extract(function, left, offset + shift, width)
+            if node.op == "<<" and shift is not None:
+                if offset >= shift:
+                    return self.extract(function, left, offset - shift, width)
+                if offset + width <= shift:
+                    return None
+                found = self.extract(function, left, 0, offset + width - shift)
+                if found is None:
+                    return None
+                up = shift - offset
+                if found.bits + up <= 16:
+                    return Value(f"(uint16_t)((uint16_t){wrap(found.text)} << {up})", found.bits + up)
+                return Value(f"({unsigned(width)})((uint32_t){wrap(found.text)} << {up})", width)
+            if node.op in ("+", "-", "*") and offset == 0 and width < 32:
+                a = self.extract(function, left, 0, width)
+                b = self.extract(function, right, 0, width)
+                a, b = a or Value("0u", 1), b or Value("0u", 1)
+                lead = "(uint32_t)" if node.op == "*" and width > 8 else ""
+                return Value(f"({unsigned(width)})({lead}{wrap(a.text)} {node.op} {wrap(b.text)})", width)
+        if node.kind == "ternary":
+            condition = self.full(function, node.kids[0])
+            a = self.extract(function, node.kids[1], offset, width) or Value("0u", 1)
+            b = self.extract(function, node.kids[2], offset, width) or Value("0u", 1)
+            return Value(f"({condition} ? {a.text} : {b.text})", max(a.bits, b.bits))
+        return self.cut(function, node, self.full(function, node), offset, width)
+
+    def cut(self, function, node, text, offset, width):
+        """Bits offset..offset+width of a value already written as 'text'."""
+        most = self.max_bits(function, node)
+        if offset:
+            # (a signed value, or one not known, as the 32 bits it becomes: an int of 16 bits is shifted out)
+            found = f"{wrap(text)} >> {offset}" if most <= 32 else f"(uint32_t){wrap(text)} >> {offset}"
+            if most <= offset + width and most <= 32:
+                return Value(f"({found})", max(0, most - offset))
+            return Value(f"({unsigned(width)})({found})", width)
+        if most <= width:
+            return Value(text, most)
+        if width >= 32:
+            return Value(text, 32)
+        return Value(f"({unsigned(width)}){wrap(text)}", width)
+
+    def join(self, function, name, offset, width):
+        """The parts of 'name' that hold bits offset..offset+width, joined."""
+        pieces, bits = [], 0
+        for low, high, part in self.lanes(function, name):
+            if high <= offset or low >= offset + width:
+                continue
+            text = self.part_text(function, name, low, part)
+            have = high - low
+            take_low = max(low, offset)
+            take = min(high, offset + width) - take_low
+            if take_low > low:
+                text, have = f"(uint8_t)({text} >> {take_low - low})", take
+            elif take < have:
+                text, have = f"({unsigned(take)}){text}", take
+            pieces.append((take_low - offset, have, text))
+        if not pieces:
+            return None
+        if len(pieces) == 1:
+            place, have, text = pieces[0]
+            if place:
+                return Value(f"((uint32_t){text} << {place})", place + have)
+            return Value(text, have)
+        total = max(place + have for place, have, _ in pieces)
+        if total <= 16:
+            parts = [f"{text} << {place}" if place else text for place, _, text in reversed(pieces)]
+            return Value(f"(uint16_t)({' | '.join(parts)})", total)
+        # (the low half joined first, in 16 bits)
+        low = [piece for piece in pieces if piece[0] + piece[1] <= 16]
+        high = [piece for piece in pieces if piece[0] + piece[1] > 16]
+        parts = [f"(uint32_t){text} << {place}" for place, _, text in reversed(high)]
+        if len(low) == 1 and not low[0][0]:
+            parts.append(low[0][2])
+        elif low:
+            inner = [f"{text} << {place}" if place else text for place, _, text in reversed(low)]
+            parts.append(f"(uint16_t)({' | '.join(inner)})")
+        return Value(f"({' | '.join(parts)})", total)
+
+    def whole(self, function, name):
+        """A split variable read whole, as the type it was."""
+        kind = function.types[name][0]
+        found = self.join(function, name, 0, UNSIGNED[kind])
+        if found.text.startswith("(uint32_t)((") or kind == "uint32_t" and found.text.startswith("((uint32_t)"):
+            return wrap(found.text)
+        if kind == "uint16_t" and found.text.startswith("(uint16_t)("):
+            return found.text
+        return f"({kind}){wrap(found.text)}"
+
+    def full(self, function, node):
+        """The C of 'node', with the same value and type."""
+        if not self.touched(function, node):
+            return node.text()
+        if node.kind == "paren":
+            return wrap(self.full(function, node.kids[0]))
+        name = self.split_name(function, node)
+        if name is not None:
+            return self.whole(function, name)
+        if node.kind == "cast":
+            bits = UNSIGNED.get(node.op) or SIGNED.get(node.op)
+            inner = node.kids[0]
+            if bits and bits < 32 and self.max_bits(function, inner) <= 33:
+                found = self.extract(function, inner, 0, bits)
+                if found is None:
+                    return f"({node.op})0u"
+                if node.op in UNSIGNED and (found.text.startswith(f"({node.op})")
+                                            or self.typed.get(found.text) == node.op):
+                    return found.text
+                return f"({node.op}){wrap(found.text)}"
+            return f"({node.op}){wrap(self.full(function, inner))}"
+        if node.kind == "binary":
+            left, right = node.kids
+            keep = const_value(right)
+            if node.op == ">>" and keep is not None and self.split_name(function, left):
+                name = self.split_name(function, left)
+                if function.types[name][0] == "uint32_t":
+                    found = self.join(function, name, keep, 32 - keep)
+                    if found is None:
+                        return "0u"
+                    return f"(uint32_t){wrap(found.text)}"
+            if node.op == "&" and keep is not None and self.split_name(function, left):
+                name = self.split_name(function, left)
+                if function.types[name][0] == "uint32_t" and keep.bit_length() <= 16:
+                    found = self.join(function, name, 0, round_bits(keep.bit_length()))
+                    return f"((uint32_t){wrap(found.text)} & {right.text()})"
+        if node.kind == "call":
+            return self.call(function, node)
+        if node.kind == "unary":
+            return node.op + wrap(self.full(function, node.kids[0]))
+        # (the node's own text, with its children's)
+        pieces, last = [], node.start
+        for kid in node.kids:
+            pieces.append(node.src[last:kid.start])
+            pieces.append(self.full(function, kid))
+            last = kid.end
+        pieces.append(node.src[last:node.end])
+        return "".join(pieces)
+
+    def convert(self, function, node, kind):
+        """'node' where it is converted to 'kind': only the bits that stay are read."""
+        bits = UNSIGNED.get(kind) or SIGNED.get(kind)
+        if not bits or bits >= 32 or not self.touched(function, node):
+            return self.full(function, node)
+        found = self.extract(function, node, 0, bits)
+        if found is None:
+            return "0u"
+        return converted(found.text, bits)
+
+    def call(self, function, node):
+        saved, self.bits_only = self.bits_only, False
+        text = self.arguments(function, node)
+        self.bits_only = saved
+        return text
+
+    def arguments(self, function, node):
+        """The call, each argument of a split parameter given by parts."""
+        callee = node.kids[0].bare()
+        target = self.program.functions.get(callee.op) if callee.kind == "id" else None
+        arguments = []
+        if target is None:
+            narrow = {"ngp_write8": "uint8_t", "ngp_write16": "uint16_t"}.get(callee.op)
+            for index, argument in enumerate(node.kids[1:]):
+                if index == 1 and narrow:
+                    arguments.append(unparen(self.convert(function, argument, narrow)))
+                    continue
+                arguments.append(self.full(function, argument))
+            return f"{node.kids[0].text()}({', '.join(arguments)})"
+        for index, (argument, (kind, depth, param)) in enumerate(zip(node.kids[1:], target.params)):
+            cuts = self.divided(target, param)
+            if not cuts and param in target.pointers:
+                bare = argument.bare()
+                name = variable_of(function, bare.kids[0]) if bare.kind == "unary" and bare.op == "&" \
+                    else bare.op if bare.kind == "id" and bare.op in function.pointers else None
+                if name is not None and self.cuts(function, name) and name not in self.sinks[function.name]:
+                    arguments.append("&" + self.through(function, name, (node.start, id(node), index)))
+                    continue
+            if not cuts:
+                arguments.append(self.convert(function, argument, kind) if not depth else self.full(function, argument))
+                continue
+            bare = argument.bare()
+            for low, high, part in self.lanes(target, param):
+                if not self.takes_part(target, param, low):
+                    continue
+                if param in target.pointers:
+                    if bare.kind == "unary":
+                        inner = bare.kids[0].bare()
+                        if inner.op in self.sinks[function.name]:
+                            arguments.append("&" + self.spare(high - low, (node.start, id(node), index, low)))
+                            continue
+                        theirs = self.lanes(function, inner.op)
+                        match = [each for each in theirs if each[0] == low]
+                        arguments.append("&" + match[0][2])
+                        self.used.add((function.name, inner.op, low))
+                        self.writes.add((function.name, inner.op, low))
+                    else:
+                        match = [each for each in self.lanes(function, bare.op) if each[0] == low]
+                        arguments.append(match[0][2])
+                        self.used.add((function.name, bare.op, low))
+                        self.writes.add((function.name, bare.op, low))
+                    continue
+                saved, self.sink = self.sink, None if self.has_call(argument) else self.part_key(target.name, param, low)
+                found = self.extract(function, argument, low, high - low)
+                self.sink = saved
+                arguments.append(found.text if found else "0u")
+        text = f"{callee.op}({', '.join(arguments)})"
+        called = calls_in(node.text())
+        if calls_in(text) != called:
+            raise SystemExit(f"by_part: {function.name}: {node.text()} would call twice or not at all, as {text}: "
+                             "a call in an argument that is split is not held in a variable yet")
+        return text
+
+    def through(self, function, name, key):
+        """A whole variable that takes a split one through a pointer the call keeps whole: filled before the line
+        (self.before) and parted after it (self.after_)."""
+        if self.around is None:
+            raise SystemExit(f"by_part: {function.name}: {name} goes through a pointer in a line that is no statement")
+        if key in self.around:
+            return self.around[key]
+        kind = function.types[name][0]
+        held = f"passed{UNSIGNED[kind]}" + (f"_{len(self.around) + 1}" if self.around else "")
+        self.around[key] = held
+        self.spares[held] = UNSIGNED[kind]
+        pointer = "*" if name in function.pointers else ""
+        if self.held and self.held[0] == name:
+            self.before.append(f"{held} = {self.held[1]};")
+        else:
+            saved, self.sink = self.sink, None
+            self.before.append(f"{held} = {unparen(self.whole(function, name))};")
+            self.sink = saved
+        for low, high, part in self.lanes(function, name):
+            if not self.is_live(function.name, name, low):
+                continue
+            self.after_.append(f"{pointer}{part} = {held} >> {low};" if low else f"{pointer}{part} = {held};")
+            self.used.add((function.name, name, low))
+            self.writes.add((function.name, name, low))
+        return held
+
+    def spare(self, bits, key):
+        """A variable for a part a call hands back and nothing reads: one for each pointer of the call."""
+        name = self.spare_used.get(key)
+        if name is None:
+            count = sum(1 for each in self.spare_used.values() if each.split("_")[0] == f"unread{bits}")
+            name = self.spare_used[key] = f"unread{bits}" + (f"_{count + 1}" if count else "")
+        self.spares[name] = bits
+        return name
+
+    # -- the lines --
+
+    def copied(self, function, name, value):
+        """(pointer parameter, local) where 'name' = 'value' copies one of the pair into the other, or None."""
+        source = variable_of(function, value)
+        if source is None or not self.cuts(function, source):
+            return None
+        for pointer, local in ((source, name), (name, source)):
+            if pointer in function.pointers and local not in function.pointers and pointer == "p_" + local \
+                    and self.cuts(function, pointer) == self.cuts(function, local):
+                return pointer, local
+        return None
+
+    def copy(self, function, pointer, local, low, inward):
+        """True if the copy of a part between a pointer parameter and its local stays."""
+        if not self.takes_part(function, pointer, low):
+            return False
+        # (back where nothing wrote the local, the part is what it was: unless a call wrote it through the pointer)
+        return inward or (function.name, local, low) in self.written or (function.name, pointer, low) in self.written
+
+    def assign(self, function, indent, name, value):
+        """The lines that write the split variable 'name' with 'value'."""
+        lanes = [lane for lane in self.lanes(function, name) if self.is_live(function.name, name, lane[0])]
+        pair = self.copied(function, name, value)
+        if pair:
+            pointer_, local = pair
+            written = []
+            for low, high, part in lanes:
+                inward = name == local
+                if not self.copy(function, pointer_, local, low, inward):
+                    continue
+                theirs = [each for each in self.lanes(function, pointer_ if inward else local) if each[0] == low][0][2]
+                self.sink = self.part_key(function.name, name, low)
+                self.read(self.part_key(function.name, pointer_ if inward else local, low))
+                self.sink = None
+                written.append(f"{indent}{part} = *{theirs};" if inward else f"{indent}*{part} = {theirs};")
+            return written
+        called = self.has_call(value)
+        if not lanes:
+            return [f"{indent}{self.full(function, value)};"] if called else []
+        pointer = "*" if name in function.pointers else ""
+        written = []    # (the part's C, its new C, the keys it read)
+        for low, high, part in lanes:
+            key = self.part_key(function.name, name, low)
+            saved, self.sink = self.sink, None if called else key
+            self.bits_only = True
+            found = self.extract(function, value, low, high - low)
+            self.bits_only = False
+            self.sink = saved
+            text = found.text if found else "0u"
+            text = converted(text, high - low)
+            if text != pointer + part:
+                written.append((pointer + part, text))
+                self.used.add((function.name, name, low))
+                self.writes.add((function.name, name, low))
+        if called and calls_in(" ".join(found for _, found in written)) != calls_in(self.full(function, value)):
+            return self.once(function, indent, pointer, name, value, lanes)
+        if not written:
+            return []
+        clash = any(re.search(r"(?<![\w>.*])" + re.escape(earlier) + r"(?!\w)", text)
+                    for index, (_, text) in enumerate(written) for earlier, _ in written[:index])
+        if len(written) == 1 or not clash and (not self.expensive(value) or all(plain(text) for _, text in written)):
+            return [f"{indent}{target} = {unparen(text)};" for target, text in written]
+        # (worked out once, over the bits of the parts written)
+        targets = [target for target, _ in written]
+        chosen = [lane for lane in lanes if pointer + lane[2] in targets]
+        start = chosen[0][0]
+        span = round_bits(chosen[-1][1] - start)
+        saved, self.sink = self.sink, None
+        found = self.extract(function, value, start, span)
+        self.sink = saved
+        source = converted(found.text, span) if found else "0u"
+        held = f"split{span}"
+        self.spares[held] = span
+        lines = [f"{indent}{held} = {source};"]
+        for low, high, part in chosen:
+            lines.append(f"{indent}{pointer}{part} = {held} >> {low - start};" if low > start
+                         else f"{indent}{pointer}{part} = {held};")
+        return lines
+
+    def once(self, function, indent, pointer, name, value, lanes):
+        """The parts of 'name' written with a value that calls a routine, where each part's own C would call it
+        again or not at all: the call made once, and the parts taken from what it gives."""
+        most = min(32, self.max_bits(function, value))
+        whole = self.full(function, value)
+        fed = [lane for lane in lanes if lane[0] < most]
+        for low, _, _ in lanes:
+            self.used.add((function.name, name, low))
+            self.writes.add((function.name, name, low))
+        lines, held = [], None
+        if not fed:
+            lines.append(f"{indent}{whole};")
+        elif len(fed) == 1 and not fed[0][0]:
+            lines.append(f"{indent}{pointer}{fed[0][2]} = {unparen(converted(whole, fed[0][1]))};")
+        else:
+            span = round_bits(most)
+            held = f"split{span}"
+            self.spares[held] = span
+            lines.append(f"{indent}{held} = {unparen(converted(whole, span))};")
+        for low, _, part in lanes:
+            if low >= most:
+                lines.append(f"{indent}{pointer}{part} = 0u;")
+            elif held:
+                lines.append(f"{indent}{pointer}{part} = {held} >> {low};" if low else f"{indent}{pointer}{part} = {held};")
+        return lines
+
+    def expensive(self, value):
+        """True where a value must be worked out once: it is more than a variable, a field or a number."""
+        node = value.bare()
+        while node.kind == "cast" or node.kind == "paren":
+            node = node.kids[0]
+        if node.kind == "binary":
+            # (a part of another: a shift by whole bytes of a variable or a field)
+            return not (node.op == ">>" and const_value(node.kids[1]) is not None and not self.expensive(node.kids[0]))
+        return any(each.kind == "call" and each.kids[0].bare().kind == "id"
+                   and not each.kids[0].bare().op.isupper() for each in node.walk()) or node.kind == "ternary"
+
+    def line(self, function, line):
+        """The new lines of a line, or [line.raw]."""
+        if line.kind == "declare":
+            return self.declare(function, line)
+        if not any(self.touched(function, expr) for expr in line.exprs):
+            return [line.raw]
+        indent = line.indent
+        if line.kind == "statement":
+            expr = line.exprs[0]
+            if expr.kind == "assign":
+                left, right = expr.kids
+                name = self.split_name(function, left)
+                if name is not None:
+                    value = right
+                    if expr.op != "=":
+                        operator = expr.op[:-1]
+                        text = f"{left.text()} {operator} ({right.text()})"
+                        value = parse_expression(text)
+                    return self.tail(self.assign(function, indent, name, value), line)
+                target = self.full(function, left)
+                if expr.op != "=":
+                    return [f"{indent}{target} {expr.op} {unparen(self.full(function, right))};{line.tail}"]
+                kind = self.kind_of(function, left)
+                return [f"{indent}{target} = {unparen(self.convert(function, right, kind))};{line.tail}"]
+            if expr.kind in ("postfix", "unary") and expr.op in ("++", "--"):
+                name = self.split_name(function, expr.kids[0])
+                if name is not None:
+                    value = parse_expression(f"{expr.kids[0].text()} {expr.op[0]} 1u")
+                    return self.tail(self.assign(function, indent, name, value), line)
+            return [f"{indent}{self.full(function, expr)};{line.tail}"]
+        if line.kind == "return":
+            kind = self.program.returns.get(function.name)
+            return [f"{indent}return {unparen(self.convert(function, line.exprs[0], kind))};{line.tail}"]
+        # (a head: the conditions' own text, in place)
+        pieces, last = [], 0
+        for expr in line.exprs:
+            pieces.append(line.raw[last:expr.start])
+            pieces.append(unparen(self.full(function, expr)))
+            last = expr.end
+        pieces.append(line.raw[last:])
+        return ["".join(pieces)]
+
+    def tail(self, lines, line):
+        if lines and line.tail:
+            lines[-1] += line.tail
+        return lines
+
+    def kind_of(self, function, node):
+        node = node.bare()
+        name = variable_of(function, node)
+        if name is not None:
+            return function.types[name][0]
+        if node.kind == "id":
+            kind, depth = self.program.global_types.get(node.op, (None, 0))
+            return None if depth else kind
+        if node.kind == "member":
+            bits = self.field_bits(node)
+            return f"uint{bits}_t" if bits in (8, 16, 32) else None
+        return None
+
+    def declare(self, function, line):
+        kind, declarators = line.data
+        split = [d for d in declarators if not d[0] and not d[2] and self.cuts(function, d[1])]
+        if not split and not any(self.touched(function, d[3]) for d in declarators if d[3] is not None):
+            return [line.raw]
+        lines, pending = [], []    # pending: (type, declarator's text), written together by type
+
+        def flush():
+            if pending:
+                lines.append(f"{line.indent}{pending[0][0]} {', '.join(text for _, text in pending)};")
+                pending.clear()
+
+        def add(type_, text):
+            if pending and pending[0][0] != type_:
+                flush()
+            pending.append((type_, text))
+
+        for depth, name, dims, value in declarators:
+            if not depth and not dims and self.cuts(function, name):
+                pair = self.copied(function, name, value) if value is not None else None
+                for low, high, part in self.lanes(function, name):
+                    if not self.is_live(function.name, name, low):
+                        continue
+                    if pair:
+                        if self.copy(function, pair[0], pair[1], low, True):
+                            theirs = [each for each in self.lanes(function, pair[0]) if each[0] == low][0][2]
+                            self.sink = self.part_key(function.name, name, low)
+                            self.read(self.part_key(function.name, pair[0], low))
+                            self.sink = None
+                            add(unsigned(high - low), f"{part} = *{theirs}")
+                        continue
+                    if value is not None:
+                        self.used.add((function.name, name, low))
+                        self.writes.add((function.name, name, low))
+                    if value is None:
+                        if (function.name, name, low) not in self.keep:
+                            continue
+                        add(unsigned(high - low), part)
+                        continue
+                    saved, self.sink = self.sink, None if self.has_call(value) else self.part_key(function.name, name, low)
+                    found = self.extract(function, value, low, high - low)
+                    self.sink = saved
+                    add(unsigned(high - low), f"{part} = {unparen(found.text) if found else 0}")
+                continue
+            text = "*" * depth + name + dims
+            if value is not None:
+                text += " = " + unparen(self.convert(function, value, kind) if not depth else self.full(function, value))
+            add(kind, text)
+        flush()
+        if lines and line.tail:
+            lines[-1] += line.tail
+        return lines
+
+    def params_text(self, function):
+        found = []
+        for kind, depth, name in function.params:
+            if not self.divided(function, name):
+                found.append(f"{kind} {'*' * depth}{name}")
+                continue
+            for low, high, part in self.lanes(function, name):
+                if self.takes_part(function, name, low):
+                    found.append(f"{unsigned(high - low)} {'*' * depth}{part}")
+        return ", ".join(found) if found else "void"
+
+    def handed_address(self, function, line, following):
+        """(variable, address) where 'line' puts an address in a split variable that the call of the next line takes
+        through a pointer it keeps whole: the address goes there whole, not through the parts."""
+        if line.kind != "statement" or following is None or following.kind != "statement":
+            return None
+        top = line.exprs[0]
+        if top.kind != "assign" or top.op != "=" or not address(self.program, top.kids[1]):
+            return None
+        name = self.split_name(function, top.kids[0])
+        if name is None:
+            return None
+        for node in following.exprs[0].walk():
+            if node.kind == "call" and node.kids[0].bare().kind == "id":
+                target = self.program.functions.get(node.kids[0].bare().op)
+                if target is None:
+                    continue
+                for argument, (_, _, param) in zip(node.kids[1:], target.params):
+                    argument = argument.bare()
+                    if param in target.pointers and not self.divided(target, param) and argument.kind == "unary" \
+                            and argument.op == "&" and variable_of(function, argument.kids[0]) == name:
+                        return name, top.kids[1].text()
+        return None
+
+    def body(self, function):
+        self.spares, self.spare_used = {}, {}
+        lines = []
+        previous = None
+        self.held = None
+        for position, line in enumerate(function.lines):
+            self.spare_used = {}
+            handed = self.handed_address(function, line, function.lines[position + 1]
+                                         if position + 1 < len(function.lines) else None)
+            if handed:
+                self.held = handed
+                previous = line
+                continue
+            opens = line.kind == "head" and line.raw.lstrip().startswith("if (")
+            self.around = {} if line.kind in ("statement", "return") or opens else None
+            self.before, self.after_ = [], []
+            new = self.line(function, line)
+            if line.kind == "return" and self.after_:
+                value = new[0].strip()[len("return "):].rstrip(";")
+                self.spares["returned"] = self.program.returns[function.name]
+                new = [line.indent + each for each in self.before] + [f"{line.indent}returned = {value};"] \
+                    + [line.indent + each for each in self.after_] + [f"{line.indent}return returned;"]
+            elif opens and self.after_:
+                # (the parts are taken after the condition, before what it opens)
+                condition = new[0].strip()[len("if ("):-1]
+                self.spares["passed"] = 0
+                new = [f"{line.indent}passed = {condition};"]
+                after = [line.indent + each for each in self.after_] + [f"{line.indent}if (passed)"]
+                new = [line.indent + each for each in self.before] + new + after
+            elif self.before or self.after_:
+                new = [line.indent + each for each in self.before] + new + [line.indent + each for each in self.after_]
+            head = previous is not None and (previous.kind in ("head", "for") or previous.raw.strip() in ("else", "do")) \
+                and not previous.raw.rstrip().endswith(";")
+            if head and line.raw.strip() != "{" and len(new) != 1:
+                indent = previous.indent
+                new = [f"{indent}{{"] + new + [f"{indent}}}"]
+            lines.extend(new)
+            previous = line
+            self.held = None
+        before = calls_in("\n".join(line.raw for line in function.lines))
+        after = calls_in("\n".join(lines))
+        if before != after:
+            raise SystemExit(f"by_part: {function.name}: the calls changed: {before - after} gone, "
+                             f"{after - before} more")
+        # (a parameter the signature keeps whole: its parts, taken at the start)
+        taken = []
+        for kind, depth, name in function.params:
+            if (function.name, name) in self.whole_params and self.cuts(function, name):
+                for low, high, part in self.lanes(function, name):
+                    if (function.name, name, low) in self.used and self.is_live(function.name, name, low):
+                        value = f"{name} >> {low}" if low else name
+                        taken.append(f"\t{unsigned(high - low)} {part} = {value};")
+        lines[0:0] = taken
+        if self.spares:
+            at = 0
+            while at < len(lines) and re.match(r"^\t(?:static |const )*(?:struct \w+|\w+) +\**[A-Za-z_][^()]*;", lines[at]) \
+                    and not lines[at].startswith("\treturn"):
+                at += 1
+            declarations = []
+            for bits in sorted(set(self.spares.values()), key=str):
+                names = ", ".join(name for name, each in self.spares.items() if each == bits)
+                kind = bits if isinstance(bits, str) else f"uint{bits}_t" if bits else "bool"
+                declarations.append(f"\t{kind} {names};")
+            lines[at:at] = declarations
+        return lines
+
+
+def unparen(text):
+    """'text' without the parentheses around the whole of it."""
+    while text.startswith("(") and text.endswith(")"):
+        if re.match(r"\((?:u?int\d+_t|bool)\)", text):
+            break
+        depth = 0
+        for index, char in enumerate(text):
+            depth += char == "("
+            depth -= char == ")"
+            if depth == 0:
+                break
+        if index != len(text) - 1:
+            break
+        text = text[1:-1]
+    return text
+
+
+def calls_in(text):
+    """The routines a piece of C calls, each as many times: not the macros, nor the helpers that only work a value
+    out (PURE)."""
+    code = re.sub(r"/\*.*?\*/|//.*|\"(?:\\.|[^\"])*\"", " ", text)
+    return collections.Counter(name for name in re.findall(r"\b([A-Za-z_]\w*)\s*\(", code)
+                               if not name.isupper() and name not in PURE)
+
+
+def plain(text):
+    """True for the C of a number, a variable or a field, shifted or cast at most."""
+    text = re.sub(r"\((?:u?int\d+_t)\)|>> \d+|->|[()]", " ", text).split()
+    return len(text) == 1 and re.fullmatch(r"\*?[\w.]+(?:\[\w+\])?", text[0]) is not None
+
+
+def converted(text, bits):
+    """'text' without a cast that a conversion to 'bits' bits makes anyway."""
+    found = re.match(r"\((uint(?:8|16|32)_t)\)", text)
+    constant = "_ADDRESS" in text or re.search(r"0x[0-9A-F]{5,}u", text)    # (a constant cut: said so)
+    if found and UNSIGNED[found.group(1)] >= bits and not constant:
+        rest = text[found.end():]
+        if re.fullmatch(r"\*?[\w.]+(?:->[\w.]+)*", rest) and not rest.endswith("_ADDRESS") or unparen(rest) != rest:
+            return unparen(rest)
+    return text
+
+
+def parse_expression(text):
+    parser = Parser(text, tokenize(text))
+    node = parser.expression()
+    if not parser.done():
+        raise ParseError(text)
+    return node
+
+
+def rewrite_all(rewriter):
+    rewriter.used, rewriter.writes = set(), set()
+    found = {}
+    for function in rewriter.program.functions.values():
+        found[function.name] = (rewriter.params_text(function), rewriter.body(function))
+    return found
+
+
+def apply(out):
+    """Splits the variables of the C in 'out' by part, and returns a line of counts."""
+    out = pathlib.Path(out)
+    program = Program(out)
+    values = sum(split_values(function) for function in program.functions.values())
+    groups, splits, sinks, pinned = analyse(program)
+    first = Rewriter(program, groups, splits, sinks)
+    first.keep = set()
+    rewrite_all(first)
+    live, pending = set(first.roots), list(first.roots)
+    while pending:
+        for each in first.edges.get(pending.pop(), ()):
+            if each not in live:
+                live.add(each)
+                pending.append(each)
+    takes, written_parts, keep = set(), set(), set()
+    while True:
+        second = Rewriter(program, groups, splits, sinks, live, takes, written_parts)
+        second.names, second.keep = first.names, keep
+        written = rewrite_all(second)
+        found = set()
+        for function in program.functions.values():
+            for _, _, name in function.params:
+                if not second.cuts(function, name):
+                    continue
+                local = name[2:] if name in function.pointers else None
+                for low, _, _ in second.lanes(function, name):
+                    if (function.name, name, low) in second.used \
+                            or local and (function.name, local, low) in second.used:
+                        found.add((function.name, name, low))
+        if found <= takes and second.writes <= written_parts and second.used <= keep:
+            break
+        takes |= found
+        written_parts |= second.writes
+        keep |= second.used
+    changed = 0
+    for path, lines in program.files.items():
+        new, last = [], 0
+        for function in sorted((f for f in program.functions.values() if f.file == path), key=lambda f: f.start):
+            params, body = written[function.name]
+            new.extend(lines[last:function.start])
+            if second.changed[function.name]:
+                new.append(f"{function.prefix}{function.name}({params})")
+                changed += 1
+            else:
+                new.append(lines[function.start])
+            new.append("{")
+            new.extend(body)
+            last = function.end
+        new.extend(lines[last:])
+        text = "\n".join(new)
+        if text != "\n".join(lines):
+            path.write_text(text, encoding="utf-8", newline="\n")
+    header = []
+    for line in program.header:
+        found = HEADER.match(line.rstrip(";")) if line.endswith(");") else None
+        name = found.group(2) if found else None
+        if name in program.functions and second.changed[name]:
+            line = f"{found.group(1)}{name}({written[name][0]});"
+        header.append(line)
+    (out / "program.h").write_text("\n".join(header), encoding="utf-8", newline="\n")
+    slots = sum(1 for function in program.functions.values() for name in function.types
+                if second.cuts(function, name))
+    return (f"{slots} variables split into parts ({len(splits)} kinds of them), {changed} functions' parameters; "
+            f"{sum(1 for root, cuts in splits.items() for low in cuts[:-1] if (root, low) not in live)} parts "
+            f"nothing reads; {values} values given names of their own")
+
+
+if __name__ == "__main__":
+    sys.setrecursionlimit(10000)
+    print(apply(sys.argv[1]))

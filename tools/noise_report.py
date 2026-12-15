@@ -102,13 +102,13 @@ BUS_NUMBER_RE = re.compile(r"\bngp_(?:read|write)(?:8|16|32)\((?:0x[0-9A-F]+|\d+
 BUS_MADE_UP_RE = re.compile(r"\bngp_(?:read|write)(?:8|16|32)\((?:TMP95C061|BOARD_IO|SOUND_RAM|K2GE)_[0-9A-F]{6}(?=[,)])")
 ROM_READ_RE = re.compile(r"\bROM(?:8|16|32)S?\(|\brom_at\(")
 # the program's data read by an address it works out or keeps, through the index of the assets' pieces (its identity)
-DATA_READ_RE = re.compile(r"\bDATA(?:8|16|32)S?\(|\bdata_at\(")
+DATA_READ_RE = re.compile(r"\bDATA(?:8|16|32)S?\(|\bdata_at\(|\bref_at\(")
 WIDE_RE = re.compile(r"\b(?:AS|AT)(?:8|16|32)\(")
 # several fields or variables read at once, as their values shifted together (the core's composed_read), and a part of
 # one read by a shift (its part_read): both write the count with a u, the registers' own shifts without one
 JOINED_RE = re.compile(r"\(\(uint32_t\)[^;]{1,80}? << (?:8|16|24)u\)")
 PART_RE = re.compile(r"\(uint(?:8|16)_t\)\([A-Za-z_][^;=|&+]*? >> (?:8|16|24)u\)")
-PAGE_RE = re.compile(r"\b(?:LINKED|PAGE_ADD|IN_PAGE)\(")
+PAGE_RE = re.compile(r"\b(?:LINKED|PAGE_ADD|IN_PAGE|ref_link|ref_step)\(")
 COPY_BACK_RE = re.compile(r"^\s*\*p_\w+ = ")
 PARTIAL_RE = re.compile(r"& ~0x[0-9A-F]+u\) \|")
 CTX_RE = re.compile(r"\b(?:xiz|sr_rest|f_alt_rest|memory_sp)\b")
@@ -487,7 +487,7 @@ BLOCK_COPIES = {
 	"SRWrite_CfgData": "23B80A", "SSTube_CopyTile": "3C9581 3C95C8", "SaveConfigData": "23BADD 23BAE3",
 	"SaveTop5Time": "23BA2D 23BA45 23BA45", "SetScrlBands": "3E8558", "r10_LinkRecv": "23F177",
 }
-COPY_LINE_RE = re.compile(r"^\s*ngp_write(8|16|32)\([^;]+?, (ngp_read\1\(.+\))\);$")
+COPY_LINE_RE = re.compile(r"^\s*ngp_write(8|16|32)\([^;]+?, ((?:ngp|ref)_read\1\(.+\))\);$")
 # The flash chip's own port: {routine: the addresses it reaches the chip by (a name of the C, or a name plus a
 # number)}. The command writes (AAh at 5555h, 55h at 2AAAh of the chip), the byte or the block being written and its
 # status: the hardware at an address the code works out, as the chip is one of two.
@@ -669,7 +669,7 @@ def address_macros(src_dir):
 	variables = set(re.findall(r"^#define (\w+) RAM(?:8|16|32)S?\(", text, re.M)) \
 		| set(re.findall(r"^#define (\w+) \(\([\w ]+\*\)ram_at\(", text, re.M))
 	ram = set(re.findall(r"^#define (\w+)\(address\) \(\((?:const )?struct \w+ \*\)ram_at\(", text, re.M))
-	rom = set(re.findall(r"^#define (\w+)\(address\) \(\((?:const )?struct \w+ \*\)data_at\(", text, re.M))
+	rom = set(re.findall(r"^#define (\w+)\(address\) \(\((?:const )?struct \w+ \*\)(?:data_at|ref_at)\(", text, re.M))
 	return variables, ram, rom
 
 

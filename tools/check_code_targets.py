@@ -71,7 +71,9 @@ A "number (other)" of the list that the C writes by its label's name now, in the
 (decompile_program.py's DATA_NAMES: C_DIR's names_printed.txt and program.h), is "named now", which is no failure.
 
 A routine's address that the C writes by the routine's name (decompile_program.py's ROUTINE_NAMES: program.h's block,
-tools/routine_names.py) is read as its number: what this finds, and the accepted list, are the same either way.
+tools/routine_names.py) is read as its number: what this finds, and the accepted list, are the same either way. So is a
+routine the C keeps by number (ROUTINE_NUMBERS: ROUTINE(name), a case NAME_ROUTINE; tools/routine_refs.py), and a row of
+table.c with no function is not in the code table.
 
 Usage: py tools/check_code_targets.py C_DIR [--root REPOSITORY] [--accepted FILE] [--found FILE] [--list]
 """
@@ -83,7 +85,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import hardware
+import rom_refs
 import routine_names
+import routine_refs
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE, END = 0x200000, 0x400000
@@ -118,7 +122,8 @@ def field_kind(match):
 DEFINITION = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
 PLACES = re.compile(r"\b(?:ngp_unknown_call|ngp_swi|ngp_invalid_jump|ngp_trace_function)\(.*")
 CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\(")
-NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ngp_read8",
+NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ref_step", "ref_link", "ref_at", "ref_read8", "ref_read16",
+             "ref_read32", "ngp_read8",
              "obj_from_ref", "obj_ref", "obj_addr",
              "ngp_read16", "ngp_read32", "DATA8", "DATA16", "DATA32", "RAM8", "RAM16", "RAM32",
              # the types' records and accesses (types-1): OBJECT(xiz)->Signal is no call
@@ -129,10 +134,12 @@ def functions(folder):
     """{name: its lines, without the braces around them}."""
     found = {}
     header = Path(folder) / "program.h"
-    routines = routine_names.in_header(header.read_text(encoding="utf-8")) if header.exists() else {}
+    declared = header.read_text(encoding="utf-8") if header.exists() else ""
+    routines, numbered = routine_names.in_header(declared), routine_refs.listed(declared)
     # (ram.c and ram_image.c, tools/ram_variables.py's, have no routine of the program)
     for path in sorted(path for path in Path(folder).glob("*.c") if path.name not in ("table.c", "ram.c", "ram_image.c")):
-        lines = routine_names.numbers(path.read_text(encoding="utf-8"), routines).splitlines()
+        lines = routine_names.numbers(routine_refs.restore(path.read_text(encoding="utf-8"), numbered),
+                                      routines).splitlines()
         at = 0
         while at < len(lines):
             match = DEFINITION.match(lines[at])
@@ -148,6 +155,22 @@ def functions(folder):
                 at = end
             at += 1
     return found
+
+
+def offset_cases(lines):
+    """The targets of a function's switches over an offset into a table of jumps (their default stops with the offset
+    plus the table's address): the cases plus that address."""
+    for at, line in enumerate(lines):
+        match = re.fullmatch(r"(\t+)switch \((\w+)\)", line)
+        if not match:
+            continue
+        indent, value = match.groups()
+        inside = lines[at:next(later for later in range(at + 1, len(lines)) if lines[later] == indent + "}")]
+        base = next((found.group(1) for found in (re.fullmatch(
+            rf"\t+ngp_invalid_jump\({value} \+ 0x([0-9A-F]{{6}})u\);", one) for one in inside) if found), None)
+        if base:
+            yield from (int(base, 16) + int(one, 16) for text in inside
+                        for one in re.findall(rf"^{indent}case 0x([0-9A-F]+)u:", text))
 
 
 class Game:
@@ -324,14 +347,15 @@ def main():
     game, code = Game(args.root), functions(args.folder)
     if not code:
         raise SystemExit(f"no functions in {args.folder}")
-    names = names_of((args.folder / "program.h").read_text(encoding="utf-8"))
-    WIDE_FIELDS.update(re.findall(r"^\s+u?int32_t (\w+);", (args.folder / "program.h").read_text(encoding="utf-8"), re.M))
+    names = names_of(rom_refs.header_text(args.folder))
+    WIDE_FIELDS.update(re.findall(r"^\s+(?:u?int32_t|RomRef) (\w+);", (args.folder / "program.h").read_text(encoding="utf-8"), re.M))
     ZERO_FIELDS.update((struct.upper(), field) for struct, field in re.findall(
-        r"^struct (\w+)\r?\n\{\r?\n\tu?int32_t (\w+);", (args.folder / "program.h").read_text(encoding="utf-8"), re.M))
-    table = {int(value, 16) for value in re.findall(r"\{ 0x([0-9A-F]{6})u, \w+ \}",
+        r"^struct (\w+)\r?\n\{\r?\n\t(?:u?int32_t|RomRef) (\w+);", (args.folder / "program.h").read_text(encoding="utf-8"), re.M))
+    table = {int(value, 16) for value in re.findall(r"\{ 0x([0-9A-F]{6})u, (?!NULL\b)\w+ \}",
                                                     (args.folder / "table.c").read_text(encoding="utf-8"))}
     cases = {int(value, 16) for lines in code.values() for line in lines
              for value in re.findall(r"^\t+case 0x([0-9A-F]{6})u:", line)}
+    cases |= {address for lines in code.values() for address in offset_cases(lines)}
     most = None if args.list else 12
 
     # 1. the numbers
@@ -357,7 +381,7 @@ def main():
                     kinds[kind][address].append(f"{name}: {text}"
                                                 + (" (a case of a switch)" if address in cases else ""))
             stored = re.fullmatch(rf"(?:ngp_write32\((.*?), |(?:{'|'.join(OBJECTS)}) = )(.*?)\)?;", text)
-            put = re.fullmatch(r"(x[a-z]+\d*(?:_\d+)?) = (.*(?:ngp_read32|DATA32|TABLE32)\(.*);", text)
+            put = re.fullmatch(r"(x[a-z]+\d*(?:_\d+)?) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32)\(.*);", text)
             if stored and not re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1) or ""):
                 value = stored.group(2)
             elif put and use_of_variable(lines, at, put.group(1)) == "new object":
@@ -365,7 +389,7 @@ def main():
             else:
                 continue
             base = followed(lines, at, value, names) if re.fullmatch(r"\*?\w+", value) else \
-                table_base(value, names) if re.search(r"ngp_read32|DATA32|TABLE32|\w\[", value) else None
+                table_base(value, names) if re.search(r"ngp_read32|ref_read32|DATA32|TABLE32|\w\[", value) else None
             if base is None or base in game.code:
                 continue
             found = game.entries(base)[1]
@@ -530,7 +554,7 @@ def named_values(folder):
     if not path.exists():
         return {}
     addresses = {name: int(value, 16) for name, value in
-                 re.findall(r"^#define (\w+)_ADDRESS (0x[0-9A-F]+)u$", (folder / "program.h").read_text(encoding="utf-8"), re.M)}
+                 re.findall(r"^#define (\w+)_ADDRESS (0x[0-9A-F]+)u$", rom_refs.header_text(folder), re.M)}
     parts = {"whole": lambda target: target, "low": lambda target: target & 0xFFFF,
              "high": lambda target: target >> 16, "page": lambda target: target & 0xFFFF0000}
     found = {}

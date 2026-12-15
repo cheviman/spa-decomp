@@ -1,8 +1,8 @@
 # Name:        code_targets_accepted.txt
 # Description: what check_code_targets.py finds in the C that is right as it is, each with its reason
-# Version:     0.1.1
+# Version:     0.1.2
 # Created:     30-11-2026
-# Modified:    10-12-2026
+# Modified:    14-12-2026
 # Author:      Sebastian Toyos
 #
 # Kept by hand: the form is in check_code_targets.py (THE KIND | WHAT | WHERE | THE REASON). A line is added or
