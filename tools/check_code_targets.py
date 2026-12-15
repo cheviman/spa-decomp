@@ -82,6 +82,7 @@ sys.dont_write_bytecode = True
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import hardware
 import routine_names
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,8 +95,9 @@ NOT_COUNTED = ("given to others", "other")
 OBJECTS = ("PlayerObject",)
 # a store through the types' records (types-1): OBJECT(xiz)->State is the object's routine (its offset 0, as
 # ngp_write32(xiz, N) was); any other 32-bit field of a record is at an offset of it (BOBJ(x)->State is +40h), as
-# ngp_write32(x + n, N) was, and a narrower one holds no address (main fills WIDE_FIELDS from program.h)
-FIELD_STORE = r"([A-Z]+)\((.+)\)->(\w+)"
+# ngp_write32(x + n, N) was, and a narrower one holds no address (main fills WIDE_FIELDS from program.h). An object
+# is a C pointer (object_pointers.py): self->State, object->State, (*p_object)->State, obj_from_ref(link)->State
+FIELD_STORE = r"(?:([A-Z]+)\((.+)\)|\w+|\(\*\w+\)|obj_from_ref\(.+\))->(\w+)"
 WIDE_FIELDS = set()
 # the 32-bit fields at a record's offset 0 (RAMLONG(x)->Value, as ngp_write32(x, N) was), by their record's macro
 # (main fills it from program.h: a struct whose first member is a uint32_t)
@@ -103,11 +105,12 @@ ZERO_FIELDS = set()
 # each function's own variables by name (its parameters and the variables it declares), by its lines' identity: since
 # tools/variable_names.py names them, a variable of the function is not always a register's name, and is never the RAM's
 OWN_VARIABLES = {}
-DECLARED = re.compile(r"^\t(?:const )?(?:u?int(?:8|16|32|64)_t|bool)\b(.*);$")
+DECLARED = re.compile(r"^\t(?:const )?(?:u?int(?:8|16|32|64)_t|bool|struct Object)\b(.*);$")
 
 
 def field_kind(match):
-    if (match.group(1), match.group(3)) == ("OBJECT", "State") or (match.group(1), match.group(3)) in ZERO_FIELDS:
+    record = match.group(1) or "OBJECT"      # (with no macro, the record is an object's pointer)
+    if (record, match.group(3)) == ("OBJECT", "State") or (record, match.group(3)) in ZERO_FIELDS:
         return "routine"
     return "at an offset" if match.group(3) in WIDE_FIELDS else "other"
 
@@ -116,6 +119,7 @@ DEFINITION = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
 PLACES = re.compile(r"\b(?:ngp_unknown_call|ngp_swi|ngp_invalid_jump|ngp_trace_function)\(.*")
 CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\(")
 NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ngp_read8",
+             "obj_from_ref", "obj_ref", "obj_addr",
              "ngp_read16", "ngp_read32", "DATA8", "DATA16", "DATA32", "RAM8", "RAM16", "RAM32",
              # the types' records and accesses (types-1): OBJECT(xiz)->Signal is no call
              "OBJECT", "BOBJ", "JOYPAD", "SPRENTRY", "SPRENTRY_ADDRESS", "AS8", "AS16", "AS32", "AT8", "AT16", "AT32"}
@@ -126,7 +130,8 @@ def functions(folder):
     found = {}
     header = Path(folder) / "program.h"
     routines = routine_names.in_header(header.read_text(encoding="utf-8")) if header.exists() else {}
-    for path in sorted(path for path in Path(folder).glob("*.c") if path.name != "table.c"):
+    # (ram.c and ram_image.c, tools/ram_variables.py's, have no routine of the program)
+    for path in sorted(path for path in Path(folder).glob("*.c") if path.name not in ("table.c", "ram.c", "ram_image.c")):
         lines = routine_names.numbers(path.read_text(encoding="utf-8"), routines).splitlines()
         at = 0
         while at < len(lines):
@@ -134,7 +139,7 @@ def functions(folder):
             if match and at + 1 < len(lines) and lines[at + 1] == "{":
                 end = lines.index("}", at)
                 found[match.group(1)] = body = lines[at + 2:end]
-                own = set(re.findall(r"(?:u?int(?:8|16|32|64)_t|bool) \*?(\w+)", match.group(2)))
+                own = set(re.findall(r"(?:u?int(?:8|16|32|64)_t|bool|struct Object) \**(\w+)", match.group(2)))
                 for line in body:
                     declared = DECLARED.match(line)
                     if declared:
@@ -277,7 +282,7 @@ def use_of_variable(lines, at, variable):
             return field_kind(field)
         if re.fullmatch(rf"\t+(?:{'|'.join(OBJECTS)}) = {re.escape(variable)};", later):
             return "routine"
-        called = next((call for call in CALL.findall(later) if call not in NOT_CALLS
+        called = next((call for call in CALL.findall(later) if call not in NOT_CALLS | hardware.CALLS
                        and not call.startswith(("ngp_", "DATA", "RAM", "TABLE"))), None)
         if called:
             return {"AddObjToGblList": "new object", "SetTmr0Callback": "callback"}.get(called, "given to others")
@@ -421,10 +426,11 @@ def main():
             counts["of them with no stop in their default"] += stop is None
             kind, found = game.entries(base) if base is not None else (None, [])
             if not {target for _, target in found} & has and re.fullmatch(r"\w+", value):
-                # (the variable, or the one its 24 bits are, is one of the numbers put in it)
+                # (the variable, or the one its 24 bits are, is one of the numbers put in
+                # it: anywhere in the function, since a loop may set it below the switch)
                 variables = {value} | {one.group(1) for one in (re.fullmatch(rf"	+{value} = (\w+) & 0xFFFFFFu;", one)
                                                                 for one in lines[:at]) if one}
-                numbers = {int(one, 16) for text in lines[:at]
+                numbers = {int(one, 16) for text in lines
                            for one in re.findall(r"^	+(?:%s) = 0x([0-9A-F]{6})u;" % "|".join(variables), text)}
                 kind, found = "numbers", [(0, one) for one in sorted(numbers & set(game.code))]
                 base = found[0][1] if found else base

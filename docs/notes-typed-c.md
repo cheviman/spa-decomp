@@ -380,6 +380,32 @@ global XIY (console-decomp). 66 of 66; structure 0 problems, every planted fault
 | `table.c` wrappers | 1 | 188 |
 | values held in 32 bits (a measure) | 3322 | 8256 (batch 14's) |
 
+### Batch 7 done (14-12-2026), batch 8 not
+
+A result pointer is as wide as what the callers read of it, what the callee takes in and what a caller's variable
+needs (`emit.NARROW_POINTERS`, `Emitter.pointer_bits`; 39 pointers are widened for a caller's variable, so the writers
+are made again until they agree). A function with several results and no one flag returns by value the register most
+of its calls read (`cleanup.RETURNED`), whole. The callee's copy back keeps the caller's bits only where the function
+writes less than the pointer holds. 121 name lines that no longer fit are commented (57 `result` lines, most of values
+now returned: a returned value is named by a `local` line).
+
+| | all six out | batch 7 |
+|---|---|---|
+| result pointers | 514 | 287 |
+| copy-backs | 449 | 371 |
+| partial writes | 1456 | 1241 |
+| values held in 32 bits (a measure) | 8256 | 7127 |
+
+66 of 66; structure 0 problems, every planted fault found; code targets 173 of 173 (`CopyFontTile` now writes its
+indirect call above the loop that sets `FontCopyFunc`, so `check_code_targets.py` looks for the numbers put in a
+switch's variable in the whole function).
+
+Batch 8 (the by-part split) is not done. What is left of the partial writes is mostly a 32-bit variable whose two halves
+are two values (`PlaceShot`'s `xde0`, `xbc0`, `offset_x`: the low word written and read, the high word read as
+`x >> 16`) and that crosses calls: 1150 of 1241 in variables passed, taken or handed back. Splitting them needs
+`variables.py`'s webs by (definition, lane), the lane variable printed by the emitter, lanes in the parameters where the
+callee takes both halves, and `handed_back` and `handed_in` told of them.
+
 ## Past the registers: the TLCS-900 out of the C (14-12-2026)
 
 Sebas (14-12-2026): "tenemos que quitar la dependencia de la arquitectura". The registers are one of four ways the C
@@ -516,6 +542,78 @@ is worth on the Z80 is not measured.
 
 The fields of the records in the object list (`PlayerObject`'s 31 and the others) go with batch 11, and the BIOS
 area's 123 with batch 15.
+
+### Batches 9 and 10, the part that needs no pointers, done (14-12-2026)
+
+The generator writes it: `tools/ram_variables.py`, run over the C it has just written (`RAM_VARIABLES`). **143 of the
+488 names of the RAM are C variables** (233 bytes), in `ram.c`; `program.h` declares them and the C's names stay as
+they are. `ram_image.c` is the check's alone (the reference's host, `NGP_RAM_IMAGE`; console-decomp): the hand-over,
+the write at each frame's end, A5 after the hashes, a script's poke. The bytes that computed addresses reach are
+`tools/ram_reached.txt`, the trace of rule 4, taken from the proof of concept's census of the 66 scenarios.
+
+- The fill of 4000-6BFF also clears the variables there (`spa_ram_fill_4000`); `ClearLevelRAM`'s has none in its range.
+- Shared names are one storage (`NextSprPalID` and its low half).
+- The options' copies to and from the save data go through `spa_ram_get8`/`set8`, by the Pocket's address: the save's
+  layout is by those addresses. They look only among the 12 copied variables.
+
+**What stays in the RAM** (345 names): 123 in the BIOS's work area (batch 15); 208 in a record or reached by a computed
+address; 13 with their address taken (`CommSendBuf`, `CommRecv*`, `MapQueue`, `DuelSendBuf`, `LogoLetterPtr`,
+`LinkMenuChoice`, `SeqIDCount`...); 1 by a number (`MapQueueCount`). `tools/ram_variables.py OUT --list FILE`, and
+`OUT/ram_variables.txt`, say it of each name.
+
+**Not done of the table below: the records that are not in the object list, and the arrays.** Every one of their
+accesses is a record's macro over a computed address (`JOYPAD(joypad)`, `PLANECAM(camera)`): to move them, the
+variables and fields that hold those addresses have to become C pointers, which is batch 11's work for other records.
+It goes after batch 11, with its machinery.
+
+### Batch 11: the objects as pointers (14-12-2026)
+
+`tools/object_pointers.py`, the writer's last pass, over the C once it is written (so `check_structure.py` sees the
+writer's trees, not the pass: the compiler and the scenarios check it).
+
+- **The running object is a global, `struct Object *self`**, not a parameter: the object loop calls the routines through
+  their address (`call_code`), the interrupts put it aside and back, and 11 functions change it for what they call. As a
+  parameter it would be in every signature of the ~1,660 routines reached by address.
+- **A variable is typed by its lifetime**, not by its name: a register's name that holds an object in one place and a
+  number in another is two variables. A lifetime is a pointer when it is used as one and everything put in it is an
+  object (the running one, a link followed, another such variable, a record's address, 0).
+- **A stored link is an `ObjRef`** (`Prev`, `Next`, `Creator`, `StandObj`, `SonicLink`, `Owner`), read and written
+  through `obj_from_ref` and `obj_ref`. On the PC it is the Pocket's address, so the RAM and its hash are the same.
+- **`XIZ_NUMBER`**: in `Bios_IntLvSet`, `INT_LV_SET`, `CopySprites` and `CopySprToVDP` XIZ is no object but a number
+  of their own, a local there.
+
+What is left as a number, and whose it is:
+
+- 87 `OBJECT(number)`: the records' addresses (`PlayerObject_ADDRESS` and the like, 26); a record found from the
+  address of one of its fields (the animation code's `xiy - 1Eh`, 33); the player's `StandObj` worked with masks in
+  `Plr_ChkStandObj` (12); objects kept in a 32-bit field (`LvlData`, batch 13) or handed back through a register that
+  also carries a number.
+- `self` once holds what is no record: `MergeTop5Act` hands `PickTop5Times` a list's address in XIZ (`OBJECT(xix)`).
+- About 100 `obj_addr(object)`: an address inside a record taken as a number (`xiz + 38h` into `BodyBox` or a buffer),
+  which goes with batch 13's reference.
+- The RAM's names that are fields of the static records (`PlayerPosX` and the like) are still `RAM16(...)`: batch 10's.
+
+### Batches 7, 9-11 and 15 together (14-12-2026)
+
+The four sessions' changes in one generation (the passes in the order hardware, RAM variables, object pointers):
+structure 0 problems, every planted fault found, code targets 173 of 173, 66 of 66 scenarios. Against the C of
+`63b0922` (all six registers out):
+
+| | before | now |
+|---|---|---|
+| `OBJECT(` (an object by its RAM address) | 14340 | 87 |
+| `xiz` (the running object as a number) | 13524 | 46 |
+| `ngp_read/write` in the game's files (the Pocket's side of the interface apart) | 668 | about 180 |
+| RAM names reached by `RAM8/16/32` | 461 | 337 (132 variables of C; 143 alone: batch 7's text moves 11 back) |
+| result pointers `uint32_t *p_` | 1028 | 568 |
+| values held in 32 bits | 8256 | 6654 |
+| partial writes | 1456 | 1241 |
+| copy-backs | 449 | 371 |
+
+Left: batch 8 (1150 of the partial writes are of variables that cross calls, two values in their halves), batch 10's
+records reached by stored addresses (cameras, joypads, palettes, the arrays: they need batch 11's pointers for
+records not in the object list), batches 12 to 14. Not measured on the Game Gear: spa-gg needs its side of the
+hardware interface and its own `ObjRef` conversions first.
 
 ## Appendix: the 47 entries that read what the routine before them left
 

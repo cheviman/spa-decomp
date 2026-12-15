@@ -65,7 +65,10 @@ from decompiler import conditions, cpu, dataflow, memory, preserved, signatures,
 from tlcs900 import disassembler as dis, lift, profile  # noqa: E402
 from tlcs900.analysis import Program  # noqa: E402
 from tlcs900.function import Builder  # noqa: E402
+import hardware  # noqa: E402
+import object_pointers  # noqa: E402
 import program_files  # noqa: E402
+import ram_variables  # noqa: E402
 import routine_names  # noqa: E402
 import variable_names  # noqa: E402
 
@@ -2577,6 +2580,7 @@ def main():
 	core_emit.TAIL_CALL_GLOBALS = not args.no_tail_globals
 	core_emit.RETURN_FLAG = not args.no_return_flag
 	core_emit.RETURN_BOOL = not args.no_return_bool
+	core_emit.NARROW_POINTERS = True    # (typed C's batch 7, with the result by value: cleanup.RETURNED)
 	# (the structures and fields have Valley Bell's CamelCase names: a local that points at an Object or holds a
 	# field's value is object or pos_x, in the case of the C's other locals, not Object or PosX)
 	core_emit.LOCAL_CASE = core_emit.snake_case
@@ -2874,6 +2878,12 @@ def write_c(program, args, out):
 	expressions.KEEP_SITES = pointer_sites(pointer_lines())
 	whole = set()
 	live_after, live_at_start = {}, {}
+	# what the callers read of each result: the C returns and hands back that much (nothing is read back of a call by
+	# address, and what the BIOS's hand-over runs is called with all of it)
+	cleanup.RESULT_BITS, cleanup.RESULT_PARTS = cleanup.result_widths(built, found, flow,
+	                                                                  set(signatures.OPEN) | {program.hand_over})
+	cleanup.RETURNED = cleanup.returned_registers(built, found, flow, core_emit.RETURN_FLAG)
+	cleanup.RETURNED.pop(program.hand_over, None)    # (the hand-over's, which hands nothing back to anyone)
 	dead = {int(words[0], 16) for words in (line.split("#", 1)[0].split()
 	        for line in UNREACHED.read_text(encoding="utf-8").splitlines()) if words[1:2] == ["dead"]}
 	for entry, function in built.items():
@@ -3002,6 +3012,16 @@ def write_c(program, args, out):
 	emitter.code_labels = {}
 	emitter.comments = dict(known.comments)
 	emitter.param_names, emitter.result_names, emitter.local_sites, emitter.local_names = {}, {}, {}, {}
+	emitter.result_bits = dict(cleanup.RESULT_BITS)
+	emitter.result_parts, emitter.returned_registers = cleanup.RESULT_PARTS, cleanup.RETURNED
+	emitter.start_live = live_at_start
+	# (the one register returned by value of a function that hands back several: as wide as its callers read)
+	for entry, parts in cleanup.RESULT_PARTS.items():
+		returned = emitter.returned(entry)
+		if returned is not None and returned[0] == "r" and returned[1] in parts:
+			read = parts[returned[1]]
+			if 2 not in read:
+				emitter.result_bits[entry] = 16 if 1 in read else 8
 	report = object_report(program, flow, typing, fields, names, starts)
 	(out / "object_types.txt").write_text("".join(line + "\n" for line in report), encoding="ascii")
 	lines = Counter(line.split()[0] for line in report)
@@ -3014,11 +3034,26 @@ def write_c(program, args, out):
 		selected = [entry for entry in built if names.get(entry) in wanted]
 		if missing := sorted(wanted - {names[entry] for entry in selected}):
 			raise SystemExit("--only: no function of the C: " + " ".join(missing))
-	writers = {entry: emit.Writer(emitter, built[entry], live_after[entry], fields[entry], live_at_start[entry])
-	           for entry in selected}
 	# (the other ways of writing them, made before any function is written: the writer's passes change its blocks)
 	ways = {entry: ways_out_joined(built[entry], (live_after[entry], fields[entry])) for entry in selected
 	        if JOIN_EXITS and emitter.by_pointer(entry)}
+	# (a result pointer is as wide as the callers' variables need, in whichever way they are written: the writers are
+	# made again until none of their variables is wider than its pointer)
+	while True:
+		writers = {entry: emit.Writer(emitter, built[entry], live_after[entry], fields[entry], live_at_start[entry])
+		           for entry in selected}
+		widest = dict(emitter.pointer_needs)
+		for writer in writers.values():
+			writer.note_pointer_needs()
+		# (a writer publishes its parameters' widths: the ones of the way kept so far stay)
+		params = dict(emitter.param_widths)
+		for entry, found_ways in ways.items():
+			for way, _ in found_ways:
+				emit.Writer(emitter, way, live_after[entry], fields[entry], live_at_start[entry]).note_pointer_needs()
+		emitter.param_widths.update(params)
+		if widest == emitter.pointer_needs:
+			break
+		print(f"pointers:   {len(emitter.pointer_needs)} result pointers as wide as a caller's variable needs", flush=True)
 	# (what each call hands back against what the C keeps of it, whatever runs: a fault ends the generation)
 	from decompiler import handed_back
 	handed = handed_back.Check(built, flow, found, emitter)
@@ -3183,9 +3218,15 @@ def write_c(program, args, out):
 	                               + f"/* the registers the whole program shares (table.c) */\nextern uint32_t {context};\n\n"
 	                               + "\n".join(declarations + marked_labels) + "\n\n" + "\n".join(emitter.layouts.declarations())
 	                               + "\n\n" + "\n".join(prototypes) + "\n\n#endif\n", encoding="ascii")
+	# (the console's hardware behind its interface, ngp/hardware.h: on the final text, tools/hardware.py)
+	texts, calls = hardware.apply(texts, names, files, {item.name for item in emitter.memory.hardware.values()})
+	print("hardware:   " + ", ".join(f"{count} {call}" for call, count in sorted(calls.items())))
 	write_sources(out, files, texts, "program.h")
 	write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 	check_unused_tables(out, unused)
+	if RAM_VARIABLES:
+		# (batches 9 and 10: the variables nothing reaches by address are C's; ram.c and, for the check, ram_image.c)
+		print(ram_variables.rewrite(out, ROOT / "symbols.txt", listing=out / "ram_variables.txt"))
 	left = sum(len(block.statements) for function in built.values() for block in function.blocks.values())
 	gotos = sum(text.count("goto ") for text in texts.values())
 	print(f"functions:  {len(entries)} in {out}")
@@ -3202,11 +3243,16 @@ def write_c(program, args, out):
 	print(f"statements: {left} ({before - left} dead ones removed)")
 	print(f"branches:   {flow.conditions_recovered} now compare values instead of flags")
 	print(f"gotos:      {gotos}")
+	# (batch 11: the objects as pointers, over the C as written)
+	print(f"pointers:   {object_pointers.apply(out)}")
 	if PLANT == "raw-read":
 		plant_raw_read(program, out)
 	write_facts(program, out)
 	return 0
 
+
+# the work RAM's variables that nothing reaches by address, C's own (tools/ram_variables.py)
+RAM_VARIABLES = True
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"
@@ -3505,8 +3551,10 @@ def write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 		raise SystemExit(f"{names[start]}: the entry takes flags or returns a value")
 	entry = ["/* the function the BIOS hands over to, with the registers it hands over (what it hands back is",
 	         "   dropped: it never comes back) */", "void ngp_game_entry(const uint32_t *hand_over)", "{"]
-	if by_pointer:
-		entry.append("\tuint32_t " + ", ".join(f"{value_name(value)} = hand_over[{value[1]}]" for value in by_pointer) + ";")
+	widths = {value: emitter.pointer_bits(start, value[1]) for value in by_pointer}
+	for width in sorted(set(widths.values()), reverse=True):
+		entry.append(f"\tuint{width}_t " + ", ".join(f"{value_name(value)} = hand_over[{value[1]}]"
+		                                             for value in by_pointer if widths[value] == width) + ";")
 	arguments = [f"hand_over[{value[1]}]" for value in by_value] + [f"&{value_name(value)}" for value in by_pointer]
 	entry += [f"\t{emitter.context_name(register)} = hand_over[{register}];" for register in SCRATCH_REGISTERS]
 	if RESTARTS:

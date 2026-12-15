@@ -133,6 +133,11 @@ CODE_NUMBER_RE = re.compile(r"\b0x([0-9A-F]{6})u\b")
 CALL_STATEMENT = r"^(?:return )?(?:[\w>*().\-\[\]]+ = )?{name}\("
 
 
+def game_files(src_dir):
+	"""The C's files but ram_image.c (tools/ram_variables.py's), which only the check's build has."""
+	return sorted(path for path in src_dir.glob("*.c") if path.name != "ram_image.c")
+
+
 def parse_functions(lines):
 	"""Return a list of (name, start, end, params) for every function in the lines."""
 	funcs = []
@@ -231,7 +236,7 @@ def count_noise(src_dir, symbols):
 	ram_struct_re = re.compile(r"\b(?:" + "|".join(sorted(ram_structs)) + r")\(") if ram_structs else None
 	rom_struct_re = re.compile(r"\b(?:" + "|".join(sorted(rom_structs)) + r")\(") if rom_structs else None
 
-	for c_file in sorted(src_dir.glob("*.c")):
+	for c_file in game_files(src_dir):
 		lines = c_file.read_text().splitlines()
 		funcs = parse_functions(lines)
 		all_funcs.extend(funcs)
@@ -764,7 +769,7 @@ def clean_measure(src_dir):
 	hidden = hidden_lines(src_dir)
 	found, copies = Counter(), Counter()
 	on_line, only, strict_only, left_kinds, names = Counter(), Counter(), Counter(), Counter(), set()
-	for path in sorted(src_dir.glob("*.c")):
+	for path in game_files(src_dir):
 		text = path.read_text(encoding="ascii", errors="replace").splitlines()
 		for name, start, end, params in parse_functions(text):
 			names.add(name)
@@ -842,7 +847,7 @@ def passed_values(src_dir):
 	"""Every parameter and variable named after a register or a flag, as (function, name, kind, whether it is a
 	parameter, whether only_passed takes it)."""
 	found = []
-	for path in sorted(src_dir.glob("*.c")):
+	for path in game_files(src_dir):
 		text = path.read_text(encoding="ascii", errors="replace").splitlines()
 		for function, start, end, params in parse_functions(text):
 			body = text[start + 2:end]

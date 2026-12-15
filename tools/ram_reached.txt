@@ -1,0 +1,513 @@
+# The work RAM's bytes the program reaches other than by a variable's own name: a record's field through a
+# pointer (record), the bus at an address it works out (bus). tools/ram_variables.py keeps a variable on these bytes in
+# the RAM. Taken from the 66 scenarios (13-12-2026, build/ram_poc/census9b: every such access of a stage of the C
+# recorded with its site; the two fills of the RAM left out, the C has them as clears). A variable moved by mistake
+# shows in the check as a difference: the image's host sets its bytes in the RAM to A5 after each frame.
+# first-last kinds
+4000-4001 record
+401A-4021 record
+4024-4024 record
+4066-4075 record
+4077-407D record
+4080-408E record
+4090-4093 record
+4094-409B bus record
+409D-409D record
+409E-40A0 bus record
+40A1-40AD record
+40B0-40B0 record
+40B2-40C1 record
+40C2-40C2 bus record
+40C3-40C5 record
+40C6-40C6 bus record
+40C7-40DF record
+40E0-40E7 bus record
+40E8-40EF record
+40F0-40F6 bus record
+40F7-4111 record
+4112-4112 bus record
+4113-4115 record
+4116-4117 bus record
+4118-4126 record
+4128-412B record
+412C-4133 bus record
+4134-4135 record
+4136-4136 bus record
+4137-4139 record
+413A-4149 bus record
+414A-4159 record
+415A-415A bus record
+415B-415B record
+415C-415E bus record
+415F-415F record
+4160-4161 bus record
+4162-4163 record
+4164-4165 bus record
+4166-4177 record
+4178-417F bus record
+4180-4185 record
+4186-418E bus record
+418F-41A5 record
+41A6-41A6 bus record
+41A7-41A9 record
+41AA-41AA bus record
+41AB-41BE record
+41C0-41C3 record
+41C4-41CB bus record
+41CC-41D3 record
+41D4-41DC bus record
+41DD-41ED record
+41EE-41EF bus record
+41F0-41F1 record
+41F2-41F2 bus record
+41F3-41F3 record
+41F4-41F5 bus record
+41F6-41F7 record
+41F8-41FB bus record
+41FC-420A record
+420C-420F record
+4210-4217 bus record
+4218-421D record
+421E-4226 bus record
+4227-4241 record
+4242-4242 bus record
+4243-4243 record
+4244-4245 bus record
+4246-4256 record
+4258-425B record
+425C-4263 bus record
+4264-426B record
+426C-4274 bus record
+4275-4289 record
+428A-428A bus record
+428B-428B record
+428C-428E bus record
+428F-428F record
+4290-4291 bus record
+4292-4293 record
+4294-4295 bus record
+4296-42A2 record
+42A4-42A7 record
+42A8-42AF bus record
+42B0-42B5 record
+42B6-42C0 bus record
+42C1-42EE record
+42F0-42F3 record
+42F4-42FB bus record
+42FC-4302 record
+4303-430C bus record
+430D-431D record
+431E-431E bus record
+431F-4321 record
+4322-4322 bus record
+4323-4325 record
+4326-4326 bus record
+4327-433A record
+433B-433B bus record
+433C-433F record
+4340-4347 bus record
+4348-434E record
+434F-4358 bus record
+4359-4371 record
+4372-4372 bus record
+4373-4386 record
+4388-438B record
+438C-4393 bus record
+4394-439A record
+439B-43A7 bus record
+43A8-43BD record
+43BE-43BE bus record
+43BF-43CD record
+43CE-43CF bus record
+43D0-43D2 record
+43D4-43D7 record
+43D8-43DF bus record
+43E0-43E6 record
+43E7-43F1 bus record
+43F2-43F4 record
+43F6-4410 record
+4411-4411 bus record
+4412-441E record
+4420-4423 record
+4424-442B bus record
+442C-4432 record
+4433-443C bus record
+443D-4455 record
+4456-4456 bus record
+4457-445C record
+445D-445D bus record
+445E-446F record
+4470-4477 bus record
+4478-4479 record
+447A-447A bus record
+447B-447E record
+447F-448B bus record
+448C-449D record
+449E-449E bus record
+449F-44A1 record
+44A2-44A2 bus record
+44A3-44A8 record
+44A9-44A9 bus record
+44AA-44B1 record
+44B2-44B3 bus record
+44B4-44B6 record
+44B8-44BB record
+44BC-44C3 bus record
+44C4-44CA record
+44CB-44D5 bus record
+44D6-44D8 record
+44DA-44FD record
+44FE-44FF bus record
+4500-4502 record
+4504-4507 record
+4508-450F bus record
+4510-4516 record
+4517-4521 bus record
+4522-4535 record
+4536-4536 bus record
+4537-4539 record
+453A-453A bus record
+453B-454E record
+4550-4553 record
+4554-455B bus record
+455C-4562 record
+4563-456C bus record
+456D-4581 record
+4582-4582 bus record
+4583-4585 record
+4586-4586 bus record
+4587-459F record
+45A0-45A7 bus record
+45A8-45AE record
+45AF-45B8 bus record
+45B9-45D1 record
+45D2-45D2 bus record
+45D3-45E6 record
+45E8-45EB record
+45EC-45F3 bus record
+45F4-45FA record
+45FB-4607 bus record
+4608-4616 record
+4617-4617 bus record
+4618-461D record
+461E-461E bus record
+461F-4632 record
+4634-4637 record
+4638-463F bus record
+4640-4647 record
+4648-4653 bus record
+4654-4665 record
+4666-4666 bus record
+4667-4669 record
+466A-466A bus record
+466B-467E record
+4680-4683 record
+4684-468B bus record
+468C-4693 record
+4694-469A bus record
+469B-46B1 record
+46B2-46B2 bus record
+46B3-46B5 record
+46B6-46B6 bus record
+46B7-46CA record
+46CC-46CF record
+46D0-46D7 bus record
+46D8-46DF record
+46E0-46E6 bus record
+46E7-46EC record
+46EE-4701 record
+4702-4702 bus record
+4703-4716 record
+4718-471B record
+471C-4723 bus record
+4724-472B record
+472C-4732 bus record
+4733-4749 record
+474A-474A bus record
+474B-474D record
+474E-474E bus record
+474F-4762 record
+4764-4767 record
+4768-476F bus record
+4770-4777 record
+4778-477E bus record
+477F-4799 record
+479A-479A bus record
+479B-47AE record
+47B0-47B3 record
+47B4-47BB bus record
+47BC-47C3 record
+47C4-47CA bus record
+47CB-47D0 record
+47D2-47E5 record
+47E6-47E6 bus record
+47E7-47FF record
+4800-4807 bus record
+4808-480F record
+4810-4816 bus record
+4817-481C record
+481E-4846 record
+4848-484B record
+484C-4853 bus record
+4854-485B record
+485C-4867 bus record
+4868-4892 record
+4894-4897 record
+4898-489F bus record
+48A0-48A7 record
+48A8-48AE bus record
+48AF-48DE record
+48E0-48E3 record
+48E4-48EB bus record
+48ED-48F3 record
+48F4-48FF bus record
+4900-492A record
+492C-492F record
+4930-4937 bus record
+4938-493F record
+4940-4946 bus record
+4947-4949 record
+499C-49A9 record
+49BA-49C0 record
+49C3-49C4 record
+49D4-49D7 record
+49FA-49FB record
+4A06-4B6D record
+4B6E-4C6D bus record
+4C6E-4CED record
+4CF0-4D2F bus record
+4D40-4D4B record
+4D68-4D69 record
+4D6B-4D6B record
+4D6E-4D71 record
+4D73-4D73 record
+4D76-4D79 record
+4D7B-4D7B record
+4D7E-4D81 record
+4D83-4D83 record
+4D86-4DA1 record
+4DA3-4DA3 record
+4DA6-4DA9 record
+4DAB-4DAB record
+4DAE-4DB1 record
+4DB3-4DB3 record
+4DB6-4DB9 record
+4DBB-4DBB record
+4DBE-4DC1 record
+4DC3-4DC3 record
+4DC6-4DC9 record
+4DCB-4DCB record
+4DCE-4DD1 record
+4DD3-4DD3 record
+4DD6-4DD9 record
+4DDB-4DDB record
+4DDE-4DE1 record
+4DE3-4DE3 record
+4DE6-4E23 record
+4E24-4E24 bus record
+4E25-4E33 record
+4E36-4E3B record
+4E3E-4E43 record
+4E46-4E4B record
+4E4E-4E53 record
+4E56-4E5B record
+4E5E-4E63 record
+4E66-4EF3 record
+4EF6-4EF6 record
+4EF8-4F11 record
+4F12-4F15 bus record
+4F16-4F17 record
+4F18-4F1B bus record
+4F1C-4F1D record
+4F1E-4F21 bus record
+4F22-4F59 record
+4F5A-4F5D bus record
+4F5E-4F5F record
+4F60-4F63 bus record
+4F64-4F65 record
+4F66-4F69 bus record
+4F6A-4F6B record
+4F6C-4F6F bus record
+4F70-4F71 record
+4F72-4F75 bus record
+4F76-4F77 record
+4F78-4F7B bus record
+4F7C-4F7D record
+4F7E-4F81 bus record
+4F82-4F83 record
+4F84-4F87 bus record
+4F88-4F89 record
+4F8A-4F8D bus record
+4F8E-4FB9 record
+4FBA-4FBD bus record
+4FBE-4FBF record
+4FC0-4FC3 bus record
+4FC4-4FC5 record
+4FC6-4FC9 bus record
+4FCA-4FCB record
+4FCC-4FCF bus record
+4FD0-4FD1 record
+4FD2-4FD5 bus record
+4FD6-4FD7 record
+4FD8-4FDB bus record
+4FDC-4FDD record
+4FDE-4FE1 bus record
+4FE2-4FE3 record
+4FE4-4FE7 bus record
+4FE8-4FE9 record
+4FEA-4FED bus record
+4FEE-4FEF record
+4FF0-4FF3 bus record
+4FF4-4FF5 record
+4FF6-4FF9 bus record
+4FFA-4FFB record
+4FFC-4FFF bus record
+5000-5001 record
+5002-5005 bus record
+5006-5007 record
+5008-500B bus record
+500C-500D record
+500E-5011 bus record
+5012-5013 record
+5014-5017 bus record
+5018-5019 record
+501A-501D bus record
+501E-5023 record
+502A-502D bus
+5056-5081 record
+508E-5097 record
+509A-50AB bus
+50AC-50B1 bus record
+50B2-50B4 bus
+50B5-50B9 bus record
+50BA-50BB bus
+50BC-50C2 bus record
+50C3-50C6 bus
+50C7-50CC bus record
+50CD-50CF bus
+50D0-50D5 bus record
+50D6-50D8 bus
+50D9-50DE bus record
+50DF-50DF bus
+50E0-50E7 bus record
+50E8-50E8 bus
+50E9-50F1 bus record
+50F2-50F3 bus
+50F4-50FA bus record
+50FB-50FC bus
+50FD-5115 bus record
+5116-5116 bus
+5117-511D bus record
+511E-511E bus
+511F-5121 bus record
+5122-5125 bus
+5126-512A bus record
+512B-512C bus
+512D-5141 bus record
+5142-5145 bus
+5146-5150 bus record
+5151-5151 bus
+5152-5153 bus record
+5154-5154 bus
+5155-5158 bus record
+5159-5159 bus
+515A-516A bus record
+516B-516C bus
+516D-5177 bus record
+5178-5178 bus
+5179-517C bus record
+517D-517E bus
+517F-518A bus record
+518B-518C bus
+518D-51BC bus record
+51BD-51BD bus
+51BE-51E0 bus record
+51E1-51E1 bus
+51E2-523E bus record
+523F-5242 bus
+5243-531B bus record
+531C-531D bus
+531E-53BB bus record
+53BC-53BC bus
+53BD-5C99 bus record
+5C9A-5DF6 record
+5DF8-5E2C record
+5E2E-5E49 record
+5E4B-5E73 record
+5E77-5EB4 record
+5EB6-5ED3 record
+5ED5-5EF3 record
+5EF6-5F4D record
+5F50-5F78 record
+5F7A-5FAD record
+5FAF-5FD4 record
+5FD9-602D record
+6031-6048 record
+604A-604F record
+6052-6053 record
+6056-6057 record
+6059-6073 record
+6075-60A6 record
+60A8-60AD record
+60B2-60D0 record
+60D2-60D4 record
+60DA-60F4 record
+60F6-6106 record
+610A-611F record
+6121-6125 record
+6129-612A record
+6132-6132 record
+6136-614A record
+614C-6150 record
+6154-6155 record
+6161-6168 record
+616C-616F record
+6174-6174 record
+6179-6179 record
+618E-6190 record
+6192-6193 record
+6198-6199 record
+61B9-61BB record
+61E4-61E6 record
+620F-6211 record
+623A-63B9 bus record
+63BA-63C5 bus
+63C6-643D bus record
+643E-6459 bus
+645A-650B bus record
+650C-6519 bus
+651A-654B bus record
+654C-6579 bus
+657A-65B1 bus record
+65B2-65B9 bus
+65BA-6621 bus record
+6622-6639 bus
+663A-6641 bus record
+6642-6659 bus
+665A-6661 bus record
+6662-6679 bus
+6690-66C6 record
+66CF-66D1 record
+6708-6714 record
+6715-6715 bus record
+6716-6721 record
+6722-6725 bus record
+6726-673D record
+673E-673F bus record
+6740-6750 record
+6751-6751 bus record
+6752-676B record
+676E-677C record
+6782-679B record
+67E2-68DF record
+68E1-6936 record
+6937-694E bus record
+694F-69EB record
+69EC-69FB bus
+6A60-6A65 bus
+6A66-6AE5 bus record
+6AE6-6AE9 bus
+6AEA-6B49 bus record
+6B4A-6B4B bus
+6BE9-6BE9 bus
+6BF8-6BFF bus

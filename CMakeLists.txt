@@ -32,6 +32,8 @@ option(SPA_GAME "Build spa, the decompiled game in a window" OFF)
 # (a build of its own, with its own SPA_BIN_DIR: the same executables, for the checks)
 option(SPA_RAM_GUARD "An access of the decompiled C outside the work RAM stops the program" OFF)
 set(NGP_RAM_GUARD ${SPA_RAM_GUARD})
+option(SPA_HARDWARE_CHECK "A call of the hardware's interface outside its region stops the program" OFF)
+set(NGP_HARDWARE_CHECK ${SPA_HARDWARE_CHECK})
 
 # The shared kits, submodules: arcade-decomp (tools/core: the decompiler, the CPUs' frontends, MAME's cores) and
 # console-decomp (tools/console: the consoles; this game's is ngp/, its CPU's tlcs900/). spa needs the second only
@@ -104,6 +106,10 @@ if(SPA_REFERENCE_TOOLS)
 	# ngpref_decompiled runs the decompiled C from the hand-over on (--run-decompiled)
 	if(TARGET spa_decompiled)
 		set(NGP_DECOMPILED spa_decompiled)
+		# (the C's own variables of the work RAM, written back to it for the state's hash: tools/ram_variables.py)
+		if(EXISTS ${SPA_DECOMPILED_DIR}/ram_image.c)
+			set(NGP_RAM_IMAGE ON)
+		endif()
 	endif()
 	# The lift's check (tools/lift_check.py writes it from your cartridge into build/lift): the lifted C against
 	# MAME's operation, on random states

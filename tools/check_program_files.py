@@ -73,7 +73,7 @@ def main():
 		raise SystemExit(f"{len(order)} functions in the C and {len(entries)} in entries.txt")
 	# the files of a generation cut in parts are in the order of the addresses: the n-th function is the n-th entry
 	names = dict(zip(sorted(entries), order))
-	themes = program_files.themes(entries, names)
+	themes = program_files.placed(entries, names)
 	faults = 0
 	placed = Counter(path for path, _ in themes.values())
 	if sum(placed.values()) != len(names) or len(set(names.values())) != len(names):
@@ -82,7 +82,7 @@ def main():
 	sizes = Counter()
 	for entry, (path, _) in themes.items():
 		sizes[path] += len(found[names[entry]][1]) + 1
-	descriptions = {path: description for path, description, _, _ in program_files.THEMES}
+	descriptions = {path: description for path, description, _, _ in program_files.THEMES} | program_files.POCKET_FILES
 	print(f"{len(names)} functions in {len(placed)} files (each in exactly one: "
 	      f"{'yes' if sum(placed.values()) == len(names) else 'no'})")
 	print(f"{'file':28} {'functions':>9} {'KB':>6}  description")

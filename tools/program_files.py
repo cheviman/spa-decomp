@@ -29,6 +29,8 @@ Each file's functions go in the order of their addresses; its description is its
 import bisect
 import re
 
+from hardware import JOBS, POCKET_FILES
+
 DEFAULT = "misc"
 UNNAMED = re.compile(r"sub_[0-9A-F]{6}$")
 
@@ -276,13 +278,20 @@ def themes(entries, names):
 	return found
 
 
+def placed(entries, names):
+	"""themes(), with the functions that are only hardware in the Pocket's side's files (tools/hardware.py's JOBS):
+	where a function's code is, and not what it is about."""
+	return {entry: (JOBS[names[entry]], "job") if names[entry] in JOBS else found
+	        for entry, found in themes(entries, names).items()}
+
+
 def source_files(entries, names):
 	"""[(path without .c, description, entries)], as the core's decompile.source_files gives them (for its
 	write_sources and grouped_prototypes): each theme's functions in the order of their addresses, the files in the
 	order of their names."""
-	_, _, descriptions = _tables()
+	descriptions = {**_tables()[2], **POCKET_FILES}
 	groups = {}
-	for entry, (path, _) in sorted(themes(entries, names).items()):
+	for entry, (path, _) in sorted(placed(entries, names).items()):
 		groups.setdefault(path, []).append(entry)
 	return [(path, descriptions[path], groups[path]) for path in sorted(groups)]
 

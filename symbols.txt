@@ -17961,7 +17961,7 @@ local CheckLanguage entry,200220,200226 xwa0 is_english
 local SetVBlankCallbk entry xix callback
 local DoDelayedSound 200233 t_sub8 timer
 local Z80Int 200244 xwa0 timer_period
-result CalcSRAMChkSum xwa0 checksum
+# result CalcSRAMChkSum xwa0 checksum   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param CalcSRAMChkSum xhl0 cursor
 result CalcSRAMChkSum xhl0 cursor
 local CalcSRAMChkSum entry,23758C,237595,23759E,2375A7 xhl0 cursor
@@ -17974,10 +17974,10 @@ local WriteSRAMOnce 2375DA s6 saved_checksum
 local WriteSRAMOnce 2375DB sA saved_data_addr
 local WriteSRAMBlock 237634 xde3 flash_offset
 local WriteSRAMBlock 23762B xhl3 src
-local WriteSRAMBlock 237609,23760F,237623,237637 xwa3 flash_status
+local WriteSRAMBlock 237609,23760F,237623,237637,23767D xwa3 flash_status
 local WriteSRAMBlock 237602,23761E,237642 s2 saved_checksum
 # local WriteSRAMBlock 237688 s4 saved_block_addr   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local ReadConfigData entry,2376BE,2376C1 xwa0 status
+local ReadConfigData 2376BE,2376C1 xwa0 status
 local ReadConfigData 2376B2,2376BC xbc0 count
 local ReadConfigData 2376B7,2376BC xde0 dest
 local ReadConfigData 2376AD,2376BC xhl0 src
@@ -17998,7 +17998,7 @@ param AddToGlobalLst2 xiy child
 local RemoveObject 2377C4 xix prev_object
 result ChkNextIsChild xiy next_object
 local KillChildObjs 237815 xiy child
-local GetRemObjSlots entry,237826 xwa0 free_slots
+local GetRemObjSlots 237826 xwa0 free_slots
 local ShowSRAMErrMsg 23AE45,23AE51,23AE5F,23AE66 xix message_list
 local LoadMonoPalette entry,23AEFC,23AF00,23AF08,23AF0A xix dest
 local SegaScr_PlaySnd 23AFA1 xhl3 wave_data
@@ -18031,7 +18031,7 @@ local SRWrite_CfgData 23B800,23B80A xhl0 src
 local SRWrite_CfgData 23B80A t_sub16 remaining
 param GetTop5Data xde0 trial_mode
 result GetTop5Data xix rank_name
-local GetTop5Data entry xwa0 act
+param GetTop5Data xwa0 act
 local GetTop5Data 23B816 xde0 mode
 local GetTop5Data 23B81A xwa0 act_index
 local GetTop5Data 23B812,23B835 xhl0 entry
@@ -18043,23 +18043,23 @@ local GetTop5Data 23B810 s3 saved_trial_mode
 local GetRankGoalTime 23B85D xhl0 best_time
 local GetRankGoalTime 23B862 s4 saved_best_time
 param CompareRankTime xhl0 trial_time
-result CompareRankTime xbc0 rank
+# result CompareRankTime xbc0 rank   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local CompareRankTime entry xwa0 act
 local CompareRankTime entry xde0 trial_mode
 local CompareRankTime 23B882,23B88D,23B898,23B8A3,23B8AE xbc0 rank
 local CompareRankTime 23B880,23B886,23B891,23B89C xix rank_entry
 local CompareRankTime 23B884,23B88F,23B89A,23B8A5,23B8B0 xwa0 rank_above_time
 param SetDifficultOpt xwa0 difficulty
-local GetDifficultOpt entry,23B8BD xwa0 difficulty
+local GetDifficultOpt 23B8BD xwa0 difficulty
 param SetTimeOverOpt xwa0 time_over
-local GetTimeOverOpt entry,23B8C5 xwa0 time_over
+local GetTimeOverOpt 23B8C5 xwa0 time_over
 local SetLifeCntOpt entry,23B8CC xwa0 life_count
-local GetLifeCntOpt entry,23B8D5 xwa0 life_count
+local GetLifeCntOpt 23B8D5 xwa0 life_count
 param SetAutoPOffOpt xwa0 auto_power_off
-local GetAutoPOffOpt entry,23B8DF xwa0 auto_power_off
+local GetAutoPOffOpt 23B8DF xwa0 auto_power_off
 local FramesToTimeBCD 23B8F0 s1 minutes
 param GetTop5Addr xwa0 act
-result GetTop5Addr xhl0 entry
+# result GetTop5Addr xhl0 entry   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param GetTop5Addr xiy block_addr
 result GetTop5Addr xiy block_addr
 local GetTop5Addr 23B929 xwa0 act_index
@@ -18067,7 +18067,7 @@ local GetTop5Addr 23B929 xwa0 act_index
 local GetTop5Addr 23B91C s1 saved_act
 local GetTop5Addr 23B91D s2 saved_rank
 local GetTop5Addr 23B91F s3 saved_trial_mode
-local GetNextLevel entry,23B951,23B958,23B961,23B963,23B965 xbc0 next_level
+# local GetNextLevel entry,23B951,23B958,23B961,23B963,23B965 xbc0 next_level   [left out, wave2: more than one variable is near it: xbc0, xbc0_2]
 local GetNextLevel entry,23B94D xwa0 current_level
 local GetNextLevel 23B95B s1 saved_level
 local SaveActResult 23B9B7 s2 saved_level
@@ -18091,8 +18091,8 @@ param SaveTrialTime xwa0 act
 local SaveTrialTime 23BA7C,23BA85 xix time_entry
 local SaveTrialTime 23BA93 xwa0 clear_time
 local SaveTrialTime 23BA92 s4 saved_time_entry
-local GetClearedLevel entry,23BAAD xwa0 cleared_level
-local GetStoryNext entry,23BAB2 xwa0 next_level
+local GetClearedLevel 23BAAD xwa0 cleared_level
+local GetStoryNext 23BAB2 xwa0 next_level
 param SetGameMode xwa0 game_mode
 local GetGameMode entry,23BABC xwa0 game_mode
 local SaveConfigData 23BAD3,23BADD,23BAE0,23BAE3 xbc0 count
@@ -18104,8 +18104,8 @@ local SaveConfigData 23BAE3 t_sub16 top5_remaining
 local GetPlrName 23BAF2 xix player_name
 param SetEmerald xwa0 emerald
 local SetEmerald 23BB15,23BB1B xbc0 emerald_bit
-local GetTop5Rank entry,23BB22 xwa0 top5_rank
-local GetEmeraldBMask entry,23BB2D xwa0 emerald_mask
+local GetTop5Rank 23BB22 xwa0 top5_rank
+local GetEmeraldBMask 23BB2D xwa0 emerald_mask
 local IsDuelGameMode entry,23BB3D xwa0 game_mode
 # local IsDuelGameMode 23BB48 t_or8 is_duel   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param PauseEnable_Set xwa0 enable
@@ -18127,12 +18127,12 @@ local CopyTilesByID entry,23BC76 xix text
 local CopyTilesByID 23BC76 xwa0 char_code
 local ShowPauseCursor 23BC9F,23BCA3,23BCA7,23BCAA,23BCAD xbc0 cursor_addr
 local ShowPauseCursor 23BCA5,23BCA7,23BCAA,23BCAD xde0 line
-param DoPauseCursor xbc0 cursor_addr
-result DoPauseCursor xbc0 cursor_addr
+# param DoPauseCursor xbc0 cursor_addr   [left out, wave2: more than one line goes to xbc0: cursor_addr, cursor_addr]
+# result DoPauseCursor xbc0 cursor_addr   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param DoPauseCursor xde0 line
 result DoPauseCursor xde0 line
-local DoPauseCursor entry,23BCD0 xbc0 cursor_addr
-local DoPauseCursor entry,23BCD2 xde0 line
+# local DoPauseCursor entry,23BCD0 xbc0 cursor_addr   [left out, wave2: more than one line goes to xbc0: cursor_addr, cursor_addr]
+# local DoPauseCursor entry,23BCD2 xde0 line   [left out, wave2: another line names p_xde0]
 param CopyPauseChars xwa0 first_tile
 # result CopyPauseChars xwa0 first_tile   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local CopyPauseChars entry,23BCD9 xwa0 first_tile   [left out, four_out: another line names xwa0]
@@ -18188,7 +18188,7 @@ local AddSpriteObject 23C245 t_and8 visibility
 local SetRNGState entry,23C28E xwa0 seed
 # result AdvanceRNG xwa0 number   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local AdvanceRNG 23C2A0 xbc0 old_state
-local AdvanceRNG entry,23C29C,23C2A2,23C2AA,23C2AC xwa0 state
+local AdvanceRNG 23C29C,23C2A2,23C2AC xwa0 state
 # local AdvanceRNG 23C2AA t_fits16 sum   [left out, four_out: only variables of another register are near it: xwa0, t1, t2]
 local AdvanceRNG 23C2AA t_add16 doubled
 # local GetRandom entry xwa0 limit   [left out, four_out: more than one line goes to xwa0: limit, number]
@@ -18197,7 +18197,7 @@ local AdvanceRNG 23C2AA t_add16 doubled
 local GetRandom 23C2B5 s2 saved_limit
 local InitAllJoypads 23C33E,23C346 xix joypad
 param InitJoypad xix joypad
-local ReadJoypad 23C37B xwa0 p2_keys
+# local ReadJoypad 23C37B xwa0 p2_keys   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local ReadJoypad 23C373,23C37F xix joypad
 local SetJoypadMask entry,23C388,23C38B,23C38D,23C39E,23C3AA xwa0 keys
 param SetJoypadMask xix joypad
@@ -18279,8 +18279,8 @@ local FadePalLine 23E228,23E232,23E238,23E23D xwa0 pal_addr
 local FadePalLine 23E219 t_add8 progress
 param BlendColour xwa0 from_colour
 result BlendColour xwa0 from_colour
-param BlendColour xbc0 to_colour
-result BlendColour xbc0 to_colour
+# param BlendColour xbc0 to_colour   [left out, wave2: another line names xbc0]
+# result BlendColour xbc0 to_colour   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param BlendColour xix out_colour
 result BlendColour xix out_colour
 local BlendColour entry,23E29F xwa0 from_colour
@@ -18298,8 +18298,8 @@ local DoGlobalScrFade 23E2D5,23E2D7,23E2DD,23E2DF,23E2E5,23E2E7 xwa0 colour
 # param GlobalFadeLine xwa0 colour   [left out, six_out: more than one line goes to xwa0: colour, colour, faded]
 # result GlobalFadeLine xwa0 colour   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local GlobalFadeLine entry xwa0 colour   [left out, six_out: more than one line goes to xwa0: colour, colour, faded]
-local GlobalFadeLine 23E2F3,23E2F9,23E307,23E30D,23E323 xbc0 green
-local GlobalFadeLine 23E2F1,23E2FC,23E30F,23E315,23E32A xde0 blue
+local GlobalFadeLine 23E2F9,23E307,23E30D,23E323 xbc0 green
+local GlobalFadeLine 23E2FC,23E30F,23E315,23E32A xde0 blue
 # local GlobalFadeLine 23E2FF,23E305,23E31C,23E32C,23E339,23E33B xwa0 faded   [left out, six_out: more than one line goes to xwa0: colour, colour, faded]
 local GlobalFadeLine 23E2FF t_add8 red_sum
 local GlobalFadeLine 23E307 t_add8 green_sum
@@ -18310,10 +18310,10 @@ param SetGlobalFade xwa0 fade
 param SetGlobalFade2 xwa0 fade_red
 param SetGlobalFade2 xbc0 fade_green_blue
 param Pal_RefAdd xwa0 pal_id
-local Pal_RefAdd entry,23E377,23E385,23E38A xbc0 slot_index
+local Pal_RefAdd 23E377,23E385,23E38A xbc0 slot_index
 local Pal_RefAdd 23E372,23E383 xiy pal_slot
 param Pal_RefNew xwa0 pal_id
-result Pal_RefNew xbc0 slot_index
+# result Pal_RefNew xbc0 slot_index   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Pal_RefNew 23E391,23E39B,23E3A2 xbc0 slot_index
 local Pal_RefNew 23E38C,23E399 xiy pal_slot
 local Pal_RefNewExcl 23E3AC xiy pal_slot
@@ -18343,7 +18343,7 @@ local LoadFadePalList 23E44E s6 saved_entry
 # param SetPaletteList xix entry   [left out, four_out: another line names xix]
 # result SetPaletteList xix entry   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local SetPaletteList entry,23E46F,23E484 xix entry
-local SetPaletteList 23E46F,23E47D xwa0 pal_id
+local SetPaletteList entry,23E46F,23E47D xwa0 pal_id
 local SetPaletteList 23E480 s4 saved_entry
 local ClearPlanePals 23E48D,23E497,23E4B0,23E4B8 xbc0 count
 local ClearPlanePals 23E4AB,23E4B6 xiy pal_slot
@@ -18387,7 +18387,7 @@ param as_AddSprFlgPos xix script
 # result as_AddSprFlgPos xiy obj_anim   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local as_AddSprFlgPos entry xix script   [left out, four_out: another line names xix]
 # local as_AddSprFlgPos entry xiy obj_anim   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local as_AddSprFlgPos entry,23E69D,23E6A4 xbc0 offset_y
+# local as_AddSprFlgPos entry,23E69D,23E6A4 xbc0 offset_y   [left out, wave2: more than one variable is near it: xbc0, xbc0_2]
 local as_AddSprFlgPos 23E697 xhl0 spr_frame
 local as_AddSprFlgPos 23E6B6,23E6B9,23E6C0,23E6CD xbc0 offset_x
 # local as_AddSprFlgPos 23E68A s4 saved_obj_anim   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
@@ -18492,8 +18492,8 @@ param CopyTileMapDir xix src
 result CopyTileMapDir xix src
 param CopyTileBlk xde0 tile
 result CopyTileBlk xde0 tile
-param CopyTileBlk xhl0 src
-result CopyTileBlk xhl0 src
+# param CopyTileBlk xhl0 src   [left out, wave2: another line names xhl0]
+# result CopyTileBlk xhl0 src   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local CopyTileBlk entry,23ED39,23ED3F xhl0 src
 local CopyTileBlk 23ED29 xwa0 next_tile
 local CopyTileBlk 23ED35,23ED39,23ED3F xbc0 count
@@ -18512,15 +18512,15 @@ param CopyFontTile xix char_list
 result CopyFontTile xix char_list
 local CopyFontTile 23EDAA,23EDAC xwa0 table_entry
 local CopyNumTiles entry,23EE4E xwa0 table_entry
-param CopyNumTiles xde0 dest
-result CopyNumTiles xde0 dest
+local CopyNumTiles entry,23EE56 xde0 dest
+# result CopyNumTiles xde0 dest   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param CopyNumTiles xhl0 src
 result CopyNumTiles xhl0 src
 local CopyNumTiles 23EE53,23EE56 xbc0 count
 local CopyNumTiles 23EE56 t_sub16 remaining
 local CopyNumTilesInv entry,23EE5D xwa0 table_entry
-param CopyNumTilesInv xde0 dest
-result CopyNumTilesInv xde0 dest
+# param CopyNumTilesInv xde0 dest   [left out, wave2: another line names xde0]
+# result CopyNumTilesInv xde0 dest   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param CopyNumTilesInv xhl0 src
 result CopyNumTilesInv xhl0 src
 local CopyNumTilesInv entry,23EE6D,23EE7B,23EE89,23EE97,23EEA5,23EEB3,23EEC1,23EECF xde0 dest
@@ -18530,16 +18530,16 @@ local LoadTextFont 23EEEA,23EEF4,23EF0D,23EF14 xhl0 char_code
 local LoadTextFont 23EF19 s4 saved_text
 local LoadTextFont 23EF1A s8 saved_dest
 param WriteFontTile xwa0 tile_flags
-param WriteFontTile xbc0 dest
-result WriteFontTile xbc0 dest
-local WriteFontTile entry,23EF3F xbc0 dest
-local PrintTextChars 23EF56,23EF60,23EF85,23EF89,23EF9B,23EF9F,23EFA7,23EFAB,23EFAF xde0 char_code
+# param WriteFontTile xbc0 dest   [left out, wave2: more than one line goes to xbc0: dest, dest]
+# result WriteFontTile xbc0 dest   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+# local WriteFontTile entry,23EF3F xbc0 dest   [left out, wave2: more than one line goes to xbc0: dest, dest]
+local PrintTextChars 23EF56,23EF60,23EF85,23EF89,23EF9F,23EFAF xde0 char_code
 local PrintTextChars 23EF8C t_load16 chars_left
 local SetTextPos entry xbc0 line_start
 param DoTextCtrlCode xde0 ctrl_code
 local Txt_NewLine entry,23EFFB,23F009,23F00D xbc0 line_start
 local Txt_StoreByte entry,23F038 xix text
-result Txt_SetFlags xwa0 tile_flags
+# result Txt_SetFlags xwa0 tile_flags   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param Txt_SetFlags xix text
 result Txt_SetFlags xix text
 local Txt_SetFlags 23F040 xwa0 tile_flags
@@ -18593,14 +18593,14 @@ local PickTop5Times 23F242 t_sub16 remaining_4
 local PickTop5Times 23F24A t_sub16 remaining_5
 param PickTop5Entry xwa0 other_left
 result PickTop5Entry xwa0 other_left
-result PickTop5Entry xhl0 picked
+# result PickTop5Entry xhl0 picked   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param PickTop5Entry xix own_entry
 result PickTop5Entry xix own_entry
 param PickTop5Entry xiy other_entry
 result PickTop5Entry xiy other_entry
-local PickTop5Entry entry,23F251,23F25E xwa0 other_left
+# local PickTop5Entry entry,23F251,23F25E xwa0 other_left   [left out, wave2: another line names p_xwa0]
 # local PickTop5Entry entry,23F251,23F271 xix own_entry   [left out, four_out: more than one variable is near it: p_xix, xix]
-local PickTop5Entry entry,23F251,23F267 xiy other_entry
+# local PickTop5Entry entry,23F251,23F267 xiy other_entry   [left out, wave2: another line names p_xiy]
 local PickTop5Entry 23F260,23F26A xhl0 picked
 param SkipTop5Dup xwa0 other_left
 result SkipTop5Dup xwa0 other_left
@@ -18618,31 +18618,31 @@ local r13_LinkRecv 23F30A s1 other_level
 local r13_LinkDelay 23F34F xwa0 outcome
 local r13_LinkDelay 23F34A t_load8 old_timer
 local Comm_SyncChoice 23F371,23F39A s1 saved_choice
-result GetPlr2Pos xwa0 pos_x
+# result GetPlr2Pos xwa0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetPlr2Pos xbc0 pos_y
 result GetPlr2Pos xhl0 facing
-local GetPlr2Pos 23F3B0 xbc0 pos_y
+# local GetPlr2Pos 23F3B0 xbc0 pos_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local GetPlr2Pos 23F3B6 xhl0 facing
 local GetPlr2Pos 23F3AC,23F3B9 xwa0 pos_x
-local GetRings_OthPlr entry,23F3BD xwa0 ring_count
+local GetRings_OthPlr 23F3BD xwa0 ring_count
 local DoDuelLink 23F4E6 s4 saved_other_time
-result GetDuelResult xwa0 duel_result
+# result GetDuelResult xwa0 duel_result   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetDuelResult xbc0 ending_kind
-local GetDuelResult 23F5C6 xbc0 ending_kind
+# local GetDuelResult 23F5C6 xbc0 ending_kind   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local GetDuelResult 23F5BB xwa0 duel_result
 local ResetCameras 291073,29107B xix camera
 param ResetPlaneCam xix camera
 param SetCameraPos xix pos_x
 param SetCameraPos xiy pos_y
 local SetCameraPos 2910A1 xhl0 camera
-result GetCameraPos xix pos_x
+# result GetCameraPos xix pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetCameraPos xiy pos_y
 local GetCameraPos 2910B6 xix pos_x
-local GetCameraPos 2910B9 xiy pos_y
+# local GetCameraPos 2910B9 xiy pos_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local GetCameraPos 2910B3 xhl0 camera
 param GetCameraPtr xwa0 plane
 local GetCameraPtr 2910BD,2910C6 xhl0 camera
-param SetCameraLimits xbc0 end_y
+local SetCameraLimits entry,2910F9 xbc0 end_y
 # result SetCameraLimits xbc0 end_y   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param SetCameraLimits xde0 start_y
 # result SetCameraLimits xde0 start_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
@@ -18655,14 +18655,14 @@ param SetCameraLimits xiy end_x
 # local SetCameraLimits entry,2910F9 xix start_x   [left out, four_out: another line names xix]
 # local SetCameraLimits entry,2910F9 xiy end_x   [left out, six_out: another line names xiy]
 local SetCameraLimits 2910D4 xhl0 camera
-result GetCameraLimits xbc0 end_y
+# result GetCameraLimits xbc0 end_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetCameraLimits xde0 start_y
 result GetCameraLimits xix start_x
 result GetCameraLimits xiy end_x
-local GetCameraLimits 291103 xbc0 end_y
+local GetCameraLimits entry,291103 xbc0 end_y
 local GetCameraLimits 291106 xde0 start_y
-local GetCameraLimits 291100 xix start_x
-local GetCameraLimits 2910FD xiy end_x
+# local GetCameraLimits 291100 xix start_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+# local GetCameraLimits 2910FD xiy end_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local GetCameraLimits 2910FA xhl0 camera
 param CamLimiterOnOff xwa0 enable_flags
 local ResetAllCamMove 291114,29111C xix camera
@@ -18686,16 +18686,16 @@ param SetCameraShake xix shake_table
 local DoShakeCamera 2911FE,291206 xwa0 offset_y
 local DoShakeCamera 2911F6,2911FE,291208 xbc0 shake_entry
 param DoSineLookup xix scale
-result DoSineLookup xbc0 sine
+# result DoSineLookup xbc0 sine   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local DoSineLookup entry xwa0 angle
 local DoSineLookup 2914A7,2914AB,2914AD xwa0 cosine
-result CalcAngle xwa0 angle
+# result CalcAngle xwa0 angle   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local CalcAngle entry,2915C1,2915D1,2915E4 xix dist_x
 # result CalcAngle xix dist_x   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param CalcAngle xiy dist_y
 result CalcAngle xiy dist_y
 local CalcAngle 2915B9,2915C3,2915CB xhl0 sign_flags
-local CalcAngle 2915B7,2915EA,2915F0,2915F3,2915F9,2915FC,291602 xwa0 angle
+local CalcAngle entry,2915B7,2915EA,2915F0,2915F3,2915F9,2915FC,291602 xwa0 angle
 local Obj_AddSpeedXY 29160D t_add8 pos_y_frac
 # local Obj_AddSpeedX 291618 xbc0 speed_x_int   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Obj_AddSpeedX 29161A t_add8 pos_x_frac
@@ -18757,7 +18757,7 @@ local DrawLvlPlane2 entry,2918D1,2918D6 xbc0 map_addr
 param SomeLvlDraw2 xiy camera_y
 # param SomeLvlDraw2 xbc0 map_addr   [left out, six_out: another line names xbc0]
 # result SomeLvlDraw2 xbc0 map_addr   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local SomeLvlDraw2 entry,2918E8,2918F8,29191F,291923,291939,29193D,291950,291954,29195A,29195D xbc0 map_addr
+# local SomeLvlDraw2 entry,2918E8,2918F8,29191F,291923,291939,29193D,291950,291954,29195A,29195D xbc0 map_addr   [left out, wave2: more than one variable is near it: xbc0, xbc0_2]
 param SomeLvlDraw2 xix camera_x
 local SomeLvlDraw2 2918E6,2918FE,29193F xiy block_row
 local SomeLvlDraw2 2918DE,2918ED s1 saved_plane
@@ -18827,15 +18827,15 @@ local GetTileOfsAt00 291CF2,291CF8 xbc0 map_addr
 local SetCameraLock 291D1D xde0 limit_start_y
 # local SetCameraLock 291D16,291D23 xix limit_start_x   [left out, four_out: more than one line goes to xix_2: limit_start_x, lock_x]
 # local SetCameraLock 291D1F,291D23 xiy limit_end_x   [left out, six_out: more than one line goes to xiy_2: limit_end_x, lock_y]
-result GetLvlPalLists xix plane1_pals
+# result GetLvlPalLists xix plane1_pals   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetLvlPalLists xiy plane2_pals
-local GetLvlRingCnt entry,291D3F xwa0 ring_count
-result GetLvlSizeY xbc0 size_y
+# local GetLvlRingCnt entry,291D3F xwa0 ring_count   [left out, wave2: more than one variable is near it: xwa0, rings]
+# result GetLvlSizeY xbc0 size_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetLvlSizeY xix header
 local GetLvlSizeY 291D47 xbc0 size_y
-param GetPosY_Invert xbc0 pos_y
-result GetPosY_Invert xbc0 pos_y
-local GetPosY_Invert entry xbc0 pos_y
+# param GetPosY_Invert xbc0 pos_y   [left out, wave2: more than one line goes to xbc0: pos_y, pos_y]
+# result GetPosY_Invert xbc0 pos_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+# local GetPosY_Invert entry xbc0 pos_y   [left out, wave2: more than one line goes to xbc0: pos_y, pos_y]
 local GetPosY_Invert 398608 xde0 bottom_up_y
 param GetLevelTileXY xbc0 pos_y
 param GetLevelTileXY xde0 plane_select
@@ -18877,7 +18877,7 @@ local Plr_SpdshCharge 399B6B t_load16 old_power
 local Plr_SpdshState 399BFA xwa0 quarter_speed
 # result Plr_AngledSpr xhl0 sprite   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Plr_AngledSpr 399C5C xde0 frame_offset
-local Plr_AngledSpr entry,399C7D xhl0 sprite
+# local Plr_AngledSpr entry,399C7D xhl0 sprite   [left out, wave2: more than one variable is near it: xhl0, value]
 local Plr_AngledSpr 399C3C,399C43 xwa0 abs_speed
 local Plr_AngledSpr 399C45,399C4F,399C57,399C63 xix anim_entry
 local Plr_AngledSpr 399C24 t_load8 frame_timer
@@ -18892,7 +18892,7 @@ local Plr_MoveWithObj 399E96,399EA5 xiy stand_object
 local Plr_MoveWithObj 399EBB s2 saved_speed_x
 param Plr_CScrewSetX xix sprite_table
 # result Plr_CScrewSetX xhl0 sprite   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local Plr_CScrewSetX entry,39A178 xhl0 sprite
+local Plr_CScrewSetX 39A178 xhl0 sprite
 local Plr_CScrewSkid 39A227 xwa0 next_state
 local Plr_CScrewFall 39A227 xwa0 next_state
 local Plr_CScrewJump 39A235 xwa0 next_state
@@ -18910,8 +18910,8 @@ local Plr_RotateTo0 39ABD3 t_sub8 neg_angle
 local Plr_LandSpeed 39AC23 xbc0 angle_diff
 local Plr_LandSpeed 39AC0D,39AC14 xbc0 abs_speed_y
 local Plr_LandSpeed 39ABF6,39ABFD xde0 abs_speed_x
-local Plr_LandSpeed entry,39ABEF,39ABF2 xiy speed_y
-local Plr_LandSpeed 39ABF2 xwa0 motion_angle
+local Plr_LandSpeed 39ABEF,39ABF2 xiy speed_y
+local Plr_LandSpeed entry,39ABF2 xwa0 motion_angle
 local Plr_LandSpeed 39AC23 t_sub8 perp_angle
 local PlrAirDrag 39AC66,39AC6B,39AC90 xde0 top_speed
 local PlrAirDrag 39AC6E,39AC7D,39AC83,39AC89,39AC9B,39ACA1,39ACA7,39ACBF,39ACC3,39ACC9,39ACCD xwa0 new_speed_x
@@ -18921,10 +18921,10 @@ local Plr_CSFly 39AF5C xwa0 pause_running
 local Plr_CSFly 39AF5E t_load8 pause
 local Plr_CSDash 39AFA7 t_load8 dash_timer
 local Plr_CSHurt 39AFD7 t_load8 hurt_timer
-result Plr_CSEndSpot xix spot_x
+# result Plr_CSEndSpot xix spot_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Plr_CSEndSpot xiy spot_y
 local Plr_CSEndSpot 39B040 xix spot_x
-local Plr_CSEndSpot 39B03D,39B044 xiy spot_y
+# local Plr_CSEndSpot 39B03D,39B044 xiy spot_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Plr_CSEndFlyTo 39B093 xwa0 close_xy
 local Plr_CSEndPause 39B0BD t_load8 timer
 local Plr_CSEndOnPln 39B1A8 t_load8 timer
@@ -18936,12 +18936,12 @@ local CSEmld_Wait 39B262 t_load8 timer
 # local CSEmld_Orbit 39B2AA,39B2B3,39B2BD,39B2C4,39B2CC,39B2E5 xwa0 depth   [left out, six_out: more than one variable is near it: xwa0_2, xwa0]
 local Plr_CSClampPos 39B2EE,39B2FE,39B30A,39B316 xwa0 limit
 local Plr_CSDpadMove 39B32D xix speed
-local Plr_CSViewX entry,39B33E,39B34D,39B350,39B360,39B364,39B36E,39B372,39B376 xix move_x
+local Plr_CSViewX 39B33E,39B350,39B364,39B372,39B376 xix move_x
 local Plr_CSViewX 39B356 xde0 view_x
 # result Plr_CSViewY xiy move_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Plr_CSViewY 39B391,39B3A2,39B3A8,39B3B2 xix camera_y
-local Plr_CSViewY entry,39B389,39B38D,39B393,39B397,39B39A,39B39E,39B3AC,39B3B6 xiy move_y
-local Plr_CSCamFollow 39B3CA,39B3D9 xix move_x
+local Plr_CSViewY 39B38D,39B39E,39B3AC,39B3B6 xiy move_y
+local Plr_CSCamFollow entry,39B3C3,39B3CA,39B3D9 xix move_x
 local Plr_CSCamFollow entry,39B3C7,39B3D6 xiy move_y
 local Plr_CSCamFollow 39B3C6 s2 saved_move_x
 local Plr_CSDrawAni 39B42A s2 saved_pos_x
@@ -18949,7 +18949,7 @@ local Plr_CSDrawAni 39B42D s4 saved_pos_y
 param Obj_LoadCollRad xiy object
 local CalcPlrMoveSpdX 39B4E5,39B4EC xwa0 moved_x
 local CalcPlrMoveSpdY 39B4F8,39B4FF xbc0 moved_y
-local Plr_GroundColl 39B539,39B545,39B59A,39B5A6 xde0 sensor_offset
+local Plr_GroundColl 39B539,39B545,39B55B,39B55E,39B56C,39B56F,39B58C,39B59A,39B5A6,39B5BC,39B5BF,39B5CD,39B5D0,39B69D,39B6A6,39B6AE,39B6B6,39B6CE,39B6D4,39B6D6,39B6DD,39B76B,39B773,39B779,39B781,39B789,39B7A1,39B7A7,39B7A9,39B7B0 xde0 sensor_offset
 local Plr_GroundColl 39B5FC,39B6B1,39B708,39B784,39B7DB s1 saved_angle
 local Plr_GroundColl 39B5FE,39B6B3,39B70A,39B786,39B7DD s3 saved_push
 local Plr_GroundColl 39B556,39B5B7,39B5EE,39B6F6,39B748,39B7C9,39B81B s4 saved_sensor_y
@@ -18991,12 +18991,12 @@ local Plr_IsOnGround 39BB04 s1 landed
 local Plr_HbWallR 39BB21,39BB2A,39BB35 xbc0 sensor_y
 local Plr_HbWallR 39BB3D xix first_push
 local Plr_HbWallR 39BB24,39BB33 xwa0 sensor_x
-local Plr_HbWallR 39BB2E,39BB39,39BB42 xhl0 push
+local Plr_HbWallR entry,39BB2E,39BB39,39BB42 xhl0 push
 local Plr_HbWallR 39BB29 s4 saved_sensor_y
 local Plr_HbWallL 39BB4F,39BB58,39BB63 xbc0 sensor_y
 local Plr_HbWallL 39BB6B xix first_push
 local Plr_HbWallL 39BB52,39BB61 xwa0 sensor_x
-local Plr_HbWallL 39BB5C,39BB67,39BB70 xhl0 push
+local Plr_HbWallL entry,39BB5C,39BB67,39BB70 xhl0 push
 local Plr_HbWallL 39BB57 s4 saved_sensor_y
 local Plr_HbCeiling 39BB80,39BB8E xbc0 sensor_y
 local Plr_HbCeiling 39BB99 xix first_push
@@ -19006,7 +19006,7 @@ local Plr_HbCeiling 39BB85 s4 saved_sensor_y
 local Plr_HbFloor 39BBAE,39BBBC xbc0 sensor_y
 local Plr_HbFloor 39BBC7 xix first_push
 local Plr_HbFloor 39BBA8,39BBB4,39BBBD,39BBBF xwa0 sensor_x
-local Plr_HbFloor 39BBB8,39BBC3,39BBCC xhl0 push
+local Plr_HbFloor entry,39BBB8,39BBC3,39BBCC xhl0 push
 local Plr_HbFloor 39BBB3 s4 saved_sensor_y
 local Obj_AirBGColl 39BBFD s1 landed
 local AirCollFloor entry,39BC32,39BC39,39BC46,39BC4D,39BC5A xde0 angle
@@ -19025,7 +19025,7 @@ local AirCollWallR 39BCC2 s4 saved_pos_y
 local AirCollWallL 39BCFA,39BD0E xwa0 sensor_x
 local AirCollWallL 39BCF7,39BD00,39BD10 xbc0 sensor_y
 local AirCollWallL 39BCFF s4 saved_pos_y
-result Obj_GetHbCoords xwa0 corner
+# result Obj_GetHbCoords xwa0 corner   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Obj_GetHbCoords xde0 spr_flags
 # result Obj_GetHbCoords xix hitbox   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Obj_HbWallChk 39BD8C,39BDB5 xix first_distance
@@ -19053,40 +19053,40 @@ param ChkPushHbRight xwa0 point_x
 param ChkPushHbRight xbc0 point_y
 param ChkPushHbRight xde0 angle
 result ChkPushHbRight xde0 angle
-result ChkPushHbRight xhl0 push_distance
+# result ChkPushHbRight xhl0 push_distance   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # param ChkPushHbRight xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result ChkPushHbRight xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local ChkPushHbRight entry,39BEE9,39BEF0,39BEFF xde0 edge
 local ChkPushHbRight 39BECB,39BED5 xix box
-local ChkPushHbRight 39BEC7,39BED9 xhl0 remaining
-local ChkPushHbRight 39BEBF,39BEDC,39BEFD xhl0 push_distance
+# local ChkPushHbRight 39BEC7,39BED9 xhl0 remaining   [left out, wave2: more than one line goes to xhl0: push_distance, remaining]
+# local ChkPushHbRight 39BEBF,39BEDC,39BEFD xhl0 push_distance   [left out, wave2: more than one line goes to xhl0: push_distance, remaining]
 param ChkPushHbLeft xwa0 point_x
 param ChkPushHbLeft xbc0 point_y
 param ChkPushHbLeft xde0 angle
 result ChkPushHbLeft xde0 angle
-result ChkPushHbLeft xhl0 push_distance
+# result ChkPushHbLeft xhl0 push_distance   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # param ChkPushHbLeft xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result ChkPushHbLeft xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local ChkPushHbLeft entry,39BF2C,39BF33,39BF42 xde0 edge
 local ChkPushHbLeft 39BF0E,39BF18 xix box
-local ChkPushHbLeft 39BF0A,39BF1C xhl0 remaining
-local ChkPushHbLeft 39BF02,39BF1F,39BF40 xhl0 push_distance
+# local ChkPushHbLeft 39BF0A,39BF1C xhl0 remaining   [left out, wave2: more than one line goes to xhl0: push_distance, remaining]
+# local ChkPushHbLeft 39BF02,39BF1F,39BF40 xhl0 push_distance   [left out, wave2: more than one line goes to xhl0: push_distance, remaining]
 param ChkPushHbBottom xwa0 point_x
 param ChkPushHbBottom xbc0 point_y
-param ChkPushHbBottom xde0 angle
-result ChkPushHbBottom xde0 angle
+# param ChkPushHbBottom xde0 angle   [left out, wave2: another line names xde0]
+# result ChkPushHbBottom xde0 angle   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result ChkPushHbBottom xhl0 push_distance
 # param ChkPushHbBottom xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result ChkPushHbBottom xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local ChkPushHbBottom entry,39BF6F,39BF76,39BF85 xde0 edge
 local ChkPushHbBottom 39BF51,39BF5B xix box
-local ChkPushHbBottom 39BF4D,39BF5F xhl0 remaining
-local ChkPushHbBottom 39BF45,39BF62,39BF83 xhl0 push_distance
+# local ChkPushHbBottom 39BF4D,39BF5F xhl0 remaining   [left out, wave2: more than one line goes to xhl0: push_distance, remaining]
+# local ChkPushHbBottom 39BF45,39BF62,39BF83 xhl0 push_distance   [left out, wave2: more than one line goes to xhl0: push_distance, remaining]
 param ChkPushHbTop xwa0 point_x
 param ChkPushHbTop xbc0 point_y
 param ChkPushHbTop xde0 angle
 result ChkPushHbTop xde0 angle
-result ChkPushHbTop xhl0 push_distance
+# result ChkPushHbTop xhl0 push_distance   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # param ChkPushHbTop xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result ChkPushHbTop xix box   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param ChkPushHbTop xiy owner
@@ -19096,12 +19096,12 @@ local ChkPushHbTop 39BF94,39BF9E xix box
 local ChkPushHbTop 39BF90,39BFA2 xhl0 remaining
 local ChkPushHbTop 39BF88,39BFA5,39BFC6 xhl0 push_distance
 param GetCollDataPtr xwa0 point_x
-result GetCollDataPtr xwa0 point_x
+# result GetCollDataPtr xwa0 point_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param GetCollDataPtr xbc0 point_y
 result GetCollDataPtr xbc0 point_y
 result GetCollDataPtr xde0 horiz_map
 result GetCollDataPtr xiy tile_coll
-local GetCollDataPtr entry xwa0 point_x
+# local GetCollDataPtr entry xwa0 point_x   [left out, wave2: another line names xwa0]
 local GetCollDataPtr entry xbc0 point_y
 local GetCollDataPtr 39BFD8 xbc0 restored_y
 local GetCollDataPtr 39BFD0 xde0 plane
@@ -19148,7 +19148,7 @@ local BGCollChk3 entry,39C0FA,39C11A,39C136 xbc0 point_y
 local BGCollChk3 entry xde0 plane
 local BGCollChk3 39C13E xbc0 start_y
 local BGCollChk3 39C13A xwa0 start_x
-local BGCollChk3 39C0FD,39C118,39C142 xde0 coll_entry
+local BGCollChk3 39C0FD,39C118,39C142,39C14D xde0 coll_entry
 local BGCollChk3 39C12A t_load8 old_reach
 local BGCollChk3 39C112 t_load8 prev_reach
 local BGCollChk3 39C120 t_sub8 tile_pixel
@@ -19167,9 +19167,9 @@ result BGCollChk4 xiy tile_coll
 local BGCollChk4 39C1B3 t_load8 old_reach
 local BGCollChk4 39C19B t_load8 prev_reach
 local BGCollChk4 39C1A9 t_sub8 tile_pixel
-local GetLifeCounter entry,39C20C,39C215 xwa0 lives
+local GetLifeCounter 39C20C,39C215 xwa0 lives
 local Death_ChkBelow 39C21E xbc0 screen_y
-local GetDeathMode entry,39C230 xwa0 death_mode
+local GetDeathMode 39C230 xwa0 death_mode
 local AddRings 39C239 t_sub16 rings_left
 local AddRings 39C249 t_add16 new_ring_count
 local Plr_ResetVars 39C2A9,39C2B1 xde0 screen_y
@@ -19181,10 +19181,10 @@ local Plr_MoveScrPosY 39C352 xbc0 level_id
 local Plr_MoveScrPosY 39C36E,39C377 xbc0 limit_y
 local Plr_MoveScrPosY 39C354 xwa0 delta_y
 local Plr_MoveScrPosY 39C34D s2 saved_delta_y
-result GetPlrPlane2Pos xwa0 pos_x
+# result GetPlrPlane2Pos xwa0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetPlrPlane2Pos xbc0 pos_y
 local GetPlrPlane2Pos 39C38E xbc0 pos_y
-local GetPlrPlane2Pos 39C38A xwa0 pos_x
+local GetPlrPlane2Pos entry,39C38A xwa0 pos_x
 local GetRingCounter entry,39C393 xwa0 ring_count
 # result GetRingTotal xwa0 total   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result GetRingTotal xbc0 lost_rings   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
@@ -19195,7 +19195,7 @@ local SpeedUpTimeout 39C425 t_load8 old_timer
 param DoDeath xwa0 death_mode
 local Plr_LockScrX 39C496,39C49D xbc0 limit_x
 local Plr_LockScrX 39C481,39C4B3 xix screen_x
-local Plr_LockScrX 39C48D xiy screen_y
+# local Plr_LockScrX 39C48D xiy screen_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local CheckBG1 39C518,39C51E,39C52F,39C553,39C559,39C56A xbc0 sensor_y
 # local CheckBG1 39C522,39C528,39C533,39C539,39C55D,39C563,39C56E,39C574 xde0 angle   [left out, four_out: only variables of another register are near it: xhl0, xwa0]
 local CheckBG1 39C516,39C52D,39C551,39C568 xwa0 sensor_x
@@ -19229,13 +19229,13 @@ local DoPlrMainAction 39C88A s4 saved_pos_y
 local DoPlrMainAction 39C896 s6 pre_anim_pos_x
 local DoPlrMainAction 39C899 s8 pre_anim_pos_y
 # result CamFollowPlrY xiy move_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local CamFollowPlrY entry,39C960,39C970,39C989,39C995,39C999,39C9A3,39C9A7 xiy move_y
+local CamFollowPlrY 39C960,39C970,39C989,39C999,39C9A7 xiy move_y
 param SetPlrPlane2Pos xix move_x
 param SetPlrPlane2Pos xiy move_y
 param Plr_CSPlane2Pos xix move_x
 param Plr_CSPlane2Pos xiy move_y
 local CamFollowPlrX 39CA37 xde0 cam_x
-local CamFollowPlrX entry,39C9E9,39C9F4,39CA69,39CA72 xiy move_y
+local CamFollowPlrX entry,39C9E9,39C9F4,39CA69,39CA72,39CA7D xiy move_y
 local CamFollowPlrX 39CA75 s2 saved_move_x
 local CamFollowPlrX 39CA76 s4 saved_move_y
 local CamFollowPlrX 39CA11 t_load16 scr_x
@@ -19293,15 +19293,15 @@ param o14_StartPath xbc0 path_param
 param o14_StartPath xhl0 path_data
 param o14_StartPath xiy player
 local PathSwap_Plane0 39CE0C t_load8 old_path
-result GetPlayerPos xwa0 pos_x
+# result GetPlayerPos xwa0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetPlayerPos xbc0 pos_y
 local GetPlayerPos 39CE24 xbc0 pos_y
-local GetPlayerPos 39CE20 xwa0 pos_x
-result GetSavedPlrPos xwa0 pos_x
+local GetPlayerPos entry,39CE20 xwa0 pos_x
+# result GetSavedPlrPos xwa0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetSavedPlrPos xbc0 pos_y
 local GetSavedPlrPos 39CE2D xbc0 pos_y
-local GetSavedPlrPos 39CE29 xwa0 pos_x
-result GetPlrSpeed xwa0 speed_x
+local GetSavedPlrPos entry,39CE29 xwa0 pos_x
+# result GetPlrSpeed xwa0 speed_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetPlrSpeed xbc0 speed_y
 local GetPlrSpeed 39CE36 xbc0 speed_y
 local GetPlrSpeed 39CE32 xwa0 speed_x
@@ -19396,21 +19396,21 @@ local DrawAtkBox 39D771 s4 saved_box
 local DrawBodyBox entry,39D78F,39D7A6 xhl0 box
 local DrawBodyBox 39D796 s4 saved_box
 param DrawHitBoxes xhl0 box
-local DrawHitBoxes 39D7B9 xde0 sprite_flags
+local DrawHitBoxes 39D7B9,39D7C1 xde0 sprite_flags
 local DrawHitBoxes 39D7FA,39D83C xhl0 tile
 local DrawHitBoxes 39D7D0,39D7DB xwa0 sprite_attr
 local DrawHitBoxes 39D7BD xbc0 second_corner
 local DrawHitBoxes 39D7DD sC saved_sprite_attr
 local DrawHitBoxes 39D7C3 s6 saved_first_corner
 local DrawHitBoxes 39D7C4 sA saved_second_corner
-param ConvertToScrPos xix pos_x
-result ConvertToScrPos xix pos_x
+# param ConvertToScrPos xix pos_x   [left out, wave2: another line names xix]
+# result ConvertToScrPos xix pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param ConvertToScrPos xiy pos_y
 result ConvertToScrPos xiy pos_y
 local ConvertToScrPos entry,39D84D xix pos_x
-local ConvertToScrPos entry xiy pos_y
-local ConvertToScrPos 39D855 xiy screen_y
-local ConvertToScrPos 39D849 xwa0 camera_x
+# local ConvertToScrPos entry xiy pos_y   [left out, wave2: another line names p_xiy]
+# local ConvertToScrPos 39D855 xiy screen_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+local ConvertToScrPos entry,39D849 xwa0 camera_x
 local Obj_ChkOffScrn 39D858,39D85B xde0 pos_x
 param ChkPosOffScrn xbc0 margin_y
 # result ChkPosOffScrn xbc0 margin_y   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
@@ -19421,20 +19421,20 @@ result ChkPosOffScrn xhl0 pos_y
 # local ChkPosOffScrn entry,39D87C xbc0 margin_y   [left out, four_out: another line names xbc0]
 local ChkPosOffScrn entry,39D86A xde0 pos_x
 local ChkPosOffScrn entry xhl0 pos_y
-local ChkPosOffScrn 39D862 xix camera_x
+local ChkPosOffScrn entry,39D862 xix camera_x
 local ChkPosOffScrn 39D862 xiy camera_y
 local ChkPosOffScrn 39D85E s2 saved_pos_y
 local ChkPosOffScrn 39D85F s4 saved_margin_x
 local ShowHUD_P2Pos 39D8D6 s2 saved_spr_key
 local ShowPlr2Shadow 39D8F1,39D8F5,39D92D,39D938 xix pos_x
 local ShowPlr2Shadow 39D8F3,39D8F5,39D9C0,39D9CB xiy pos_y
-local ShowPlr2Shadow 39D8FC,39D916,39D922,39D942,39D947,39D971,39D9A9,39D9B5 xhl0 sprite_flags
-local ShowPlr2Shadow 39D8EB,39D959,39D962 xhl0 walk_sprites
+local ShowPlr2Shadow 39D8EB,39D8FC,39D916,39D922,39D942,39D947,39D971,39D9A9,39D9B5 xhl0 sprite_flags
+# local ShowPlr2Shadow 39D8EB,39D959,39D962 xhl0 walk_sprites   [left out, wave2: more than one variable is near it: xhl0, xhl0_2]
 param GetOffScrDist xix screen_x
 param GetOffScrDist xiy screen_y
-result GetOffScrDist xwa0 dist_x
+# result GetOffScrDist xwa0 dist_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetOffScrDist xbc0 dist_y
-local GetOffScrDist 39D9F3,39DA01,39DA0C xbc0 dist_y
+# local GetOffScrDist 39D9F3,39DA01,39DA0C xbc0 dist_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local GetOffScrDist 39D9D5,39D9E3,39D9EF xwa0 dist_x
 local ShowHUD_TimeMS 39DAC4 s1 saved_high_digits
 local ShowHUD_TimeMS 39DA9E,39DAB6 s2 saved_digits
@@ -19448,7 +19448,7 @@ local Draw2DigitNum 39DD59 s2 saved_number
 local ShowPlayerPos 39DD79,39DD89 xbc0 number
 local ShowPlayerPos 39DD7D,39DD85 xiy screen_y
 local ShowPlayerPos 39DD80 s2 saved_screen_y
-local ShowDebugNum entry,39D53C,39D53F,39D55D xbc0 number
+local ShowDebugNum entry,39D53C,39D53F,39D559,39D55D xbc0 number
 local ShowDebugNum 39D564,39DD8D xix screen_x
 local ShowDebugNum entry,39D55F xiy screen_y
 local ShowDebugNum 39D568,39DD90 xhl0 remaining
@@ -19462,7 +19462,7 @@ local ShowHUD_RingsL 39DE0D xwa0 ring_goal
 local ShowHUD_RingsL entry,39DDDE,39DDE8 xwa0 ring_count
 # result Game_GetOverTxt xhl0 text_sprite   [left out, batch1: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result Game_StartCam xde0 offset_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-result Game_StartCam xix cam_x
+# result Game_StartCam xix cam_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Game_StartCam xiy cam_y
 local Game_StartCam 39E121,39E129 xde0 offset_y
 local Game_StartCam 39E12C,39E13D xix cam_x
@@ -19482,7 +19482,7 @@ local DoRingAnimation 39E725 t_sub16 remaining
 param GetBGPalIDs xwa0 pal_id
 # result GetBGPalIDs xde0 pal_slots   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local GetBGPalIDs 39E81F,39E821 xbc0 index
-local GetBGPalIDs entry,39E81B,39E81D,39E828,39E82A,39E832,39E834 xde0 pal_slots
+local GetBGPalIDs 39E81D,39E828,39E82A,39E832,39E834 xde0 pal_slots
 local GetBGPalIDs 39E81A xwa0 wanted_pal_id
 local GetBGPalIDs 39E815 s2 saved_pal_id
 local GetBGPalIDs 39E823 t_load16 plane1_pal
@@ -19513,24 +19513,24 @@ local StepLvlPalAni 39E892 t_load8 old_timer
 local CalcClearTime 39E986,39E98A,39E992 xbc0 clamped_distance
 local CalcClearTime 39E99D s1 extra_hundredths
 local CalcClearTime 39E986 t_sub16 distance
-local GetLevelTime entry,39EA3B xwa0 level_time
+local GetLevelTime 39EA3B xwa0 level_time
 local GetClearTime 39EA8B xwa0 clear_time
 param Obj0E_ChkPassed xwa0 post_id
-local GetLampPostID entry,39EA9A xwa0 post_id
+local GetLampPostID 39EA9A xwa0 post_id
 param ActivateLmpPost xwa0 post_id
 param ActivateLmpPost xbc0 facing
 param ActivateLmpPost xix pos_x
 param ActivateLmpPost xiy pos_y
 # result ActivateLmpPost xiy pos_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local ActivateLmpPost entry,39EAB3 xiy pos_y   [left out, six_out: another line names xiy]
-local GetLvlProgress entry,39EAC5 xwa0 level_state
+local GetLvlProgress 39EAC5 xwa0 level_state
 param SetLvlProgress xwa0 level_state
 param IsPosInWater xwa0 pos_y
 local IsPosInWater 39EACF xbc0 water_level
 # param ChkDuelRings xbc0 rating   [left out, four_out: more than one line goes to xbc0: rating, rating]
 # result ChkDuelRings xbc0 rating   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local ChkDuelRings entry,39EB09,39EB13,39EB26,39EB2A,39EB32 xbc0 rating   [left out, four_out: more than one line goes to xbc0: rating, rating]
-local GetDuelRingGoal entry,39EB35 xbc0 ring_goal
+local GetDuelRingGoal 39EB35 xbc0 ring_goal
 local LvlCS_DeathWait 39EB66 t_load8 old_timer
 local Game_DelayBGM 39EB91 t_load8 old_delay
 local GetDifficltMode 39EBF6 t_trunc8 game_mode
@@ -19598,7 +19598,7 @@ local LoadObjects 39F136,39F15E s1C saved_lvl_data
 # local LoadObjects 39F18C t_trunc8 objs_left   [left out, four_out: only variables of another register are near it: xbc0_2, t1]
 # local LoadObjects 39F198 t_trunc8 columns_left   [left out, four_out: only variables of another register are near it: xbc0_2, t2]
 local LoadObjects 39F1A1 t_trunc8 rows_left
-local GetCurLvlBlock 39F1A9,39F1AD xix pos_x
+local GetCurLvlBlock entry,39F1A9,39F1AD xix pos_x
 local GetCurLvlBlock 39F1A9,39F1B1 xiy pos_y
 # result PixPos2LvlBlock xbc0 block   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param PixPos2LvlBlock xix pos_x
@@ -19607,7 +19607,7 @@ param PixPos2LvlBlock xiy pos_y
 # result PixPos2LvlBlock xiy pos_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local PixPos2LvlBlock entry,39F1B5 xix pos_x   [left out, four_out: another line names xix]
 # local PixPos2LvlBlock entry,39F1B9 xiy pos_y   [left out, six_out: another line names xiy]
-local PixPos2LvlBlock entry,39F1BD,39F1C0 xbc0 block
+local PixPos2LvlBlock 39F1C0 xbc0 block
 local InitializeObj 39F20B,39F234 xhl0 ani_script
 local InitializeObj 39F212,39F223 s4 saved_obj_type
 local BadnikDestroy 39F2F3 s1 saved_color
@@ -19627,7 +19627,7 @@ local IsOutOfBlkRange 39F487 xix pos_x
 local IsOutOfBlkRange 39F48A xiy pos_y
 local IsOutOfBlkRange 39F481 s1 saved_range_size
 local IsOutOfBlkRange 39F486 s3 saved_screen_block
-local IsOnScreen 39F4AE xix cam_x
+local IsOnScreen entry,39F4AE xix cam_x
 local IsOnScreen 39F4AE xiy cam_y
 param InitObjSpdX xde0 obj_type
 param InitObjSpdX xhl0 lvl_data
@@ -19648,7 +19648,7 @@ local PathMove_InitWk 39FF58 xbc0 point_x
 # local PathMove_InitWk 39FF58 xde0 point_y   [left out, four_out: more than one line goes to xde0: path_speed, point_y]
 local PathMove_InitWk entry,39FF6D,39FF7A,39FF85 xwa0 character
 local PathMove_Walk 39FF99,39FF9B,39FFD6,39FFD8 xiy delta_y
-local PathMove_Walk 39FF9B,39FFD8,39FFF0,39FFF6 xwa0 new_angle
+local PathMove_Walk entry,39FF9B,39FFD8,39FFF0,39FFF6 xwa0 new_angle
 local PathMove_Walk 3A0007 t_add8 frac_x
 local PathMove_Walk 3A0014 t_add8 frac_y
 local PathMove_Roll 3A0092,3A0094,3A00D0,3A00D2 xiy delta_y
@@ -19662,10 +19662,10 @@ result GetPathData xde0 point_y
 local GetPathData 3A02D3,3A02DD xbc0 point_x
 local GetPathData 3A02D6,3A02DA xde0 point_y
 local GetPathData 3A02C8,3A02D3,3A02DA,3A02DD xhl0 cursor
-result PathMove_NextPt xbc0 point_x
+# result PathMove_NextPt xbc0 point_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result PathMove_NextPt xde0 point_y
-local PathMove_NextPt 3A02EE,3A02F9 xbc0 point_x
-local PathMove_NextPt 3A02F1,3A02F6 xde0 point_y
+# local PathMove_NextPt 3A02EE,3A02F9 xbc0 point_x   [left out, wave2: only variables of another register are near it: rom_word]
+# local PathMove_NextPt 3A02F1,3A02F6 xde0 point_y   [left out, wave2: only variables of another register are near it: rom_word]
 local PathMove_NextPt 3A02E3,3A02EE,3A02F1,3A02F6,3A02F9 xhl0 cursor
 local Obj_PltfrmMain 3A03C9,3A03D0,3A03EF,3A03F6 xwa0 range
 local Obj_PltfrmMain 3A044B t_load8 old_timer
@@ -19681,7 +19681,7 @@ local DoBossCam_X 3A06D9 xix min_x
 # local DoBossCam_X 3A06DE,3A06E2 xiy max_x   [left out, four_out: more than one line goes to xiy: max_x, width]
 local DoBossCam_X 3A06D0 s2 saved_left_x
 local DoBossCam_X 3A06D1 s4 saved_width
-param DoBossCam_Y xbc0 height
+local DoBossCam_Y entry,3A06EB xbc0 height
 param DoBossCam_Y xde0 top_y
 local DoBossCam_Y 3A06F5 xbc0 max_y
 local DoBossCam_Y 3A06EF xde0 min_y
@@ -19691,7 +19691,7 @@ local ChkObjInCamX 3A070E,3A0713 xix min_x
 local ChkObjInCamX 3A070B s2 saved_margin
 local ChkObjInCamX 3A071E t_sub16 rel_x
 local NegIfFaceLeft entry,3A0733 xwa0 amount
-param PlrKnockAway xwa0 speed
+local PlrKnockAway entry,3A0737,3A0745,3A074A xwa0 speed
 # result PlrKnockAway xwa0 speed   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local PlrKnockAway entry xwa0 speed   [left out, six_out: another line names xwa0]
 local PlrKnockAway 3A0743,3A0745 xiy delta_y
@@ -19836,9 +19836,9 @@ local Boss5_Blast 3A3D1E xix boss
 local Boss5_Blast 3A3D3A s1 saved_flags
 local Boss5_Blast 3A3D3A s11 anim_done
 local Boss5_Blast 3A3CBF t_load8 old_timer
-result Boss5_BombAnchr xbc0 pos_x
+# result Boss5_BombAnchr xbc0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Boss5_BombAnchr xde0 pos_y
-local Boss5_BombAnchr 3A3D5B,3A3D66,3A3D6C xbc0 pos_x
+local Boss5_BombAnchr entry,3A3D5B,3A3D66,3A3D6C xbc0 pos_x
 local Boss5_BombAnchr 3A3D5E,3A3D70 xde0 pos_y
 local Boss5_BombAnchr 3A3D55 xix boss
 local Boss5_Burst 3A3DBE s1 saved_flags
@@ -19876,16 +19876,16 @@ local Boss6_BadCam 3A4A8B xiy pos_y
 local Boss6_BadShake 3A4AA9,3A4AB0 xix shake_table
 local Boss6_PreSuper 3A4B0C t_load8 old_timer
 local Boss6_Arm 3A4BCD,3A4C2F xix boss
-result Boss6_ArmPos xbc0 pos_x
+# result Boss6_ArmPos xbc0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Boss6_ArmPos xde0 pos_y
 local Boss6_ArmPos 3A4C50 xwa0 sprite_flags
 local Boss6_ArmPos 3A4C56,3A4C61,3A4C67 xbc0 pos_x
 local Boss6_ArmPos 3A4C59,3A4C6B xde0 pos_y
 local Boss6_ArmPos 3A4C47 xix boss
 local Boss6_FistUpd 3A4D67,3A4D88,3A4D8B,3A4D96 xix arm
-result Boss6_FistPos xbc0 pos_x
+# result Boss6_FistPos xbc0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Boss6_FistPos xde0 pos_y
-local Boss6_FistPos 3A4DF5,3A4E21 xbc0 pos_x
+local Boss6_FistPos entry,3A4DF5,3A4E21 xbc0 pos_x
 local Boss6_FistPos 3A4DF8,3A4E23 xde0 pos_y
 local Boss6_FistPos 3A4E17 xhl0 offset_y
 local Boss6_FistPos 3A4DE3 xix arm
@@ -19909,10 +19909,10 @@ local Boss6_EmrDown 3A52C5 t_load8 old_timer
 local Boss6_EmrSet 3A52F6 t_load8 old_timer
 local Boss6_EmrHit 3A536C t_load8 old_hits
 local Boss6_EmrMain 3A539A t_load8 old_invuln
-result Boss6_EmrGetPos xbc0 pos_x
+# result Boss6_EmrGetPos xbc0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Boss6_EmrGetPos xde0 pos_y
 local Boss6_EmrGetPos 3A5492,3A54C1 xbc0 pos_x
-local Boss6_EmrGetPos 3A5495,3A54C3 xde0 pos_y
+# local Boss6_EmrGetPos 3A5495,3A54C3 xde0 pos_y   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Boss6_EmrGetPos 3A54B7 xhl0 offset_y
 local Boss6_EmrGetPos 3A5483 xix boss
 local Boss6_EmrGetPos 3A54AB xix entry
@@ -19955,7 +19955,8 @@ local SSTube_LdTiles1 3C9546,3C9557 xix dest_end
 local SSTube_CopyTile entry,3C9581 xde0 dest
 local SSTube_CopyTile entry,3C956B,3C9581,3C958F,3C95AC,3C95C1,3C95C8 xhl0 src
 param SSTube_CopyTile xiy request
-local SSTube_CopyTile entry xix dest_end
+param SSTube_CopyTile xix dest_end
+result SSTube_CopyTile xix dest_end
 local SSTube_CopyTile 3C9564 xiy space
 local SSTube_CopyTile 3C956B,3C958F xwa0 tile_count
 local SSTube_CopyTile 3C95B1,3C95C3,3C95C8 xde0 back_dest
@@ -20035,7 +20036,7 @@ local SSSonic_SlipSet 3CA3FE t_load8 old_stand_timer
 local SSSonic_SlipSet 3CA594 t_load8 old_hit_timer
 local SSSonic_SlipSet 3CA3F1 t_sar16 brake_step
 local SSSonic_Slip 3CA48C,3CA491 xbc0 sine_entry
-local SSSonic_Slip entry,3CA3F1,3CA411,3CA49E,3CA4A6,3CA4BD,3CA4C5,3CA4C8,3CA4FB,3CA50D,3CA511,3CA526,3CA52D,3CA57B,3CA585,3CA607,3CA638,3CA6A2,3CA6C1,3CA6CC xwa0 angle
+# local SSSonic_Slip entry,3CA3F1,3CA411,3CA49E,3CA4A6,3CA4BD,3CA4C5,3CA4C8,3CA4FB,3CA50D,3CA511,3CA526,3CA52D,3CA57B,3CA585,3CA607,3CA638,3CA6A2,3CA6C1,3CA6CC xwa0 angle   [left out, wave2: more than one variable is near it: xwa0_2, xwa0]
 local SSSonic_Slip 3CA594 t_load8 old_hit_timer
 local SSSonic_Slip 3CA3FE t_load8 old_stand_timer
 local SSSonic_Slip 3CA3F1 t_sar16 brake_step
@@ -20061,7 +20062,7 @@ local SSSonic_ChkLand entry,3CA737,3CA73A,3CA742 xbc0 offset_y
 local SSSonic_ChkLand 3CA73A t_trunc16 pos_y
 local SSSonic_SetAngl 3CA758 xix offset_x
 local SSSonic_SetAngl 3CA760,3CA762 xiy offset_y
-local SSSonic_SetAngl 3CA762 xwa0 angle
+local SSSonic_SetAngl entry,3CA762 xwa0 angle
 local SSSonic_Upright 3CA76A xwa0 angle
 local SSSonic_Upright 3CA772,3CA778,3CA780 xwa0 rel_angle
 local SSSonic_HurtTmr 3CA7A6 t_load8 old_blink_timer
@@ -20074,14 +20075,14 @@ local SSSonic_DropRng 3CAC0F sA saved_pos_y
 local SSSonic_DropRng 3CAC13 sC sonic_angle
 local SSLostRing_Fly 3CACE9 t_load8 old_flicker_timer
 local SSLostRing_Fly 3CACB8 t_load16 old_life_timer
-param SSTubeBend xwa0 pos_x
-result SSTubeBend xwa0 pos_x
+local SSTubeBend entry,3CAD5B,3CAD5F,3CAD7E,3CADAD,3CADB1,3CADCC,3CAE21,3CAE70 xwa0 pos_x
+# result SSTubeBend xwa0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param SSTubeBend xbc0 pos_y
 result SSTubeBend xbc0 pos_y
 param SSTubeBend xde0 depth
 result SSTubeBend xde0 depth
-local SSTubeBend entry,3CAD5B,3CAD5F,3CAD61,3CAD7A,3CAD7E,3CADAD,3CADB1,3CADB3,3CADCC,3CADFA,3CADFE,3CAE00,3CAE19,3CAE1D,3CAE21,3CAE4B,3CAE4F,3CAE51,3CAE6A,3CAE70 xwa0 pos_x
-local SSTubeBend entry,3CAD5D,3CAD64,3CAD6D,3CAD80,3CADAF,3CADB6,3CADBF,3CADD0,3CADFC,3CAE03,3CAE0C,3CAE1F,3CAE4D,3CAE54,3CAE5D,3CAE6E xbc0 pos_y
+# local SSTubeBend entry,3CAD5B,3CAD5F,3CAD61,3CAD7A,3CAD7E,3CADAD,3CADB1,3CADB3,3CADCC,3CADFA,3CADFE,3CAE00,3CAE19,3CAE1D,3CAE21,3CAE4B,3CAE4F,3CAE51,3CAE6A,3CAE70 xwa0 pos_x   [left out, wave2: more than one variable is near it: xwa0, xwa0_2]
+# local SSTubeBend entry,3CAD5D,3CAD64,3CAD6D,3CAD80,3CADAF,3CADB6,3CADBF,3CADD0,3CADFC,3CAE03,3CAE0C,3CAE1F,3CAE4D,3CAE54,3CAE5D,3CAE6E xbc0 pos_y   [left out, wave2: more than one variable is near it: p_xbc0, xbc0, xbc0_2]
 local SSTubeBend entry,3CAD76,3CADC8,3CAE15,3CAE66 xde0 depth
 local SSTubeBend 3CAD16 xhl0 tube_dir
 local SSTubeBend 3CADD6,3CAE27 xix radius_x
@@ -20089,16 +20090,16 @@ local SSTubeBend 3CAD39,3CAD8B,3CADDB,3CAE2C xiy radius_y
 local SSTubeBend 3CAD4A,3CAD4E,3CAD9C,3CADA0,3CADE9,3CADED,3CAE3A,3CAE3E xbc0 sine_entry
 local SSTubeBend 3CAD30,3CAD82,3CADD2,3CAE23 s2 unbent_coord
 param SSProjectPos xde0 depth
-param SSProjectPos xwa0 pos_x
-result SSProjectPos xwa0 pos_x
+# param SSProjectPos xwa0 pos_x   [left out, wave2: more than one line goes to xwa0: pos_x, pos_x]
+# result SSProjectPos xwa0 pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param SSProjectPos xbc0 pos_y
 result SSProjectPos xbc0 pos_y
-local SSProjectPos entry,3CAE7F,3CAE8F xwa0 pos_x
-local SSProjectPos entry,3CAE89,3CAE8B,3CAE93,3CAE95 xbc0 pos_y
+# local SSProjectPos entry,3CAE7F,3CAE8F xwa0 pos_x   [left out, wave2: more than one line goes to xwa0: pos_x, pos_x]
+# local SSProjectPos entry,3CAE89,3CAE8B,3CAE93,3CAE95 xbc0 pos_y   [left out, wave2: more than one variable is near it: p_xbc0, xbc0]
 local SSProjectPos 3CAE77 xix distance
 local ssobj_ChkHidden entry,3CAEBE xwa0 angle
 param ssobj_ChkHidden xde0 depth
-local SSSonic_GetPad entry,3CAEFE,3CAF04 xwa0 buttons
+local SSSonic_GetPad 3CAEFE,3CAF04 xwa0 buttons
 local DrawDecNumber entry,3CAF11 xwa0 number
 # param DrawDecNumber xix pos_x   [left out, four_out: more than one line goes to xix: pos_x, pos_x]
 # result DrawDecNumber xix pos_x   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
@@ -20208,10 +20209,10 @@ local ConvToBCD8 3CEB1F,3CEB21,3CEB27,3CEB29,3CEB38,3CEB3A,3CEB40,3CEB42 xhl0 pa
 # local ByteToBCD entry,3CEB4E,3CEB56 xhl0 value   [left out, four_out: more than one line goes to xhl0: value, value]
 local ByteToBCD 3CEB49,3CEB4B xbc0 tens
 param GetCountStep xwa0 count
-result GetCountStep xbc0 step
+# result GetCountStep xbc0 step   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param GetCountStep xhl0 table
 result GetCountStep xhl0 table
-local GetCountStep entry,3CEB59,3CEB60 xbc0 step
+local GetCountStep 3CEB59 xbc0 step
 local GetCountStep entry,3CEB5B,3CEB60 xhl0 table
 local GetCountStep 3CEB5B t_load16 limit
 local SubBCDLong entry,3CEB6D,3CEB6F,3CEB71,3CEB73,3CEB7F xwa0 value
@@ -20222,7 +20223,7 @@ local Draw16x24Num 3CEB94 xhl0 block_size
 param WriteBigDigit xwa0 digit
 local WriteBigDigit 3CEBB1 xwa0 flags
 local WriteBigDigit 3CEBA9 s4 saved_letter
-local SoundTest_Main 3CF54D,3CF550,3CF55B,3CF55E,3CF596,3CF599,3CF5A4,3CF5A7,3CF5B9,3CF5BC,3CF5C4,3CF5CC,3CF5D2,3CF5D5,3CF5E1,3CF5E4,3CF5EC,3CF5F4,3CF5FA,3CF5FD,3CF60D,3CF610,3CF63E,3CF65B,3CF678,3CF695,3CF6C7,3CF6DE,3CF6E9,3CF6EC xwa0 sound_index
+# local SoundTest_Main 3CF54D,3CF550,3CF55B,3CF55E,3CF596,3CF599,3CF5A4,3CF5A7,3CF5B9,3CF5BC,3CF5C4,3CF5CC,3CF5D2,3CF5D5,3CF5E1,3CF5E4,3CF5EC,3CF5F4,3CF5FA,3CF5FD,3CF60D,3CF610,3CF63E,3CF65B,3CF678,3CF695,3CF6C7,3CF6DE,3CF6E9,3CF6EC xwa0 sound_index   [left out, wave2: more than one variable is near it: xwa0, xwa0_3]
 local SndTst_CyclePal 3CF6FD,3CF711 xwa0 count
 local SndTst_CyclePal 3CF6FF,3CF70B xhl0 palette
 local SndTst_CyclePal 3CF704 s1 saved_count
@@ -20281,12 +20282,12 @@ local Obj4A_Catch 3CFFB4 xbc0 fraction_y
 # result Obj4A_SlowDown xbc0 step_y   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result Obj4A_SlowDown xix magnitude   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Obj4A_SlowDown 3CFFF1 xix magnitude
-result Obj4A_GetPull xwa0 pull_x
+# result Obj4A_GetPull xwa0 pull_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Obj4A_GetPull xbc0 pull_y
 # param Obj4A_GetPull xix charge   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result Obj4A_GetPull xix charge   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Obj4A_GetPull 3D0002,3D000E xix charge
-local Obj4A_GetPull 3D0011,3D0018,3D001D xbc0 pull_y
+local Obj4A_GetPull 3D0011,3D001D xbc0 pull_y
 local Obj4A_Draw 3D0020 s2 saved_pos_x
 local Obj4A_Draw 3D0023 s4 saved_pos_y
 local Obj4C_SetAngle 3D00BB xix magnitude
@@ -20294,13 +20295,13 @@ local Obj4C_SetAngle 3D00BE xbc0 push_y
 local Obj4C_ChkPlr 3D00CF t_load8 cooldown
 # local Obj4C_PlacePlr entry,3D013E,3D015F,3D0162,3D0164,3D0168 xbc0 player_y   [left out, four_out: only variables of another register are near it: xwa0]
 local Obj4C_PlacePlr 3D014C,3D0156,3D0178 xwa0 distance
-local Obj4C_PlacePlr 3D013E xwa0 player_x
+local Obj4C_PlacePlr entry,3D013E xwa0 player_x
 local Obj4D_Load 3D02AB,3D02B0 xwa0 length
 local Obj4E_ChkGrab 3D071B s1 angle
 # result Obj4E_DrawReels xiy reel_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Obj4E_DrawReels 3D0770,3D0774 xiy reel_y
 local Obj4E_DrawReels 3D0765,3D07A4 s2 saved_tile_addr
-local Obj4E_ReelPal entry,3D07F1 xbc0 tile_addr
+# local Obj4E_ReelPal entry,3D07F1 xbc0 tile_addr   [left out, wave2: more than one variable is near it: xbc0, xbc0_2]
 # result Obj4E_ReelPal xbc0 tile_addr   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local Obj4E_ReelPal entry,3D07ED,3D07F1 xbc0 tile_addr   [left out, four_out: more than one variable is near it: p_xbc0, xbc0]
 param Obj4E_ReelPal xde0 symbol
@@ -20315,11 +20316,11 @@ local Obj4E_PayPrize 3D09D3 s6 saved_angle
 local Obj4E_PayPrize 3D09D4 s8 saved_radius
 param Obj4E_CmpReels xwa0 first_stop
 param Obj4E_CmpReels xde0 second_stop
-result Obj4E_GetSyms xwa0 first_syms
+# result Obj4E_GetSyms xwa0 first_syms   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Obj4E_GetSyms xbc0 third_sym
 # result Obj4E_GetSyms xde0 stop   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result Obj4E_GetSyms xix strip   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local Obj4E_GetSyms 3D0BAA xbc0 third_sym
+# local Obj4E_GetSyms 3D0BAA xbc0 third_sym   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Obj4E_GetSyms 3D0B6A,3D0B6D,3D0B82,3D0B85,3D0B9A,3D0B9D xde0 stop
 local Obj4E_GetSyms 3D0B7A,3D0B92 xwa0 first_syms
 # result Obj4E_ChkTriple xbc0 third_sym   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
@@ -20380,7 +20381,7 @@ local Knux_Next entry,3D211B xwa0 random_value
 local Knux_MoveCount 3D2165 t_load8 timer
 local Knux_PrePunch 3D21D0 t_load8 timer
 local Knux_PunchNext 3D21FF s1 in_air
-local Knux_FacePlr 3D221D xwa0 player_x
+local Knux_FacePlr entry,3D221D xwa0 player_x
 param Knux_SetKOSpd xwa0 speed
 local Knux_SetKOSpd 3D226A,3D2271 xwa0 speed_x
 local Knux_SetKOSpd 3D2260,3D2266 xix pos_x
@@ -20398,8 +20399,8 @@ local b7_DragScroll 3D2A32,3D2A3C xwa0 step
 local b7_PlacePlane 3D2A68 xix plane_x
 local b7_PlacePlane 3D2A6B xiy plane_y
 local b7_PlacePlane 3D2A4D s2 saved_pos_x
-result b7_CyclePal xwa0 palette
-local b7_CyclePal 3D2A90,3D2A94,3D2A96,3D2A98,3D2A9F xwa0 palette
+# result b7_CyclePal xwa0 palette   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+local b7_CyclePal entry,3D2A8D,3D2A90,3D2A94,3D2A96,3D2A98,3D2A9D,3D2A9F xwa0 palette
 # result b7_ChkGone xix pos_x   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # param b7_ChkGone xiy pos_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result b7_ChkGone xiy pos_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
@@ -20414,9 +20415,9 @@ local b7_RktFlip 3D2E22 xwa0 flips
 # result b7_RktBoxes xix box_table   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local b7_RktBoxes 3D2E3F xbc0 hit_box
 local b7_ShowRocket 3D2E61 s2 second_sprite
-result b7_AimGun xwa0 aim
+# result b7_AimGun xwa0 aim   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result b7_AimGun xbc0 angle
-local b7_AimGun entry,3D2F10 xbc0 angle
+local b7_AimGun 3D2F10 xbc0 angle
 local b7_AimGun 3D2F08 xix aim_entry
 local b7_AimGun 3D2EF4,3D2EF6,3D2EFA,3D2EFC,3D2EFF,3D2F01,3D2F0D xwa0 aim
 # local CS_RingRow entry,3D2F35,3D2F49,3D2F61 xbc0 ring_y   [left out, four_out: more than one variable is near it: pos_y, xbc0]
@@ -20440,7 +20441,7 @@ local Obj21_ShotWait 3D356F t_load8 timer
 # result AddPlrSprObjXIZ xiy pos_y   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local AddPlrSprObjXIZ entry,3D3A40,3D3A45 xhl0 sprite_id
 local AddPlrSprObjXIZ 3D3A4C xhl0 sprite
-local AddPlrSprObjXIZ 3D3A37,3D3A43 xbc0 sprite_list
+local AddPlrSprObjXIZ 3D3A37,3D3A43,3D3A51 xbc0 sprite_list
 local AddPlrSprObjXIZ 3D3A26,3D3A51 xwa0 sprite_attr
 local AddPlayerSprObj entry,3D3A40,3D3A45 xhl0 sprite_id
 local AddPlayerSprObj entry,3D3A1D xix pos_x
@@ -20448,7 +20449,7 @@ local AddPlayerSprObj entry,3D3A20 xiy pos_y
 param AddPlayerSprObj xde0 spr_key
 result AddPlayerSprObj xde0 spr_key
 local AddPlayerSprObj entry,3D3A26,3D3A51 xwa0 sprite_attr
-local AddPlayerSprObj entry,3D3A29 xde0 spr_key
+# local AddPlayerSprObj entry,3D3A29 xde0 spr_key   [left out, wave2: another line names p_xde0]
 local AddPlayerSprObj 3D3A4C xhl0 sprite
 local AddPlayerSprObj 3D3A37,3D3A43,3D3A51 xbc0 sprite_list
 local ShotInitAngle 3D3A62 xiy parent
@@ -20538,7 +20539,7 @@ local r03_Duel_PalRst 3D4EC0 xix palette_list
 # local r03_Duel_Blink 3D4F1E,3D4F23,3D4F34,3D4F39,3D4F6E,3D4F73 xwa0 palette   [left out, four_out: more than one line goes to xwa0: last_palette, palette]
 # local r03_Duel_Blink 3D4F26,3D4F2B,3D4F3C,3D4F41,3D4F76,3D4F7B xbc0 slot   [left out, four_out: more than one line goes to xbc0: last_slot, slot]
 # local r03_Duel_Blink 3D4F28,3D4F2B,3D4F3E,3D4F41,3D4F78,3D4F7B xde0 speed   [left out, four_out: more than one line goes to xde0: last_speed, speed]
-local Obj22_Main 39CD46,39CD52,39CD5C,3D5016,3D503C,3D5050 xwa0 player_state
+local Obj22_Main 39CD46,39CD52,39CD5C,3D5012,3D5016,3D503C,3D5050 xwa0 player_state
 local Obj22_Main 3D5040 s1 speed_x_high
 local Puzzle_Wait 3D5141 t_load8 timer
 local Puzzle_Buttons 3D5264 s1 saved_slot
@@ -20553,9 +20554,9 @@ local PuzHeld_Main 3D5552,3D55BE xiy puzzle
 local PuzHeld_Main 3D55D2 xde0 part_entry
 local PuzHeld_Main 3D5591,3D5594,3D559A xhl0 pal_entry
 local PuzHeld_Main 3D55A3 s4 next_pal_entry
-local Puzzle_GetCur entry,3D564E,3D5652 xwa0 cursor
+# local Puzzle_GetCur entry,3D564E,3D5652 xwa0 cursor   [left out, wave2: more than one variable is near it: xwa0, board_cur, stock_cur]
 param Puzzle_SetCur xwa0 cursor
-local Puzzle_GetPage entry,3D566A,3D566E xwa0 page
+# local Puzzle_GetPage entry,3D566A,3D566E xwa0 page   [left out, wave2: more than one variable is near it: xwa0, board_num, stock_page]
 param Puzzle_SetPage xwa0 page
 local Puzzle_SwapPart 3D5685 xbc0 held_part
 local Puzzle_SwapPart 3D5680 xde0 slot
@@ -20614,18 +20615,18 @@ local InitPuzzleMem 3D584A,3D5851 xwa0 part
 local Puzzle_DrawPage 3D585C s1 saved_slot
 local Puzzle_DrawPage 3D585D,3D5862 s3 saved_counter
 local Puzzle_DrawSlot entry,3D587F xwa0 part
-local Puzzle_DrawSlot 3D589B,3D58A6,3D58AA,3D58BE,3D58C5,3D58DC,3D58E1,3D58FE,3D5903,3D5921,3D594F,3D5955,3D5968,3D596E xde0 source
+# local Puzzle_DrawSlot 3D589B,3D58A6,3D58AA,3D58BE,3D58C5,3D58DC,3D58E1,3D58FE,3D5903,3D5921,3D594F,3D5955,3D5968,3D596E xde0 source   [left out, wave2: more than one variable is near it: xde0_2, xde0]
 local Puzzle_DrawSlot 3D5887,3D5889,3D58A0,3D58AA,3D58C3,3D58CA,3D58D3,3D58DE,3D58E1,3D58F5,3D5900,3D5903,3D5941,3D5952,3D5955,3D595A,3D596B,3D596E xhl0 part_offset
 local Puzzle_DrawSlot 3D58A9 s6 saved_tile
 local Puzzle_DrawSlot 3D588C s4 saved_part_offset
-result Puzzle_SlotMap xbc0 map_place
+# result Puzzle_SlotMap xbc0 map_place   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Puzzle_SlotMap xhl0 table
-local Puzzle_SlotMap 3D597D,3D598D xbc0 map_place
+# local Puzzle_SlotMap 3D597D,3D598D xbc0 map_place   [left out, wave2: more than one variable is near it: xbc0_2, xbc0]
 local Puzzle_SlotMap 3D5973,3D5986 xhl0 table
 # result GetPuzSlotPart xbc0 count   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result GetPuzSlotPart xhl0 part_addr
 local GetPuzSlotPart 3D5995,3D5998 xbc0 count
-local GetPuzSlotPart 3D5990,3D5998,3D59A1 xhl0 part_addr
+# local GetPuzSlotPart 3D5990,3D5998,3D59A1 xhl0 part_addr   [left out, wave2: only variables of another register are near it: xbc0, t2, t1]
 param CheckPuzzlePart xwa0 part
 result CheckPuzzlePart xhl0 part_addr
 local SetPuzzlePart 3D59B4 xhl0 part_addr
@@ -20638,8 +20639,8 @@ local KeepGotPuzParts 3D59E6 s5 saved_part_addr
 # result GetFreePuzSlot xbc0 count   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result GetFreePuzSlot xhl0 part_addr   [left out, batch1: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local GetFreePuzSlot 3D5A13,3D5A16 xbc0 count
-local GetFreePuzSlot entry,3D5A0C,3D5A1A,3D5A1C,3D5A1F xwa0 slot
-local GetDonePuzzles entry,3D5A26,3D5A2F xwa0 count
+# local GetFreePuzSlot entry,3D5A0C,3D5A1A,3D5A1C,3D5A1F xwa0 slot   [left out, wave2: more than one variable is near it: xwa0, xwa0_2]
+local GetDonePuzzles 3D5A26,3D5A2F xwa0 count
 local GetPuzzleMask entry,3D5A35 xwa0 mask
 param ChkPuzBoardDone xwa0 board
 param PuzPartByLang xbc0 lang_offset
@@ -20786,7 +20787,7 @@ local r0F_Top5_Names 3D99DB,3D99F0,3D9A0B xbc0 place
 local r0F_Top5_Names 3D99DD,3D99F2 s1 saved_place
 local r0F_Top5_Times 3D9A12,3D9A27,3D9A44 xbc0 place
 local r0F_Top5_Times 3D9A14,3D9A29 s1 saved_place
-local r0F_Top5_Ranks 3D9A4B,3D9A79,3D9A96 xbc0 place
+local r0F_Top5_Ranks 3D9A4B,3D9A61,3D9A79,3D9A96 xbc0 place
 local r0F_Top5_Ranks 3D9A4D,3D9A7B s1 saved_place
 local r0F_Top5_Ranks 3D9A55 s2 act
 # local r0F_Top5_Ranks 3D9A56 s3 mode   [left out, six_out: r0F_Top5_Ranks already has a 'mode']
@@ -20813,11 +20814,11 @@ local AR_StepSwing 3D9F36,3D9F3E xwa0 counter
 # result DrawPlatChain xde0 priority   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local DrawPlatChain 3D9F73 xde0 priority
 local DrawPlatChain 3D9F7C xhl0 sprite
-local DrawPlatChain 3D9F6B,3D9F6F xix link_x
+local DrawPlatChain 3D9F51,3D9F5C,3D9F6B,3D9F6F,3D9F85 xix link_x
 local DrawPlatChain 3D9F53 s2 links_left
 local DrawPlatChain 3D9F54 s4 link_step
 # result SetPlatOnCircle xbc0 offset_y   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-result SetPlatOnCircle xix new_x
+# result SetPlatOnCircle xix new_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result SetPlatOnCircle xiy new_y
 local SetPlatOnCircle 3D9FA0 xiy new_y
 local Obj54_Load 3DA078,3DA081 xwa0 speed
@@ -20828,7 +20829,7 @@ local Obj55_Main 3DA141,3DA145,3DA14B,3DA150 xwa0 stage
 local Obj55_PlrAbove 3DA178 xbc0 player_y
 local GAPlat_Draw 3DA197 xde0 priority
 local GAPlat_Draw 3DA19A xhl0 sprite
-result Obj54_GetPos xix pos_x
+# result Obj54_GetPos xix pos_x   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result Obj54_GetPos xiy pos_y
 local Obj54_GetPos 3DA1B4 xix pos_x
 local SP_StepCounters 3DA2D8,3DA2E0,3DA2EB,3DA2F3 xwa0 counter
@@ -20866,12 +20867,12 @@ local Obj28_PushPlr 3DAA9A xde0 flags
 local Obj28_PushPlr 3DAA97 xiy pos_y
 local Obj28_PushPlr 3DAA9D xwa0 body_box
 local Obj2D_Load 3DABA0 xwa0 speed
-local Obj2D_Shoot 3DAC07,3DAC0E,3DAC50,3DAC5A xix hitbox_list
+# local Obj2D_Shoot 3DAC07,3DAC0E,3DAC50,3DAC5A xix hitbox_list   [left out, wave2: more than one variable is near it: xix_2, xix]
 local Obj2D_Shoot 3DAC49 s2 saved_count
 local Obj2D_Shoot 3DAC4A s4 saved_bullet_y
 local Obj2D_Shoot 3DAC58 s6 attributes
 local Obj2D_Shoot 3DAC59 s8 saved_priority
-local Obj2D_Pull 3DAD17,3DAD1E,3DAD5C,3DAD66 xix hitbox_list
+# local Obj2D_Pull 3DAD17,3DAD1E,3DAD5C,3DAD66 xix hitbox_list   [left out, wave2: more than one variable is near it: xix_2, xix]
 local Obj2D_Pull 3DAD55 s2 saved_count
 local Obj2D_Pull 3DAD56 s4 saved_bullet_y
 local Obj2D_Pull 3DAD64 s6 attributes
@@ -21045,7 +21046,7 @@ local Obj3B_Swoop 3DF504 t_load8 timer
 local Obj3B_Rest 3DF517 t_load8 rest_timer
 local Obj3B_Rest 3DF51F t_load8 swoops_left
 local Obj3B_FacePlr 3DF54E,3DF552 xbc0 sprite_flags
-local Obj3B_FacePlr 3DF547 xwa0 player_x
+local Obj3B_FacePlr entry,3DF547 xwa0 player_x
 local Obj3C_InitBub 3DF64F xix spout_x
 local Obj3C_InitBub 3DF64C xiy spout
 local Obj3F_Rise 3DF80A,3DF81A xwa0 step_frame
@@ -21222,7 +21223,7 @@ local ShowPressA_Text 3E39BD,3E39C8 xwa0 attributes
 # result ChkObjInView xde0 p_offset   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # result ChkObjInView xix p_camera_x   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 # local ChkObjInView 3E3C7B,3E3C86 xde0 offset   [left out, six_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local ChkObjInView 3E3C74 xix camera_x
+local ChkObjInView entry,3E3C74 xix camera_x
 local ChkObjInView 3E3C74 xiy camera_y
 local Obj75_PartInit 3E3CC0 xiy turret
 local Obj76_Load 3E3DB3,3E3DD5,3E3DDD xwa0 run_length
@@ -21256,7 +21257,7 @@ local PuzzView_GetPic 3E45CA xhl0 entry
 local PuzzView_PicSpr 3E45CD s1 picture
 local PuzzView_PicSpr 3E45F5 s8 saved_read_pos
 param PuzzView_SprDat xwa0 picture
-result PuzzView_SprDat xhl0 entry
+# result PuzzView_SprDat xhl0 entry   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result PuzzView_SprDat xiy sprite_data
 local PuzzView_SprDat 3E462F,3E4634 xhl0 entry
 local ContSel_Draw 3E4BA4 s1 table_offset
@@ -21298,7 +21299,7 @@ local Boss6_EggPart 3E54C5 xiy eggman
 # result Boss6_EggBob xbc0 bob_offset   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local Boss6_EggBob 3E54DE xwa0 phase
 # local Boss6_EggBob 3E54FC xwa0 pos_y   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-local AllClear_Init 3E5620,3E5626,3E567C,3E5686,3E5696,3E56A1,3E56D3,3E56DF,3E5708 xwa0 emerald
+# local AllClear_Init 3E5620,3E5626,3E567C,3E5686,3E5696,3E56A1,3E56D3,3E56DF,3E5708 xwa0 emerald   [left out, wave2: more than one variable is near it: xwa0_2, xwa0]
 local AllClear_Init 3E56D5 s1 saved_emerald
 local AllClear_EmrRun 3E579A,3E57AD s2 saved_x
 local AllClear_EmrRun 3E579B,3E57AE s4 saved_y
@@ -21389,8 +21390,8 @@ local LoadSoundGroup 3F1A67,3F1A74 xix clear_ptr
 local LoadSoundGroup 3F1ADB,3F1B05 xix seq_id_ptr
 local LoadSoundGroup 3F1AE0 xiy seq_count_addr
 # local LoadSoundGroup 3F1A23 s20 saved_flags   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
-param WriteSndQueue xwa0 command
-result WriteSndQueue xwa0 command
+# param WriteSndQueue xwa0 command   [left out, wave2: another line names xwa0]
+# result WriteSndQueue xwa0 command   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local WriteSndQueue entry,3F1B96,3F1B9D,3F1BA4 xwa0 command
 local WriteSndQueue 3F1B93 s2 saved_command
 local WriteSndQueue 3F1B8F t_trunc8 kind
@@ -21399,8 +21400,8 @@ local CalcZ80SndCmdID 3F1BE0,3F1BE8,3F1BF0 xde0 priority
 # param CopyZ80Data xbc0 count   [left out, four_out: another line names xbc0]
 # result CopyZ80Data xbc0 count   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 result CopyZ80Data xde0 dest
-param CopyZ80Data xhl0 source
-result CopyZ80Data xhl0 source
+local CopyZ80Data entry,3F1C1E xhl0 source
+# result CopyZ80Data xhl0 source   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local CopyZ80Data entry,3F1C1E xbc0 count
 local CopyZ80Data 3F1C19,3F1C1E xde0 dest
 param SetZ80DestAddr xde0 dest
@@ -21455,10 +21456,10 @@ local INT_LV_SET 3F222C s2 saved_sr
 result CalcIntLvlBits xde3 mask
 local CalcIntLvlBits 3F2292,3F2295 xde3 mask
 local Bios_ClockGear FF1067 xhl3 int_level
-result Bios_IntLvSet xwa3 reg_value
-local Bios_IntLvSet FF125C xwa3 reg_value
-local Bios_IntLvSet FF122F,FF1239 xde3 level
-local Bios_IntLvSet FF123D xde3 mask
+# result Bios_IntLvSet xwa3 reg_value   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+local Bios_IntLvSet entry,FF1258,FF125A,FF125C xwa3 reg_value
+# local Bios_IntLvSet FF122F,FF1239 xde3 level   [left out, wave2: more than one line goes to xde3: level, mask]
+# local Bios_IntLvSet FF123D xde3 mask   [left out, wave2: more than one line goes to xde3: level, mask]
 result Bios_IntLvHalf xde3 mask
 local Bios_IntLvHalf FF127E,FF1281 xde3 mask
 param Bios_RTCGet xhl3 buffer
@@ -21472,12 +21473,12 @@ local Bios_SysCallInt entry xwa3 call_number
 local Bios_SubBattChk FF2B29 t_load8 previous
 local Bios_SubBattChk FF2B42 t_load8 count
 local Bios_ComInit FF2BDC xwa3 tx_vector
-local Bios_ComTxNext entry,FF2C27,FF2C2F xwa3 send_index
+# local Bios_ComTxNext entry,FF2C27,FF2C2F xwa3 send_index   [left out, wave2: more than one variable is near it: xwa3, xwa3_2]
 local Bios_ComRxByte FF2C50 t_and8 error_bits
-result Bios_ComMakeDat xwa3 status
-local Bios_ComMakeDat FF2CA8,FF2CAE xwa3 status
-result Bios_ComGetDat xwa3 status
-local Bios_ComGetDat FF2CE5,FF2CEF xwa3 status
+# result Bios_ComMakeDat xwa3 status   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+local Bios_ComMakeDat entry,FF2CA8,FF2CAE xwa3 status
+# result Bios_ComGetDat xwa3 status   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
+local Bios_ComGetDat entry,FF2CE5,FF2CEF xwa3 status
 local Bios_ComRxInt FF2D0C xwa0 count
 param Bios_ComMakeBuf xhl3 source
 result Bios_ComMakeBuf xhl3 source
@@ -21545,8 +21546,8 @@ param TlsPln_CSFly xhl0 map_size
 local SSRes_DrawPic1 entry,3D424D,3D424F xhl0 map_size
 local TrlShct_Digit entry,3DD6AF,3DD6B2 xhl0 map_size
 local LoadCS_TileMap entry,39EC15,39EC17,39EC1E xhl0 map_size
-param CopyTileMapBlk xhl0 map_size
-result CopyTileMapBlk xhl0 map_size
+local CopyTileMapBlk entry,23ED1D xhl0 map_size
+# result CopyTileMapBlk xhl0 map_size   [left out, wave2: no variable a line can name is near it (inlined, or kept or passed another way now)]
 param UnpauseGame xhl0 map_size
 result UnpauseGame xhl0 map_size
 param Boss2_PalScrJmp xhl0 script_pos

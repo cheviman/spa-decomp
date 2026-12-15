@@ -20,6 +20,24 @@ computed address was settled by reading the C, not by running it; step 1 below h
   the save area and the count of flash writes. A Pocket side that writes the same bytes passes it unchanged.
 - **About 5 days** in spa-decomp (4 to 7), and 1 or 2 in spa-gg.
 
+## Done (batch 15, 14-12-2026)
+
+The interface is `tools/console/ngp/runtime/include/ngp/hardware.h`, the Pocket's side `src/hardware.c`, and
+`tools/hardware.py` writes it into the game's C, on the final text of each function. What follows below is the
+inventory and the proposal it was made from; where it differs from the code, the code says.
+
+- **Jobs**: 56 functions go whole to `pocket_video.c`, `pocket_sound.c` and `pocket_link.c`: the screen's 36 and the
+  line effects' 12, `RefreshZ80Timer`, `CopyZ80Data`, `WaitForZ80Tick`, and five the proposal had as calls or did not
+  list, whose hardware and state are all the port's: the sample's stream (`DoDACStream`, `StopDACStream`) and the
+  serial port (`SerialCommInit`, `SerialComm_Int`, `Serial_RecvData`).
+- **Calls**: the rest of the game reaches the hardware and the BIOS's work area by the calls of `ngp/hardware.h`.
+  `TREG0` and `T01MOD` are `video_raster_lines` and `video_raster_clock`; the tile maps and patterns are still the
+  Pocket's addresses.
+- **Checked**: a register accessed with no call, or a rule that matches nothing, stops the generation; a build with
+  `-DSPA_HARDWARE_CHECK=ON` stops where a video or save call's address is outside its region.
+- **Left by address in the game's C**: the work RAM and the cartridge's data at worked out addresses (batches 10, 11
+  and 13), and the stack's. The BIOS's two files stay as they are, the Pocket's side.
+
 ## 1. Inventory
 
 ### The calls
