@@ -280,6 +280,10 @@ def followed(lines, at, variable, names, depth=0):
     return None
 
 
+# what a number handed to one of these calls is; to any other call it is given to others
+ARGUMENT_OF = {"AddObjToGblList": "new object", "SetTmr0Callback": "callback"}
+
+
 def use_of(lines, at, text, address):
     """How the number 'address' of the line 'at' ('text') is used: one of the kinds above."""
     number = rf"0x{address:06X}u"
@@ -290,14 +294,32 @@ def use_of(lines, at, text, address):
     if field:
         return field_kind(field)
     put = re.fullmatch(rf"(\*?\w+) = {number};", text)
-    return "other" if put is None else use_of_variable(lines, at, put.group(1))
+    if put is not None:
+        return use_of_variable(lines, at, put.group(1))
+    return ARGUMENT_OF.get(argument_of(text, number), "other")
+
+
+def argument_of(text, number):
+    """The call that takes 'number' as one of its arguments, whole (tools/use_names.py writes a constant where it is
+    used, so a routine handed on is not always put in a variable first), or None."""
+    for found in re.finditer(rf"(?<=[(, ]){number}(?=[,)])", text):
+        depth = 0
+        for at in range(found.start() - 1, -1, -1):
+            if text[at] == ")":
+                depth += 1
+            elif text[at] == "(":
+                if depth == 0:
+                    called = re.search(r"(\w+)$", text[:at])
+                    return called and called.group(1)
+                depth -= 1
+    return None
 
 
 def use_of_variable(lines, at, variable):
     """The same, for what the line 'at' puts in 'variable'."""
     if variable in OBJECTS:
         return "routine"
-    if not re.fullmatch(r"\*p_\w+|x[a-z]+\d*(?:_\d+)?|t\d+|jump_target\w*|stack_\w+", variable) \
+    if not re.fullmatch(r"\*p_\w+|x[a-z]+\d*(?:_\d+)?|passed\d*|t\d+|jump_target\w*|stack_\w+", variable) \
             and variable not in OWN_VARIABLES.get(id(lines), ()):
         return "callback"
     for later in lines[at + 1:at + 12]:
@@ -312,7 +334,7 @@ def use_of_variable(lines, at, variable):
         called = next((call for call in CALL.findall(later) if call not in NOT_CALLS | hardware.CALLS
                        and not call.startswith(("ngp_", "DATA", "RAM", "TABLE"))), None)
         if called:
-            return {"AddObjToGblList": "new object", "SetTmr0Callback": "callback"}.get(called, "given to others")
+            return ARGUMENT_OF.get(called, "given to others")
     return "other"
 
 
@@ -385,7 +407,7 @@ def main():
                     kinds[kind][address].append(f"{name}: {text}"
                                                 + (" (a case of a switch)" if address in cases else ""))
             stored = re.fullmatch(rf"(?:ngp_write32\((.*?), |(?:{'|'.join(OBJECTS)}) = )(.*?)\)?;", text)
-            put = re.fullmatch(r"(x[a-z]+\d*(?:_\d+)?) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32)\(.*);", text)
+            put = re.fullmatch(r"(\w+) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32)\(.*);", text)
             if stored and not re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1) or ""):
                 value = stored.group(2)
             elif put and use_of_variable(lines, at, put.group(1)) == "new object":

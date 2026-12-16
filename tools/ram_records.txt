@@ -7,20 +7,20 @@
 # that end each run; where a record's fields have names of their own, the count is the loop's).
 #
 # NAME             RECORD[COUNT]    what is there
-Plane1_PosX        PlaneCam[2]      the cameras of the two scroll planes (Plane1_PosX 5056, Plane2_PosX 506C; the second ends at 5082)
+Plane1_PosX        PlaneCam[2]      numbers-ok  # the cameras of the two scroll planes (Plane1_PosX 5056, Plane2_PosX 506C; the second ends at 5082)
 JoypadHold         Joypad[2]        the player 1 and player 2 pads (4D40, 4D46)
 curLevelHdrOfs     LevelCur[1]      the level's header and the draw position that follows it (508E-5097)
-ScrlBandTbl        ScrollBand[6]    the line effects' bands, 4 bytes each, 6 of them (SlideBands_In's count; ScrlBand0Scroll is the third byte of the first)
 PalObj_Sprite      PalSlot[50]      the palette slots, one array: sprite 16 (4D68), plane 1 16 (4DE8), plane 2 16 (4E68), background 2 (4EE8); the code walks and clears them as one run
-PaletteRAM         Colour[132]      the palette RAM's copy: colours (4EF8-5001)
+PaletteRAM         Colour[150]      numbers-ok  # the palette RAM's copy: 50 lines of 3 colours (4EF8-5023), the last two lines the border colours BGBorderPal (5018) and WinBorderPal (501E)
 SpriteTileIDs      TileWord[64]     the tile numbers of the sprites (4C6E-4CED)
 MapQueue           MapSlot[2]       the map queue (502E-5035)
 PushHitboxes       PushBox[10]      the player's push boxes (6690-66FD)
-NameEntryBuf       u8[16]           the name entry's text
-TrialTimes_TT      BestTime[14]     the time trial's best times (6A66-6A9D) and the adventure's (6A9E-6AD5)
-TrialTimes_Adv     BestTime[14]
-PlrTrialName       u8[16]           the trial's player name
-PuzzleMemory       u8[96]           the puzzle's parts, a byte each (6AEA-6B49)
+TrialTimes_TT      BestTime[14]     numbers-ok  # the time trial's best times (6A66-6A9D) and the adventure's (6A9E-6AD5)
+TrialTimes_Adv     BestTime[14]     numbers-ok
+PlrTrialName       u8[16]           numbers-ok  # the trial's player name
+LvlObjFlags        u8[522]          numbers-ok  # the loader's flag pointer walks from LvlObjFlags (67E2, one byte a level object) on: a slot number up to 255 and a count up to 255, up to 69E0, over the variables that follow (the special stage's tile requests and counters, DecDigits, the top five's ranks, NameEntryBuf, the line effects' ScrlBandTbl, SeqIDBuffer): all of 67E2-69EB is one object, so that the pointer stays inside it
+FontTileTable      u8[1088]         numbers-ok  # the font's tile table: a word for each of 544 characters (623A-6679), filled with 1FFh by a copy of each word to the next
+PuzzleMemory       u8[96]           numbers-ok  # the puzzle's parts, a byte each (6AEA-6B49)
 SRAMWorkData       u8[2918]         the save data's work area (509A-5C00), the options, the times and the top five are copies of it
 CommRecvBuf        u8[4]            what the link received
 

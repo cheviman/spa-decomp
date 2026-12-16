@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""local_names.py - the table of names for the values no rule of tools/use_names.py names (batch 17).
+
+    Name:        local_names.py
+    Description: makes the tasks the local worker names the remaining values from (dump), checks each answer (check),
+                 and writes the table tools/local_names.txt from the checked answers (merge)
+    Version:     0.1.0
+    Created:     15-12-2026
+    Modified:    15-12-2026
+    Author:      Sebastian Toyos
+
+The table has a line for each value named: `FUNCTION VARIABLE@K NAME FINGERPRINT`. K is which of the variable's values it
+is (a register holds different things along a function: xwa0@1, xwa0@2, in the order of their first write, a
+parameter's entry first), and the fingerprint is a hash of what the value's lines say that no pass of the names changes
+(the functions, globals, macros and fields on them). tools/use_names.py applies the table after its rules: a line whose
+function, variable or lines are no longer the ones it was named from is left out (local_names_left_out.txt in the
+output), and the generation goes on with the register's name, so a change of the passes before it, or a variable they
+join or split, costs names and never a wrong one.
+
+    py -I tools/local_names.py dump OUT WORK         the tasks (WORK/tasks.jsonl) the worker names the values by
+    py -I tools/local_names.py check ANSWER SPEC     the answer's names are fit (exit 0) or the reasons (exit 1)
+    py -I tools/local_names.py merge OUT WORK        the table from WORK/answers/*.json, checked again against OUT
+"""
+
+import json
+import pathlib
+import re
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import by_part  # noqa: E402
+import use_names  # noqa: E402
+
+TABLE = pathlib.Path(__file__).resolve().parent / "local_names.txt"
+# names that say nothing about what a value is
+FILLERS = {"value", "values", "val", "data", "temp", "tmp", "var", "variable", "result", "results", "ret", "retval",
+           "reg", "register", "flag", "flags_value", "number", "num", "item", "thing", "stuff", "input", "output",
+           "param", "parameter", "arg", "local", "foo", "bar", "baz", "unknown", "unused", "other", "misc", "state_value",
+           "carry", "zero", "negative", "overflow", "half_carry", "subtract", "cpu", "word", "byte", "dword", "pointer",
+           "address", "addr", "index", "count", "counter", "size", "length", "offset", "id", "key", "mode",
+           "self", "self_ptr", "this", "ptr", "obj", "obj_ptr", "object", "object_ptr", "entity", "obj_ref", "object_ref"}
+# (a few of those are fine when they say more: `index` alone is not a name; `tile_index` is)
+RULES = """You name variables of C decompiled from the Neo Geo Pocket game Sonic Pocket Adventure.
+
+In the function below some values are still named after a CPU register or flag (xwa0, xbc0, xix, xiy, carry, zero,
+p_xwa0...). A register holds different things at different times, so in the text each such value is written
+`variable@N`: xwa0@1 and xwa0@2 are two separate values of the register. For each one in the list at the end say what
+the value IS in this function, with the name a game programmer would have written for it.
+
+Rules:
+- snake_case, 3 to 24 characters, from what the code does with the value: the field or global it is read from or stored
+  to, the parameter of a called function that receives it (the prototypes are given), what the function's name and
+  its comment say it does, what it is compared with.
+- Never name a value after a register, a flag or the CPU (no xwa, bc, de, hl, ix, iy, carry, zero, no a0/w0/b0), and not
+  with a word that says nothing (value, data, temp, result, flag, number, item, index, count, size, offset, id, key,
+  mode alone). `tile_index`, `frame_count`, `hit_result` are fine: they say what it is.
+- If the code does not show what the value is, answer null. A wrong name is worse than none.
+- Two values of the function never share a name, and a name already used in the function is not used again.
+- For a pointer parameter (p_xwa0@1) give the name of the value it points to, without the p_ (the tool adds it).
+- A flag or a carry that holds the true/false a called function returned is named for what it tells: `is_visible`,
+  `slot_found`, `hit`; one only passed on as the function's own result (`return carry;`) is named for what the function's
+  name asks (`is_off_screen` for a function that checks if it is off the screen).
+
+Examples (xix@1 is the first value of xix):
+  `xix = (uint16_t)self->PosX; xiy = (uint16_t)(self->PosY + ...); xix = ConvertToScrPos(xix, ..., &xiy);`
+      -> {"xix@1": "pos_x", "xiy@1": "pos_y"}
+  `xwa0 = GetDeathMode(0u); if (xwa0 != 0u)` -> {"xwa0@1": "death_mode"}
+  `xde0 = self->SprKey; ... AddSpriteObject(map, xde0, ...)` -> {"xde0@1": "spr_key"}
+  `xbc0 = AdvanceRNG(); if ((uint8_t)xbc0 > 0xC0u)` -> {"xbc0@1": "random_roll"}
+
+Answer with one JSON object {"variable@N": "name or null", ...} that has every value of the list, and nothing else.
+"""
+
+
+def taboo_of(names):
+    return sorted(names.taboo)
+
+
+def render(names, function, marks):
+    """The function as the worker is shown it: the values with a name written, the ones left as variable@N."""
+    body, entry_new = use_names.rewrite(names, function, names.by_function.get(function.name, {}), marks)
+    lines = names.program.files[function.file]
+    head = lines[function.start]
+    found = by_part.HEADER.match(head)
+    params = found.group(3)
+    for variable, new in entry_new.items():
+        params = use_names.rename_word(params, variable, new)
+    comment = []
+    at = function.start - 1
+    if at >= 0 and lines[at].rstrip().endswith("*/"):
+        while at >= 0:
+            comment.insert(0, lines[at])
+            if lines[at].lstrip().startswith("/*"):
+                break
+            at -= 1
+    return "\n".join(comment + [f"{found.group(1)}{function.name}({params})", "{"] + body + ["}"]), entry_new
+
+
+def prototypes_of(names, function):
+    called = set()
+    for line in function.lines:
+        for expr in line.exprs:
+            for node in expr.walk():
+                if node.kind == "call" and node.kids[0].kind == "id" and node.kids[0].op in names.program.functions \
+                        and node.kids[0].op != function.name:
+                    called.add(node.kids[0].op)
+    found = []
+    for line in names.program.header:
+        match = by_part.HEADER.match(line.rstrip(";")) if line.endswith(");") else None
+        if match and match.group(2) in called:
+            found.append(line)
+    return found[:30]
+
+
+def callers_of(names, function, limit=4):
+    found = []
+    for caller, node in names.callers.get(function.name, ()):
+        if caller != function.name:
+            found.append(f"{caller}: {node.src.strip()}")
+        if len(found) >= limit:
+            break
+    return found
+
+
+def dump(out, work):
+    out, work = pathlib.Path(out), pathlib.Path(work)
+    for sub in ("spec", "answers", "tasks"):
+        (work / sub).mkdir(parents=True, exist_ok=True)
+    names = use_names.Names(out)
+    names.run()
+    (work / "taboo.json").write_text(json.dumps(taboo_of(names)), encoding="utf-8")
+    (work / "rules.txt").write_text(RULES, encoding="utf-8", newline="\n")
+    lines, sizes = [], []
+    for function in names.program.functions.values():
+        webs = names.webs.get(function.name)
+        if webs is None:
+            continue
+        unnamed = [(variable, k, key) for variable, k, key in names.web_list(function)
+                   if key not in names.by_function[function.name] and (function.name, *key) not in names.inlined]
+        if not unnamed:
+            continue
+        marks = {key: f"{variable}_AT_{k}" for variable, k, key in unnamed}
+        text, _ = render(names, function, marks)
+        text = text.replace("_AT_", "@")
+        types = {f"{variable}@{k}": (function.types[variable][0], "param" if webs.entry.get(variable) == key else "local")
+                 for variable, k, key in unnamed}
+        listing = "\n".join(f"- {mark}: {kind}, a {role}" for mark, (kind, role) in types.items())
+        protos = "\n".join(prototypes_of(names, function))
+        callers = []
+        if any(role == "param" for _, role in types.values()):
+            callers = callers_of(names, function)
+        prompt = f"Function `{function.name}`:\n\n{text}\n\n"
+        if protos:
+            prompt += f"Prototypes of the functions it calls:\n{protos}\n\n"
+        if callers:
+            prompt += "Lines of its callers (what they hand its parameters):\n" + "\n".join(callers) + "\n\n"
+        prompt += f"Name these values:\n{listing}\n"
+        spec = {"function": function.name, "marks": types,
+                "existing": sorted(function.identifiers | {v for v in names.by_function[function.name].values()}),
+                "base": sorted({variable for variable, _, _ in unnamed})}
+        (work / "spec" / f"{function.name}.json").write_text(json.dumps(spec), encoding="utf-8")
+        sizes.append((len(prompt), function.name))
+        task = {"id": function.name, "prompt": prompt, "out": str(work / "answers" / f"{function.name}.json"),
+                "max_tokens": 1200,
+                "check": f'py -I "{pathlib.Path(__file__).resolve()}" check "{{out}}" "{work / "spec" / (function.name + ".json")}"',
+                "check_retries": 2}
+        lines.append(json.dumps(task))
+    (work / "tasks.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    sizes.sort()
+    return f"{len(lines)} tasks, {sum(1 for _ in sizes)} functions; prompt sizes (chars): median {sizes[len(sizes) // 2][0]}, largest {sizes[-3:]}"
+
+
+def answer_of(path):
+    text = pathlib.Path(path).read_text(encoding="utf-8").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    return json.loads(text)
+
+
+def problems(answer, spec, taboo):
+    found = []
+    if not isinstance(answer, dict):
+        return ["the answer is not one JSON object"]
+    marks = spec["marks"]
+    for mark in marks:
+        if mark not in answer:
+            found.append(f"{mark}: not in the answer (null if the code does not show what it is)")
+    given = {}
+    for mark, name in answer.items():
+        if mark not in marks:
+            found.append(f"{mark}: is not a value of the list")
+            continue
+        if name is None:
+            continue
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", name):
+            found.append(f"{mark}: '{name}' is not snake_case (lower case, digits, single underscores)")
+            continue
+        if not 3 <= len(name) <= 24:
+            found.append(f"{mark}: '{name}' is {len(name)} characters; 3 to 24")
+        elif use_names.EMPTY_NAME.match(name) or use_names.REGISTER_NAME.match(name) or use_names.FLAG_NAME.match(name) \
+                or re.match(r"^(?:x?(?:wa|bc|de|hl|ix|iy|iz)\d?|[abcdehlw]\d)(?:_|$)", name):
+            found.append(f"{mark}: '{name}' is named after a register or a flag")
+        elif re.search(r"(?:^|_)(?:unused|unknown|param|parameter|temp|tmp|dummy|placeholder|register|reg|misc|stuff|thing)(?:_|$)", name):
+            found.append(f"{mark}: '{name}' says nothing about what the value is")
+        elif name in FILLERS:
+            found.append(f"{mark}: '{name}' says nothing about what the value is")
+        elif name in use_names.KEYWORDS or name in taboo:
+            found.append(f"{mark}: '{name}' is a name of the program (a function, global, macro or C word)")
+        elif name in spec["existing"]:
+            found.append(f"{mark}: '{name}' is used in the function already")
+        elif re.search(r"_\d+$", name):
+            found.append(f"{mark}: '{name}' ends in a number: say what tells the values apart")
+        elif name in given:
+            found.append(f"{mark}: '{name}' is the name of {given[name]} too")
+        else:
+            given[name] = mark
+    return found
+
+
+def words_of(text):
+    """The lower-case words of identifiers and comments: split at _ and at case changes."""
+    found = set()
+    for word in re.findall(r"[A-Za-z][A-Za-z0-9]*", text.replace("_", " ")):
+        for part in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", word):
+            if len(part) >= 3 and not part.isdigit():
+                found.add(part.lower())
+    return found
+
+
+def vocabulary(names, function):
+    """What the function and its surroundings say: its own text and comment, the prototypes of what it calls, the
+    lines of its callers, and the fields of the structures it touches."""
+    text = [line.raw for line in function.lines]
+    lines = names.program.files[function.file]
+    at = function.start - 1
+    while at >= 0 and lines[at].rstrip().endswith("*/") or at >= 0 and lines[at].startswith(("/*", "   ")):
+        text.append(lines[at])
+        at -= 1
+    text.append(function.name)
+    text.extend(prototypes_of(names, function))
+    text.extend(callers_of(names, function, 8))
+    return words_of("\n".join(text))
+
+
+def grounded(name, vocab):
+    """Whether a word of the name is one the function's surroundings use (or the start of one, or its stem)."""
+    for part in name.split("_"):
+        if len(part) < 3 or part.isdigit():
+            continue
+        if any(word == part or word.startswith(part) or part.startswith(word) and len(word) >= 4 for word in vocab):
+            return True
+    return False
+
+
+def check(answer_path, spec_path):
+    spec = json.loads(pathlib.Path(spec_path).read_text(encoding="utf-8"))
+    taboo = set(json.loads((pathlib.Path(spec_path).parent.parent / "taboo.json").read_text(encoding="utf-8")))
+    try:
+        answer = answer_of(answer_path)
+    except (ValueError, OSError) as error:
+        print(f"the answer is not JSON: {error}")
+        return 1
+    found = problems(answer, spec, taboo)
+    for line in found:
+        print(line)
+    return 1 if found else 0
+
+
+def merge(out, work):
+    out, work = pathlib.Path(out), pathlib.Path(work)
+    names = use_names.Names(out)
+    names.run()
+    taboo = set(names.taboo)
+    new_lines, refused = [], []
+    table = []
+    for path in sorted((work / "answers").glob("*.json")):
+        spec_path = work / "spec" / path.name
+        if not spec_path.exists():
+            continue
+        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        try:
+            answer = answer_of(path)
+        except ValueError:
+            refused.append(f"{path.stem}: not JSON")
+            continue
+        bad = set()
+        for line in problems(answer, spec, taboo):
+            refused.append(f"{path.stem}: {line}")
+            bad.add(line.split(":", 1)[0])
+        function = names.program.functions.get(spec["function"])
+        if function is None:
+            continue
+        keyed = {f"{variable}@{k}": key for variable, k, key in names.web_list(function)}
+        vocab = vocabulary(names, function)
+        for mark, name in sorted(answer.items()):
+            if name is None or mark not in keyed or mark not in spec["marks"] or mark in bad:
+                continue
+            if not grounded(name, vocab):
+                refused.append(f"{path.stem}: {mark}: '{name}' has no word the function or its calls and callers use")
+                continue
+            key = keyed[mark]
+            if key in names.by_function[function.name] or (function.name, *key) in names.inlined:
+                continue
+            table.append((function.name, mark, name, names.fingerprint(function, key)))
+    kept = {}
+    # the table's own lines stay while they still name a value of this output (a later answer for one replaces it)
+    for line in TABLE.read_text(encoding="utf-8").splitlines() if TABLE.exists() else ():
+        if not line or line.startswith("#"):
+            continue
+        function, mark, name, fingerprint = line.split()
+        target = names.program.functions.get(function)
+        if target is None:
+            continue
+        keyed = {f"{variable}@{k}": key for variable, k, key in names.web_list(target)}
+        if mark in keyed and names.fingerprint(target, keyed[mark]) == fingerprint:
+            kept[function, mark] = (name, fingerprint)
+    for function, mark, name, fingerprint in table:
+        kept[function, mark] = (name, fingerprint)
+    # (a name this function's other values were already given is refused by the check; here only the whole is looked at)
+    for (function, mark), (name, fingerprint) in sorted(kept.items()):
+        new_lines.append(f"{function} {mark} {name} {fingerprint}")
+    TABLE.write_text("# names for the values no rule of tools/use_names.py names: FUNCTION VARIABLE@K NAME FINGERPRINT\n"
+                     "# (made with tools/local_names.py from the local worker's answers, each one checked; see its header)\n"
+                     + "\n".join(new_lines) + "\n", encoding="utf-8", newline="\n")
+    if refused:
+        (work / "refused.txt").write_text("\n".join(refused) + "\n", encoding="utf-8")
+    return f"{len(new_lines)} names written to {TABLE.name}; {len(refused)} answers refused"
+
+
+if __name__ == "__main__":
+    sys.setrecursionlimit(10000)
+    command = sys.argv[1]
+    if command == "dump":
+        print(dump(sys.argv[2], sys.argv[3]))
+    elif command == "check":
+        sys.exit(check(sys.argv[2], sys.argv[3]))
+    elif command == "merge":
+        print(merge(sys.argv[2], sys.argv[3]))
+    else:
+        raise SystemExit(__doc__)

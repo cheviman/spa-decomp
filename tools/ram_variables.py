@@ -40,7 +40,11 @@ Usage: py -B tools/ram_variables.py C_DIR [--symbols symbols.txt] [--reached too
 """
 import argparse
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ram_literals  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RAM_FIRST, RAM_END = 0x4000, 0x7000
@@ -104,6 +108,7 @@ class Copy:
 	def __init__(self, path, loop, width, dest, src, count):
 		self.path, self.loop, self.width, self.dest, self.src, self.count = path, loop, width, dest, src, count
 		self.fill = None       # (first, end) of a fill with zeros
+		self.setup, self.names = [], set()     # the lines before the loop that give it its sides and count, and its variables
 
 
 def defined_addresses(header):
@@ -240,15 +245,20 @@ def copies(path, text, addresses):
 				if address is not None:
 					side = (address + offset, name, match[0])
 			sides.append(side)
-		count = assigned(before, step[2])
-		count = int(count[2], 16) if count and count[2] else None
+		counted = assigned(before, step[2])
+		count = int(counted[2], 16) if counted and counted[2] else None
 		dest, src = sides
 		copy = Copy(path, loop, width, dest, src, count)
+		copy.setup = [side[2] for side in sides if side] + ([counted[0][0]] if counted else [])
+		copy.names = {access[2], access[3], step[1], step[2]}
 		# a fill: from a byte the function has just set to 0, to the byte after it
 		if dest and src and count and width == 1 and dest[0] == src[0] + 1:
-			if any(address == src[0] and re.search(rf"^\t+{name} = 0u;\n", before, re.M)
-			       for name, address in addresses.items()):
-				copy.fill = (src[0], src[0] + count + 1)
+			for name, address in addresses.items():
+				seed = re.search(rf"^\t+{name} = 0u;\n", before, re.M) if address == src[0] else None
+				if seed:
+					copy.fill = (src[0], src[0] + count + 1)
+					copy.setup.append(seed[0])
+					break
 		found.append(copy)
 	return found
 
@@ -318,7 +328,7 @@ def analyse(sources, header, symbols, reached, skip=(), macros=()):
 				before = before[:where] + before[where + len(side[2]):]
 		rest[copy.path] = text[:start] + before + text[copy.loop.start():]
 	for path, text in rest.items():
-		text = re.sub(r"/\*.*?\*/", " ", blank_macro_arguments(text, macros), flags=re.S)
+		text = re.sub(r"/\*.*?\*/", " ", blank_macro_arguments(ram_literals.blank(path.name, text), macros), flags=re.S)
 		for name in set(re.findall(r"\b(\w+)_ADDRESS\b", text)):
 			if RAM_FIRST <= addresses.get(name, 0) < RAM_END:
 				keep(addresses[name], f"its address is taken ({path.name})")
@@ -359,6 +369,32 @@ def analyse(sources, header, symbols, reached, skip=(), macros=()):
 		sides = [pair for pair in sides if pair not in kept]
 
 
+def fill_call(text, copy, call):
+	"""The text with the fill's loop as a call of spa_ram_fill_XXXX, which clears the RAM's bytes and the C's variables
+	alike, and the lines that gave the loop its sides and its count (and the locals only they used) gone"""
+	loop = copy.loop
+	function = text.rfind("\n{\n", 0, loop.start())
+	text = text[:loop.start()] + call + text[loop.end():]
+	for line in copy.setup:
+		at = text.find(line, function, loop.start())
+		if at >= 0:
+			text = text[:at] + text[at + len(line):]
+	end = text.find("\n}\n", function)
+	body = text[function:end]
+	for name in sorted(copy.names):
+		if len(re.findall(rf"\b{name}\b", body)) != 1:
+			continue
+		declaration = re.search(rf"^\t(?:u?int\d+_t|bool) ([^;\n]*\b{name}\b[^;\n]*);\n", body, re.M)
+		if not declaration:
+			continue
+		kind = declaration[0].split(" ", 1)[0].strip("\t")
+		keep = [part for part in declaration[1].split(", ") if not re.fullmatch(rf"\*?{name}( = 0)?", part)]
+		new = f"\t{kind} {', '.join(keep)};\n" if keep else ""
+		body = body[:declaration.start()] + new + body[declaration.end():]
+	body = body.replace("{\n\n", "{\n", 1) if body.startswith("\n{\n\n") else body
+	return text[:function] + body + text[end:]
+
+
 def accessor(width, moved):
 	"""spa_ram_get/set of 'width' bytes: by the Pocket's address, the copied variables'."""
 	bits = width * 8
@@ -392,9 +428,9 @@ def write_ram_c(moved, fills, widths, copied, stack=False):
 		else:
 			lines.append(f"uint8_t {storage.block}[{storage.size}];")
 	for first, end in fills:
-		lines += ["", f"/* the program's fill of {first:04X}-{end - 1:04X} with zeros, for the variables there (the RAM's "
-		          "bytes are its own loop's) */", f"void spa_ram_fill_{first:04X}(void)", "{",
-		          f"\t*ram_at(0x{first:04X}u) = 0u;"]
+		lines += ["", f"/* the program's fill of {first:04X}-{end - 1:04X} with zeros: the RAM's bytes, and the variables there "
+		          "that are C's */", f"void spa_ram_fill_{first:04X}(void)", "{",
+		          f"\tmemset(ram_at(0x{first:04X}u), 0, {end - first});"]
 		for storage in moved:
 			if first <= storage.first and storage.end <= end:
 				if storage.whole and not storage.whole.count:
@@ -497,14 +533,12 @@ def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" 
 		text = texts[copy.path]
 		loop = copy.loop
 		if copy.fill:
-			if not touches(*copy.fill):
-				continue
 			if copy.fill not in fills:
 				fills.append(copy.fill)
 			call = f"{loop['tab']}spa_ram_fill_{copy.fill[0]:04X}();\n"
 			if text[:loop.start()].endswith(call):
 				continue
-			texts[copy.path] = text[:loop.start()] + call + text[loop.start():]
+			texts[copy.path] = fill_call(text, copy, call)
 			continue
 		sides = [bool(side and (copy.path, loop.start(), side[0]) in reaching) for side in (copy.dest, copy.src)]
 		if not any(sides):

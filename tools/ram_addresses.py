@@ -450,6 +450,104 @@ def line_bounds_decl(text, first, past):
 	return start, past + 1
 
 
+ACCESS = re.compile(r"\bspa_(read|write)(8|16|32)\(")
+
+
+def arguments(text, open_at):
+	"""[(first, past)] of the arguments of the call whose '(' is at open_at, and the character past its ')'"""
+	depth, first, found, at = 1, open_at + 1, [], open_at + 1
+	while at < len(text):
+		char = text[at]
+		if char in "([":
+			depth += 1
+		elif char in ")]":
+			depth -= 1
+			if depth == 0:
+				found.append((first, at))
+				return found, at + 1
+		elif char == "," and depth == 1:
+			found.append((first, at))
+			first = at + 1
+		elif char in "\"'":
+			at = text.index(char, at + 1)
+		at += 1
+	raise SystemExit("ram_addresses: a call with no end")
+
+
+class Direct:
+	"""An object's field by its address (spa_read8(obj_addr(object) + offset)...) as the field itself: no lookup
+	(tools/ram_records.py's spa_rec) is made for it. A variable's array by its address and an index stays: nothing says
+	the index is inside the array (the puzzle's held part is FFh for none, past PuzzleMemory's 96 bytes, where the
+	original writes what follows)"""
+
+	def __init__(self):
+		self.counts = Counter()
+
+	def place(self, base, rest, width):
+		"""The access at base + rest, or None where the address is not an object's field"""
+		if rest is None:
+			return None
+		match = re.fullmatch(r"obj_addr\((\w+)\)", base)
+		if match:
+			self.counts["object fields"] += 1
+			return f"AT{width}(*{match[1]}, {rest})"
+		match = re.fullmatch(r"LINKED\(obj_addr\(\w+\), (.+)\)", base)
+		if match:
+			self.counts["object fields (linked)"] += 1
+			return f"AT{width}(*obj_from_ref({match[1]}), {rest})"
+		return None
+
+	def run(self, text):
+		out, at = [], 0
+		for match in ACCESS.finditer(text):
+			if match.start() < at:
+				continue
+			args, end = arguments(text, match.end() - 1)
+			width = int(match[2])
+			address = text[args[0][0]:args[0][1]].strip()
+			value = self.run(text[args[1][0]:args[1][1]].strip()) if len(args) > 1 else None
+			if (match[1] == "write") != (value is not None):
+				continue
+			# (the address as a base and what is added to it, at the top level)
+			base, rest = address, None
+			depth = 0
+			for index in range(len(address) - 3):
+				char = address[index]
+				depth += {"(": 1, ")": -1}.get(char, 0)
+				if depth == 0 and address[index:index + 3] == " + ":
+					base, rest = address[:index], address[index + 3:]
+					break
+			target = self.place(base, rest, width)
+			if target is None:
+				continue
+			line_start = text.rfind("\n", 0, match.start()) + 1
+			statement = match[1] == "write" and text[line_start:match.start()].strip("\t") == "" and text[end:end + 2] == ";\n"
+			if match[1] == "write" and not statement:
+				self.counts["not a statement"] += 1
+				continue
+			out.append(text[at:match.start()])
+			out.append(f"{target} = {value}" if match[1] == "write" else target)
+			at = end
+		out.append(text[at:])
+		return "".join(out)
+
+
+def direct(out):
+	"""The accesses by address of an object's field, as the field; a line of what it did"""
+	out = Path(out)
+	counts = Counter()
+	for path in sorted(out.glob("*.c")):
+		if not is_game(path):
+			continue
+		text = path.read_text(encoding="ascii")
+		work = Direct()
+		new = work.run(text)
+		counts.update(work.counts)
+		if new != text:
+			path.write_text(new, encoding="ascii", newline="\n")
+	return ", ".join(f"{count} {what}" for what, count in sorted(counts.items())) or "none"
+
+
 def apply(out):
 	"""Writes OUT's game files again with the RAM's addresses as what they stand for; a line of what it did"""
 	return Pass(out).run()

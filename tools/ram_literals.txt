@@ -1,0 +1,68 @@
+# The hex numbers 4000-6FFF that the game's C has written out (tools/ram_literals.py reads this). Each line is one number in
+# one file (all its uses there) and what it is. The generation says how many numbers it finds that are not here, and the
+# check wants it to be none.
+#
+#   FILE  NUMBER  value                  not a RAM address: the C keeps the number, and the passes that look for addresses
+#                                        (tools/ram_variables.py, tools/ram_records.py) do not take it for one
+#   FILE  NUMBER  => TEXT                a RAM address: written as what it is (TEXT replaces the number where it stands)
+#
+# The values are of a few kinds: a sprite's frame (the tile and its attributes, a 16-bit word that AddSpriteObject keeps),
+# an angle (4000h is a quarter turn), a speed or a time, a mask, a count in a register's high byte, an offset into the
+# video memory.
+
+# --- sprite frames (tile number and attributes, not where anything is) ---
+badniks.c               4F10   value   # AddSpriteObject's frame
+badniks.c               5DFC   value   # AddSpriteObject's frame
+boss_knuckles.c         5036   value   # the debris's frame
+boss_knuckles.c         5048   value   # the debris's frame
+boss_knuckles.c         54EC   value   # AddSprObj_Plane2's frame
+name_entry.c            46B4   value   # AddSpriteObject's frame
+name_entry.c            46CE   value   # AddSpriteObject's frame
+name_entry.c            46F0   value   # AddSpriteObject's frame
+name_entry.c            471A   value   # AddSpriteObject's frame
+name_entry.c            46AE   value   # AddSpriteObject's frame
+objects.c               4AFC   value   # AddSpriteObject's frame
+objects_common.c        4E22   value   # AddSpriteObject's frame
+objects_common.c        63D2   value   # Obj68_Draw's frame
+objects_common.c        63E4   value   # Obj68_Draw's frame
+player.c                60BE   value   # AddSpriteObject's frame
+zone_aerobase.c         654A   value   # AddSprObj_Plane2's frame
+zone_cosmic_casino.c    4AB2   value   # AddSpriteObject's frame
+zone_gigantic_angel.c   5F0A   value   # AddSpriteObject's frame
+zone_gigantic_angel.c   5F4C   value   # AddSpriteObject's frame
+zone_gigantic_angel.c   5C42   value   # AddSpriteObject's frame
+zone_gigantic_angel.c   5C7C   value   # AddSpriteObject's frame
+zone_sky_chase.c        610C   value   # AddSprObjFromIZ's frame
+
+# --- angles, speeds, times, masks, counts, offsets ---
+badniks.c               5500   value   # a packed pair of bytes of speed, the high one 55h
+boss_silver_sonic.c     40A0   value   # a packed pair for Boss4_Shot (angle byte 40h, 0A0h)
+boss_silver_sonic.c     40C0   value   # a packed pair for Boss4_Shot
+game.c                  464F   value   # the level's time limit, as the game counts it
+level.c                 6800   value   # an offset into the tile map, taken off the map address
+pause.c                 4100   value   # a timer's setting (SetTmr0Callback)
+player.c                4000   value   # a quarter turn in the 16-bit angles
+player_scenes.c         6000   value   # an orbit's radius
+player_status.c         4000   value   # the flag's mask
+puzzle.c                5000   value   # the slide's start position
+puzzle.c                6000   value   # a count of 60h in the register's high byte, the puzzle memory's size
+sound.c                 4000   value   # a sequence's size
+special_stage_messages.c 500F  value   # a range's limit in the ring count
+special_stage_messages.c 500E  value   # a range's limit in the ring count
+special_stage_objects.c 4000   value   # a quarter turn in the 16-bit angles
+text.c                  6000   value   # the offset the video memory's tile area has from the font's tile number
+time_trial.c            6500   value   # a menu's number
+
+# --- RAM addresses ---
+level.c                 509A   => SRAMWorkData_ADDRESS    # the level's bitmap of the cells gone, at the work area's start
+objects.c               401A   => obj_addr(ROOT_OBJECT)    # the link to the root object
+objects.c               4066   => obj_addr(OBJECT_POOL)    # the first of the thirty records the free list holds
+puzzle.c                6AEA   => PuzzleMemory_ADDRESS     # the puzzle's parts, a byte each
+save_data.c             5186   => SRAMWorkData_ADDRESS + 0xECu   # the top five's records in the save work area
+sprites.c               4A06   => SprObjList_ADDRESS      # the first sprite object entry
+text.c                  623C   => FontTileTable_ADDRESS + 2u    # the font table's second word: a fill by copy from the first
+text.c                  623A   => FontTileTable_ADDRESS    # the font table
+
+# --- the fills of the RAM: the loop and what set it up go (tools/ram_variables.py); the number goes with them ---
+level.c                 509B   gone    # the fill's destination (509A + 1)
+system.c                4001   gone    # the fill's destination (4000 + 1)

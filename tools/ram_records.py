@@ -35,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import object_pointers as op  # noqa: E402
+import ram_literals  # noqa: E402
 import ram_variables  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -654,15 +655,21 @@ struct SpaRegion
 static const struct SpaRegion spa_regions[] = {
 {regions}};
 
+/* The first region that reaches each {page}-byte page of 4000-6FFF (the regions are in the order of their addresses), so that
+   a lookup looks at the regions of its page and no others: {worst} at the most, whatever the address */
+static const uint8_t spa_page[{pages}] = {
+{pagetable}};
+
 /* A record of the work RAM by its Pocket address: the C's storage where the address is of a run that is the C's, the RAM's
-   byte (ram_at) where it is not */
+   byte (ram_at) where it is not. No search: the page says where to start, and a region that starts past the address ends it */
 void *spa_rec(uint32_t address)
 {
 	unsigned int each;
 
-	for (each = 0; each < sizeof(spa_regions) / sizeof(spa_regions[0]); each++)
-		if (address - spa_regions[each].first < spa_regions[each].end - spa_regions[each].first)
-			return spa_regions[each].at + (address - spa_regions[each].first);
+	if (address - 0x4000u < 0x3000u)
+		for (each = spa_page[(address - 0x4000u) >> {shift}]; each < sizeof(spa_regions) / sizeof(spa_regions[0]) && spa_regions[each].first <= address; each++)
+			if (address < spa_regions[each].end)
+				return spa_regions[each].at + (address - spa_regions[each].first);
 	return ram_at(address);
 }
 
@@ -727,6 +734,8 @@ uint32_t spa_rec_addr(const void *record)
 
 	if (!at)
 		return 0u;
+	if ((uintptr_t)(at - ram_at(0x4000u)) < 0x3000u)
+		return (uint32_t)(at - ram_at(0x4000u)) + 0x4000u;
 	for (each = 0; each < sizeof(spa_regions) / sizeof(spa_regions[0]); each++)
 		if ((uintptr_t)(at - spa_regions[each].at) < spa_regions[each].end - spa_regions[each].first + spa_regions[each].past)
 			return spa_regions[each].first + (uint32_t)(at - spa_regions[each].at);
@@ -735,11 +744,35 @@ uint32_t spa_rec_addr(const void *record)
 """
 
 
+PAGE, PAGES = 64, 0x3000 // 64
+
+
+def regions_table(entries):
+	"""(the regions' lines in the order of their addresses, the page table's lines, the most regions one page reaches)
+	of [(first, end, storage expression, past)]"""
+	entries = sorted(entries)
+	for before, after in zip(entries, entries[1:]):
+		if before[1] > after[0]:
+			raise SystemExit(f"ram_records: the storage of {before[0]:04X} and {after[0]:04X} overlap")
+	if len(entries) > 255:
+		raise SystemExit("ram_records: more than 255 regions, spa_page needs 16 bits")
+	table = "".join(f"\t{{0x{first:04X}u, 0x{end:04X}u, {at}, {past}u}},\n" for first, end, at, past in entries) \
+		or "\t{0u, 0u, 0, 0u}\n"
+	pages, worst = [], 0
+	for page in range(PAGES):
+		low, high = 0x4000 + page * PAGE, 0x4000 + (page + 1) * PAGE
+		reach = [index for index, (first, end, _, _) in enumerate(entries) if first < high and low < end]
+		pages.append(reach[0] if reach else sum(1 for e in entries if e[1] <= low))
+		worst = max(worst, len(reach))
+	rows = ["\t" + ", ".join(str(n) for n in pages[at:at + 16]) + ",\n" for at in range(0, len(pages), 16)]
+	return table, "".join(rows), worst
+
+
 class Region:
 	"""A run of the same record in the work RAM, which becomes the C array NAME_rec where nothing else reaches it"""
 
-	def __init__(self, name, first, kind, count):
-		self.name, self.first, self.kind, self.count = name, first, kind, count
+	def __init__(self, name, first, kind, count, flags=()):
+		self.name, self.first, self.kind, self.count, self.flags = name, first, kind, count, set(flags)
 		self.size = (kind.size if kind else 1) * count
 		self.end = first + self.size
 		self.storage = f"{name}_rec"
@@ -765,7 +798,8 @@ def read_regions(path, addresses, kinds):
 		name, struct, count = words[0], match[1], int(match[2])
 		if struct != "u8" and struct not in by_struct:
 			raise SystemExit(f"ram_records: {path}: no record {struct} in program.h")
-		found.append(Region(name, addresses[name], by_struct.get(struct), count))
+		flags = [word for word in words[2:] if word == "numbers-ok"]   # (the rest of the line is what is there)
+		found.append(Region(name, addresses[name], by_struct.get(struct), count, flags))
 	found.sort(key=lambda region: region.first)
 	for before, after in zip(found, found[1:]):
 		if before.end > after.first:
@@ -807,23 +841,27 @@ def decide(regions, sources, kinds, header, symbols, reached, addresses):
 			if variable.address < region.first < end or variable.address < region.end < end:
 				region.why.append(f"the name {variable.name} is partly in it")
 		for first, end in fills:
-			if region.first < end and first < region.end and (first, end) != (0x4000, 0x6C00) \
-					and not (region.first <= first and end <= region.end):
+			if region.first < end and first < region.end \
+					and not (region.first <= first and end <= region.end) and not (first <= region.first and region.end <= end):
 				region.why.append(f"a fill of the RAM from {first:04X} reaches it")
 	for byte, kinds_there in reached.items():
 		for region in inside(byte, byte + 1):
 			left = sorted(kinds_there - {"record"})
 			if left and f"reached by address ({' '.join(left)})" not in region.why:
 				region.why.append(f"reached by address ({' '.join(left)})")
+	def numbered(first, end):
+		"""The regions a number of the C can walk in, but those whose numbers were checked (numbers-ok: by the scenarios)"""
+		return [region for region in inside(first, end) if "numbers-ok" not in region.flags]
+
 	for path, text in texts.items():
 		for name in set(re.findall(r"\b(\w+)_ADDRESS\b", text)):
-			for region in inside(addresses.get(name, 0), addresses.get(name, 0) + 1):
+			for region in numbered(addresses.get(name, 0), addresses.get(name, 0) + 1):
 				if not any(why.startswith(f"{name}_ADDRESS") for why in region.why):
 					region.why.append(f"{name}_ADDRESS is a number in {path.name}")
 		# (a name's address by rec_addr is the number as it was: whatever has it can walk past the array's end)
 		for name in set(re.findall(r"\brec_addr\(&?(\w+)\)", text)):
 			if name in by_name:
-				for region in inside(by_name[name].address, by_name[name].address + 1):
+				for region in numbered(by_name[name].address, by_name[name].address + 1):
 					if not any(why.startswith(f"{name}_ADDRESS") for why in region.why):
 						region.why.append(f"{name}_ADDRESS is a number in {path.name}")
 		for match in re.finditer(r"&\s*\(?\s*([A-Za-z_]\w*)", text):
@@ -832,9 +870,9 @@ def decide(regions, sources, kinds, header, symbols, reached, addresses):
 					and not before.endswith("rec_addr("):
 				for region in inside(by_name[match[1]].address, by_name[match[1]].address + 1):
 					region.why.append(f"&{match[1]} in {path.name}")
-		for groups in ram_variables.NUMBER_RE.findall(NOT_ADDRESS.sub("", text)):
+		for groups in ram_variables.NUMBER_RE.findall(NOT_ADDRESS.sub("", ram_literals.blank(path.name, text))):
 			number = int(groups[0] or groups[1], 16)
-			for region in inside(number, number + 1):
+			for region in numbered(number, number + 1):
 				region.why.append(f"the number {number:04X} in {path.name}")
 
 
@@ -853,7 +891,7 @@ def name_macro(variable, storage, first):
 	return f"#define {variable.name} AT{width}({storage}, {offset})"
 
 
-CONSTANT = r"([A-Za-z_]\w*_ADDRESS|0x[0-9A-F]+u)(?: \+ (0x[0-9A-F]+u?|\d+u?))?"
+CONSTANT = r"([A-Za-z_]\w*_ADDRESS|0x[0-9A-F]+u|rec_addr\(&?[A-Za-z_]\w*\))(?: \+ (0x[0-9A-F]+u?|\d+u?))?"
 
 
 def pointers_in(text, regions, kinds, addresses):
@@ -862,7 +900,12 @@ def pointers_in(text, regions, kinds, addresses):
 
 	def one(match):
 		macro, name, extra = match[1], match[2], match[3]
-		address = addresses[name[:-8]] if name.endswith("_ADDRESS") else int(name[2:-1], 16)
+		if name.startswith("rec_addr("):
+			address = addresses.get(name[9:-1].lstrip("&"))
+			if address is None:
+				return match[0]
+		else:
+			address = addresses[name[:-8]] if name.endswith("_ADDRESS") else int(name[2:-1], 16)
 		address += int(extra.rstrip("u"), 0) if extra else 0
 		region = next((r for r in regions if r.moved and r.first <= address < r.end), None)
 		if region is None:
@@ -1004,21 +1047,25 @@ def storage(out, counts, typed, symbols_path=ROOT / "symbols.txt", reached_path=
 	text = ram_c.read_text(encoding="ascii")
 	# (an element more than the run has: a pointer that stepped past the last is not the next array's first)
 	defs = "".join(f"{r.type} {r.storage}[{r.count + 1}];\n" for r in moved)
-	table = "".join(f"\t{{0x{r.first:04X}u, 0x{r.end:04X}u, (uint8_t *){r.storage}, 1u}},\n" for r in moved)
+	entries = [(r.first, r.end, f"(uint8_t *){r.storage}", 1) for r in moved]
 	# (the variables the second run of tools/ram_variables.py moved: a handle of one, and a record's constant at one,
 	# find it here)
 	for s in ram_variables.PRIOR.get("second", []):
-		table += f"\t{{0x{s.first:04X}u, 0x{s.end:04X}u, (uint8_t *){'' if s.block or s.whole.count else '&'}{s.object}, 0u}},\n"
-	table = table or "\t{0u, 0u, 0, 0u}\n"
-	clears = "".join(f"\tmemset({r.storage}, 0, {r.size});\n" for r in moved if r.first >= 0x4000 and r.end <= 0x6C00)
-	if "void spa_ram_fill_4000(void)" in text:
-		at = text.index("}", text.index("void spa_ram_fill_4000(void)"))
-		text = text[:at] + clears + text[at:]
-	elif clears:
-		raise SystemExit("ram_records: no fill of 4000-6BFF to clear the regions in")
+		entries.append((s.first, s.end, f"(uint8_t *){'' if s.block or s.whole.count else '&'}{s.object}", 0))
+	table, page_table, worst = regions_table(entries)
+	fills = [(int(first, 16), int(last, 16) + 1) for first, last in re.findall(
+		r"/\* the program's fill of ([0-9A-F]{4})-([0-9A-F]{4}) ", text)]
+	if not fills and moved:
+		raise SystemExit("ram_records: no fill of the RAM to clear the regions in")
+	for first, end in fills:
+		clears = "".join(f"\tmemset({r.storage}, 0, {r.size});\n" for r in moved if first <= r.first and r.end <= end)
+		if clears:
+			at = text.index("}", text.index(f"void spa_ram_fill_{first:04X}(void)"))
+			text = text[:at] + clears + text[at:]
 	if moved and "#include <string.h>" not in text:
 		text = text.replace('#include "program.h"', '#include <string.h>\n#include "program.h"', 1)
-	ram_c.write_text(text.rstrip("\n") + "\n\n" + (defs + "\n" if defs else "") + REGIONS_C.replace("{regions}", table),
+	ram_c.write_text(text.rstrip("\n") + "\n\n" + (defs + "\n" if defs else "") + REGIONS_C.replace("{regions}", table).replace("{pagetable}", page_table).replace("{pages}", str(PAGES))
+		                 .replace("{page}", str(PAGE)).replace("{shift}", str(PAGE.bit_length() - 1)).replace("{worst}", str(worst)),
 	                 encoding="ascii", newline="\n")
 	image_c = out / "ram_image.c"
 	if moved:

@@ -71,6 +71,7 @@ import object_pointers  # noqa: E402
 import by_part  # noqa: E402
 import program_files  # noqa: E402
 import ram_addresses  # noqa: E402
+import ram_literals  # noqa: E402
 import ram_records  # noqa: E402
 import ram_variables  # noqa: E402
 import rom_arrays  # noqa: E402
@@ -2855,6 +2856,8 @@ def forget_written(function, results, flow, register):
 def ram_stage(out):
 	"""The first pass over the written C: the RAM's addresses given up where nothing uses them, then the variables
 	nothing reaches by address as C's (batches 9 and 10)"""
+	# (the RAM's addresses the C wrote as numbers, as what they are: tools/ram_literals.txt)
+	print(f"literals:   {ram_literals.apply(out)}")
 	if RAM_VARIABLES:
 		# (batches 9 and 10: the variables nothing reaches by address are C's; ram.c and, for the check, ram_image.c)
 		print(ram_variables.rewrite(out, ROOT / "symbols.txt", listing=out / "ram_variables.txt",
@@ -2899,6 +2902,11 @@ def typed_stage(out, rom=None):
 		print(f"records:    {ram_records.storage(out, counts, typed, listing=out / 'ram_variables.txt', game_bus_done=addresses)}")
 		if addresses:
 			print(f"addresses:  {ram_addresses.leftovers(out, final=True)}")
+			print(f"direct:     {ram_addresses.direct(out)}")
+	print(f"literals:   {ram_literals.tidy(out)}")
+	missing, absent = ram_literals.check(out)
+	print(f"literals:   {len(missing)} numbers of 4000-6FFF that tools/ram_literals.txt does not have"
+	      + "".join(f"; {file} {number}" for file, number in missing))
 	# (batch 16, over the C everything above left: the results no caller reads out)
 	if RESULTS:
 		print(f"results:    {results.apply(out)}")

@@ -920,6 +920,60 @@ address constants 1527 -> 114, bus accesses 88 -> 12, casts 11467 -> 8693, 32-bi
 clean functions 77.6% -> 81.7%. Left: the joins batch 8 writes (`w0 << 8 | a0`, about 2250), copy-backs a caller reads,
 149 `ROM_AT` and 67 `TABLEn`, and `spa_read`/`spa_write`'s search of the regions by byte (a port's to make fast).
 
+### Batch 8, second round: the cuts of a register by what it costs (15-12-2026)
+
+`tools/by_part.py` cut every register written by parts at every byte boundary of its writes, and joined the parts
+again wherever the whole was read (about 1,750 `w0 << 8 | a0` and 1,000 `hi << 16 | lo`). Now the cuts of each group of
+variables (the variables that share their parts through a result pointer, as before) are chosen (`choose`): the first
+run of the rewriter counts, for each group, which bits its reads take (`Rewriter.reads`), and the pass takes, of the
+cuts the writes gave it (8 and 16), the subset that costs least: a read of bits a cut falls inside of is a **join**
+(1.0), a part written that the cuts do not bound is a **mask** (0.15, `(x & ~0xFFu) | v`, the C that was there before
+the pass), a read of bits that are not whole parts is a cast (0.5), and a 32-bit variable not cut at 16 a **32-bit
+value** (6.0: the Z80's two registers, and the count the widths pass keeps). A group written by parts that is read
+whole stays one variable; the parts live apart only where each is read alone. A group left with no cuts is not
+touched: its lines stay as the writer made them. Tried and left out (`merge.md`): a name for every value of a register
+(webs) and cutting the giant groups (644 variables of `xwa0`, joined through the 46 result pointers they share) at
+their pointer parameters. What is left is in 32-bit joins (`hi << 16 | lo`: returns, fields, `passed32`) and in the
+giant groups: a variable cut as the callee's parameter is cut, because both are one storage. The next step is a
+bridge at the call (the callee's parts taken from a variable cut another way), not more cuts in `by_part`.
+
+### Results handed back, the joins, the rest of the RAM and the names together (15-12-2026)
+
+Four passes, each checked alone on 1fca8f3 and then the names again on the other three:
+
+- **Results** (`tools/results.py`, new `tools/pointer_flow.py`): a liveness over the whole program. Each result pointer
+  becomes a parameter by value and a field handed back, where the first round could only drop the 12-14 nobody read
+  (the register chains are read: DrawAtkBox, DrawHitBoxes). One result comes back as the function's value; two or
+  more in a `struct Fn_Result` (139 of them); the animation scripts' family (DoAnimScript, asJ*, as9_*, asCond_*)
+  passes its state by value and returns `struct DoAnimScript_Result`. Copy-backs 589 -> 8, result pointers 77 -> 3.
+  What is left: CopyNumTiles and CopyNumTilesInv (the Pocket's side), CheckGameReset (called by the hardware) and
+  three pointers to `struct Object`. `context_registers` stays at 169: almost all of it is the hardware's side, and
+  the rest are passes through the stack, which need the stack modelled in the core. The cost on the Z80 of structs of
+  up to 12 fields was not measured: `STRUCT_RETURNS` and `MAX_FIELDS` cut them if spa-gg's bench says they weigh.
+- **Joins** (`tools/by_part.py`, the section above): 2756 joins -> 1162.
+- **The rest of the RAM** (`tools/ram_variables.py`, `ram_records.py`, `ram_addresses.py`, new `tools/ram_literals.py`
+  and its table): names still in the RAM 316 -> 243, the 81 unclassified hex numbers classified, `spa_rec` looks up
+  a table by page (at most 7 regions) instead of a linear search. SRAMWorkData stays in the RAM: as a C object the
+  scenarios fail from frame 458 (something reaches past its 2,918 bytes; the whole buffer 509A-6679 as one object is
+  the next try). What is left of `address_constants` (111) is the cartridge's jump tables, flash blocks and the
+  BIOS's and serial port's names, not RAM. A build with `SPA_RAM_GUARD=ON` stops at frame 455 of attract (reads
+  0070C3) with 1fca8f3's C too: not looked at yet.
+- **Names** (`tools/use_names.py` rewritten, new `tools/local_names.py` and `tools/local_names.txt`): each register
+  split into its values where they do not meet, each value named after what is done with it, constants written where
+  they are used and flags kept as the condition. The table (3163 lines) holds the names the local worker proposed,
+  keyed by function, variable, value and a fingerprint of the lines: a line that no longer matches is dropped and
+  listed, never applied to another value. Its check proves the form and that the words come from the function, not
+  that a name is right; most of those looked at are fair, some are weak. `check_code_targets` counts a routine
+  written straight into an argument (`AddObjToGblList(ROUTINE(X))`), which the results and the names now produce.
+
+Checked on the generation of the four together (the names session's run, and the same C byte for byte generated in
+the main tree): structure 0 problems and every planted fault found, code targets 173 of 173, the build with no errors
+(the 3 C4305 of before), 66 of 66 scenarios the same in state, picture and sound. The meter, 1fca8f3 -> this:
+register names 3405 -> 367, flag names 672 -> 57, temp names 119 -> 11, copy-backs 589 -> 8, result pointers
+77 -> 3, 32-bit values 2533 -> 2281, casts 8693 -> 7885, RAM variables 316 -> 243, strict functions 38.7% -> 81.8%.
+Up: `partial_writes` 58 -> 162 (the masks of the groups by_part leaves whole) and `wide_access` 118 -> 132, neither
+from the names.
+
 ## Appendix: the 47 entries that read what the routine before them left
 
 From `build/typed/base3.consumed.json` (the least fixed point, kept apart by entry). The last column is the local

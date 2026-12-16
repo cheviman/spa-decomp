@@ -7,7 +7,7 @@
                  split with it, and parts nothing reads go
     Version:     0.1.0
     Created:     14-12-2026
-    Modified:    14-12-2026
+    Modified:    15-12-2026
     Author:      Sebastian Toyos
 
 The C's variables are still the CPU's 32-bit registers where the halves or bytes of one are two values. The pass
@@ -17,6 +17,10 @@ reads every function of the C written into OUT (the .c files and program.h), and
   boundary of the mask; a result pointer and the variable it points at share their cuts (and so does every function
   they are handed on to);
 - every part is a variable of its own; a read of several parts joins them, a read of one takes it alone;
+- the cuts of a group are the ones that cost least (choose): a read of bits a cut falls inside of is a join, a part
+  written that the cuts do not bound is a mask, a read of bits that are not whole parts a cast, and a 32-bit variable
+  not cut at 16 a value held in 32 bits. A group that is written by parts and only read whole stays one variable
+  (the writes are masks); the parts live apart only where each is read alone;
 - a part nothing reads goes, with its writes and its parameters (a copy of a part into another is no read);
 - a variable whose address goes anywhere else, or a function called by address, stays whole.
 
@@ -36,11 +40,17 @@ lose is worked out once, into a variable, and the pass stops if a function's cal
 """
 
 import collections
+import itertools
 import pathlib
 import re
 import sys
 
 UNSIGNED = {"uint8_t": 8, "uint16_t": 16, "uint32_t": 32}
+# What the cuts of a group cost, against each other (choose): a read of bits a cut falls inside of is a join of the
+# parts, a part written that the cuts do not bound is a mask, a read of bits that are not whole parts is a cast, and a
+# variable of 32 bits that is not cut at 16 is a value held in 32 bits. A mask is the cheapest: the join is what the
+# split meant to take out of the C, and a 32-bit value that is cut at 16 is the Z80's two registers.
+JOIN, MASK, CAST, WIDE = 1.0, 0.15, 0.5, 6.0
 PURE = {"obj_addr", "obj_ref", "obj_from_ref", "ref_read8", "ref_read16", "ref_read32", "ref_step", "ref_link",
         "ref_at", "routine_of", "routine_stored", "if", "while", "for", "switch", "return", "sizeof"}
 SIGNED = {"int8_t": 8, "int16_t": 16, "int32_t": 32, "int": 32}
@@ -890,6 +900,38 @@ def partial_masks(function, name, value):
     return []
 
 
+def runs(bits):
+    """The (low, high) of each run of set bits of a number."""
+    found, low = [], None
+    for position in range(34):
+        if bits >> position & 1:
+            low = position if low is None else low
+        elif low is not None:
+            found.append((low, position))
+            low = None
+    return found
+
+
+def choose(width, reads, writes, candidates, wide=0):
+    """The cuts among 'candidates' that cost least, for a group of variables of 'width' bits: 'reads' is {(offset,
+    width): how many times those bits are read}, 'writes' [[(low, high)]] the parts each partial write sets, 'wide'
+    the variables of the group that are 32 bits."""
+    best, found = None, ()
+    for count in range(len(candidates) + 1):
+        for chosen in itertools.combinations(candidates, count):
+            bounds = {0, width, *chosen}
+            joins = sum(number for (offset, size), number in reads.items()
+                        if any(offset < cut < offset + size for cut in chosen))
+            casts = sum(number for (offset, size), number in reads.items()
+                        if not any(offset < cut < offset + size for cut in chosen)
+                        and not (offset in bounds and offset + size in bounds))
+            masks = sum(1 for write in writes if any(low not in bounds or high not in bounds for low, high in write))
+            cost = JOIN * joins + MASK * masks + CAST * casts + (WIDE * wide if width == 32 and 16 not in chosen else 0)
+            if best is None or cost < best:
+                best, found = cost, chosen
+    return found
+
+
 def analyse(program):
     """(the groups of variables that share their parts, {group: its cuts}, the sinks, the groups kept whole)."""
     barriers = barrier_parameters(program)
@@ -906,6 +948,7 @@ def grouped(program, barriers):
     """{slot's group: the cuts (sorted bit positions from 0 to the width)} of the variables that split."""
     groups, cuts, pinned = Union(), {}, set()
     sinks = {}
+    program.cleared = {}      # (function, variable): [the runs of bits each of its partial writes sets]
     for function in program.functions.values():
         sinks[function.name] = only_addressed(function)
     for function in program.functions.values():
@@ -925,6 +968,8 @@ def grouped(program, barriers):
                 if name is not None and top.op == "=" and width_of(function, name):
                     for keep in partial_masks(function, name, top.kids[1]):
                         bits = cuts.setdefault((function.name, name), set())
+                        program.cleared.setdefault((function.name, name), []).append(
+                            runs(~keep & mask_of(width_of(function, name))))
                         for cut in (8, 16):    # (a part above 16 bits stays one: the bank writes are two)
                             if (keep >> (cut - 1) & 1) != (keep >> cut & 1) and cut < width_of(function, name):
                                 bits.add(cut)
@@ -1091,6 +1136,8 @@ class Rewriter:
         self.names = {}           # (function, variable) -> [(low, high, name)]
         self.typed = {}           # a part's C -> its type
         self.keep = set()         # (function, variable, low): the parts whose variable is declared
+        self.reads = collections.defaultdict(collections.Counter)    # group: {(offset, width): reads of those bits}
+        self.counting = False     # (the first run counts what is read of each group: choose)
         for function in program.functions.values():
             self.changed[function.name] = any(self.divided(function, name) for _, _, name in function.params)
 
@@ -1357,6 +1404,10 @@ class Rewriter:
     def join(self, function, name, offset, width):
         """The parts of 'name' that hold bits offset..offset+width, joined."""
         pieces, bits = [], 0
+        if self.counting:
+            root = self.groups.find((function.name, name))
+            if self.sink is None or self.sink[0] != root:      # (a part copied into its own group is no read)
+                self.reads[root][offset, width] += 1
         for low, high, part in self.lanes(function, name):
             if high <= offset or low >= offset + width:
                 continue
@@ -1953,9 +2004,36 @@ def apply(out):
     program = Program(out)
     values = sum(split_values(function) for function in program.functions.values())
     groups, splits, sinks, pinned = analyse(program)
-    first = Rewriter(program, groups, splits, sinks)
-    first.keep = set()
-    rewrite_all(first)
+    cut = 0
+    kept_whole = whole_parameters(program)    # (a parameter the signature keeps whole is 32 bits, cut or not)
+    wide = collections.Counter()
+    for slot in list(groups.parent):
+        if slot[1] in program.functions[slot[0]].types and width_of(program.functions[slot[0]], slot[1]) == 32 \
+                and slot not in kept_whole:
+            wide[groups.find(slot)] += 1
+    writes = collections.defaultdict(list)
+    for slot, found in program.cleared.items():
+        writes[groups.find(slot)].extend(found)
+    while True:
+        first = Rewriter(program, groups, splits, sinks)
+        first.keep = set()
+        first.counting = True
+        rewrite_all(first)
+        first.counting = False
+        # (the cuts of a group are the ones that cost least: where the parts are read whole and written one at a
+        # time the group stays one variable, and the parts are masks, not joins)
+        again = False
+        for root, cuts in list(splits.items()):
+            kept = list(choose(cuts[-1], first.reads[root], writes[root], cuts[1:-1], wide[root]))
+            if kept != cuts[1:-1]:
+                again = True
+                cut += len(cuts) - 2 - len(kept)
+                if kept:
+                    splits[root] = [0] + kept + [cuts[-1]]
+                else:
+                    del splits[root]
+        if not again:
+            break
     live, pending = set(first.roots), list(first.roots)
     while pending:
         for each in first.edges.get(pending.pop(), ()):
@@ -2012,7 +2090,7 @@ def apply(out):
                 if second.cuts(function, name))
     return (f"{slots} variables split into parts ({len(splits)} kinds of them), {changed} functions' parameters; "
             f"{sum(1 for root, cuts in splits.items() for low in cuts[:-1] if (root, low) not in live)} parts "
-            f"nothing reads; {values} values given names of their own")
+            f"nothing reads; {values} values given names of their own; {cut} cuts left out (joins cost more than masks)")
 
 
 if __name__ == "__main__":

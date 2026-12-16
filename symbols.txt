@@ -12130,7 +12130,7 @@ FFFFFF  data  BiosLastByte  u8
 005E04  var  SetupClkHour  u8
 005E05  var  SetupClkMinute  u8
 005E06  var  SetupClkSecond  u8
-00623A  var  FontTileTable  u16
+00623A  var  FontTileTable  u16  # (544 words: the table is the region of tools/ram_records.txt)
 006400  var  BObjFull  BObj
 00640C  var  BObjFull_Parent  u16 BObj
 006440  var  BObjHead  BObj
@@ -12285,7 +12285,7 @@ FFFFFF  data  BiosLastByte  u8
 006913  var  SlotReelSym2  # Valley Bell's byte_6913
 006914  var  SlotReelSym3  # Valley Bell's byte_6914
 006916  var  PrintNumPal  # Valley Bell's byte_6916
-006918  var  Top5Ranks  # Valley Bell's unk_6918
+006918  var  Top5Ranks  u8[6]  # Valley Bell's unk_6918
 00691E  var  NameEntryBuf  u8[16]  # Valley Bell's unk_691E
 00692E  var  DuelLastAct  # Valley Bell's unk_692E
 006930  var  LvlCycle1  u16  # Valley Bell's word_6930
@@ -12304,7 +12304,7 @@ FFFFFF  data  BiosLastByte  u8
 00694D  var  ScrlBand5Scroll  # Valley Bell's byte_694D
 00694F  var  ScrlBandPos  # Valley Bell's byte_694F
 006970  var  SeqIDBuffer
-0069EC  var  SndQueue
+0069EC  var  SndQueue  u8[16]  # the sound commands' ring: SndQueueWrtPos writes, SndQueueRdPos reads, 16 of them
 0069FC  var  SndQueueRdPos  u8
 0069FD  var  SndQueueWrtPos
 0069FE  var  SndFlags  # Valley Bell's byte_69FE

@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
-"""results.py - the results no caller reads, out of the C (the typed C's batch 16, the values functions hand back).
+"""results.py - the values functions hand back, out of the result pointers (the typed C's batches 16 and 17).
 
     Name:        results.py
-    Description: a pass over the written C: a result pointer (uint8_t *p_a0 ...) that no caller reads after the
-                 call, directly or through the pointers it is handed on to, is no result: the parameter goes with
-                 its copy-backs and the argument of every call; where the body also reads it (the caller's value
-                 comes in) it stays a parameter by value
-    Version:     0.1.0
+    Description: a pass over the written C: a result pointer (uint8_t *p_a0 ...) becomes what it stands for. A
+                 pointer no caller reads after the call is no result and goes (the value that comes in stays a
+                 parameter by value where the body reads it); one some caller reads is handed back: the function
+                 returns it (alone, as the one result), or, with others, in a struct by value. The caller takes
+                 from the result only what it reads
+    Version:     0.2.0
     Created:     15-12-2026
     Modified:    15-12-2026
     Author:      Sebastian Toyos
 
-by_part splits a result into its parts and gives a part a pointer where some caller reads it; the data flow's
-"unread" (the caller's dummy: &unread8) leaves the rest to the callers that pass a real variable. A real variable
-is no proof of a read: the caller may only copy it into its own result pointer (`*p_a0 = a0`), or hand it on to a
-function that does not read it. This pass follows those chains to a fixed point, over the whole program:
+tools/pointer_flow.py says, by liveness over the whole program, what each pointer takes in (IN: the value that comes
+in is read), what some caller reads after the call (OUT), and whether a caller reads the function's return value
+(RET). Per function that has result pointers and whose calls the pass can follow (all of them in a shape it
+can hoist: a statement, `x = F(...)`, `return F(...)`, an `if` or `switch` head with no other call):
 
-- a call's variable is READ if some path after the call reads it before writing it (a read in a `*p_x = v` copy-back
-  counts only if that function's p_x is read; a variable handed on counts if the callee reads that pointer);
-- a result pointer is read if some call site reads it, or hands its own pointer on to a pointer that is read;
-- the ones that are not: out of the prototype, out of the calls, the body's writes through it out of the body.
-  A pointer the body reads (the caller's value comes in) becomes a parameter by value: `&v` at a call is `v`.
+- each pointer is a by-value parameter `T x` where IN (or where a way out does not write it: the caller's value stays
+  then), nothing where it is not; `*p_x` is the variable `x` in the body, `p_x` handed on is `&x`;
+- the results are the return value where RET, and the pointers' variables where OUT: one result, the function
+  returns it; two or more, a `struct <Function>_Result` (program.h), built at each way out;
+- at each call the pointers' arguments are by value (`&v` is `v`, a variable nothing gives a value `0u`), the call
+  itself is `r = F(...)` before the line, and the variables the caller reads after the call take their field
+  (`v = r.x`; the ones no one reads are not taken).
 
-Routines the C reaches by address, and pointers handed on to a routine that keeps its own, are left as they are.
+Routines the C reaches by address, the ones the runtime calls, functions with a flow the line tree cannot follow (a
+goto), pointers whose address goes anywhere else, and the calls the pass cannot hoist (inside `else if`, `while`, `&&`,
+`||`, `?:`, or beside another call), keep their pointers.
 
     py -I tools/results.py OUT            rewrites OUT in place and prints what it did
 """
@@ -34,10 +39,621 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import by_part  # noqa: E402
+import pointer_flow  # noqa: E402
 from by_part import UNSIGNED, ParseError  # noqa: E402
+from pointer_flow import UNREAD  # noqa: E402
 
+STRUCT_RETURNS = True       # False: only the functions with one result
+MAX_FIELDS = 12             # the most a struct holds
 COPY = re.compile(r"^\s*\*(p_\w+) = ")
 DUMMY = re.compile(r"^(?:unread|ignored)")
+HEADER = by_part.HEADER
+
+
+class Pointer:
+    """One result pointer of a converted function."""
+    __slots__ = ("param", "index", "kind", "local", "into", "out", "copy_in")
+
+    def __init__(self, param, index, kind):
+        self.param, self.index, self.kind = param, index, kind
+        self.local = None
+        self.into = False       # the value that comes in is a parameter by value
+        self.out = False        # the value goes out as a result
+        self.copy_in = False    # the body copies it into a local of that name
+
+
+class Plan:
+    """What one function becomes."""
+    def __init__(self, name, pointers, ret_type, ret_keep):
+        self.name, self.pointers = name, pointers
+        self.by_index = {each.index: each for each in pointers}
+        self.ret_type, self.ret_keep = ret_type, ret_keep
+        self.outs = [each for each in pointers if each.out]
+        self.fields = ([("ret", ret_type)] if ret_keep else []) + [(each.local, each.kind) for each in self.outs]
+        self.struct = f"struct {name}_Result" if len(self.fields) > 1 else None
+        if self.struct:
+            self.new_type = self.struct
+        elif self.fields:
+            self.new_type = self.fields[0][1]
+        else:
+            self.new_type = "void"
+
+    @property
+    def returns_values(self):
+        return bool(self.outs)
+
+
+def snake(name):
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()
+
+
+def pointer_arg(function, argument):
+    """("var", name) for &v, ("fwd", name) for one of the caller's own pointers, None for the rest."""
+    inner = argument.bare()
+    if inner.kind == "unary" and inner.op == "&":
+        target = inner.kids[0].bare()
+        found = function.types.get(target.op) if target.kind == "id" else None
+        if found is not None and found[1] == 0 and found[0] in pointer_flow.INT_TYPES:
+            return ("var", target.op)
+        return None
+    if inner.kind == "id" and inner.op in function.pointers:
+        return ("fwd", inner.op)
+    return None
+
+
+def hoistable(program, function, line, facts, call):
+    if not call.unconditional:
+        return False
+    if call.ctx in ("stmt", "cell"):
+        return line.kind == "statement"
+    if call.ctx == "return":
+        return line.kind == "return"
+    others = [each for each in facts.calls if each is not call
+              and (each.callee in program.functions or not pointer_flow.is_pure_callee(each.callee, program.functions))]
+    if others:
+        return False
+    if line.kind in ("statement", "return"):
+        return True
+    return line.kind == "head" and line.raw.lstrip().startswith(("if (", "switch ("))
+
+
+def make_plans(program, flow, only=None):
+    functions = program.functions
+    candidates = {}
+    for name, pointers in flow.pointers.items():
+        if name in flow.by_address or name in flow.unfollowed or (only is not None and name not in only):
+            continue
+        if any(cell.startswith("*") for cell in flow.escaped_cells[name]):
+            continue
+        candidates[name] = pointers
+    sites = collections.defaultdict(list)
+    for caller, function in functions.items():
+        for index, facts in enumerate(flow.facts[caller]):
+            for call in facts.calls:
+                if call.callee in candidates:
+                    sites[call.callee].append((caller, index, call))
+    results = {}
+    for name, pointers in candidates.items():
+        function = functions[name]
+        found = []
+        for index, pointer in pointers.items():
+            kind, depth, _ = function.params[index]
+            each = Pointer(pointer, index, kind)
+            found.append(each)
+        results[name] = found
+    # (what each pointer is: in, out)
+    for name, found in results.items():
+        for each in found:
+            key = (name, each.param)
+            outward = key in flow.out_live
+            inward = key in flow.in_body or key in flow.in_ret or (outward and key not in flow.must)
+            each.into, each.out = inward, outward
+    # (the sites that decide whether a function can be converted)
+    dropped = set()
+    for name, found in results.items():
+        has_results = any(each.out for each in found)
+        for caller, index, call in sites[name]:
+            function = functions[caller]
+            line = function.lines[index]
+            arguments = call.node.kids[1:]
+            if len(arguments) != len(functions[name].params):
+                dropped.add(name)
+                break
+            if any(pointer_arg(function, arguments[each.index]) is None for each in found):
+                dropped.add(name)
+                break
+            if any(other is not call.node and other.kind == "call" and other.kids[0].bare().kind == "id"
+                   and other.kids[0].bare().op in candidates for other in call.node.walk()):
+                dropped.add(name)
+                break
+            if has_results and not hoistable(program, function, line, flow.facts[caller][index], call):
+                dropped.add(name)
+                break
+            if has_results and line.kind == "declare":
+                dropped.add(name)
+                break
+    # (an input that every caller gives a dummy is no input: the body gets a local of 0)
+    changed = True
+    while changed:
+        changed = False
+        for name, found in results.items():
+            if name in dropped:
+                continue
+            for each in found:
+                if not each.into:
+                    continue
+                real = False
+                for caller, index, call in sites[name]:
+                    form = pointer_arg(functions[caller], call.node.kids[1 + each.index])
+                    if form[0] == "var":
+                        real = not UNREAD.match(form[1])
+                    else:
+                        mine = next((other for other in results.get(caller, ()) if other.param == form[1]), None)
+                        real = mine is None or caller in dropped or mine.into
+                    if real:
+                        break
+                if not real:
+                    each.into = False
+                    changed = True
+    plans = {}
+    for name, found in results.items():
+        if name in dropped:
+            continue
+        ret_type = program.returns.get(name, "void")
+        ret_keep = ret_type != "void"
+        if ret_keep and name not in flow.ret_live and all(call.ctx == "stmt" for _, _, call in sites[name]) \
+                and any(each.out for each in found):
+            ret_keep = False
+        outs = [each for each in found if each.out]
+        fields = len(outs) + (1 if ret_keep else 0)
+        if (fields > 1 and not STRUCT_RETURNS) or fields > MAX_FIELDS:
+            continue
+        if not outs and not any(True for _ in found):
+            continue
+        used = set(functions[name].identifiers)
+        for each in found:
+            base = each.param[2:]
+            each.copy_in = any(line.kind == "declare" and any(
+                declarator == base and value is not None and re.fullmatch(r"\*" + each.param, value.text().strip())
+                for _, declarator, _, value in line.data[1]) for line in functions[name].lines)
+            if each.copy_in or base not in used:
+                each.local = base
+            else:
+                each.local = base + "_in"
+            used.add(each.local)
+        plans[name] = Plan(name, found, ret_type, ret_keep)
+    # (what hands back the same fields hands back the same struct: the first of them, in the order of the files, names it)
+    shapes = {}
+    for name in sorted(plans, key=lambda each: (str(functions[each].file), functions[each].start)):
+        plan = plans[name]
+        if plan.struct:
+            plan.struct = shapes.setdefault(tuple(plan.fields), plan.struct)
+            plan.new_type = plan.struct
+    return plans, sites
+
+
+def unbraced_bodies(lines):
+    """The indexes of the lines that are the one statement of an if, else, loop or case with no braces."""
+    found = set()
+    try:
+        tree = by_part.statements(lines)
+    except ParseError:
+        return None
+
+    def walk(node):
+        kind = node[0]
+        if kind == "block":
+            for each in node[1]:
+                walk(each)
+        elif kind == "if":
+            for child in node[2:]:
+                if child is not None:
+                    if child[0] == "line":
+                        found.add(child[1])
+                    walk(child)
+        elif kind in ("loop", "switch", "do"):
+            child = node[2]
+            if child[0] == "line":
+                found.add(child[1])
+            walk(child)
+    walk(tree)
+    return found
+
+
+def impure_text(text, functions):
+    for name in re.findall(r"\b([A-Za-z_]\w*)\(", text):
+        if name in ("if", "while", "for", "switch", "return", "sizeof"):
+            continue
+        if not pointer_flow.is_pure_callee(name, functions):
+            return True
+    return False
+
+
+def unique(name, taken):
+    found, count = name, 1
+    while found in taken:
+        count += 1
+        found = f"{name}_{count}"
+    taken.add(found)
+    return found
+
+
+class Rewriter:
+    def __init__(self, program, flow, plans):
+        self.program, self.flow, self.plans = program, flow, plans
+        self.functions = program.functions
+
+    # -- one function
+
+    def function(self, name):
+        """(the new body lines, the header's parameters text, the return type, the variables handed as &v)"""
+        program, flow, plans = self.program, self.flow, self.plans
+        function = self.functions[name]
+        plan = plans.get(name)
+        facts_of = flow.facts[name]
+        unbraced = unbraced_bodies(function.lines) or set()
+        taken = set(function.identifiers)
+        if plan is not None:
+            taken |= {each.local for each in plan.pointers}
+        handed = set()
+        results = {}                    # callee -> the variable that holds its result here
+        needs_value = False
+        tails = set()               # the lines that return what a call returns
+        emitted = []
+        for index, line in enumerate(function.lines):
+            pre, post = [], []
+            text = line.raw
+            drop_line = False
+            calls = [call for call in facts_of[index].calls if call.callee in plans]
+            if calls:
+                edits = by_part_edits(text)
+                for call in calls:
+                    callee = plans[call.callee]
+                    cfunction = self.functions[call.callee]
+                    arguments = call.node.kids[1:]
+                    kept, outs = [], []
+                    for position, argument in enumerate(arguments):
+                        pointer = callee.by_index.get(position)
+                        if pointer is None:
+                            kept.append(argument.text())
+                            continue
+                        form = pointer_arg(function, argument)
+                        lvalue = form[1] if form[0] == "var" else "*" + form[1]
+                        if form[0] == "var":
+                            handed.add(form[1])
+                        if pointer.into:
+                            kept.append("0u" if form[0] == "var" and UNREAD.match(form[1]) else lvalue)
+                        if pointer.out and self.needed(name, index, form):
+                            outs.append((pointer, lvalue))
+                    arguments_text = ", ".join(kept)
+                    start = arguments[0].start if arguments else call.node.end - 1
+                    end = arguments[-1].end if arguments else call.node.end - 1
+                    if not callee.returns_values:
+                        edits.replace(start, end, arguments_text)
+                        continue
+                    callee_text = f"{call.callee}({arguments_text})"
+                    if call.ctx == "return" and plan is not None and callee.struct is not None \
+                            and callee.struct == plan.struct and self.passes_on(function, plan, callee, call):
+                        edits.replace(call.node.start, call.node.end, callee_text)
+                        tails.add(index)
+                        continue
+                    if callee.struct:
+                        variable = results.get(call.callee)
+                        if variable is None:
+                            variable = results[call.callee] = unique(snake(call.callee) + "_result", taken)
+                        pre.append(f"{line.indent}{variable} = {callee_text};")
+                        for pointer, lvalue in outs:
+                            pre.append(f"{line.indent}{lvalue} = {variable}.{pointer.local};")
+                        if call.ctx == "stmt":
+                            drop_line = True
+                        else:
+                            edits.replace(call.node.start, call.node.end, f"{variable}.ret")
+                    else:
+                        # (one result, the function returns it)
+                        if call.ctx != "stmt":
+                            edits.replace(call.node.start, call.node.end, callee_text)
+                        elif outs:
+                            pre.append(f"{line.indent}{outs[0][1]} = {callee_text};")
+                            drop_line = True
+                        else:
+                            pre.append(f"{line.indent}{callee_text};")
+                            drop_line = True
+                text = edits.text()
+            lines_here = pre + ([] if drop_line else [text])
+            emitted.append((index, lines_here))
+        # (the function's own pointers)
+        if plan is not None:
+            emitted, needs_value = self.own_pointers(function, plan, emitted, tails)
+        # (the lines, with the braces a statement that grew needs)
+        body = []
+        for index, lines_here in emitted:
+            if not lines_here:
+                continue
+            if index in unbraced and len(lines_here) > 1:
+                indent = function.lines[index].indent[:-1]
+                body.append(f"{indent}{{")
+                body.extend(lines_here)
+                body.append(f"{indent}}}")
+            else:
+                body.extend(lines_here)
+        # (the declarations of what the calls hand back)
+        declarations = []
+        for callee, variable in results.items():
+            declarations.append(f"\t{plans[callee].struct} {variable};")
+        if needs_value:
+            declarations.append(f"\t{plan.ret_type} ret_value = 0;")
+        if declarations:
+            body = insert_declarations(body, declarations)
+        return body, handed
+
+    def needed(self, name, index, form):
+        if form[0] == "fwd":
+            return True
+        variable = form[1]
+        if UNREAD.match(variable):
+            return False
+        flow = self.flow
+        if name in flow.unfollowed or variable in flow.escaped_cells[name]:
+            return True
+        live_in, live_out = flow.live[name]
+        return variable in live_out[index] or variable in flow.facts[name][index].uses or variable + "@" in live_out[index]
+
+    # -- the function's own result pointers
+
+    def passes_on(self, function, plan, callee, call):
+        """True where every result the callee hands back is the caller's own, in the same place."""
+        arguments = call.node.kids[1:]
+        mine = {each.param: each for each in plan.outs}
+        for pointer in callee.outs:
+            form = pointer_arg(function, arguments[pointer.index])
+            if form[0] != "fwd" or form[1] not in mine or mine[form[1]].local != pointer.local:
+                return False
+        return len(callee.outs) == len(plan.outs)
+
+    def own_pointers(self, function, plan, emitted, tails):
+        functions = self.functions
+        needs_value = False
+        declarations = []
+        for each in plan.pointers:
+            if not each.into and not each.copy_in:
+                declarations.append(f"\t{each.kind} {each.local} = 0;")
+        out = []
+        for index, lines_here in emitted:
+            new = []
+            for text in lines_here:
+                text = self.in_line(function, plan, text)
+                if text is None:
+                    continue
+                found = re.match(r"^(\s*)return(?: (.*))?;\s*$", text)
+                if found and index not in tails:
+                    produced, value = self.return_lines(plan, found.group(1), found.group(2), functions)
+                    needs_value = needs_value or value
+                    new.extend(produced)
+                else:
+                    new.append(text)
+            out.append((index, new))
+        # (a way out at the end of the function)
+        last = None
+        for index in range(len(out) - 1, -1, -1):
+            for text in reversed(out[index][1]):
+                if text.strip() and not text.strip().startswith(("/*", "//")):
+                    last = text
+                    break
+            if last is not None:
+                break
+        if plan.fields and (last is None or not last.lstrip().startswith("return")):
+            produced, value = self.return_lines(plan, "\t", None, functions)
+            needs_value = needs_value or value
+            out.append((len(out), produced))
+        if declarations:
+            out.insert(0, (-1, declarations))
+        return out, needs_value
+
+    def in_line(self, function, plan, text):
+        for each in plan.pointers:
+            if each.copy_in:
+                if each.into:
+                    pattern = re.compile(r",?\s*\b" + re.escape(each.local) + r" = \*" + each.param + r"\b,?")
+                    found = pattern.search(text)
+                    if found and re.match(r"^\s*(?:static |const )*\w+ ", text):
+                        text = redeclare_text(text, each)
+                        if text is None:
+                            return None
+                else:
+                    text = re.sub(r"\b" + re.escape(each.local) + r" = \*" + each.param + r"\b", each.local + " = 0", text)
+            text = re.sub(r"\*" + each.param + r"\b", each.local, text)
+            text = re.sub(r"(?<![\w&])" + each.param + r"\b", "&" + each.local, text)
+        found = re.match(r"^\s*(\w+) = (\w+);\s*$", text)
+        if found and found.group(1) == found.group(2):
+            return None
+        return text
+
+    def return_lines(self, plan, indent, value, functions):
+        """The lines a way out becomes, and whether they need the return value in a variable."""
+        names = [each.local for each in plan.outs]
+        pre = []
+        needs_value = False
+        if plan.struct:
+            first = []
+            if plan.ret_keep:
+                if value is None:
+                    value = "0"
+                elif impure_text(value, functions):
+                    pre.append(f"{indent}ret_value = {value};")
+                    value = "ret_value"
+                    needs_value = True
+                first = [value]
+            pre.append(f"{indent}return ({plan.struct}){{{', '.join(first + names)}}};")
+        elif plan.fields:
+            if plan.ret_keep:
+                if value is None:
+                    value = "0"
+                pre.append(f"{indent}return {value};")
+            else:
+                if value is not None and impure_text(value, functions):
+                    pre.append(f"{indent}{value};")
+                pre.append(f"{indent}return {names[0]};")
+        else:
+            pre.append(f"{indent}return{' ' + value if value else ''};")
+        return pre, needs_value
+
+
+def by_part_edits(text):
+    return Edits(text)
+
+
+def redeclare_text(text, pointer):
+    """The declaration line without the declarator that copied the pointer in (None: nothing is left)."""
+    line = by_part.parse_line(text)
+    if line.kind != "declare":
+        return text
+    kind, declarators = line.data
+    kept = []
+    for depth, name, dims, value in declarators:
+        if name == pointer.local and value is not None and re.fullmatch(r"\*" + pointer.param, value.text().strip()):
+            continue
+        kept.append((depth, name, dims, value))
+    if not kept:
+        return None
+    parts = []
+    for depth, name, dims, value in kept:
+        each = "*" * depth + name + dims
+        if value is not None:
+            each += " = " + re.sub(r"\*" + pointer.param + r"\b", pointer.local, value.text())
+        parts.append(each)
+    return f"{line.indent}{kind.strip()} " + ", ".join(parts) + ";"
+
+
+def insert_declarations(body, declarations):
+    """The declarations after the last of the function's own (the lines before the first statement)."""
+    at = 0
+    for index, text in enumerate(body):
+        stripped = text.strip()
+        if not stripped or stripped.startswith(("/*", "//")):
+            if stripped:
+                at = index + 1
+            continue
+        if re.match(r"^\s*(?:static |const )*(?:struct \w+|\w+) +\**\w+(?: *\[[^\]]*\])?(?: *=.*)?[,;]", text) \
+                and not re.match(r"^\s*(?:return|goto|else|case|break|continue)\b", text) \
+                and not re.match(r"^\s*\w+ = ", text):
+            at = index + 1
+        else:
+            break
+    new = list(body)
+    if at == 0:
+        new[0:0] = declarations + [""]
+    else:
+        new[at:at] = declarations
+    return new
+
+
+def new_params(function, header, plan):
+    text = HEADER.match(header).group(3)
+    parts = [part.strip() for part in by_part.split_top(text)]
+    if text.strip() in ("", "void"):
+        return "void"
+    new = []
+    for index, part in enumerate(parts):
+        pointer = plan.by_index.get(index)
+        if pointer is None:
+            new.append(part)
+        elif pointer.into:
+            new.append(f"{pointer.kind} {pointer.local}")
+    return ", ".join(new) if new else "void"
+
+
+def struct_text(plan):
+    lines = [f"{plan.struct}", "{"]
+    for name, kind in plan.fields:
+        lines.append(f"\t{kind} {name};")
+    lines.append("};")
+    return "\n".join(lines)
+
+
+def apply(out, only=None):
+    out = pathlib.Path(out)
+    program = by_part.Program(out)
+    flow = pointer_flow.Flow(program)
+    plans, sites = make_plans(program, flow, only)
+    if not plans:
+        return "0 functions with result pointers converted"
+    rewriter = Rewriter(program, flow, plans)
+    bodies = {}
+    handed_of = {}
+    for name, function in program.functions.items():
+        touched = name in plans or any(call.callee in plans for facts in flow.facts[name] for call in facts.calls)
+        if not touched:
+            continue
+        body, handed = rewriter.function(name)
+        bodies[name] = body
+        handed_of[name] = handed
+    # the cleaning: the stores nothing reads, the variables nothing names
+    for name, body in list(bodies.items()):
+        function = program.functions[name]
+        plan = plans.get(name)
+        if plan is not None:
+            names = {each.local for each in plan.pointers}
+            body, _ = dead_stores(body, [True] * len(body), names)
+        bodies[name] = drop_unused(function, body, handed_of[name])
+    # write back
+    prototypes = {}
+    changed = 0
+    for path, lines in program.files.items():
+        new, last = [], 0
+        for function in sorted((f for f in program.functions.values() if f.file == path), key=lambda f: f.start):
+            if function.name not in bodies:
+                continue
+            new.extend(lines[last:function.start])
+            plan = plans.get(function.name)
+            header = lines[function.start]
+            found = HEADER.match(header)
+            if plan is not None:
+                params = new_params(function, header, plan)
+                prefix = ("static " if found.group(1).lstrip().startswith("static ") else "") + plan.new_type + " "
+            else:
+                params = found.group(3)
+                prefix = found.group(1)
+            new.append(f"{prefix}{function.name}({params})")
+            new.append("{")
+            new.extend(bodies[function.name])
+            prototypes[function.name] = (prefix, params)
+            last = function.end
+            changed += 1
+        new.extend(lines[last:])
+        text = "\n".join(new)
+        if text != "\n".join(lines):
+            path.write_text(text, encoding="utf-8", newline="\n")
+    header, placed = [], False
+    shapes = {}
+    for plan in plans.values():
+        if plan.struct and plan.struct not in shapes:
+            shapes[plan.struct] = struct_text(plan)
+    structs = "\n\n".join(shapes.values())
+    for line in program.header:
+        found = HEADER.match(line.rstrip(";")) if line.endswith(");") else None
+        name = found.group(2) if found else None
+        if name in prototypes:
+            prefix, params = prototypes[name]
+            if not prefix.startswith("static "):
+                line = f"{prefix}{name}({params});"
+        header.append(line)
+        if not placed and line.startswith("#include"):
+            if structs:
+                header.append("")
+                header.append("/* what the functions that hand back several values return (tools/results.py) */")
+                header.extend(structs.split("\n"))
+            placed = True
+    (out / "program.h").write_text("\n".join(header), encoding="utf-8", newline="\n")
+    pointers = sum(len(plan.pointers) for plan in plans.values())
+    outs = sum(len(plan.outs) for plan in plans.values())
+    structs_count = len(shapes)
+    direct = sum(1 for plan in plans.values() if plan.fields and not plan.struct and plan.outs)
+    return (f"{pointers} result pointers of {len(plans)} functions: {outs} handed back ({direct} as the one result, "
+            f"{structs_count} in a struct), {pointers - outs} nobody reads; {changed} functions written again")
+
+
+
+# ---- helpers (from the first version of this pass) ----
 
 
 class Edits:
@@ -102,390 +718,6 @@ def writes_whole(line, var):
         inner = line.exprs[0].kids[0].bare()
         return inner.kind == "id" and inner.op == var
     return False
-
-
-class Analysis:
-    def __init__(self, program):
-        self.program = program
-        self.functions = program.functions
-        self.pointers = {}          # function -> [(argument index, name)]
-        for name, function in self.functions.items():
-            found = [(index, each) for index, (kind, depth, each) in enumerate(function.params)
-                     if depth == 1 and kind in UNSIGNED and each.startswith("p_")]
-            if found:
-                self.pointers[name] = found
-        self.by_address = self.reached_by_address()
-        self.take_in()
-        self.sites = collections.defaultdict(list)      # (function, pointer) -> [(caller, line, node, how)]
-        self.walk_sites()
-        self.read = self.reads()
-
-    def reached_by_address(self):
-        found = set()
-        for function in self.functions.values():
-            for line in function.lines:
-                for expr in line.exprs:
-                    stack = [(expr, False)]
-                    while stack:
-                        node, called = stack.pop()
-                        if node.kind == "id" and node.op in self.pointers and not called:
-                            found.add(node.op)
-                        if node.kind == "call":
-                            stack.append((node.kids[0], True))
-                            stack.extend((kid, False) for kid in node.kids[1:])
-                        else:
-                            stack.extend((kid, False) for kid in node.kids)
-        return found
-
-    def forwards(self):
-        """{(function, pointer): {(callee, pointer)}} the pointers a function hands on whole."""
-        found = collections.defaultdict(set)
-        for caller, function in self.functions.items():
-            if not function.pointers:
-                continue
-            for line in function.lines:
-                for node in calls_of(line):
-                    callee = node.kids[0].op
-                    for at, pointer in self.pointers.get(callee, ()):
-                        if at < len(node.kids) - 1:
-                            argument = node.kids[1 + at].bare()
-                            if argument.kind == "id" and argument.op in function.pointers:
-                                found[caller, argument.op].add((callee, pointer))
-        return found
-
-    def walk_sites(self):
-        for caller, function in self.functions.items():
-            try:
-                following, _ = by_part.successors(function.lines)
-            except ParseError:
-                following = None
-            for index, line in enumerate(function.lines):
-                for node in calls_of(line):
-                    callee = node.kids[0].op
-                    if callee not in self.pointers:
-                        continue
-                    arguments = node.kids[1:]
-                    for at, pointer in self.pointers[callee]:
-                        if at >= len(arguments):
-                            self.sites[callee, pointer].append((caller, index, node, "read"))
-                            continue
-                        argument = arguments[at].bare()
-                        if argument.kind == "unary" and argument.op == "&" and argument.kids[0].bare().kind == "id":
-                            var = argument.kids[0].bare().op
-                            if var not in function.types or function.types[var][1] != 0:
-                                how = "read"
-                            elif following is None:
-                                how = "read"
-                            else:
-                                how = self.after(function, following, index, var)
-                        elif argument.kind == "id" and argument.op in function.pointers:
-                            how = ("forward", argument.op)
-                        else:
-                            how = "read"
-                        self.sites[callee, pointer].append((caller, index, node, how))
-
-    def after(self, function, following, index, var):
-        """"read", "dead", or ("copied", {own pointers whose copy-back reads the variable})."""
-        line = function.lines[index]
-        same = [use for use in uses(line, var) if use[0] == "read"]
-        if same:
-            return "read"
-        seen, copied = set(), set()
-        stack = list(following.get(index, []))
-        while stack:
-            at = stack.pop()
-            if at == -1 or at in seen:
-                continue
-            seen.add(at)
-            there = function.lines[at]
-            for use in uses(there, var):
-                if use[0] == "read":
-                    found = COPY.match(there.raw)
-                    if found and found.group(1) in function.pointers and len(uses(there, var)) == 1:
-                        copied.add(found.group(1))
-                    else:
-                        return "read"
-                else:
-                    callee, position = use[1], use[2]
-                    pointer = None
-                    for each_at, each in self.pointers.get(callee, []):
-                        if each_at == position:
-                            pointer = each
-                    if pointer is None or (callee, pointer) in self.taken:
-                        return "read"
-            if writes_whole(there, var):
-                continue
-            stack.extend(following.get(at, []))
-        return ("copied", copied) if copied else "dead"
-
-    def take_in(self):
-        """The pointers the body reads (a value comes in)."""
-        self.taken = set()
-        self.in_forward = self.forwards()
-        for function_name, pointers in self.pointers.items():
-            function = self.functions[function_name]
-            for _, pointer in pointers:
-                for line in function.lines:
-                    text = line.raw
-                    found = COPY.match(text)
-                    if found and found.group(1) == pointer:
-                        text = text[found.end():]
-                    if re.search(r"\*" + pointer + r"\b", text):
-                        self.taken.add((function_name, pointer))
-                        break
-        changed = True
-        while changed:
-            changed = False
-            for each, forwarded in self.in_forward.items():
-                if each not in self.taken and any(target in self.taken for target in forwarded):
-                    self.taken.add(each)
-                    changed = True
-
-    def reads(self):
-        read = set()
-        changed = True
-        while changed:
-            changed = False
-            for each, sites in self.sites.items():
-                if each in read or each[0] in self.by_address:
-                    continue
-                for caller, _, _, how in sites:
-                    if how == "read" or (isinstance(how, tuple) and how[0] == "forward" and (caller, how[1]) in read) \
-                            or (isinstance(how, tuple) and how[0] == "copied"
-                                and any((caller, own) in read for own in how[1])):
-                        read.add(each)
-                        changed = True
-                        break
-        for name in self.by_address:
-            for _, pointer in self.pointers[name]:
-                read.add((name, pointer))
-        return read
-
-
-def declarators_of(line):
-    return [name for _, name, _, _ in line.data[1]]
-
-
-def split_header(text):
-    return [part.strip() for part in by_part.split_top(text)]
-
-
-def plan(analysis):
-    """{function: {pointer: "drop" | "value"}}: the pointers nothing reads, minus the ones the pass would leave
-    half done (handed on to a pointer that stays)."""
-    dead = {(name, pointer) for name, pointers in analysis.pointers.items() for _, pointer in pointers
-            if (name, pointer) not in analysis.read}
-    changed = True
-    while changed:
-        changed = False
-        for each in sorted(dead):
-            if any(target not in dead for target in analysis.in_forward.get(each, ())):
-                dead.discard(each)
-                changed = True
-                continue
-            function = analysis.functions[each[0]]
-            for line in function.lines:
-                found = COPY.match(line.raw)
-                if found and found.group(1) == each[1] and any(True for _ in calls_of(line)) \
-                        and each not in analysis.taken:
-                    dead.discard(each)      # (a call whose value goes through the copy-back: it stays)
-                    changed = True
-                    break
-    found = collections.defaultdict(dict)
-    for name, pointer in dead:
-        found[name][pointer] = "value" if (name, pointer) in analysis.taken else "drop"
-    return found
-
-
-def in_name(function, pointer, declared):
-    """The name a pointer by value gets: the local that copied it in, else its own without p_."""
-    base = pointer[2:]
-    if base in declared:
-        return base
-    return base if base not in function.identifiers else base + "_in"
-
-
-def apply(out):
-    out = pathlib.Path(out)
-    program = by_part.Program(out)
-    analysis = Analysis(program)
-    todo = plan(analysis)
-    if not todo:
-        return "0 results nothing reads"
-    lines_of = {path: list(lines) for path, lines in program.files.items()}
-    renamed = {}            # (function, pointer) -> the name of the parameter by value
-    declared_in = {}
-    for name, pointers in todo.items():
-        function = program.functions[name]
-        for pointer, mode in pointers.items():
-            if mode == "value":
-                local = pointer[2:]
-                copies_in = any(line.kind == "declare" and any(each == local and value is not None
-                                                                 and re.fullmatch(r"\*" + pointer, value.text().strip())
-                                                                 for _, each, _, value in line.data[1])
-                                for line in function.lines)
-                renamed[name, pointer] = in_name(function, pointer, {local} if copies_in else set())
-    # the bodies
-    new_body = {}
-    removed_lines = 0
-    for name, pointers in todo.items():
-        function = program.functions[name]
-        body = [line.raw for line in function.lines]
-        keep = [True] * len(body)
-        for index, line in enumerate(function.lines):
-            found = COPY.match(line.raw)
-            if found and todo[name].get(found.group(1)) == "drop":
-                keep[index] = False
-                removed_lines += 1
-        for pointer, mode in pointers.items():
-            if mode == "value":
-                local = renamed[name, pointer]
-                for index, line in enumerate(function.lines):
-                    if not keep[index]:
-                        continue
-                    if line.kind == "declare":
-                        new = redeclare(line, pointer, local)
-                        if new is not None:
-                            body[index] = new
-                            keep[index] = bool(new)
-                            continue
-                    body[index] = re.sub(r"\*" + pointer + r"\b", local, body[index])
-        values = {renamed[name, pointer] for pointer, mode in pointers.items() if mode == "value"}
-        if values:
-            body, keep = dead_stores(body, keep, values)
-        new_body[name] = (body, keep)
-    # the calls
-    candidates = {}
-    for caller, function in program.functions.items():
-        body, keep = new_body.get(caller, ([line.raw for line in function.lines], [True] * len(function.lines)))
-        edited = False
-        for index, line in enumerate(function.lines):
-            if not keep[index]:
-                continue
-            if not any(True for node in calls_of(line) if node.kids[0].op in todo):
-                continue
-            text = body[index]
-            for _ in range(8):
-                now = by_part.parse_line(text)
-                nodes = [node for node in calls_of(now) if node.kids[0].op in todo]
-                leaves = [node for node in nodes if not any(other is not node and other in list(node.walk()) for other in nodes)]
-                edits = Edits(text)
-                for node in leaves:
-                    callee = node.kids[0].op
-                    arguments = node.kids[1:]
-                    if len(arguments) != len(program.functions[callee].params):
-                        continue                # (this call has its arguments out already)
-                    kept = []
-                    for at, argument in enumerate(arguments):
-                        pointer = next((each for position, each in analysis.pointers[callee] if position == at), None)
-                        mode = todo[callee].get(pointer) if pointer else None
-                        if mode is None:
-                            kept.append(argument.text())
-                            continue
-                        inner = argument.bare()
-                        if mode == "drop" and inner.kind == "unary" and inner.op == "&" and inner.kids[0].bare().kind == "id":
-                            candidates.setdefault(caller, set()).add(inner.kids[0].bare().op)
-                        if mode == "value":
-                            kept.append(by_value(function, argument, caller, todo, renamed))
-                    if kept != [argument.text() for argument in arguments]:
-                        edits.replace(arguments[0].start if arguments else node.end - 1,
-                                      arguments[-1].end if arguments else node.end - 1, ", ".join(kept))
-                new = edits.text()
-                if new == text:
-                    break
-                text = new
-            body[index] = text
-            edited = True
-        if edited or caller in new_body:
-            new_body[caller] = (body, keep)
-    # the unused locals of the callers
-    for name, (body, keep) in new_body.items():
-        function = program.functions[name]
-        new_body[name] = (drop_unused(function, [line for line, kept in zip(body, keep) if kept],
-                                      candidates.get(name, ())), None)
-    # write back
-    prototypes = {}
-    changed = 0
-    for path, lines in lines_of.items():
-        new, last = [], 0
-        for function in sorted((f for f in program.functions.values() if f.file == path), key=lambda f: f.start):
-            if function.name not in new_body:
-                continue
-            new.extend(lines[last:function.start])
-            params = header_params(function, todo.get(function.name, {}), renamed, lines[function.start])
-            new.append(f"{function.prefix}{function.name}({params})")
-            new.append("{")
-            new.extend(new_body[function.name][0])
-            prototypes[function.name] = params
-            last = function.end
-            changed += 1
-        new.extend(lines[last:])
-        text = "\n".join(new)
-        if text != "\n".join(lines):
-            path.write_text(text, encoding="utf-8", newline="\n")
-    header = []
-    for line in program.header:
-        found = by_part.HEADER.match(line.rstrip(";")) if line.endswith(");") else None
-        name = found.group(2) if found else None
-        if name in prototypes:
-            line = f"{found.group(1)}{name}({prototypes[name]});"
-        header.append(line)
-    (out / "program.h").write_text("\n".join(header), encoding="utf-8", newline="\n")
-    total = sum(len(each) for each in todo.values())
-    return (f"{total} result pointers of {len(todo)} functions that no caller reads ({sum(1 for each in todo.values() for m in each.values() if m == 'value')} "
-            f"kept as parameters by value), {removed_lines} copy-backs out, {changed} functions written again")
-
-
-def header_params(function, pointers, renamed, header):
-    parts = [part.strip() for part in by_part.split_top(by_part.HEADER.match(header).group(3))]
-    if not pointers:
-        return ", ".join(parts)
-    new = []
-    for index, part in enumerate(parts):
-        kind, depth, name = function.params[index]
-        mode = pointers.get(name)
-        if mode == "drop":
-            continue
-        if mode == "value":
-            part = f"{kind} {renamed[function.name, name]}"
-        new.append(part)
-    return ", ".join(new) if new else "void"
-
-
-def redeclare(line, pointer, local):
-    """The declaration line without the declarator that copied the pointer in (None: nothing to change)."""
-    kind, declarators = line.data
-    kept = []
-    for depth, name, dims, value in declarators:
-        if name == local and value is not None and re.fullmatch(r"\*" + pointer, value.text().strip()):
-            continue
-        kept.append((depth, name, dims, value))
-    if len(kept) == len(declarators):
-        return None
-    if not kept:
-        return ""
-    parts = []
-    for depth, name, dims, value in kept:
-        text = "*" * depth + name + dims
-        if value is not None:
-            text += " = " + re.sub(r"\*" + pointer + r"\b", local, value.text())
-        parts.append(text)
-    return f"{line.indent}{kind.strip()} " + ", ".join(parts) + ";"
-
-
-def by_value(function, argument, caller, todo, renamed):
-    inner = argument.bare()
-    if inner.kind == "unary" and inner.op == "&" and inner.kids[0].bare().kind == "id":
-        var = inner.kids[0].bare().op
-        return "0u" if DUMMY.match(var) else var
-    if inner.kind == "id" and inner.op in function.pointers:
-        mode = todo.get(caller, {}).get(inner.op)
-        if mode == "value":
-            return renamed[caller, inner.op]
-        if mode == "drop":
-            return "0u"
-        return "*" + inner.op
-    return argument.text()
 
 
 def dead_stores(body, keep, names):
@@ -604,4 +836,4 @@ def calls_in_text(text):
 
 if __name__ == "__main__":
     sys.setrecursionlimit(10000)
-    print(apply(sys.argv[1]))
+    print(apply(sys.argv[1], set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None))

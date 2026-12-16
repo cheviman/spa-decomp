@@ -168,7 +168,7 @@ data | 3CFFFF | HidSonic_Tiles | pixels of tiles (art/HiddenSonic_Tiles.bin)
 data | 3CFFFF | TDat_262E22 | pixels of tiles (art/data_062E22.til)
 
 # 4. The places with no target
-no target | ngp_unknown_call(xwa0, 0x2000E7u); | VBlankInt | dword_4006, which is 0: 200168 puts 0 there, 2000E1 clears it, and only 20022E (SetVBlankCallbk, which nothing calls) puts something else
+no target | ngp_unknown_call(v_blank_callback, 0x2000E7u); | VBlankInt | dword_4006, which is 0: 200168 puts 0 there, 2000E1 clears it, and only 20022E (SetVBlankCallbk, which nothing calls) puts something else
 no target | ngp_invalid_jump(0xFF204Au); | Bios_PowerInt | the BIOS's cold start, with WDMOD's bit 4 clear: the C only writes 14h and F0h there, which have it. The C stops if it gets here
 no target | ngp_invalid_jump(0xFF1980u); x2 | Bios_PowerInt | the BIOS's way out when PowerState is not 5AA5h, and nothing in the C writes PowerState. The C stops if it gets here
 no target | ngp_invalid_jump(ngp_read32(0x3FFF00u) & 0xFFFFFFu); | Bios_PowerInt | with CCh at 9FFFF7, in the second flash chip, which this cartridge does not have. The C stops if it gets here
