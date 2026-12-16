@@ -86,7 +86,7 @@ FUNC_DEF_RE = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
 REG_PARAM_RE = re.compile(r"^(?:p_)?x?(?:wa|bc|de|hl)[0-3](?:_\d+)?$")
 REG_IDX_RE = re.compile(r"^(?:p_)?x(?:ix|iy|iz)(?:_\d+)?$")
 TEMP_RE = re.compile(r"\bt\d+\b")
-STACK_RE = re.compile(r"\bstack(?:_\d+)?\b")
+STACK_RE = re.compile(r"\b(?:stack(?:_\d+)?|pushed\d+)\b")    # (pushed1: a value pushed for the next function, STACK_PASSES)
 FLAG_RE = re.compile(r"\b(?:zero|negative|overflow|carry|half_carry|subtract)\b")
 GOTO_RE = re.compile(r"\bgoto\b")
 SUB_FUNC_RE = re.compile(r"^sub_[0-9A-F]{6}$")
@@ -526,7 +526,7 @@ NAME_KINDS = {
 	"register_names": re.compile(rf"{OWN}{REGISTER}(?:_\d+)?\b"),
 	"flag_names": re.compile(rf"{OWN}(?:zero|negative|overflow|carry|half_carry|subtract)(?:_\d+)?\b"),
 	"temp_names": re.compile(rf"{OWN}t\d+\b"),
-	"stack_names": re.compile(rf"{OWN}stack(?:_[0-9A-F]+)?\b"),
+	"stack_names": re.compile(rf"{OWN}(?:stack(?:_[0-9A-F]+)?|pushed\d+)\b"),
 	"control_names": re.compile(r"\bL_[0-9A-F]{6}\b"),
 	# (unk_ and rom_ have kinds of their own, but for one inside another name, and so have the labels and control
 	# variables, L_)

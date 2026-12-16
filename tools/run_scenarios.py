@@ -223,7 +223,9 @@ def quiet(scenario, log):
     reads = re.findall(r"; (\d+) reads over the bus where they have none", log)
     found = re.findall(r"^reads over the bus that find nothing, from the hand-over on: (\d+) where there is nothing, "
                        r"(\d+) past the cartridge, (\d+) that no piece has$", log, re.M)
-    outside = re.findall(r"^addresses of the C outside its RAM: (\d+)", log, re.M)
+    # (a build with SPA_RAM_GUARD counts none: the first such access stops it, "none, with the guard")
+    outside = ["0" if count == "none, with the guard" else count
+               for count in re.findall(r"^addresses of the C outside its RAM: (\d+|none, with the guard)", log, re.M)]
     if reads != ["0"]:
         return f"the C's reads with no data: {reads}, not 0"
     known = (NOTHING_THERE.get(scenario, 0), PAST_CARTRIDGE.get(scenario, 0), 0)

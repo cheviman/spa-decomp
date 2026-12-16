@@ -974,6 +974,160 @@ register names 3405 -> 367, flag names 672 -> 57, temp names 119 -> 11, copy-bac
 Up: `partial_writes` 58 -> 162 (the masks of the groups by_part leaves whole) and `wide_access` 118 -> 132, neither
 from the names.
 
+### The C a banked port's SDCC takes as it comes (16-12-2026)
+
+spa-gg (the Game Gear's port, SDCC 4.5 on the Z80) rewrote spa's C with its own `tools/extract_spa_objects.py` to get
+past what SDCC does not take. The generator now writes that form for both builds, last of all (after the names, so no
+pass sees another form and `tools/local_names.txt`'s lines still match):
+
+- **No compound literal** (`return (struct K){a, b};`, 348 ways out): each member is written apart.
+- **The structs handed back through a pointer the caller gives** (`results.STRUCT_RESULTS = "out"`, the default):
+  `void F(struct K *result_out, ...)`, each way out `result_out->a = a; ...`, the caller `F(&r, ...)` where it had
+  `r = F(...)` (3,667 calls) and a tail `G(result_out, x); return;` (187). SDCC 4.5's `__banked` functions read the
+  hidden pointer of a struct they return 3 bytes off (spa-gg's "paused" every frame), and it stops (an ICE) on
+  `return g(x);` with g returning a struct. `"value"` keeps the struct returned, built in a local `struct K result;`.
+  One form for both: the PC's C reads as well (219 lines shorter than the value form) and the scenarios are the same.
+- **The members named after a register get a name** where every way out hands back a local or parameter of one name
+  (61 of 146: `asJA_CondJump_Result`'s `wa0` is `ani_speed`, `GetCollDataPtr_Result`'s `xix` `pixel_index`); before, the
+  compound literal hid them from the meter, and written member by member they would have counted as register names.
+- **The code table's calls** (`call_XXXXXX`, 185, ~4.6 KB) in a file of their own, `table_calls.c`, not static, their
+  prototypes in program.h: a banked port places them as it does the routines (spa-gg's fixed bank had no room for
+  them in table.c). The check tools that read "every .c but table.c" as the program's functions leave it out too.
+- **The arrays of a struct declared before the struct** (the RAM's records, `extern struct X name[N];`) at the end of
+  program.h: an array of an incomplete type is not C (MSVC takes it, clang does not, and spa-gg's `static __at`
+  placement of them needs the type). They were also inside the `#else` of `#ifdef NGP_ROUTINE_NUMBERS` (ram_records
+  puts its block before the header's first `#endif`, which is that block's), as `ram_addresses`' stack helpers and
+  object macros still are.
+
+What a port still replaces (and the generator does not try): `obj_none` (the PC's 64 KB, a place for each value that is
+no RAM address, exact; spa-gg's two records), `object_def` (the PC reads its arrays, spa-gg the cartridge by address),
+and table.c's `game_tables` registry and `*_data` pointers (the PC's runtime loads the tables by name, and
+`tools/data_assets.py` reads the registry from table.c; spa-gg reads the ROM by address).
+
+### Batch 8, third round: a bridge at the call (16-12-2026)
+
+A caller's variable handed to a callee's result pointer was one storage with it: `by_part` joined both into one group,
+and the group took one set of cuts, so one routine that wrote a byte of `xbc0` cut the register for the 249 variables
+its group held, and a register read whole in one function was joined there because another function read its bytes.
+Now `tools/by_part.py` keeps two unions: the storage (`wide`, every caller's variable and every pointer it is handed
+to, as before) and the groups that really have to be cut alike (`groups`: only where the call cannot have a bridge).
+Where the cuts of the two sides differ, the call has a **bridge** (`Rewriter.bridge`): a variable for each part the
+callee takes (`passed_a0`, `passed_qwa0`...), filled from the caller's bits before the line where the callee may read
+them, `&passed_...` handed, and the caller's variable written from the ones the callee may write after it. What the
+callee may read and write through a pointer is worked out over the whole program (`pointer_bits`: a partial write
+reads the bits it keeps, a pointer handed on reads and writes what the next one does, anything else reads and writes
+every bit); a part the callee only writes is handed `0u`, and a whole local nothing reads after the call is not
+written back (`dead_after`, a liveness over the function's lines; a local whose address goes anywhere but a call's
+argument is never dead). A call can have a bridge only where it can stand around it: a statement, a return or an
+`if`, the only call of the line that hands pointers, not under `&&`, `||` or `?:`, and the variable named nowhere else
+in the line (`bridgeable`); elsewhere the two sides stay one group.
+
+The choice of the cuts (`apply`) starts where batch 8 left it, so that nothing gets worse by the model: first each
+storage as one, as before (the same C byte for byte with `BRIDGE = None`); then each group alone, one at a time
+(`SWEEPS` over the groups, `ROUNDS` with a count of the reads between them), takes the subset of its cuts where its
+own cost and the cost of its bridges together come down (`bridge_cost`: a part of the callee's that a cut of the
+caller's falls inside is a join, one that is not whole parts a cast, a part of the caller's written back from two of
+the callee's a join, from part of it a mask, and `BRIDGE` for the bridge's own lines). In this stage a join costs one
+for each cut inside the bits read (`(uint32_t)q << 16 | (uint16_t)(w << 8 | a)` is two), which batch 8's choice
+counted as one. Two kinds of slots that batch 8 never cut are candidates now, both with the cuts their callers'
+storages have and no cost for their own 32 bits (the function reads them whole, cut or not; the cut pays only where
+its callers hold the value by parts):
+
+- **the pointers kept whole because a caller hands them an address** (`barrier_parameters`), where every call of
+  them can have a bridge: `LoadSoundGroup`, `IsPlrAttacking`, `Plr_TakeHit`, `CheckCollision` and `DrawBodyBox`'s
+  are cut at 16 now, and the 44 `passed32 = (uint32_t)qwa0 << 16 | wa0;` before `LoadSoundGroup` are gone; the rest
+  (`AddObjToGblList`, `CopyTileMapBlk`, `PrintText`...) stay whole, because their callers hold the address whole;
+- **the parameters by value** that callers hand a variable they hold by parts (`value_cost`): 33 functions take the
+  halves now (`PlaceShot(offset_x_lo, offset_x_hi, ...)`, `ScatterRings(wa0, qwa0, ...)`, the objects' `bc0, qbc0`),
+  where the join moved from each call into the function once, or went.
+
+Tried and left out: groups taking back a cut their storage left out (`ADD_CUTS`: 28 masks fewer, but 29 16-bit and 18
+32-bit joins more and the casts the same), and letting a parameter by value that its own writes already cut be
+chosen by its callers too (its callers hold it whole more often than by parts; measured before a join was counted
+once per cut: 32-bit joins 964 -> 990, `partial_writes` 162 -> 176, casts 7885 -> 7421).
+
+The meter, 2adc6ad -> this: 32-bit joins (`<< 16 |`) 964 -> 777, 16-bit joins (`<< 8 |`) 198 -> 133, 32-bit values
+2281 -> 2184, casts 7885 -> 7439, lines 64551 -> 64276; `partial_writes` stays 162: the masks left are in groups
+that are read whole and that no call ties to another (each alone already costs least with them, by the model), and
+taking cuts back for them is the `ADD_CUTS` above. Up: flag names 57 -> 81 and register names 367 -> 369, which are
+the names table's (`tools/local_names.txt`): 142 of its lines no longer match the lines of the functions this changes
+(`LoadSoundGroup`'s callers, `Plr_TakeHit`'s `carry`, which was `was_hit`...) and are left out, as the names pass
+does by design; a round of the names over the merged C gives them back. Checked on a full generation of this tree:
+structure 3117 functions, 0 problems, every planted fault found; code targets 173 of 173; the build with no errors (the
+3 C4305 of before); 66 of 66 scenarios the same in state, picture and sound.
+
+### The rest of the RAM: the guard, the save data's buffer, the wide accesses (16-12-2026)
+
+Round 6's RAM piece (`build/ram-sram/merge.md` has the numbers).
+
+- **The guard runs again.** A build with `SPA_RAM_GUARD=ON` stopped in frame 455 of `attract` on a read of 0070C3:
+  WaitForZ80Tick reads the Z80 driver's timer byte (`Z80LastTmrVal`, the Z80's RAM) through `RAMBYTE(ram_byte)`, a
+  record of the work RAM. Without the guard the read lands right, because the board keeps the Z80's RAM after the work
+  RAM as the bus does; the guard closes everything outside 4000-6FFF. `tools/hardware.py` rewrites it as a read of the
+  bus, `ngp_read8(ram_byte)`, as it did WriteZ80CmdWait's read of the command counter; WaitForZ80Tick is the Pocket
+  side's, whose functions the pass left alone, and its rewrites are now made there too (only those). With it the
+  guard's build runs all 66 scenarios with no stop (`run_scenarios.py` reads its log's "none, with the guard" as 0).
+- **`SRAMWorkData` is C's**: one array of 4512 bytes, 509A-6239 (`SRAMWorkData_rec`), the game's work buffer and not
+  only the save data. The census of 13-12 says who reaches past the old 2918 bytes: the save data and its checksum go to
+  5C79 and the flash write takes 0C00h bytes (to 5C99); the level's bitmap of the cells gone (rows of `FGGoneRowLen`
+  bytes from 509A) reaches 6211 in the scenarios. Everything up to the font's table (623A) is one object; the BIOS's
+  `Setup*` names (5C00-5E06), which the C does not use, are inside it. ClearLevelRAM's fill (509A-6679) clears it. The
+  two Pocket-side readers of the work copy read it where the C keeps it: the flash write already by `ref_read8`, and the
+  checksum (CalcSRAMChkSum) now by `ref_read8` too instead of `save_read` (its rule is out of `hardware.py`), which takes
+  the bus for the flash's blocks. `FontTileTable` stays in the RAM (the Pocket's side reads it by address).
+- **The wide accesses as fields** (132 -> 47): where a family reads a field at two widths or a part of it alone, the part
+  has a name of its own in `symbols.txt`: an overlay at the same offset (the low byte with a role of its own: `WaitOrPose`,
+  `LookTmr`, `BobPhase`...) or a part inside the field (the whole part of an 8.8 word, a record's bytes: `DropYpx`,
+  `TubeAnglePx`, `Phase`, `Reel2Strip`, `Trail0Y`...), and the view holds both in a union. The core's `scoped_field` takes
+  the narrowest field that holds an offset (it took the first declared), so a part inside a wider field is found. 26
+  lines; `part_reads` 69 -> 7 and 83 casts fewer come with them. What is left is listed in the merge notes: indexes into
+  an object by a computed offset, Obj3F's two roles at two alignments, the original's own wide reads of byte fields, the
+  Object's 8.8 speeds written by byte, and records other than Object.
+- **`address_constants` 111**: none is RAM in the game's files. 68 are table.c's BIOS vectors and calls by name, 17 the
+  reports of a jump out of the animation scripts' tables (`ngp_invalid_jump(target + AniScriptJmpTbl_ADDRESS)`), 6 the
+  flash's two save blocks, 20 the Pocket side's (the serial port's buffers and code, the BIOS's stack and cold start, the
+  flash code it copies, the sprite table and the window the hardware's jobs copy from).
+
+### The passes through the stack, modelled in the core (16-12-2026)
+
+`tools/core`'s `decompiler/stack.py` (0.3.0): `slots()` and `analyse()` take the stack pointer a function starts at, and
+`handed_starts()` finds, by a fixpoint over the tail calls made with values still pushed, each target's start and the
+functions that share one frame (refusing what it cannot prove); `pass_slots()` turns the places handed over into
+registers the frontend reserves, so the data flow makes them parameters or drops them where nobody reads them. The
+root's glue is `handed_over()` and `STACK_PASSES` in `decompile_program.py`. What it found: Timer0Int and its 11
+callbacks (the XWA it saves is dead), PrintNum_Digit -> Do8x8/Do16x8 -> Next (`pushed_dest_lo`, `pushed_digits`),
+SSTube_LdTiles1/2 -> CopyTile (`pushed_cursor`, `pushed2`), Bios_IdFlash/IdFlash2 -> IdFlash2B (dead saves); Bios_SysCallInt
+stays in memory (it pushes the return address of the BIOS's routine). Of the 169 `context_registers`, 55 were stack
+passes and are gone; 108 are the hardware's side and stay (33 `memory_sp`, the CPU's own stack in EntryPoint,
+CheckGameReset, KilledObjState, PowerInt, SysCallInt and the push/pop helpers; 74 `sr_rest`, the interrupt level, the
+bank and EI/DI; table.c's declarations); 6 are Boss5's PUSH F/POP F (the console's lift keeps F's bits 3 and 5). None
+of the 48 `stack_names` was a pass between functions: `use_names` names 29 of a function's own slots `saved_*`/`pushed_*`.
+Exact liveness at the interrupt points also drops results nobody read (`SetPaletteList(xwa0, xix, &ignored)` ->
+`SetPaletteList(xbc0, xix)`), and by_part then cuts some BC groups at 8 (61 prototypes `uint16_t bc0` -> `c0, b0`):
+that is the +8 `partial_writes` of the round (`build/stack/merge.md`).
+
+### The sixth round together (16-12-2026)
+
+Four pieces, each checked alone on 2adc6ad in its worktree (`build/{gg-form,bridge,stack,ram-sram}/merge.md`), applied
+together with `git apply --3way` (only this file conflicted: the four sections kept). The names table was then filled
+again: the four pieces changed the lines of 213 named values (left out by design). `local_names.py dump`/`merge` must
+see the text the names pass sees in a full generation, which since gg-form is not the generated C (the form is written
+after the names): `build/round6/gen_nonames.py` generates with `NAMES = False` and the three `form` steps skipped. The
+worker named the values of the 78 functions concerned (11 answers refused by the check); the table keeps every old
+line that still matches and takes a new one only for a value with none: 3160 - 213 + 114 - 3 (a name twice in one
+function) = 3058 lines, 0 left out.
+
+Checked on the generation of the four together (`build/round6/check.sh`): structure 0 problems over 3117 functions and
+every planted fault found (condition 2320/2320, statement 3812/3812, cases 131/131, end 3947/3947), 0 lines re-keyed,
+code targets 173 of 173, the MSVC build with no errors (the 3 C4305 of before), 66 of 66 scenarios the same in state,
+picture and sound. The meter, 2adc6ad -> this: joins `<< 16 |` 964 -> 768, `<< 8 |` 198 -> 131, casts 7885 -> 7298,
+`u32_values` 2281 -> 2193, `context_registers` 169 -> 114, `stack_names` 48 -> 17, `wide_access` 132 -> 47, `part_reads`
+69 -> 7, `ram_variables` 243 -> 209, register names 367 -> 251, flag names 57 -> 54, clean functions 828 -> 870, strict
+functions 81.8% -> 82.6%. Up: `partial_writes` 162 -> 170 (the stack's BC cuts, above) and lines 64551 -> 65588 (the
+structs handed back member by member). Left: `address_constants` 111 (none is RAM), 47 wide accesses, the masks of the
+groups read whole, the 108 hardware-side context registers; spa-gg has to follow the prototypes of
+`build/{gg-form,bridge,stack}/prototypes.txt` and drop its extractor's `out_pointers()`.
+
 ## Appendix: the 47 entries that read what the routine before them left
 
 From `build/typed/base3.consumed.json` (the least fixed point, kept apart by entry). The last column is the local

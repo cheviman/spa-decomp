@@ -95,19 +95,25 @@ RULES = {
 	                    ("write16", "dest", None, "video_tiles_put({address}, {value})")],
 	"ReadConfigData": [("read8", "src", None, "save_read({address})")],
 	"SRWorkRefresh": [("read8", "src", None, "save_read({address})")],
-	"CalcSRAMChkSum": [("read8", "cursor", None, "save_read({address})")],
+	# (not CalcSRAMChkSum: it sums the save data's work copy, which is the C's storage (SRAMWorkData_rec), as often as a
+	# save block of the flash; its read is then a reference's, ref_read8 (the RAM's accessor, spa_read8), which finds
+	# the storage, and takes the bus where the address is not the work RAM's)
 }
 
 # function -> [(the text, what it becomes)]: where the game reaches the hardware with no access by address, through
 # a register's address that it keeps in a variable (a read of the Z80's command counter by RAMBYTE), or by a loop of its
 # own over the BIOS's RAM (the interrupt vectors the program puts in place). Each text is once in its function, and
-# is written before the accesses are looked at
+# is written before the accesses are looked at. (The Z80's RAM, 7000-7FFF, is not the work RAM: a RAM record's macro
+# there reads the board's byte past the work RAM only because the two follow each other, and the guard's build, which
+# closes everything outside 4000-6FFF, stops on it: WaitForZ80Tick's read of the driver's timer, frame 455 of attract)
 REWRITES = {
 	"WriteZ80CmdWait": [
 		("\tram_byte = Z80CmdCount;\n", ""),
 		("\tuint32_t ram_byte = 0, xde0 = 0;\n", "\tuint32_t xde0 = 0;\n"),
 		("RAMBYTE(ram_byte)->Value == Z80CmdExpect", "ngp_read8(Z80CmdCount) == Z80CmdExpect"),
 	],
+	# (WaitForZ80Tick is the Pocket side's: of the passes here only its rewrites are made there)
+	"WaitForZ80Tick": [("RAMBYTE(ram_byte)->Value", "ngp_read8(ram_byte)")],
 	"EntryPoint": [
 		("\trom_word = IntVectors_ADDRESS;\n\tram_word = BIOSIntVectors_ADDRESS;\n\txbc0 = 0x24u;\n\tdo\n\t{\n"
 		 "\t\tvectors_left = xbc0 - 1u;\n\t\tRAMWORD(ram_word)->Value = ROMWORD(rom_word)->Value;\n"
@@ -289,6 +295,8 @@ def apply(texts, names, files, registers):
 		name = names[entry]
 		written.add(name)
 		if side[entry] in POCKET_SIDE:
+			if name in REWRITES:
+				changed[entry] = _Function(name, registers, counts, used).rewrites(text)
 			continue
 		function = _Function(name, registers, counts, used)
 		text = function.bios_area(function.effects(function.rewrite(function.rewrites(text))))

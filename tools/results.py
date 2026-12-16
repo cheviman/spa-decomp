@@ -7,7 +7,7 @@
                  parameter by value where the body reads it); one some caller reads is handed back: the function
                  returns it (alone, as the one result), or, with others, in a struct by value. The caller takes
                  from the result only what it reads
-    Version:     0.2.0
+    Version:     0.3.0
     Created:     15-12-2026
     Modified:    15-12-2026
     Author:      Sebastian Toyos
@@ -29,7 +29,11 @@ Routines the C reaches by address, the ones the runtime calls, functions with a 
 goto), pointers whose address goes anywhere else, and the calls the pass cannot hoist (inside `else if`, `while`, `&&`,
 `||`, `?:`, or beside another call), keep their pointers.
 
+And last of all, after the names (finish), the form both compilers take, the PC's and a banked port's SDCC: no compound
+literal, and the structs handed back through a pointer the caller gives (STRUCT_RESULTS, below).
+
     py -I tools/results.py OUT            rewrites OUT in place and prints what it did
+    py -I tools/results.py OUT --form F   only the form of the structs handed back: F is out (the default) or value
 """
 
 import collections
@@ -834,6 +838,272 @@ def calls_in_text(text):
     return re.search(r"\b[A-Za-z_]\w*\(", text) is not None
 
 
+# ---- the form of the structs handed back, last of all (finish) ----
+#
+# What apply() writes is C99 for a compiler that has it all: a way out `return (struct K){a, b};` (a compound
+# literal) and a tail `return G(x);` that passes G's struct on. SDCC (spa-gg, the Game Gear's port) has no compound
+# literals, stops on the tail (an ICE in z80/gen.c), and its __banked functions read the hidden pointer of a struct
+# they return 3 bytes off (the result lands nowhere). finish() writes the C as both compilers take it, over the C the
+# names left (so that no pass after it sees another form, and tools/local_names.txt's lines still match):
+#   "out"   (the default) the function hands its struct back through a pointer the caller gives:
+#           `void F(struct K *result_out, ...)`, each way out `result_out->a = a; ... return;`, the caller
+#           `F(&r, ...)` where it had `r = F(...)`, and a tail `G(result_out, x); return;`
+#   "value" the function still returns its struct, built field by field in a local `struct K result;`
+STRUCT_RESULTS = "out"
+STRUCT_DEFINITION = re.compile(r"^struct (\w+)\s*$")
+STRUCT_MEMBER = re.compile(r"^\t((?:const )?(?:struct |union |enum )?\w+) (\w+);")
+STRUCT_HEADER = re.compile(r"^((?:static )?)struct (\w+) (\w+)\((.*)\)$")
+LITERAL_RETURN = re.compile(r"^(\s*)return \(struct (\w+)\)\s*\{(.*)\};(\s*(?:/\*.*\*/)?)$")
+
+
+def struct_members(header):
+    """{struct name: [member names]}: program.h's structures written a member a line ('struct K', '{', ..., '};')."""
+    found, name, members = {}, None, None
+    for line in header:
+        if members is None:
+            match = STRUCT_DEFINITION.match(line)
+            if match:
+                name, members = match.group(1), []
+            continue
+        if line.startswith("{"):
+            continue
+        if line.startswith("}"):
+            found[name] = members
+            name = members = None
+            continue
+        match = STRUCT_MEMBER.match(line)
+        if match is None:                       # (a member this does not read: not a struct handed back)
+            name = members = None
+            continue
+        members.append(match.group(2))
+    return found
+
+
+def call_form(text, names):
+    """(form, indent, target, callee, arguments) for a line that calls a function of 'names': 'assign' (`v = F(...);`)
+    or 'tail' (`return F(...);`); None where it names none; SystemExit for a call in any other place."""
+    if not names.isdisjoint(re.findall(r"\b(\w+)\(", text)):
+        for form, pattern in (("assign", r"^(\s*)([\w.\[\]>-]+) = (\w+)\((.*)\);(\s*(?:/\*.*\*/)?)$"),
+                              ("tail", r"^(\s*)return ()(\w+)\((.*)\);(\s*(?:/\*.*\*/)?)$")):
+            match = re.match(pattern, text)
+            if match and match.group(3) in names:
+                inner = match.group(4)
+                depth = 0
+                for char in inner:
+                    depth += {"(": 1, ")": -1}.get(char, 0)
+                    if depth < 0:
+                        break
+                else:
+                    if depth == 0:
+                        return form, match.group(1), match.group(2), match.group(3), inner
+        raise SystemExit(f"results.finish: a call of a function that hands back a struct in a form it does not "
+                         f"know: {text.strip()!r}")
+    return None
+
+
+def comment_lines(body):
+    """The indexes of the lines of 'body' that are all comment (a /* ... */ over several lines included)."""
+    found, inside = set(), False
+    for index, text in enumerate(body):
+        stripped = text.strip()
+        if inside:
+            found.add(index)
+            inside = "*/" not in stripped
+        elif stripped.startswith("//"):
+            found.add(index)
+        elif stripped.startswith("/*"):
+            found.add(index)
+            inside = "*/" not in stripped
+    return found
+
+
+REGISTER_MEMBER = re.compile(r"^(?:p_|saved_)*(?:[xq]?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz|sp)|zero|negative|overflow|carry"
+                             r"|half_carry|subtract)(?:_\d+|_in)?$")
+C_WORDS = {"auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
+           "float", "for", "goto", "if", "int", "long", "register", "return", "short", "signed", "sizeof", "static",
+           "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "bool", "ret"}
+
+
+def member_names(program, members, returning):
+    """{struct: {member: new name}}: a member of a struct handed back that is named after a register (the result
+    pointer's register, as apply() found it before the names pass) takes the name the values its ways out hand back in
+    it have (each function's way out, `return (struct K){...};`, after the names pass), where they all have one: the
+    value's name less a _2 and the like, never a register's, a flag's or another member's. The rest keep theirs."""
+    seen = collections.defaultdict(lambda: collections.defaultdict(set))
+    for name, kind in returning.items():
+        function = program.functions.get(name)
+        if function is None or kind not in members:
+            continue
+        for line in function.lines:
+            found = LITERAL_RETURN.match(line.raw)
+            if not found or found.group(2) != kind:
+                continue
+            values = [value.strip() for value in by_part.split_top(found.group(3))]
+            if len(values) != len(members[kind]):
+                continue
+            for member, value in zip(members[kind], values):
+                if REGISTER_MEMBER.match(member):
+                    # (a local's or a parameter's name, never a global's: one may be a macro of program.h)
+                    if re.fullmatch(r"[A-Za-z_]\w*", value) and value not in ("true", "false"):
+                        seen[kind][member].add(value if value in function.types and not DUMMY.match(value) else "?")
+    renamed = {}
+    for kind, values_of in seen.items():
+        taken = set(members[kind])
+        changes = {}
+        for member in members[kind]:
+            if member not in values_of:
+                continue
+            bases = {re.sub(r"_\d+$", "", value) for value in values_of[member]}
+            if len(bases) != 1 or "?" in bases:
+                continue
+            base = bases.pop()
+            if REGISTER_MEMBER.match(base) or base in C_WORDS or base in taken or by_part.UNSIGNED.get(base):
+                continue
+            changes[member] = base
+            taken.add(base)
+        if changes:
+            renamed[kind] = changes
+    return renamed
+
+
+def finish(out, form=None):
+    """Writes OUT's struct results in STRUCT_RESULTS's form (or 'form'), in place: no compound literal is left, and
+    with "out" no function returns a struct. Returns what it did."""
+    form = form or STRUCT_RESULTS
+    if form not in ("out", "value"):
+        raise SystemExit(f"results.finish: the form is 'out' or 'value', not {form!r}")
+    out = pathlib.Path(out)
+    program = by_part.Program(out)
+    members = struct_members(program.header)
+    returning = {}                              # function -> its struct
+    for path, lines in program.files.items():
+        for index in range(len(lines) - 1):
+            match = STRUCT_HEADER.match(lines[index]) if lines[index + 1] == "{" else None
+            if match:
+                returning[match.group(3)] = match.group(2)
+    names = set(returning)
+    renamed = member_names(program, members, returning)
+    for kind, changes in renamed.items():
+        members[kind] = [changes.get(member, member) for member in members[kind]]
+    literals = calls = tails = 0
+    for path, lines in program.files.items():
+        functions = sorted((f for f in program.functions.values() if f.file == path), key=lambda f: f.start)
+        new, last = [], 0
+        for function in functions:
+            new.extend(lines[last:function.start])
+            body = lines[function.start + 2:function.end]
+            mine = returning.get(function.name)
+            taken = set(function.identifiers)
+            pointer = unique("result_out", taken) if mine and form == "out" else None
+            local = unique("result", taken) if mine and form == "value" else None
+            comments = comment_lines(body)
+            unbraced = unbraced_bodies(function.lines) or set() if mine or any(
+                index not in comments and call_form(text, names) for index, text in enumerate(body)) else set()
+            code = [index for index, text in enumerate(body) if text.strip() and index not in comments]
+            final = code[-1] if code else None
+            held = {}                           # the function's variables of a struct whose members are renamed
+            for index, text in enumerate(body):
+                found = re.match(r"^\s*struct (\w+) ([\w, ]+);", text) if index not in comments else None
+                if found and found.group(1) in renamed:
+                    for variable in found.group(2).split(","):
+                        held[variable.strip()] = renamed[found.group(1)]
+            written = []
+            for index, text in enumerate(body):
+                produced = None
+                if index in comments:
+                    written.append(text)
+                    continue
+                for variable, changes in held.items():
+                    text = re.sub(r"\b" + re.escape(variable) + r"\.(\w+)\b",
+                                  lambda found: f"{variable}.{changes.get(found.group(1), found.group(1))}", text)
+                literal = LITERAL_RETURN.match(text)
+                found = call_form(text, names)
+                if literal:
+                    indent, kind, values, note = literal.groups()
+                    if kind != mine or kind not in members:
+                        raise SystemExit(f"results.finish: {function.name}: a struct {kind} where it returns {mine}")
+                    values = [value.strip() for value in by_part.split_top(values)]
+                    if len(values) != len(members[kind]):
+                        raise SystemExit(f"results.finish: {function.name}: {len(values)} values for {kind}'s "
+                                         f"{len(members[kind])} members")
+                    holder = f"{pointer}->" if pointer else f"{local}."
+                    produced = [f"{indent}{holder}{member} = {value};" for member, value in zip(members[kind], values)]
+                    produced[-1] += note
+                    if pointer is None:
+                        produced.append(f"{indent}return {local};")
+                    elif not (index == final and indent == "\t"):
+                        produced.append(f"{indent}return;")
+                    literals += 1
+                elif found and form == "out":
+                    kind_, indent, target, callee, arguments = found
+                    handed = pointer if kind_ == "tail" else f"&{target}"
+                    if kind_ == "tail" and returning[callee] != mine:
+                        raise SystemExit(f"results.finish: {function.name} returns {mine} and passes on {callee}'s "
+                                         f"{returning[callee]}")
+                    produced = [f"{indent}{callee}({handed}{', ' + arguments if arguments.strip() else ''});"]
+                    if kind_ == "tail":
+                        tails += 1
+                        if not (index == final and indent == "\t"):
+                            produced.append(f"{indent}return;")
+                    else:
+                        calls += 1
+                elif mine and form == "out" and re.match(r"^\s*return\b", text):
+                    match = re.match(r"^(\s*)return (.+);(\s*(?:/\*.*\*/)?)$", text)
+                    if match is None:
+                        raise SystemExit(f"results.finish: {function.name}: a way out with no struct: {text.strip()!r}")
+                    produced = [f"{match.group(1)}*{pointer} = {match.group(2)};{match.group(3)}"]
+                    if not (index == final and match.group(1) == "\t"):
+                        produced.append(f"{match.group(1)}return;")
+                if produced is None:
+                    written.append(text)
+                elif len(produced) > 1 and index in unbraced:
+                    indent = re.match(r"^\s*", text).group(0)[:-1]
+                    written += [f"{indent}{{", *produced, f"{indent}}}"]
+                else:
+                    written += produced
+            if local and any(f"{local}." in text for text in written):
+                if written and not written[0].strip():      # (a body with no declarations: no second blank line)
+                    written.insert(0, f"\tstruct {mine} {local};")
+                else:
+                    written = insert_declarations(written, [f"\tstruct {mine} {local};"])
+            header = lines[function.start]
+            if pointer:
+                match = STRUCT_HEADER.match(header)
+                params = match.group(4).strip()
+                header = (f"{match.group(1)}void {function.name}(struct {mine} *{pointer}"
+                          f"{'' if params in ('', 'void') else ', ' + params})")
+            new += [header, "{", *written]
+            last = function.end
+        new.extend(lines[last:])
+        if new != lines:
+            path.write_text("\n".join(new), encoding="utf-8", newline="\n")
+    header, inside = [], None
+    for line in program.header:
+        match = STRUCT_HEADER.match(line[:-1]) if line.endswith(");") else None
+        if match and match.group(3) in names and form == "out":
+            params = match.group(4).strip()
+            line = (f"{match.group(1)}void {match.group(3)}(struct {match.group(2)} *result_out"
+                    f"{'' if params in ('', 'void') else ', ' + params});")
+        definition = STRUCT_DEFINITION.match(line)
+        if definition:
+            inside = renamed.get(definition.group(1))
+        elif line.startswith("}"):
+            inside = None
+        elif inside and (member := STRUCT_MEMBER.match(line)) and member.group(2) in inside:
+            line = f"\t{member.group(1)} {inside[member.group(2)]};" + line[member.end():]
+        header.append(line)
+    (out / "program.h").write_text("\n".join(header), encoding="utf-8", newline="\n")
+    named = f"{sum(len(changes) for changes in renamed.values())} members named after a register named after what " \
+            f"the ways out hand back"
+    if form == "out":
+        return (f"{len(names)} functions hand their struct back through a pointer (result_out): {calls} calls, "
+                f"{tails} tails passed on, {literals} ways out member by member; {named}")
+    return f"{len(names)} functions return a struct: {literals} ways out member by member in a local; {named}"
+
+
 if __name__ == "__main__":
     sys.setrecursionlimit(10000)
-    print(apply(sys.argv[1], set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None))
+    if len(sys.argv) > 2 and sys.argv[2] == "--form":
+        print(finish(sys.argv[1], sys.argv[3] if len(sys.argv) > 3 else None))
+    else:
+        print(apply(sys.argv[1], set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None))

@@ -16,6 +16,10 @@ badniks.c               5DFC   value   # AddSpriteObject's frame
 boss_knuckles.c         5036   value   # the debris's frame
 boss_knuckles.c         5048   value   # the debris's frame
 boss_knuckles.c         54EC   value   # AddSprObj_Plane2's frame
+hud.c                   611A   value   # AddSprObjFromIZ's frame (the off-screen arrow)
+hud.c                   6120   value   # AddSprObjFromIZ's frame (the off-screen arrow)
+hud.c                   6126   value   # AddSprObjFromIZ's frame (the off-screen arrow)
+hud.c                   612C   value   # AddSprObjFromIZ's frame (the off-screen arrow)
 name_entry.c            46B4   value   # AddSpriteObject's frame
 name_entry.c            46CE   value   # AddSpriteObject's frame
 name_entry.c            46F0   value   # AddSpriteObject's frame

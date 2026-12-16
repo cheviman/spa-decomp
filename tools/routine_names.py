@@ -161,7 +161,7 @@ def main():
     args = parser.parse_args()
     if args.against:
         return against(args.folder, args.against)
-    paths = sorted(path for path in args.folder.glob("*.c") if path.name != "table.c")
+    paths = sorted(path for path in args.folder.glob("*.c") if path.name not in ("table.c", "table_calls.c"))
     if not paths:
         sys.exit(f"no functions' files in {args.folder}")
     header = (args.folder / "program.h").read_bytes().decode("utf-8")

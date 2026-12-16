@@ -364,6 +364,12 @@ BANK_REGISTERS = (lift.XIX,)
 # IY they find as the plane's Y speed: 4EF8h, the end of PalObj_Sprite, which RefreshPalettes' INC 8,IY (23E1D8) left
 # in the global object's frame before them, the same slip
 LEFT_IX, LEFT_IY = 40, 41
+# the registers for the values a function pushes and leaves on the stack for the one it goes on into, which pops them
+# or returns past them (decompiler/stack.py's handed_starts and pass_slots): one for each place of the stack of each
+# set of functions that share a frame so. Timer0Int pushes XWA for the timer's callback to pop before its RETI;
+# PrintNum_Digit pushes the digits and the position for PrintNum_Next, through the font's routine; SSTube_LdTiles1 and
+# 2 two values for SSTube_CopyTile; the BIOS's Bios_IdFlash and Bios_IdFlash2 three for Bios_IdFlash2B
+STACK_PASSES = tuple(range(48, 64))
 LEFT_BEHIND = ((LEFT_IX, "left_ix", lift.XIX, 16, (0x29110F, 0x29111C), (0x3E6E3D,)),
                (LEFT_IY, "left_iy", lift.XIY, 16, (0x23E1BA, 0x23E1D8), (0x3E6BEA, 0x3E6DA7)))
 # the register's value where a routine starts is its own object's record: what the object that made it got back from
@@ -1391,10 +1397,14 @@ def configure():
 	# the variables of what one routine leaves to another (LEFT_BEHIND) are registers of the profile's own
 	found = profile.TLCS900
 	kept = {place: name for place, name, *_ in LEFT_BEHIND}
-	cpu.use(dataclasses.replace(found, registers=found.registers + tuple(kept),
-	                            register_bits={**found.register_bits, **dict.fromkeys(kept, 32)},
-	                            register_names={**found.register_names, **kept},
-	                            variable_names={**found.variable_names, **kept}))
+	# and so are the values one routine pushes and the one it goes on into pops (STACK_PASSES), C variables pushed1...
+	# (the parameter and the variables of one have the same name, as a register's have)
+	passed = {place: f"pushed{number + 1}" for number, place in enumerate(STACK_PASSES)}
+	cpu.use(dataclasses.replace(found, registers=found.registers + tuple(kept) + STACK_PASSES,
+	                            register_bits={**found.register_bits, **dict.fromkeys(kept, 32),
+	                                           **dict.fromkeys(STACK_PASSES, 32)},
+	                            register_names={**found.register_names, **kept, **passed},
+	                            variable_names={**found.variable_names, **kept, **passed}))
 	conditions.DIRECT_FLAGS = True
 	# the flags a statement reads (an SCC's condition, an ADC's carry) are the comparison or the value that set them, as
 	# a branch's are: not 'zero = x == 0u; carry = (zero == 0u) >> 0;'
@@ -1767,9 +1777,44 @@ def left_behind(built):
 			take(register, ir.op("or", (rest, part(place, bits)), 32), reader)
 
 
+def handed_over(program, built, builder):
+	"""The functions that hand values to the one they go on into on the stack (decompiler/stack.py's handed_starts),
+	analysed in the frame they share, with the places handed over as STACK_PASSES' registers (pass_slots): {entry: the
+	SP it starts at}. A set of them of which one cannot have its stack as slots keeps its stack in memory, all of it,
+	as the functions do that hand over what handed_starts cannot follow (hands_stack_over)."""
+	outside = set(program.handlers) | program.object_routines.keys() | program.poked_routines.keys()
+	starts, groups = stack.handed_starts(built, outside)
+	free = list(STACK_PASSES)
+	done = {}
+	for members in sorted(groups, key=min):
+		for entry in sorted(members):
+			stack.analyse(built[entry], start_sp=starts.get(entry, 0))
+		try:
+			if any(getattr(built[entry], "memory_stack", False) for entry in members):
+				raise stack.StackError("a stack in memory")
+			assign = stack.pass_slots(built, members, starts, free)
+			if any(slots_unwritable(built[entry]) for entry in members):
+				raise stack.StackError("slots that cannot be variables")
+		except stack.StackError as problem:
+			print(f"handed:     {' '.join(sorted(built[entry].name for entry in members))} keep their stack in memory: "
+			      f"{problem}")
+			for entry in members:
+				built[entry] = builder.build(entry)
+				stack_in_memory(built[entry])
+			continue
+		free = free[len(assign):]
+		done.update((entry, starts.get(entry, 0)) for entry in members)
+		print(f"handed:     {' '.join(sorted(built[entry].name for entry in members))}: "
+		      f"{len(assign)} places of the stack as variables")
+	return done
+
+
 def analyse(program, built, builder=None):
 	"""Stack slots, the data flow, the registers each function keeps, the conditions; in place."""
+	handed = handed_over(program, built, builder) if builder is not None else {}
 	for entry, function in list(built.items()):
+		if entry in handed:
+			continue
 		if builder is not None and hands_stack_over(function):
 			stack_in_memory(function)
 			continue
@@ -1875,11 +1920,11 @@ def analysis_key(args, program):
 	             unreached_reasons, check_unreached,
 	             check_xiz, check_nowhere, check_pokes, check_game,
 	             check_object_banks, hand_over_bank, walk_banks, code_banks, pushes, bios_code, check_runs, pushed_word, following_ret, configure, build_functions, stack_in_memory,
-	             slots_unwritable, split_slots, hands_stack_over, bank_write, bank_writes, left_behind, analyse, code_table,
+	             slots_unwritable, split_slots, hands_stack_over, handed_over, bank_write, bank_writes, left_behind, analyse, code_table,
 	             access_widths):
 		add(part.__name__, inspect.getsource(part).encode())
 	add("constants", repr((OBJECT_CALL, sorted(REDIRECTS.items()), CODE_COPIES, sorted(POWER_OFF.items()),
-	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, RESTARTS, SCRATCH_REGISTERS,
+	                       POWER_STOPS, sorted(SCREEN_HANDLERS), OBJECT_ENDS, RESTARTS, SCRATCH_REGISTERS, STACK_PASSES,
 	                       sorted(COPIED_HANDLERS.items()), SYSTEM_CALL, SYSTEM_CALL_JUMP, sorted(HANDLED),
 	                       sorted(DEBUG_SWIS), RAM_VECTORS, SYSTEM_CALL_POINTER, TABLE_WRITES, BANK_REGISTERS, LEFT_BEHIND,
 	                       LEFT_OWN_RECORD)).encode())
@@ -2675,15 +2720,11 @@ SETTLED = {
 	# the bonus comes from TCard_TimeBonus: the entry's XBC would be left only if TCard_TimeLims' first word were
 	# FFFFh, and it is 900
 	(0x3CE8EA, 1): 0xFFFFFFFF,
-	# XWA out (batch 2): Bios_PowerInt's PUSH WA and Timer0Int's PUSH XWA, saves around the handler
-	(0xFF1898, 0): 0xFFFF, (0x3A59D4, 0): 0xFFFFFFFF,
-	# XHL out of the scratch context (batch 1): the routines that push it to the stack in memory and pop it back
-	# (ngp_write32(memory_sp, xhl0) in ScrlBands_Int, ngp_write16 in the flash's), for the interrupts that call them;
-	# the stack is the C's own (6B4C-6BFF, which the comparison leaves out), so the push is no read
-	(0x3E8578, 3): 0xFFFFFFFF, (0xFF3097, 3): 0xFFFF, (0xFF309C, 3): 0xFFFF,
-	# XIX out of the scratch context (batch 4): the flash's routines' PUSH XIX to the stack in memory, for the power
-	# button's handler, as XHL's above
-	(0xFF3097, 16): 0xFFFFFFFF, (0xFF309C, 16): 0xFFFFFFFF,
+	# XWA out (batch 2): Bios_PowerInt's PUSH WA, a save around the handler. (Timer0Int's PUSH XWA, ScrlBands_Int's
+	# PUSH XHL and the flash's PUSH XHL and XIX were settled here too while their stack was in memory: now that what
+	# they push is a variable of the frame they share with the routine they go on into, the data flow sees that
+	# nothing reads it; STACK_PASSES)
+	(0xFF1898, 0): 0xFFFF,
 	# XDE out of the scratch context (batch 6): AirCollFloor's entry E, the angle its floor sensors are given,
 	# goes through ChkPushHbTop unchanged where no hitbox pushes; a sensor whose distance is not 0 has set E
 	# (the hitbox's 0, or the tile's angle), and only such a sensor's E is stored in the object's angle
@@ -2917,6 +2958,12 @@ def typed_stage(out, rom=None):
 	# (batch 16, last of all: the variables still named after a register named after what the C says they hold)
 	if NAMES:
 		print(f"names:      {use_names.apply(out)}")
+	# (last of all, the form both compilers take, the PC's and a banked port's SDCC: the structs handed back with no
+	# compound literal, through a pointer (results.STRUCT_RESULTS); the code table's calls in a file of their own; the
+	# arrays of a struct after the struct)
+	print(f"form:       {results.finish(out)}")
+	print(f"form:       {calls_apart(out)}")
+	print(f"form:       {records_after_structs(out)}")
 
 
 def write_c(program, args, out):
@@ -3254,7 +3301,8 @@ def write_c(program, args, out):
 	# (the files by theme: tools/program_files.py's rule, from the functions' names and addresses)
 	files = program_files.source_files(entries, names)
 	# the variables' names (names.txt's param, result and local lines), once everything else is done with the text
-	variables = {entry: variable_names.variables_of(entry, writers[entry], emitter, texts[entry], lift.NAMES)
+	variables = {entry: variable_names.variables_of(entry, writers[entry], emitter, texts[entry],
+	                                                     {**cpu.current.register_names, **lift.NAMES})
 	             for entry in entries}
 	(out / "variables.txt").write_text(variable_names.list_text(variables, names), encoding="ascii")
 	print("variables:  (variables.txt)\n" + "\n".join(variable_names.summary(variables)))
@@ -3697,6 +3745,89 @@ def write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 	parts += [""] + bios_table_lines(bios_tables)
 	(out / "table.c").write_text("\n".join(parts) + "\n", encoding="ascii")
 	print(f"code table: {len(rows)} addresses ({len(wrappers)} through wrappers), entry {names[start]}")
+
+
+# table.c's calls of the routines the code table holds that take what a slot's call does not give (call_XXXXXX): in
+# a file of their own, table_calls.c (TABLE_CALLS), each with its prototype in program.h. A banked port places them
+# as it does the routines (spa-gg: 185 functions, ~4.6 KB, more than its fixed bank has room for); the PC's build
+# compiles them as before. None: they stay in table.c, static
+TABLE_CALLS = "table_calls.c"
+BRIDGE = re.compile(r"^(static )?void (call_\w+)\(void\)$")
+
+
+def calls_apart(out):
+	"""table.c's calls (write_table's wrappers) moved to TABLE_CALLS, last of all: the passes over the text treat
+	table.c apart, and see them there as they always did. Returns what it did."""
+	from decompile import file_header
+	if not TABLE_CALLS:
+		return "kept in table.c"
+	table = (out / "table.c").read_text(encoding="ascii").split("\n")
+	kept, moved, names, index = [], [], [], 0
+	while index < len(table):
+		found = BRIDGE.match(table[index]) if index + 1 < len(table) and table[index + 1] == "{" else None
+		if not found:
+			kept.append(table[index])
+			index += 1
+			continue
+		end = table.index("}", index)
+		start = len(kept)
+		if kept and kept[-1].endswith("*/"):
+			start = next(at for at in range(len(kept) - 1, -1, -1) if kept[at].startswith("/*"))
+		comment = kept[start:]
+		del kept[start:]
+		if kept and not kept[-1]:
+			kept.pop()
+		moved += [""] + comment + [f"void {found.group(2)}(void)"] + table[index + 1:end + 1]
+		names.append(found.group(2))
+		index = end + 1
+	if not names:
+		return "none in table.c"
+	text = file_header(TABLE_CALLS, "the code table's calls (table.c) of the routines that take what a slot's call does "
+	                   "not give: each with zeros, or with the address the object loop's call leaves") + '#include "program.h"\n'
+	(out / TABLE_CALLS).write_text(text + "\n".join(moved) + "\n", encoding="ascii", newline="\n")
+	(out / "table.c").write_text("\n".join(kept), encoding="ascii", newline="\n")
+	header = (out / "program.h").read_text(encoding="utf-8").split("\n")
+	end = len(header) - 1 - header[::-1].index("#endif")
+	header[end:end] = [f"/* the code table's calls of the routines that take what a slot's call does not give ({TABLE_CALLS}) */"] \
+		+ [f"void {name}(void);" for name in names] + [""]
+	(out / "program.h").write_text("\n".join(header), encoding="utf-8", newline="\n")
+	return f"{len(names)} of the code table's calls in {TABLE_CALLS}"
+
+
+def records_after_structs(out):
+	"""program.h's arrays of a struct declared before the struct is (the RAM's records, `extern struct X name[N];`: an
+	array of an incomplete type, which MSVC takes and clang and SDCC refuse) moved to the end, after every struct: the
+	paragraph they are in whole where it holds only declarations and comments, else the lines alone."""
+	header = (out / "program.h").read_text(encoding="utf-8").split("\n")
+	defined = {}
+	for index, line in enumerate(header[:-1]):
+		found = re.match(r"^(?:struct|union) (\w+)\s*$", line)
+		if found and header[index + 1].startswith("{"):
+			defined.setdefault(found.group(1), index)
+	early = {index for index, line in enumerate(header)
+	         if (found := re.match(r"^extern (?:const )?(?:struct|union) (\w+) \w+\[", line)) and defined.get(found.group(1), -1) > index}
+	if not early:
+		return "none before their structs"
+	taken, dropped = set(), set()
+	for index in sorted(early):
+		start, end = index, index
+		while start > 0 and header[start - 1].strip():
+			start -= 1
+		while end + 1 < len(header) and header[end + 1].strip():
+			end += 1
+		paragraph = range(start, end + 1)
+		if all(header[at].startswith(("extern ", "/*", " ", "\t")) for at in paragraph):
+			taken.update(paragraph)
+			if start > 0 and not header[start - 1].strip() and end + 1 < len(header) and not header[end + 1].strip():
+				dropped.add(start - 1)          # (one blank line where the paragraph was, not two)
+		else:
+			taken.add(index)
+	moved = [header[at] for at in sorted(taken)]
+	kept = [line for at, line in enumerate(header) if at not in taken and at not in dropped]
+	end = len(kept) - 1 - kept[::-1].index("#endif")
+	kept[end:end] = moved + [""]
+	(out / "program.h").write_text("\n".join(kept), encoding="utf-8", newline="\n")
+	return f"{len(early)} arrays of a struct declared after it ({len(moved)} lines moved to program.h's end)"
 
 
 if __name__ == "__main__":

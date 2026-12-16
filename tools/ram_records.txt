@@ -21,7 +21,7 @@ PlrTrialName       u8[16]           numbers-ok  # the trial's player name
 LvlObjFlags        u8[522]          numbers-ok  # the loader's flag pointer walks from LvlObjFlags (67E2, one byte a level object) on: a slot number up to 255 and a count up to 255, up to 69E0, over the variables that follow (the special stage's tile requests and counters, DecDigits, the top five's ranks, NameEntryBuf, the line effects' ScrlBandTbl, SeqIDBuffer): all of 67E2-69EB is one object, so that the pointer stays inside it
 FontTileTable      u8[1088]         numbers-ok  # the font's tile table: a word for each of 544 characters (623A-6679), filled with 1FFh by a copy of each word to the next
 PuzzleMemory       u8[96]           numbers-ok  # the puzzle's parts, a byte each (6AEA-6B49)
-SRAMWorkData       u8[2918]         the save data's work area (509A-5C00), the options, the times and the top five are copies of it
+SRAMWorkData       u8[4512]         numbers-ok  # the game's work buffer, 509A-6239 (ClearLevelRAM clears it with the font's table after it, to 6679): the save data's work copy (509A-5C79 with its checksum; the flash write takes 0C00h bytes, to 5C99), the level's bitmap of the cells gone (rows of FGGoneRowLen bytes from 509A: the scenarios reach 6211), the puzzle's tile map, what the link receives. The BIOS's Setup* names (5C00-5E06) are inside it and the C does not use them
 CommRecvBuf        u8[4]            what the link received
 
 # Not here, and why (the walks of the original's code that no one array stops):

@@ -136,8 +136,10 @@ def functions(folder):
     header = Path(folder) / "program.h"
     declared = header.read_text(encoding="utf-8") if header.exists() else ""
     routines, numbered = routine_names.in_header(declared), routine_refs.listed(declared)
-    # (ram.c and ram_image.c, tools/ram_variables.py's, have no routine of the program)
-    for path in sorted(path for path in Path(folder).glob("*.c") if path.name not in ("table.c", "ram.c", "ram_image.c")):
+    # (ram.c and ram_image.c, tools/ram_variables.py's, have no routine of the program; table_calls.c, table.c's calls
+    # of its routines, neither)
+    for path in sorted(path for path in Path(folder).glob("*.c")
+                       if path.name not in ("table.c", "table_calls.c", "ram.c", "ram_image.c")):
         lines = routine_names.numbers(routine_refs.restore(path.read_text(encoding="utf-8"), numbered),
                                       routines).splitlines()
         at = 0

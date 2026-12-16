@@ -297,5 +297,6 @@ def source_files(entries, names):
 
 
 def is_program_source(path):
-	"""True for a .c file of the program's functions in the decompiled C's folder (every .c there but table.c)."""
-	return path.name.endswith(".c") and path.name != "table.c"
+	"""True for a .c file of the program's functions in the decompiled C's folder (every .c there but table.c and its
+	calls of the routines, table_calls.c)."""
+	return path.name.endswith(".c") and path.name not in ("table.c", "table_calls.c")

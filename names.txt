@@ -7706,7 +7706,7 @@ local LoadFadePalList 23E44E s6 saved_entry
 # param SetPaletteList xix entry   [left out, four_out: another line names xix]
 # result SetPaletteList xix entry   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local SetPaletteList entry,23E46F,23E484 xix entry
-local SetPaletteList entry,23E46F,23E47D xwa0 pal_id
+local SetPaletteList 23E46F,23E47D xwa0 pal_id
 local SetPaletteList 23E480 s4 saved_entry
 
 local ClearPlanePals 23E48D,23E497,23E4B0,23E4B8 xbc0 count
@@ -10682,7 +10682,7 @@ local BadEnd_Main 3D6EC9 t_load8 timer
 local GoodEnd_Main 3D6F56 t_load8 timer
 local DoDelayedBGM 3D6F79 t_sub8 delay
 local GetLastTrialAct entry,3D7000,3D700E,3D7017,3D701A,3D7020 xwa0 level
-local r07_Dtl_Load 3D751E,3D75E5,3D7680,3D76A8,3D76BB,3D76CE,3D76E1 xbc0 rank
+# local r07_Dtl_Load 3D751E,3D75E5,3D7680,3D76A8,3D76BB,3D76CE,3D76E1 xbc0 rank   [left out, s3: more than one variable is near it: xbc0_2, xbc0]
 local r07_Dtl_Load 3D7630 s2 advanced
 local r07_Dtl_Load 3D7637 s7 saved_rank
 local r07_Dtl_Load 3D764E s5 saved_best_time
@@ -11496,7 +11496,7 @@ local Bios_BattADCInt FF2DDF xwa3 voltage
 local Bios_BattADCInt FF2DCE s2 saved_sr
 local Bios_BattRdHigh FF2E58 xwa0 int_levels
 local Bios_BattRdLow FF2E64 xwa0 int_levels
-local Bios_IdFlash entry,FF309F xix chip_base
+local Bios_IdFlash FF309F xix chip_base
 local Bios_IdFlash2B FF30B5 xix chip_base
 local Bios_IdFlash2B entry,FF30BA xwa0 flash_id
 param Bios_GetFlashID xix chip_base

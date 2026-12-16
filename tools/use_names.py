@@ -44,9 +44,12 @@ TABLE = pathlib.Path(__file__).resolve().parent / "local_names.txt"
 # the variables that say nothing: a register (and its parts), a flag, a temporary
 REGISTER_NAME = re.compile(r"^(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz)|t\d+)(?:_\d+)?$")
 FLAG_NAME = re.compile(r"^(?:zero|negative|overflow|carry|half_carry|subtract)(?:_\d+)?$")
+# and a place of the stack: a value the function keeps there for a while (the core's stack_4) or one a function pushes
+# for the one it goes on into (decompile_program.py's STACK_PASSES, pushed1)
+STACK_NAME = re.compile(r"^(?:stack(?:_[0-9A-F]+)?|pushed\d+)(?:_\d+)?$")
 # (names that say nothing: registers, their parts, the writer's own temporaries and dummies)
 EMPTY_NAME = re.compile(r"^(?:p_)?(?:saved_)?(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz)|[a-z]\d|q?(?:wa|bc|de|hl)\d?|[abcdehlw]\d?|"
-                        r"i[xyz]|q?i[xyz]|unread\d*|ignored\w*|split\d+|stack|t\d+|carry|zero|negative|overflow|half_carry|subtract|left_i[xy]|"
+                        r"i[xyz]|q?i[xyz]|unread\d*|ignored\w*|split\d+|stack|stack_[0-9A-F]+|pushed\d+|t\d+|carry|zero|negative|overflow|half_carry|subtract|left_i[xy]|"
                         r"result|value|temp|tmp|field_[0-9A-Fa-f]+|var_\w+|unk_\w+|rom_\w+|(?:byte|word|dword|off)_[0-9A-Fa-f]+|"
                         r"jump_target|returned)(?:_\d+)?$")
 KEYWORDS = {"auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
@@ -306,11 +309,12 @@ class Names:
             self.plan_condition(self.program.functions[name])
 
     def candidates(self, function):
-        """The variables of a function named after a register or a flag: by-value parameters and locals."""
+        """The variables of a function named after a register, a flag or a place of the stack: by-value parameters and
+    locals."""
         found = []
         pointer_names = {name[2:] for name in function.pointers}
         for name, (kind, depth) in function.types.items():
-            if depth or kind == "mixed" or not (REGISTER_NAME.match(name) or FLAG_NAME.match(name)) \
+            if depth or kind == "mixed" or not (REGISTER_NAME.match(name) or FLAG_NAME.match(name) or STACK_NAME.match(name)) \
                     or name in pointer_names:
                 continue
             found.append(name)
@@ -629,6 +633,12 @@ class Names:
                                 if name is None and right.op == ".ret":
                                     name = self.result_name(struct[len("struct "):-len("_Result")])
                                 vote(left, name)
+                            elif right.kind == "id" and STACK_NAME.match(left.op) and self.label(function, right):
+                                # (a place of the stack that takes a named variable keeps it for later: saved_x; one
+                                # a function pushes for the next is pushed_x. As strong as three votes)
+                                label = self.label(function, right)
+                                prefix = "pushed_" if left.op.startswith("pushed") else "saved_"
+                                found[webs.web_of[id(left)]][label if label.startswith(prefix) else prefix + label] += 3
                             elif right.kind == "member" or right.kind == "id" and right.op in self.globals:
                                 vote(left, self.label(function, right))
                             elif right.kind == "call" and right.kids[0].kind == "id":

@@ -5,22 +5,28 @@
     Description: a pass over the written C: a variable written by parts ((x & ~0xFF00u) | (b << 8)) becomes a
                  variable for each part, joined only where a read takes several; parameters and result pointers
                  split with it, and parts nothing reads go
-    Version:     0.1.0
+    Version:     0.2.0
     Created:     14-12-2026
-    Modified:    15-12-2026
+    Modified:    16-12-2026
     Author:      Sebastian Toyos
 
 The C's variables are still the CPU's 32-bit registers where the halves or bytes of one are two values. The pass
 reads every function of the C written into OUT (the .c files and program.h), and:
 
 - a variable, parameter or result pointer of 8 to 32 unsigned bits with a partial write gets a cut at each byte
-  boundary of the mask; a result pointer and the variable it points at share their cuts (and so does every function
-  they are handed on to);
+  boundary of the mask; a result pointer and the variables handed to it are one storage, and the cuts its writes give
+  are the candidates of each of them;
 - every part is a variable of its own; a read of several parts joins them, a read of one takes it alone;
 - the cuts of a group are the ones that cost least (choose): a read of bits a cut falls inside of is a join, a part
   written that the cuts do not bound is a mask, a read of bits that are not whole parts a cast, and a 32-bit variable
   not cut at 16 a value held in 32 bits. A group that is written by parts and only read whole stays one variable
   (the writes are masks); the parts live apart only where each is read alone;
+- a caller's variable and the callee's pointer it is handed to need not be cut alike: a bridge at the call fills
+  the callee's parts from the caller's bits before the line, where the callee may read them, and writes the caller's
+  variable from the ones it may write after it (pointer_bits). The choice starts from the storage's cuts, as one
+  (batch 8's), and then moves one group at a time where its own cost and its bridges' together come down; a pointer
+  kept whole because a caller hands it an address, and a parameter by value that callers hold by parts, may be cut
+  the same way where their callers pay for it;
 - a part nothing reads goes, with its writes and its parameters (a copy of a part into another is no read);
 - a variable whose address goes anywhere else, or a function called by address, stays whole.
 
@@ -51,6 +57,18 @@ UNSIGNED = {"uint8_t": 8, "uint16_t": 16, "uint32_t": 32}
 # variable of 32 bits that is not cut at 16 is a value held in 32 bits. A mask is the cheapest: the join is what the
 # split meant to take out of the C, and a 32-bit value that is cut at 16 is the Z80's two registers.
 JOIN, MASK, CAST, WIDE = 1.0, 0.15, 0.5, 6.0
+# A caller's variable and the callee's pointer it is handed to may be cut each its own way, with a bridge at the call
+# (None: one storage, one set of cuts, as batch 8 did): what a bridge costs by itself, its lines, over its joins and
+# masks (bridge_cost). The choice starts from batch 8's cuts and moves one group at a time where the whole costs less
+BRIDGE = 1.0
+ROUNDS, SWEEPS = 4, 8      # (the choice's rounds, each with a count of the reads, and its sweeps over the groups)
+# Whether a group may take back a cut its storage left out (the bits it reads alone then cost no cast, but each read of
+# the whole is a join again: tried, 28 masks fewer for 29 16-bit and 18 32-bit joins more)
+ADD_CUTS = False
+# Whether the pointers kept whole because a caller hands them an address may be cut, with a bridge at every call
+BARRIERS = True
+# Whether the parameters by value that callers hold by parts may be cut as they are (value_cost)
+VALUES = True
 PURE = {"obj_addr", "obj_ref", "obj_from_ref", "ref_read8", "ref_read16", "ref_read32", "ref_step", "ref_link",
         "ref_at", "routine_of", "routine_stored", "if", "while", "for", "switch", "return", "sizeof"}
 SIGNED = {"int8_t": 8, "int16_t": 16, "int32_t": 32, "int": 32}
@@ -900,6 +918,96 @@ def partial_masks(function, name, value):
     return []
 
 
+def pointer_bits(program):
+    """({(function, pointer parameter): the bits its function may read through it}, {...: the bits it may write}):
+    what a bridge at the call fills before it and takes back after it. A partial write reads the bits it keeps; any
+    other use of the pointer than a whole write through it reads every bit, and handed on to another function's
+    pointer it reads and writes what that one does."""
+    reads, writes, handed = {}, {}, collections.defaultdict(set)
+    for function in program.functions.values():
+        for pointer in function.pointers:
+            full = mask_of(width_of(function, pointer) or 32)
+            read = write = 0
+            for line in function.lines:
+                exprs = list(line.exprs)
+                top = exprs[0] if line.kind == "statement" else None
+                uses = sum(1 for expr in exprs for node in expr.walk() if node.kind == "id" and node.op == pointer)
+                if not uses:
+                    continue
+                if top is not None and top.kind == "assign" and variable_of(function, top.kids[0]) == pointer:
+                    others = sum(1 for node in top.kids[1].walk() if node.kind == "id" and node.op == pointer)
+                    if top.op != "=":
+                        read, write = full, full
+                        continue
+                    keeps = partial_masks(function, pointer, top.kids[1])
+                    if not others:
+                        write = full
+                    elif len(keeps) == others:
+                        for keep in keeps:
+                            read |= keep & full
+                            write |= ~keep & full
+                    else:
+                        read, write = full, full
+                    continue
+                for expr in exprs:
+                    for node in expr.walk():
+                        if node.kind != "call" or node.kids[0].bare().kind != "id":
+                            continue
+                        target = program.functions.get(node.kids[0].bare().op)
+                        for argument, (_, _, param) in zip(node.kids[1:], target.params if target else ()):
+                            argument = argument.bare()
+                            if argument.kind == "id" and argument.op == pointer and param in target.pointers:
+                                handed[function.name, pointer].add((target.name, param))
+                                uses -= 1
+                if uses:
+                    read, write = full, full
+            reads[function.name, pointer], writes[function.name, pointer] = read, write
+    changed = True
+    while changed:
+        changed = False
+        for slot, targets in handed.items():
+            for target in targets:
+                read = reads[slot] | reads.get(target, mask_of(32))
+                write = writes[slot] | writes.get(target, mask_of(32))
+                if (read, write) != (reads[slot], writes[slot]):
+                    reads[slot], writes[slot], changed = read, write, True
+    return reads, writes
+
+
+def bridgeable(function, line):
+    """{id(call node): the names of the variables its pointer arguments take} for the calls of 'line' where a caller's
+    variable and the callee's pointer may be cut each its own way: the bridge fills the callee's parts before the line
+    and takes them back after it, so the line has to be one the bridge can stand around (a statement, a return or an
+    if), with only that call handing pointers, not under && || ?:, and the variable named nowhere else in it."""
+    if not (line.kind in ("statement", "return") or line.kind == "head" and line.raw.lstrip().startswith("if (")):
+        return {}
+    handing, counts, guarded = [], collections.Counter(), set()
+    for expr in line.exprs:
+        stack = [(expr, False)]
+        while stack:
+            node, under = stack.pop()
+            if node.kind == "id":
+                counts[node.op] += 1
+            if node.kind == "call":
+                taken = []
+                for argument in node.kids[1:]:
+                    argument = argument.bare()
+                    if argument.kind == "unary" and argument.op == "&" and argument.kids[0].bare().kind == "id":
+                        taken.append(argument.kids[0].bare().op)
+                    elif argument.kind == "id" and argument.op in function.pointers:
+                        taken.append(argument.op)
+                if taken:
+                    handing.append((node, taken))
+                    if under:
+                        guarded.add(id(node))
+            inner = under or node.kind == "ternary" or node.kind == "binary" and node.op in ("&&", "||")
+            stack.extend((kid, inner) for kid in node.kids)
+    if len(handing) != 1 or id(handing[0][0]) in guarded:
+        return {}
+    node, taken = handing[0]
+    return {id(node): {name for name in taken if counts[name] == 1}}
+
+
 def runs(bits):
     """The (low, high) of each run of set bits of a number."""
     found, low = [], None
@@ -912,24 +1020,71 @@ def runs(bits):
     return found
 
 
+def cost(width, reads, writes, chosen, wide=0, each=False):
+    """What the cuts 'chosen' cost a group of variables of 'width' bits: 'reads' is {(offset, width): how many times
+    those bits are read}, 'writes' [[(low, high)]] the parts each partial write sets, 'wide' the variables of the group
+    that are 32 bits; 'each': a read is a join for each cut inside it (the C joins the parts two at a time), not one."""
+    bounds = {0, width, *chosen}
+    joins = sum(number * (sum(offset < cut < offset + size for cut in chosen) if each else 1)
+                for (offset, size), number in reads.items()
+                if any(offset < cut < offset + size for cut in chosen))
+    casts = sum(number for (offset, size), number in reads.items()
+                if not any(offset < cut < offset + size for cut in chosen)
+                and not (offset in bounds and offset + size in bounds))
+    masks = sum(1 for write in writes if any(low not in bounds or high not in bounds for low, high in write))
+    return JOIN * joins + MASK * masks + CAST * casts + (WIDE * wide if width == 32 and 16 not in chosen else 0)
+
+
 def choose(width, reads, writes, candidates, wide=0):
-    """The cuts among 'candidates' that cost least, for a group of variables of 'width' bits: 'reads' is {(offset,
-    width): how many times those bits are read}, 'writes' [[(low, high)]] the parts each partial write sets, 'wide'
-    the variables of the group that are 32 bits."""
+    """The cuts among 'candidates' that cost least (cost)."""
     best, found = None, ()
     for count in range(len(candidates) + 1):
         for chosen in itertools.combinations(candidates, count):
-            bounds = {0, width, *chosen}
-            joins = sum(number for (offset, size), number in reads.items()
-                        if any(offset < cut < offset + size for cut in chosen))
-            casts = sum(number for (offset, size), number in reads.items()
-                        if not any(offset < cut < offset + size for cut in chosen)
-                        and not (offset in bounds and offset + size in bounds))
-            masks = sum(1 for write in writes if any(low not in bounds or high not in bounds for low, high in write))
-            cost = JOIN * joins + MASK * masks + CAST * casts + (WIDE * wide if width == 32 and 16 not in chosen else 0)
-            if best is None or cost < best:
-                best, found = cost, chosen
+            spent = cost(width, reads, writes, chosen, wide)
+            if best is None or spent < best:
+                best, found = spent, chosen
     return found
+
+
+def bridge_cost(mine, theirs, reads, writes):
+    """What a bridge at a call costs between a caller's variable cut at 'mine' and the callee's pointer cut at 'theirs'
+    (the bounds, 0 and the width included), where the callee may read the bits 'reads' and write 'writes': each of its
+    parts it reads is filled from the caller's (a join where a cut of the caller's falls inside it, a cast where it is
+    not whole parts), and each part of the caller's is written back from the ones it writes (a join where it is made
+    of two, a mask where they cover it in part). Cut alike, nothing: the parts are handed as they are."""
+    if list(mine) == list(theirs):
+        return 0.0
+    total = BRIDGE
+    lanes = list(zip(theirs, theirs[1:]))
+    for a, b in lanes:
+        if reads & mask_of(b - a) << a:
+            if any(a < cut < b for cut in mine):
+                total += JOIN * sum(a < cut < b for cut in mine)
+            elif a not in mine or b not in mine:
+                total += CAST
+    back = [(a, b) for a, b in lanes if writes & mask_of(b - a) << a]
+    for low, high in zip(mine, mine[1:]):
+        pieces = [(max(low, a), min(high, b)) for a, b in back if a < high and b > low]
+        if not pieces:
+            continue
+        if sum(b - a for a, b in pieces) < high - low:
+            total += MASK
+        if len(pieces) > 1:
+            total += JOIN * (len(pieces) - 1)
+    return total
+
+
+def value_cost(mine, theirs):
+    """What handing a caller's variable cut at 'mine' to a parameter by value cut at 'theirs' costs: each part of the
+    parameter is taken from the variable (a join where a cut of the caller's falls inside it, a cast where it is not
+    whole parts)."""
+    total = 0.0
+    for a, b in zip(theirs, theirs[1:]):
+        if any(a < cut < b for cut in mine):
+            total += JOIN * sum(a < cut < b for cut in mine)
+        elif a not in mine or b not in mine:
+            total += CAST
+    return total
 
 
 def analyse(program):
@@ -938,15 +1093,24 @@ def analyse(program):
     while True:
         groups, splits, sinks, pinned = grouped(program, barriers)
         # (a barrier that splits after all, handed on to a parameter that does, is none)
-        split = {each for each in barriers if groups.find(each) in splits}
+        split = {each for each in barriers if program.wide.find(each) in program.storage_splits}
         if not split:
             return groups, splits, sinks, pinned
         barriers -= split
 
 
 def grouped(program, barriers):
-    """{slot's group: the cuts (sorted bit positions from 0 to the width)} of the variables that split."""
+    """{slot's group: the cuts (sorted bit positions from 0 to the width)} of the variables that split.
+
+    Two unions: 'wide' joins a caller's variable and the callee's pointer it is handed to, at every call, as one
+    storage (the cuts the writes give a group of them are the candidates); 'groups' joins them only where the call
+    cannot have a bridge (bridgeable), so that elsewhere each side is cut by its own reads and writes."""
     groups, cuts, pinned = Union(), {}, set()
+    wide = Union()
+    program.links = []        # [(caller's slot, callee's slot)] of each call with a bridge
+    program.barrier_links = []    # [(caller's slot, barrier's slot, whether the call can have a bridge)]
+    program.value_links = []      # [(caller's variable, callee's parameter by value)] where it is handed whole
+    program.barriers = barriers
     sinks = {}
     program.cleared = {}      # (function, variable): [the runs of bits each of its partial writes sets]
     for function in program.functions.values():
@@ -959,6 +1123,7 @@ def grouped(program, barriers):
 
         for line in function.lines:
             top = line.exprs[0] if line.kind == "statement" else None
+            bridges = bridgeable(function, line) if BRIDGE is not None else {}
             if line.kind == "declare":
                 for depth, name, dims, value in line.data[1]:
                     if value is not None and width_of(function, name) and partial_masks(function, name, value):
@@ -982,22 +1147,40 @@ def grouped(program, barriers):
                         for index, argument in enumerate(node.kids[1:]):
                             argument = argument.bare()
                             to = None
+                            if target is not None and index < len(target.params) and not target.params[index][1] \
+                                    and argument.kind == "id" and argument.op in function.types \
+                                    and argument.op not in function.pointers \
+                                    and width_of(function, argument.op) in (16, 32) \
+                                    and width_of(function, argument.op) == width_of(target, target.params[index][2]):
+                                program.value_links.append(((function.name, argument.op),
+                                                            (target.name, target.params[index][2])))
                             if target is not None and index < len(target.params) and target.params[index][2] in target.pointers:
                                 to = (target.name, target.params[index][2])
+                            def link(name):
+                                bridged = name in bridges.get(id(node), ()) and width_of(function, name) \
+                                    and width_of(function, name) == width_of(target, to[1])
+                                if to in barriers:
+                                    program.barrier_links.append(((function.name, name), to, bool(bridged)))
+                                    return
+                                wide.join((function.name, name), to)
+                                if bridged:
+                                    program.links.append(((function.name, name), to))
+                                else:
+                                    groups.join((function.name, name), to)
+
                             if argument.kind == "unary" and argument.op == "&":
                                 inner = argument.kids[0].bare()
                                 if inner.kind == "id" and inner.op in function.types:
                                     called.add(id(inner))
                                     if to is None:
                                         pin(inner.op)
-                                    elif inner.op not in sinks[function.name] and to not in barriers:
-                                        groups.join((function.name, inner.op), to)
+                                    elif inner.op not in sinks[function.name]:
+                                        link(inner.op)
                                 elif to is not None:
                                     pinned.add(to)
                             elif argument.kind == "id" and argument.op in function.pointers and to is not None:
                                 called.add(id(argument))
-                                if to not in barriers:
-                                    groups.join((function.name, argument.op), to)
+                                link(argument.op)
                             elif to is not None:
                                 pinned.add(to)
                     elif node.kind == "unary" and node.op == "*":
@@ -1041,15 +1224,30 @@ def grouped(program, barriers):
     merged = {}
     for slot, bits in cuts.items():
         if bits:
-            merged.setdefault(groups.find(slot), set()).update(bits)
-    splits = {}
+            merged.setdefault(wide.find(slot), set()).update(bits)
+    # (the cuts of each storage as one: batch 8's groups, where the choice starts)
+    pinned_wide = {wide.find(slot) for slot in pinned}
+    program.storage_splits = {}
     for root, bits in merged.items():
-        if root in pinned_groups:
+        if root in pinned_wide:
             continue
         width = width_of(program.functions[root[0]], root[1])
-        if width == 32:
-            bits.add(16)
+        program.storage_splits[root] = [0] + sorted(bits | ({16} if width == 32 else set())) + [width]
+    splits = {}
+    # (every group of a storage that some write cuts takes its cuts as candidates: one handed a callee's parts
+    # through a bridge is written by parts too)
+    for slot in set(cuts) | set(groups.parent) | set(wide.parent):
+        bits = merged.get(wide.find(slot))
+        root = groups.find(slot)
+        if not bits or root in pinned_groups or root in splits:
+            continue
+        width = width_of(program.functions[root[0]], root[1])
+        bits = {bit for bit in bits if 0 < bit < width}
+        if not bits:
+            continue
+        bits |= {16} if width == 32 else set()
         splits[root] = [0] + sorted(bits) + [width]
+    program.wide = wide
     return groups, splits, sinks, pinned_groups
 
 
@@ -1138,6 +1336,12 @@ class Rewriter:
         self.keep = set()         # (function, variable, low): the parts whose variable is declared
         self.reads = collections.defaultdict(collections.Counter)    # group: {(offset, width): reads of those bits}
         self.counting = False     # (the first run counts what is read of each group: choose)
+        self.quiet = False        # (a bridge's own reads, counted by it)
+        self.alike = lambda a, b: a == b    # (whether two groups are one for the count: a copy within is no read)
+        self.dead = {}            # function -> dead_after's
+        self.paired = True        # (False: batch 8's count, where a call's reads are the caller's own)
+        self.position = None      # (the line being written)
+        self.bridges = 0          # (the calls with a bridge, in the last run)
         for function in program.functions.values():
             self.changed[function.name] = any(self.divided(function, name) for _, _, name in function.params)
 
@@ -1404,9 +1608,9 @@ class Rewriter:
     def join(self, function, name, offset, width):
         """The parts of 'name' that hold bits offset..offset+width, joined."""
         pieces, bits = [], 0
-        if self.counting:
+        if self.counting and not self.quiet:
             root = self.groups.find((function.name, name))
-            if self.sink is None or self.sink[0] != root:      # (a part copied into its own group is no read)
+            if self.sink is None or not self.alike(self.sink[0], root):    # (a part copied into its own group is no read)
                 self.reads[root][offset, width] += 1
         for low, high, part in self.lanes(function, name):
             if high <= offset or low >= offset + width:
@@ -1537,12 +1741,24 @@ class Rewriter:
                 name = variable_of(function, bare.kids[0]) if bare.kind == "unary" and bare.op == "&" \
                     else bare.op if bare.kind == "id" and bare.op in function.pointers else None
                 if name is not None and self.cuts(function, name) and name not in self.sinks[function.name]:
-                    arguments.append("&" + self.through(function, name, (node.start, id(node), index)))
+                    linked = ((function.name, name), (target.name, param))
+                    arguments.append("&" + self.through(function, name, (node.start, id(node), index, linked)))
                     continue
-            if not cuts:
-                arguments.append(self.convert(function, argument, kind) if not depth else self.full(function, argument))
-                continue
             bare = argument.bare()
+            # (a variable handed whole to a parameter by value: its cost is value_cost's)
+            quiet = self.paired and bare.kind == "id" \
+                and ((function.name, bare.op), (target.name, param)) in self.program.value_pairs
+            if not cuts:
+                self.quiet = quiet
+                arguments.append(self.convert(function, argument, kind) if not depth else self.full(function, argument))
+                self.quiet = False
+                continue
+            if param in target.pointers:
+                mine = bare.kids[0].bare().op if bare.kind == "unary" else bare.op
+                if mine not in self.sinks[function.name] \
+                        and self.groups.find((function.name, mine)) != self.groups.find((target.name, param)):
+                    arguments.extend(self.bridge(function, node, index, target, param, mine))
+                    continue
             for low, high, part in self.lanes(target, param):
                 if not self.takes_part(target, param, low):
                     continue
@@ -1564,8 +1780,9 @@ class Rewriter:
                         self.writes.add((function.name, bare.op, low))
                     continue
                 saved, self.sink = self.sink, None if self.has_call(argument) else self.part_key(target.name, param, low)
+                self.quiet = quiet
                 found = self.extract(function, argument, low, high - low)
-                self.sink = saved
+                self.sink, self.quiet = saved, False
                 arguments.append(found.text if found else "0u")
         text = f"{callee.op}({', '.join(arguments)})"
         called = calls_in(node.text())
@@ -1589,9 +1806,10 @@ class Rewriter:
         if self.held and self.held[0] == name:
             self.before.append(f"{held} = {self.held[1]};")
         else:
-            saved, self.sink = self.sink, None
+            # (a call with a bridge: its cost is bridge_cost's)
+            saved, self.sink, self.quiet = self.sink, None, self.paired and key[3] in self.program.bridged_calls
             self.before.append(f"{held} = {unparen(self.whole(function, name))};")
-            self.sink = saved
+            self.sink, self.quiet = saved, False
         for low, high, part in self.lanes(function, name):
             if not self.is_live(function.name, name, low):
                 continue
@@ -1599,6 +1817,135 @@ class Rewriter:
             self.used.add((function.name, name, low))
             self.writes.add((function.name, name, low))
         return held
+
+    def bridge(self, function, node, index, target, param, name):
+        """The arguments of a callee's pointer 'param', cut its own way, for the caller's variable 'name' (a local,
+        or a pointer parameter), cut another way or not at all: each part the callee takes is a variable of the call,
+        filled from the caller's bits before the line (self.before) where the callee may read it, and the caller's
+        variable is written from the ones it may write after it (self.after_). Where both are cut alike the parts go
+        as they are."""
+        key = (node.start, id(node), index)
+        if key in self.bridge_done:
+            return self.bridge_done[key]
+        mine, theirs = self.cuts(function, name), self.cuts(target, param)
+        lanes = [lane for lane in self.lanes(target, param) if self.takes_part(target, param, lane[0])]
+        reads = self.program.pointer_reads.get((target.name, param), mask_of(32))
+        writes = self.program.pointer_writes.get((target.name, param), mask_of(32))
+        filled = [lane for lane in lanes if reads & mask_of(lane[1] - lane[0]) << lane[0]]
+        back = [lane for lane in lanes if writes & mask_of(lane[1] - lane[0]) << lane[0]]
+        pointer = "*" if name in function.pointers else ""
+        found = []
+        if mine == theirs:
+            # (cut alike: the caller's parts are the callee's, one storage)
+            for low, high, part in lanes:
+                own = [each for each in self.lanes(function, name) if each[0] == low][0][2]
+                found.append(own if pointer else "&" + own)
+                self.used.add((function.name, name, low))
+                self.writes.add((function.name, name, low))
+                for a, b in ((self.part_key(function.name, name, low), self.part_key(target.name, param, low)),
+                             (self.part_key(target.name, param, low), self.part_key(function.name, name, low))):
+                    self.edges.setdefault(a, set()).add(b)
+            self.bridge_done[key] = found
+            return found
+        if self.around is None:
+            raise SystemExit(f"by_part: {function.name}: a bridge for {name} in a line that is no statement")
+        self.bridges += 1
+        variable = parse_expression(pointer + name)
+        temps = {}
+        for low, high, part in lanes:
+            temp = "passed_" + (part[2:] if part.startswith("p_") else part)
+            # (one name, one width: a part named alike in another call may be wider)
+            while temp in function.identifiers or temp in self.program.global_types \
+                    or self.spares.get(temp, round_bits(high - low)) != round_bits(high - low):
+                temp += "_r"
+            temps[low] = temp
+            self.spares[temp] = round_bits(high - low)
+            found.append("&" + temp)
+            if (low, high, part) not in filled:
+                self.before.append(f"{temp} = 0u;")
+                continue
+            saved, self.sink, self.quiet = self.sink, self.part_key(target.name, param, low), True
+            value = self.extract(function, variable, low, high - low)
+            self.sink, self.quiet = saved, False
+            self.before.append(f"{temp} = {unparen(converted(value.text, high - low)) if value else '0u'};")
+        self.bridge_done[key] = found
+        if not back:
+            return found
+        mine_lanes = [lane for lane in self.lanes(function, name) if self.is_live(function.name, name, lane[0])] \
+            if mine else [(0, width_of(function, name), name)]
+        if not mine and not pointer and (self.position, name) in self.dead_after(function):
+            return found
+        for low, high, part in mine_lanes:
+            pieces, covered = [], 0     # (place in the part, bits, text)
+            for a, b, _ in back:
+                if b <= low or a >= high:
+                    continue
+                c, d = max(a, low), min(b, high)
+                text = temps[a]
+                if c > a:
+                    text = f"({unsigned(d - c)})({text} >> {c - a})"
+                elif d - c < b - a:
+                    text = f"({unsigned(d - c)}){text}"
+                pieces.append((c - low, d - c, text))
+                covered |= mask_of(d - c) << (c - low)
+            if not pieces:
+                continue
+            keep = mask_of(high - low) & ~covered
+            if mine:
+                own = self.part_key(function.name, name, low)
+                for a, b, _ in back:
+                    if a < high and b > low:
+                        self.edges.setdefault(own, set()).add(self.part_key(target.name, param, a))
+                if keep:
+                    self.edges.setdefault(own, set()).add(own)
+                self.used.add((function.name, name, low))
+                self.writes.add((function.name, name, low))
+            if keep:
+                pieces.append((0, high - low, f"({pointer}{part} & 0x{keep:X}u)"))
+            if len(pieces) == 1 and not pieces[0][0]:
+                value = pieces[0][2]
+            else:
+                pieces.sort(reverse=True)
+                if high - low <= 16:
+                    value = " | ".join(f"{text} << {place}" if place else text for place, _, text in pieces)
+                    value = f"(uint16_t)({value})" if high - low == 16 else f"(uint8_t)({value})"
+                else:
+                    value = " | ".join(f"(uint32_t){text} << {place}" if place else text for place, _, text in pieces)
+            self.after_.append(f"{pointer}{part} = {value};")
+        return found
+
+    def dead_after(self, function):
+        """{(line, local)}: the locals nothing reads after a line before they are written again."""
+        found = self.dead.get(function.name)
+        if found is not None:
+            return found
+        names = {name for name in function.types if name not in function.pointers and width_of(function, name)}
+        # (a local whose address goes anywhere but a call's argument may be read through it: never dead)
+        for line in function.lines:
+            for expr in line.exprs:
+                handed = {id(argument.bare()) for node in expr.walk() if node.kind == "call" for argument in node.kids[1:]}
+                for node in expr.walk():
+                    if node.kind == "unary" and node.op == "&" and id(node) not in handed \
+                            and node.kids[0].bare().kind == "id":
+                        names.discard(node.kids[0].bare().op)
+        following, _ = successors(function.lines)
+        done = {index: events(function.lines[index], names) for index in following}
+        live_in = {index: set() for index in following}
+        changed = True
+        while changed:
+            changed = False
+            for index in sorted(following, reverse=True):
+                reads, handed, writes = done[index]
+                out = set().union(*(live_in.get(each, ()) for each in following[index]))
+                new = out - {name for name, _ in writes} | {name for name, _ in reads + handed}
+                if new != live_in[index]:
+                    live_in[index], changed = new, True
+        found = set()
+        for index in following:
+            out = set().union(*(live_in.get(each, ()) for each in following[index]))
+            found.update((index, name) for name in names - out)
+        self.dead[function.name] = found
+        return found
 
     def spare(self, bits, key):
         """A variable for a part a call hands back and nothing reads: one for each pointer of the call."""
@@ -1880,6 +2227,7 @@ class Rewriter:
         self.held = None
         for position, line in enumerate(function.lines):
             self.spare_used = {}
+            self.position = position
             handed = self.handed_address(function, line, function.lines[position + 1]
                                          if position + 1 < len(function.lines) else None)
             if handed:
@@ -1888,9 +2236,14 @@ class Rewriter:
                 continue
             opens = line.kind == "head" and line.raw.lstrip().startswith("if (")
             self.around = {} if line.kind in ("statement", "return") or opens else None
+            self.bridge_done = {}
             self.before, self.after_ = [], []
             new = self.line(function, line)
-            if line.kind == "return" and self.after_:
+            if line.kind == "return" and self.after_ and self.program.returns[function.name] == "void":
+                value = new[0].strip()[len("return "):].rstrip(";")
+                new = [line.indent + each for each in self.before] + [f"{line.indent}{value};"] \
+                    + [line.indent + each for each in self.after_] + [f"{line.indent}return;"]
+            elif line.kind == "return" and self.after_:
                 value = new[0].strip()[len("return "):].rstrip(";")
                 self.spares["returned"] = self.program.returns[function.name]
                 new = [line.indent + each for each in self.before] + [f"{line.indent}returned = {value};"] \
@@ -2004,36 +2357,183 @@ def apply(out):
     program = Program(out)
     values = sum(split_values(function) for function in program.functions.values())
     groups, splits, sinks, pinned = analyse(program)
-    cut = 0
+    program.pointer_reads, program.pointer_writes = pointer_bits(program)
+    program.bridged_calls = set(program.links)
+    storage = program.wide.find
     kept_whole = whole_parameters(program)    # (a parameter the signature keeps whole is 32 bits, cut or not)
     wide = collections.Counter()
-    for slot in list(groups.parent):
+    for slot in set(groups.parent) | set(program.wide.parent):
         if slot[1] in program.functions[slot[0]].types and width_of(program.functions[slot[0]], slot[1]) == 32 \
                 and slot not in kept_whole:
             wide[groups.find(slot)] += 1
     writes = collections.defaultdict(list)
     for slot, found in program.cleared.items():
         writes[groups.find(slot)].extend(found)
-    while True:
+    candidates = {root: cuts[1:-1] for root, cuts in splits.items()}
+    width = {root: cuts[-1] for root, cuts in splits.items()}
+    # (a pointer kept whole because a caller hands it an address (barrier_parameters) may be cut too, where every
+    # call of it can have a bridge: the caller's address is cut there, and the callers that hold it by parts hand
+    # them as they are; its cuts are its callers')
+    fresh = set()
+    if BRIDGE is not None and BARRIERS:
+        calls = collections.defaultdict(list)
+        for caller, barrier, bridged in program.barrier_links:
+            calls[barrier].append((caller, bridged))
+        for barrier, found in calls.items():
+            root = groups.find(barrier)
+            size = width_of(program.functions[barrier[0]], barrier[1])
+            if root in candidates or root in pinned or not all(bridged for _, bridged in found):
+                continue
+            bits = set()
+            for caller, _ in found:
+                bits.update(program.storage_splits.get(program.wide.find(caller), [0, 0])[1:-1])
+            bits = {bit for bit in bits if 0 < bit < size} | ({16} if size == 32 else set())
+            if bits:
+                candidates[root], width[root] = sorted(bits), size
+                fresh.add(root)
+                # (its own 32 bits are no cost: its function reads the address it is handed whole, cut or not, and
+                # the cuts pay only where its callers hold it by parts)
+                wide[root] = 0
+                program.links.extend((caller, barrier) for caller, _ in found)
+        program.bridged_calls = set(program.links)
+    # (a parameter by value that callers holding the variable by parts hand whole may be cut as they are: the join
+    # goes from their calls into the function, once; its own 32 bits are no cost, as a barrier's)
+    program.value_pairs = set()
+    if BRIDGE is not None and VALUES:
+        whole = whole_parameters(program)
+        callers = collections.defaultdict(list)
+        for caller, param in program.value_links:
+            callers[param].append(caller)
+        for param, found in callers.items():
+            root = groups.find(param)
+            if root in pinned or param in whole or groups.find(param) != param:
+                continue
+            size = width_of(program.functions[param[0]], param[1])
+            if root in candidates:
+                continue    # (cut by its own writes already: its callers' casts are their own reads, as before)
+            if root not in candidates:
+                bits = set()
+                for caller in found:
+                    bits.update(program.storage_splits.get(program.wide.find(caller), [0, 0])[1:-1])
+                bits = {bit for bit in bits if 0 < bit < size}
+                if not bits:
+                    continue
+                candidates[root], width[root] = sorted(bits | ({16} if size == 32 else set())), size
+                fresh.add(root)
+                wide[root] = 0
+            program.value_pairs.update((caller, param) for caller in found)
+    members = collections.defaultdict(list)    # storage -> its groups that may split
+    for root in candidates:
+        members[storage(root)].append(root)
+
+    def count(labels, alike=None):
+        splits.clear()
+        for root, chosen in labels.items():
+            if chosen:
+                splits[root] = [0, *chosen, width[root]]
         first = Rewriter(program, groups, splits, sinks)
         first.keep = set()
         first.counting = True
+        if alike:
+            first.alike, first.paired = alike, False
         rewrite_all(first)
         first.counting = False
-        # (the cuts of a group are the ones that cost least: where the parts are read whole and written one at a
-        # time the group stays one variable, and the parts are masks, not joins)
+        return first
+
+    # (the reads of every group with all its cuts: what a group that has none now would read by parts)
+    most = count(dict(candidates)).reads
+    # (batch 8's choice first: each storage, the groups a call hands it to, cut as one; where the parts are read
+    # whole and written one at a time the storage stays one variable, and the parts are masks, not joins)
+    shared = dict(program.storage_splits)
+
+    def of_storage():
+        labels = {}
+        for root in candidates:
+            cuts = shared.get(storage(root))
+            labels[root] = tuple(cut for cut in cuts[1:-1] if cut < width[root]) if cuts else ()
+        return labels
+
+    while True:
+        labels = of_storage()
+        first = count(labels, lambda a, b: storage(a) == storage(b))
         again = False
-        for root, cuts in list(splits.items()):
-            kept = list(choose(cuts[-1], first.reads[root], writes[root], cuts[1:-1], wide[root]))
+        for root, cuts in list(shared.items()):
+            reads, written, wides = collections.Counter(), [], 0
+            for each in members[root]:
+                reads.update(first.reads[each])
+                written.extend(writes[each])
+                wides += wide[each]
+            kept = list(choose(cuts[-1], reads, written, cuts[1:-1], wides))
             if kept != cuts[1:-1]:
                 again = True
-                cut += len(cuts) - 2 - len(kept)
                 if kept:
-                    splits[root] = [0] + kept + [cuts[-1]]
+                    shared[root] = [0] + kept + [cuts[-1]]
                 else:
-                    del splits[root]
+                    del shared[root]
         if not again:
             break
+    # (then each group on its own, one at a time, where its own cost and its bridges' together come down: a bridge's
+    # cost falls on both of its sides, so a group cuts as its callers and callees do unless its own reads pay for it)
+    links = collections.defaultdict(list)    # group -> [(caller's group, callee's group, bits read, bits written)]
+    for caller, callee in program.links:
+        mine, theirs = groups.find(caller), groups.find(callee)
+        found = (mine, theirs, program.pointer_reads.get(callee, mask_of(32)),
+                 program.pointer_writes.get(callee, mask_of(32)))
+        for each in {mine, theirs}:
+            if each in candidates:
+                links[each].append(found)
+    for caller, callee in sorted(program.value_pairs):
+        mine, theirs = groups.find(caller), groups.find(callee)
+        for each in {mine, theirs}:
+            if each in candidates:
+                links[each].append((mine, theirs, None, None))
+    fixed = {}
+
+    def bounds(root, labels):
+        if root in labels:
+            return [0, *labels[root], width[root]]
+        if root not in fixed:
+            fixed[root] = [0, width_of(program.functions[root[0]], root[1]) or 32]
+        return fixed[root]
+
+    def total(root, labels, chosen):
+        reads = first.reads[root] if counted[root] else most[root]
+        spent = cost(width[root], reads, writes[root], chosen, wide[root], each=True)
+        trial = dict(labels)
+        trial[root] = chosen
+        for mine, theirs, read, written in links[root]:
+            if read is None:
+                spent += value_cost(bounds(mine, trial), bounds(theirs, trial))
+            else:
+                spent += bridge_cost(bounds(mine, trial), bounds(theirs, trial), read, written)
+        return spent
+
+    if BRIDGE is not None:
+        first = count(labels)    # (the reads again, a call's own taken out: they are its bridge's)
+    start = dict(labels)
+    if not ADD_CUTS:
+        most = {root: most[root] if root in fresh else first.reads[root] for root in candidates}
+    if BRIDGE is not None:
+        for _ in range(ROUNDS):
+            counted, new = labels, dict(labels)
+            for _ in range(SWEEPS):
+                moved = False
+                for root in sorted(candidates):
+                    allowed = candidates[root] if ADD_CUTS or root in fresh else start[root]
+                    options = [chosen for size in range(len(allowed) + 1)
+                               for chosen in itertools.combinations(allowed, size)]
+                    spent = {chosen: total(root, new, chosen) for chosen in options}
+                    best = min(options, key=lambda chosen: (spent[chosen], chosen != new[root]))
+                    if best != new[root] and spent[best] < spent[new[root]] - 1e-9:
+                        new[root] = best
+                        moved = True
+                if not moved:
+                    break
+            if new == labels:
+                break
+            labels = new
+            first = count(labels)
+    cut = sum(len(candidates[root]) - len(labels[root]) for root in candidates)
     live, pending = set(first.roots), list(first.roots)
     while pending:
         for each in first.edges.get(pending.pop(), ()):
@@ -2090,7 +2590,8 @@ def apply(out):
                 if second.cuts(function, name))
     return (f"{slots} variables split into parts ({len(splits)} kinds of them), {changed} functions' parameters; "
             f"{sum(1 for root, cuts in splits.items() for low in cuts[:-1] if (root, low) not in live)} parts "
-            f"nothing reads; {values} values given names of their own; {cut} cuts left out (joins cost more than masks)")
+            f"nothing reads; {values} values given names of their own; {cut} cuts left out (joins cost more than masks); "
+            f"{second.bridges} calls with a bridge")
 
 
 if __name__ == "__main__":

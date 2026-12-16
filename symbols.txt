@@ -12764,8 +12764,11 @@ scoped  Object  Boss2        48  ChargeTmr        u16      # frames to the next 
 scoped  Object  Boss2        4A  StopTmr          u8       # frames it stays stopped before charging: LD 3Ch at 3A22CA, 28h at 3A2382 (when weak), DEC at 3A22CE
 scoped  Object  Boss4        18  DebrisPal        u16      # for a debris child: the palette object ID it adds (LD WA,(XIZ+18h) at 3E34E7, Boss4_DebrisLd); the panel/flee code gives it 131h (3E341F) or 0C3h (3E346B); Silver Sonic itself only clears it (3A27B8 LDW (XIZ+18h),0)
 scoped  Object  Boss4        38  StatFlags        u8       # Silver Sonic's status bits: 0 hit flash (SET 3A28CA, RES 3A2887), 1 fighting (SET at Boss4_StartAtk 3A27A9 area, RES 3A303E), 2 hurt (SET 3A28CD, RES 3A288A), 3 defeated (SET 3A3041); the panel, burst and debris children reuse it as a frame counter or piece count (3E3398, 3E3424)
+scoped  Object  Boss4        38  BounceSpd        s16      # debris (Boss4 family's children): the speed up it bounces with, 100h less than the first (3E3518 area), as a word over StatFlags and HitsOrBursts
 scoped  Object  Boss4        39  HitsOrBursts     u8       # Silver Sonic: hits left, DEC when the player hits it (3A28D4), CP 0 in Boss4_ChkHits (3A2856) ends the fight; the explosion spawner uses it as bursts left (3E34DE DEC) and its creators give it 8 (3E33E5, 3E344F)
 scoped  Object  Boss4        3A  PhaseWord        u16      # Silver Sonic: its high byte (+3Bh) is the phase, 1 waiting to appear (3A273A), 3 fighting (3A27B1, tested CP 3 at 3A288D); the explosion spawner uses the low byte to pass its Param (3E34CE/3E34D4); debris keep their start height in the whole word (3E3518)
+scoped  Object  Boss4        3A  ExplParam        u8       # the explosion spawner: the low byte passes its Param (3E34CE/3E34D4)
+scoped  Object  Boss4        3B  Phase            u8       # Silver Sonic's phase, the word's high byte: 1 waiting to appear (3A273A), 3 fighting (3A27B1, CP 3 at 3A288D)
 scoped  Object  Boss4        3C  InvulnTmr        u8       # frames of flash after a player hit: 1Eh at 3A28D0, DEC at 3A2882 (odd frames swap the palette), at 0 clears bits 0 and 2 of StatFlags (3A2887, 3A288A); a debris uses it as its flicker timer (3E3564 14h)
 scoped  Object  Boss4        3D  WaitTmr          u8       # the frame timer of every state: 3Ch at 3A273E, 2Dh at Boss4_Pause (3A27ED), 7 at Boss4_Charge (3A2A67), 4Bh at Boss4_Defeated (3A308E), 5Ah at Boss4_FleeOut (3A3229), DEC in each wait state
 scoped  Object  Boss4        3E  HomeX            s16      # Silver Sonic's own start X: LDW (XIZ+3Eh),DE with DE = PosX at 3A2705 (Boss4_Init); Boss4_Flee ends when its X reaches it (3A3175 CP BC,(XIZ+3Eh), signed)
@@ -12775,7 +12778,10 @@ scoped  Object  Boss4        44  MovePtr          u32      # the cursor into its
 scoped  Object  Boss4        48  ShotJumpOn       u8       # 1 from Boss4_ShotJump on (3A2E20 LD (XIZ+48h),1), 0 at each new move (3A280A) and at the start (3A27D8); Boss4_SJumpAir only turns when it is set and SpeedY is 0 (3A2EBF CP (XIZ+48h),0)
 scoped  Object  Boss5        18  BombGrav         u16      # the bomb gravity: LDW (XIZ+18h),WA at 3A3BE6 from the Boss5_BombSpd table, SpeedY -= it at 3A3C0C and 3A3C35; the boss itself sets 140h at 3A36A1 and never reads it
 scoped  Object  Boss5        2A  BlastSpread      u16      # bomb blast: LDW 0 at 3A3B2A; only the high byte (+2B) is used, +10h every 6 frames, the signed X distance of the two burst objects (Boss5_Blast)
+scoped  Object  Boss5        2B  BlastDistX       u8       # bomb blast: the word's high byte, the only one used: the X distance of the two burst objects, +10h every 6 frames (Boss5_Blast)
 scoped  Object  Boss5        2C  DropY            s16      # bomb: 8.8 how far the bomb has dropped below its holding point: high byte 8, low byte 0 (LD at 3A3B33), ADD (XIZ+2Ch),DE with SpeedY at 3A3B62 and 3A3C09; high byte sign extended and added to the anchor Y (Boss5_BombHold)
+scoped  Object  Boss5        2C  DropYfct8        u8       # bomb: the drop's fraction, the word's low byte (0 at 3A3B33)
+scoped  Object  Boss5        2D  DropYpx          s8       # bomb: the drop's whole pixels, the word's high byte (8 at 3A3B33), added sign extended to the anchor Y (Boss5_BombHold)
 scoped  Object  Boss5        38  BossFlags        u8       # boss state bits: 0 hit (3A3932), 1 harmful (3A369E), 2 flashing, 3 beaten (3A3987), 4 Eggman laughs (3A3686, 3A38FC), 5 face shows (3A3633), 7 angry (3A392D); the bombs copy it from the boss (3A3B3C, 3A3B88, 3A3C5A)
 scoped  Object  Boss5        39  HitsLeft         s8       # hits left: DEC at 3A3974 per hit; CP 0 at 3A36E2 and 3A38EF (beaten), CP 4 at 3A3979 sets angry (SET 7 at 3A397F); signed branches
 scoped  Object  Boss5        3B  BossMode         u8       # move: 1 appearing (3A35F3), 3 flying sideways (3A369A, 3A3766), 0Bh dipping (3A372F, CP 0Bh at 3A36ED), 0Ah diving (3A3857)
@@ -12788,10 +12794,13 @@ scoped  Object  Boss5        44  BombTmr          u8       # frames to the next 
 scoped  Object  Boss5        45  BobsLeft         u8       # sine dips left before the next dive: random 6..9 at 3A36CB, DEC at 3A372A, reloaded from the Boss5_Counts table at 3A377B
 scoped  Object  Boss5        46  ShotTmr          u8       # frames to the next fan of five shots: LD 3Ch at 3A36D2, DEC at 3A37CC, F0h at 3A37D2
 scoped  Object  Boss6        18  PalOrPhase       u16      # part objects: the number of its first palette (LDW 1D3h/1EFh at 3A40B3, 3A42F8, 3A4321; Boss6_PartLoad reads it); the Eggman fly-off and Super Sonic objects: the bob phase in the low byte, 0..1Fh (LD 0 at 3E5308)
+scoped  Object  Boss6        18  BobPhase         u8       # the Eggman fly-off and Super Sonic objects: the bob's phase in the low byte, 0..1Fh (LD 0 at 3E5308, Boss6_EggBob, Boss6_SupBob)
 scoped  Object  Boss6        2E  PalNum2          u16      # part objects (they have no body box): number of the second palette, 1D2h or FFFFh none (LDW at 3A40B8, 3A42FD, 3A4326); the other objects use +2E as BodyBox
 scoped  Object  Boss6        38  BossFlags        u8       # boss state bits: 0 hit, 1 harmful, 2 flashing, 3 beaten, 4 Eggman laughs, 6 face hidden (SET at 3A409F, RES at 3A40EA); arms and fists copy it (3A4B8F, 3A4CE9). Other objects of the family use +38 differently (see questions)
+scoped  Object  Boss6        38  AnchorX          u16      # the Eggman fly-off objects (Boss6_Egg*): the X it flies to and shakes around, as a word over BossFlags and HitsLeft; Super Sonic (Boss6_Sup*) keeps the Y it bobs around here
 scoped  Object  Boss6        39  HitsLeft         s8       # hits left of the boss: 1 once the emerald is hit (LD at 3A4256), DEC at 3A42BD, CP 0 at 3A423A; the fist uses +39 as a grabbing flag (3A4975, CP 0 at 3A4DB4)
 scoped  Object  Boss6        3A  TileMapSt        u8       # boss: how its body tile map is drawn: 0 not drawn, else the facing and 20h, low 3 bits the body frame (Boss6_DrawBody, Boss6_ShowBody, UpdBossTileMap); arm and fist: 0 or 1 flying (CP 1 at 3A4D99, LD 1 at 3A4E38); other objects use it as a word or a timer (see questions)
+scoped  Object  Boss6        3A  AnchorY          u16      # the Eggman fly-off objects: the Y it shakes and bobs around, as a word over TileMapSt and BossMode
 scoped  Object  Boss6        3B  BossMode         u8       # boss move: 1 appearing (3A3FEE), 3 attacking (3A414E), 0Ch dash and shake (3A43D2), 0Dh spin (3A4487), 0Eh grab (3A458F); the fist sets 0Ch or 0Eh (3A4E38 area)
 scoped  Object  Boss6        3C  InvulnTmr        u8       # 1Eh frames of invulnerability after a hit (3A4260, 3A42A2; the emerald 3A535D), DEC at 3A4272, bit 0 flashes (BIT 0 at 3A5385); also 120 frames at 3A465A and 0 at 3A46CF in the grab (see questions)
 scoped  Object  Boss6        3D  StateTmr         u8       # frames every state waits (107 uses): 7 at the first wait (SetDelay), 35h, 3Ch...; counted down with DEC in the states; the emerald, Eggman and the debris objects use it the same way
@@ -12817,6 +12826,7 @@ scoped  Object  CircPlat     40  CenterY          u16      # Y of the circle cen
 scoped  Object  CircPlat     44  Radius           u16      # radius of the circle: layout byte (XIX+7) widened to a word (LD W,0 / LD A,(XIX+7) / LDW (XIZ+44h),WA at 3D9E4A-3D9E4F), the magnitude given to DoSineLookup in SetPlatOnCircle and DrawPlatChain
 scoped  Object  CircPlat     46  ChainLinks       u8       # number of chain links drawn from the centre to the platform, 0 = no chain (CP (XIZ+46h),0 at 3D9E53); 2 set by the Obj3D platform (3D9DC2), 3 by Obj3E_Load (3D9E7D); DrawPlatChain divides Radius by it+1
 scoped  Object  ContScr      38  Countdown        u16      # the continue screen's countdown, 140h at ShowContinueScr (LDW (XIZ+38h),140h 3DB2B4), minus 1 a frame and 1Fh more with B (ContScr_Count 3DB323-3DB335); shown as SRL 5 in big digits (3DB338); below 20h it times out; as a byte the timeout wait (30 frames, DEC 3DB409) and, in the character's second sprite (ContScr_InitSpr FFh 3DB461, ContScr_Follow 3DB474/3DB479), the pose it last took
+scoped  Object  ContScr      38  WaitOrPose       u8       # the countdown's low byte alone: the timeout's wait of 30 frames (ContScr_TimeOut, DEC 3DB409) and, in the character's second sprite, the pose it last took (FFh at ContScr_InitSpr 3DB461, ContScr_Follow 3DB474/3DB479)
 scoped  Object  ContScr      3A  ContsLeft        u8       # continues left: GetContinues stores it at 3DB2A4 (LD (XIZ+3Ah),A), DEC when A takes one (3DB37A), ContScr_ShowCnt prints it (LD A,(XIZ+3Ah) 3DB4AA)
 scoped  Object  ContScr      3B  Result           u8       # what the screen hands its creator: 1 continue taken (LD (XIZ+3Bh),1 3DB39B), 2 timed out (ContScr_Count's countdown below 20h); ContScr_End copies it to the creator's signal (LD A,(XIZ+3Bh) 3DB43C)
 scoped  Object  ContScr      3C  Pose             u8       # the character's pose: 0 at ShowContinueScr (3DB2DD), 1 worried at 0A0h of the countdown (CP (XIZ+3Ch),1 3DB346, LD 3DB35E), 2 timed out, 3 running off (ContScr_RunOff 3DB3BF); the second sprite reads its creator's (LD A,(XIY+3Ch) 3DB471) to pick its animation from off_3DB4DA
@@ -12959,6 +12969,8 @@ scoped  Object  Obj10        38  PartAni          u32      # capsule piece / ani
 scoped  Object  Obj10        3C  Pal0Id           u16      # capsule piece / animal: palette id loaded into slot 0 (15Fh; LDW (XIY+3Ch) at 3DD00F, 3DD24D; read at 3DD2AB), FFFFh = none
 scoped  Object  Obj10        3E  GroundOrPal1     u16      # two roles: the capsule keeps its PosY here (LDW (XIZ+3Eh),WA at 3DCF18) and a freed animal falls back to it (LD WA,(XIY+3Eh) with XIY=creator, 3DD308); a piece/animal holds the palette id for slot 1 (163h or FFFFh = none: 3DD014, 3DD092; read 3DD2BC)
 scoped  Object  Obj10        40  ClrTmrOrHop      u16      # two roles: the capsule uses its low byte as the frames to the act clear (LD (XIZ+40h),5Ah 3DD16C, DEC 3DD19F; the byte after it, 41h, is the delay to the next animal, see questions); a piece/animal stores its start SpeedY here as a word (LDW (XIZ+40h),WA 3DD2D3) and restores it for the next hop (3DD312)
+scoped  Object  Obj10        40  ClearTmr         u8       # the capsule: the frames to the act clear, the low byte (LD (XIZ+40h),5Ah 3DD16C, DEC 3DD19F)
+scoped  Object  Obj10        41  AnimalDly        u8       # the capsule: the frames to the next animal, the byte after ClearTmr
 scoped  Object  Obj10        42  BurstOrAnimal    u8       # two roles: the capsule counts 12h frames from opening to bursting (LD (XIZ+42h),12h 3DD03A, DEC 3DD050); a spawned part has it 0 = piece (3DD022) or 1 = animal (LD (XIY+42h),1 in sub_3DD1EE 3DD20B), tested at 3DD2F3 to choose animal fall or fade
 scoped  Object  Obj10        43  LoadedOrTmr      u8       # two roles: the capsule flag 1 once its palettes/tiles are loaded (0 at 3DCF32, 1 at 3DCFC0, tested 3DCF88); a part counter: start delay (E from the spawner, LD (XIY+43h),E 3DD20F), then hop and fade frame counts (3DD328, 3DD33A 0Ah)
 scoped  Object  Obj10        44  AltLayout        u8       # capsule: 1 when GetCurrentLevel returned 1 (CP A,1 / SCC Z,A / LD (XIZ+44h),A at 3DCF0E-3DCF12): selects the second tile cell list and tile data (CP (XIZ+44h),1 at 3DCF48, 3DCFA5)
@@ -13118,9 +13130,15 @@ scoped  Object  Obj4C        40  PushY            s16      # Y speed added to th
 scoped  Object  Obj4C        42  CoolTmr          u8       # frames before it takes the player again: 0 at load (3D0184), set to 2 on a bounce/let go (C 461, 492), reaches 0 by SUB (XIZ+42h),A at 3D00CF; nonzero skips the player check (JR NZ at 3D00D2)
 scoped  Object  Obj4E        18  SpiralPos        u16      # prize payer: how far the rings' spiral has turned in: 0 at 3D0995 (C 979), ADDW 4 at 3D09A5 each frame; IX = 40h - it (3D09BC) is the spiral radius
 scoped  Object  Obj4E        2E  Reel3Cnt         u16      # slot reels object: reel 3 = bytes (count, sub-step) at 2Eh and 2Fh, 28h and 0 (3D0AE6-3D0AEA), spun by sub_3D0C78 (CPW (XIX),0 at 3D0C78); with 30, 31 the third reel (LDA XIX,(XIZ+2Eh) at 3D0B30). Points object: the BodyBox pointer's low word (Obj4E_Load 3D07F8). Prize payer: sprites left (LDW (XIZ+2Eh),BC at 3D0992)
+scoped  Object  Obj4E        2E  Reel3Spins       u8       # reel 3's spin count, the record's byte 0 (28h at 3D0AE6)
+scoped  Object  Obj4E        2F  Reel3Step        u8       # reel 3's sub-step, the record's byte 1 (0 at 3D0AEA)
 scoped  Object  Obj4E        30  Reel3Strip       u8       # reel 3's strip number (byte +2 of the reel record): 0 at 3D0AC9, indexes off_3D06C2 (3D0B9A-3D0B75); Points object: byte 2 of the BodyBox pointer (3D07F8)
 scoped  Object  Obj4E        31  Reel3Pos         u8       # reel 3's position on its strip (byte +3 of the record): random 0..1F at 3D0AC5-3D0ACD, made different from reel 2's at 3D0AD0-3D0AE3; read at 3D0B97 for the symbol
 scoped  Object  Obj4E        32  Reel2Rec         u32      # reel 2's 4-byte record: count 1Eh at 32h (3D0ABA), sub-step 33h, strip 34h, position 35h (3D0A9D-3D0AA1); LDA XIX,(XIZ+32h) at 3D0B14. Prize payer: the sprite address (LD (XIZ+32h),XHL at 3D0980)
+scoped  Object  Obj4E        32  Reel2Spins       u8       # reel 2's spin count, the record's byte 0 (1Eh at 3D0ABA)
+scoped  Object  Obj4E        33  Reel2Step        u8       # reel 2's sub-step, the record's byte 1
+scoped  Object  Obj4E        34  Reel2Strip       u8       # reel 2's strip number, the record's byte 2
+scoped  Object  Obj4E        35  Reel2Pos         u8       # reel 2's position on its strip, the record's byte 3
 scoped  Object  Obj4E        3E  ReelMap          u32      # slot reels: address of the reel windows' tile map position (sub_398664 -> XBC stored at 3D0A7D); the three reels use it +0, +8, +10h (3D0AF5-3D0B30)
 scoped  Object  Obj4E        42  Prize            s16      # the slot prize in rings: the reels object tells it to its creator (LDW (XIY+42h),WA at 3D0B60: 2, a pair's or a triple's prize); cleared at 3D08DF; CPW (XIZ+42h),0 at 3D08F5 then it spawns the payer, which copies it (3D0914) and uses its sign: negative takes rings (AND BC,BC at 3D096A, NEG at 3D0976)
 scoped  Object  Obj4E        44  PtsTmr           u8       # points object: frames to the next 100 points: 1 at 3D087F, DEC at 3D088D, 10h at 3D0898 after each award
@@ -13163,6 +13181,7 @@ scoped  Object  Obj57        44  StartY           s16      # Y it was placed at:
 scoped  Object  Obj57        46  Triggered        u8       # 1 once the player stood on it: CP 1 at 3DA69B, LDW (XIZ+46h),1 at 3DA6A7 (with SpeedY -200h)
 scoped  Object  Obj57        47  Unused47         u8       # cleared at load (3DA687); the LDW 1 at 3DA6A7 writes +46/+47 together; never read
 scoped  Object  Obj57        48  FlickerTmr       u16      # the word is cleared at load (3DA66E); its high byte, +49, is the timer: 1Eh at 3DA690, DEC at 3DA700 once sunk below VanishDepth, bit 0 (BIT 0 at 3DA6E1) stops the animation to make it flicker; at 0 it goes. Low byte unused
+scoped  Object  Obj57        49  FlickerCnt       u8       # the timer, the word's high byte: 1Eh at 3DA690, DEC at 3DA700 once sunk below VanishDepth, its bit 0 (BIT 0 at 3DA6E1) stops the animation to make it flicker; at 0 it goes
 scoped  Object  Obj5A        38  ObjDef           u32  ObjDef      # the object definition record LoadObjects stored: Obj5A_Load reads its byte +0Ah, the platform kind (LD XIX,(XIZ+38h) at 3E1310; switches obj5A and obj5B)
 scoped  Object  Obj5A        3E  SlideOfs         s16      # platform: 8.8 offset of the kind that only moves its offset: LDW 0 at 3E142A, plus SpeedX (Obj5A_PlatSpd), high byte sign extended added to PosX for drawing and solidity (LD DE,(XIZ+3Eh) at 3E14DA, 3E157E)
 scoped  Object  Obj5A        40  MoveTmr          u8       # platform: frames of the start delay, move or hold: loaded from +44, +41 or +42 (3E144C, 3E1463, 3E1487) and counted down with DEC (3E145B, 3E1479, 3E14B0)
@@ -13225,6 +13244,7 @@ scoped  Object  Obj75        41  FlipX            u8       # 1 when the player i
 scoped  Object  Obj76        3E  MidY             u16      # Y of the middle of its run: PosY + run/2 (SRA 1,WA; ADD WA,(XIZ+16h) at 3E3DE9-3E3DEF); Obj76_Solid puts it in PosY for Obj_OffScrnKill (3E3E9D-3E3EA3) and then restores PosY (3E3EAF)
 scoped  Object  Obj76        40  StartY           u16      # Y it appears at: PosY at 3E3DBC-3E3DBF; PosY is set to it when it reappears (3E3E10-3E3E13)
 scoped  Object  Obj76        42  StateTmr         u16      # frames in the state: 2 hidden (3E3DF2, SUB at 3E3E01), 3 appearing (3E3E16, DEC 3E3E2B), the move length +44 (3E3E36-3E3E39, SUB 3E3E54), 3 vanishing (3E3E63, DEC 3E3E78)
+scoped  Object  Obj76        42  FadeTmr          u8       # the state timer's low byte alone, the 3 frames of appearing (3E3E16, DEC 3E3E2B) and of vanishing (3E3E63, DEC 3E3E78)
 scoped  Object  Obj76        44  MoveFrames       u16      # frames the move takes: (XIX+6) of the layout (WA=byte<<8 divided by 100h, DIV XWA,DE at 3E3DCD, stored 3E3DCF); the speed is +-100h (3E3DDB-3E3DE1), one pixel a frame; copied to +42 at 3E3E39
 scoped  Object  Obj78        44  HalfWidth        u8       # half the width of the flame row: (XIX+6) of the layout times 20h, low byte >>1 (3E3EE4-3E3EEC); hit box -(HalfWidth)-1 (3E3EEF-3E3EF1), PosX moved by it (3E3F08-3E3F0D), screen test width +10h (3E3F23-3E3F28)
 scoped  Object  Obj79        3E  CycleOfs         u16      # offset into the zone's 98h-frame cycle: 26h times (XIX+6) of the layout (MUL WA,(XIX+6) at 3E4071, stored 3E4074); sub_3E40B2 adds it to word_6932 (3E40B6) and wraps at 98h
@@ -13248,6 +13268,7 @@ scoped  Object  Plr          18  GndSpeed         s16      # the player's ground
 scoped  Object  Plr          38  PrevPosX         u16      # the player's X of the last frame (SavePlrPos, 39C75B copies PosX/PosY into it); CalcPlrMoveSpdX uses PosX minus it as the reach of the wall checks (39B4E5 SUB WA,(XIZ+38h))
 scoped  Object  Plr          3A  PrevPosY         u16      # the player's Y of the last frame (SavePlrPos); CalcPlrMoveSpdY uses PosY minus it (39B4F8 SUB BC,(XIZ+3Ah)); CheckWater also reads it
 scoped  Object  Plr          3C  SpdshCharge      u16      # the spindash's charge: 200h per press up to 800h (399B7E ADDW (XIZ+3Ch),200h, 399B83 CPW 800h), drained at 399B65-399B70; its low byte is also the look up/down timer (sub_399A85) and in the Chaotic Space scenes the view's X (Plr_GA2PanView)
+scoped  Object  Plr          3C  LookTmr          u8       # the spindash charge's low byte alone: the look up/down timer, 1Eh frames before the view moves (sub_399A85), and in the Chaotic Space scenes the view's X (Plr_GA2PanView)
 scoped  Object  Plr          3E  InvincTmr        u16      # the invincibility/hurt timer: CheckInvinc counts it down (39C3AC CPW (XIZ+3Eh),0, 39C3B3 SUBW 1), SetInvulTimeMin raises it; Plr_CSFrame makes the sprite blink by it (39B3E4); Plr_FreeMoving sets 2 (3996E2)
 scoped  Object  Plr          40  StandObj         u16      # the record the player stands on (an Object link, 0 none): Plr_ChkStandObj stores IY (399402 LDW (XIZ+40h),IY) or 0 (399432), Plr_MoveWithObj follows it (399E96 LD IY,(XIZ+40h)); Plr_HoldBox keeps the held box there
 scoped  Object  Plr          42  StandPrevX       u16      # the standing object's X when the player got on or last followed it (399411... 39940E LDW (XIZ+42h),WA); Plr_MoveWithObj adds the object's change (399EAE SUB WA,(XIZ+42h)); in the Chaotic Space knock scene it is the scene's left bound (Plr_CSKnockInit)
@@ -13268,9 +13289,12 @@ scoped  Object  Pltfrm       44  SolidMask        u8       # solid sides, defini
 scoped  Object  Pltfrm       45  Pausing          u8       # 1 while it stands at an end of its range (3A0443), 0 at load (3A03A5) and when the pause is over (3A0450)
 scoped  Object  Pltfrm       46  PauseTmr         u8       # 3 frames of pause at each end (LD (XIZ+46h),3 3A0447), DEC at 3A044B
 scoped  Object  PowerUp      38  TrailPos0        u32      # the player's position now, X in the low word and Y in the high (39CEE9 LDW (XIZ+38h),WA, 39CEEC LDW (XIZ+3Ah),BC); the stars are drawn around it (39CF0B LDA XWA,(XIZ+38h))
+scoped  Object  PowerUp      38  Trail0X          u16      # the player's X now, TrailPos0's low word (39CEE9 LDW (XIZ+38h),WA)
+scoped  Object  PowerUp      3A  Trail0Y          u16      # the player's Y now, TrailPos0's high word (39CEEC LDW (XIZ+3Ah),BC)
 scoped  Object  PowerUp      3C  TrailPos1        u32      # the position one frame older: it takes TrailPos0 each frame (39CEE0-39CEE3: LD XWA,(XIZ+38h) / LD (XIZ+3Ch),XWA)
 scoped  Object  PowerUp      40  TrailPos2        u32      # two frames older (39CEDA/39CEDD); the second set of stars is drawn around it (39CF1B LDA XWA,(XIZ+40h))
 scoped  Object  PowerUp      44  TrailPos3        u32      # three frames older (39CED4/39CED7); the fourth, oldest, goes to AtkBox (39CECE-39CED1, LD (XIZ+32h),XWA); in the shield mode its high byte (+47h) is a blink toggle (39CFCC LD (XIZ+47h),1, 39CFE3 XOR (XIZ+47h),11h)
+scoped  Object  PowerUp      47  ShieldBlink      u8       # in the shield mode, TrailPos3's high byte: a blink toggle (39CFCC LD (XIZ+47h),1, 39CFE3 XOR (XIZ+47h),11h)
 scoped  Object  PuzHeld      38  HeldPals         u16      # the held part's two palette slots, a copy of PalSlot[0] (low byte) and PalSlot[1] (high byte): LDW (XIZ+38h),WA at 3D5542 after AddObjPalette 300h and 301h; PuzHeld_Main fades the slot of its low byte (3D55A4 LD C,(XIZ+38h)) and then of its high byte
 scoped  Object  Puzzle       18  SlidePos         u16      # the slide between a board and its tabs, 5000h across 9 frames: 0 going to the tabs (3D51EA LDW 0), 5000h coming back (3D5206 LDW 5000h), then minus SpeedX (8E3h) each frame in Puzzle_Slide (3D53DB LD IX,(XIZ+18h)); its high byte is the camera X; +19 is that high byte, no row
 scoped  Object  Puzzle       38  HandFree         u8       # 1 each frame while nothing is held (+3F = FFh) and the cursor is on a slot (< 11h), else 0: Puzzle_Buttons stores B (3D522B LD (XIZ+38h),B); nothing in the listing reads it
@@ -13477,6 +13501,7 @@ scoped  Object  SSLtr        38  RestY            u16      # the Y where the let
 scoped  Object  SSLtr        3A  WaitTmr          u8       # frames the letter waits before flying: 2Dh or 1Eh by kind (SSMsg_AddLtrs LD (XIY+3Ah) 3D3CF3, 3D3CDF), DEC in SSLtr_Wait (3D3C84)
 scoped  Object  ssobj        18  CenterDist       u16      # distance from the tube's centre, SSGetScrPos's IX: 68h for rings and bombs (ssobj_SetStart), 62h for emeralds and flowers (SpcStg_Object); read in ssobj_Main (xix = unk_18) before each SSGetScrPos
 scoped  Object  ssobj        38  TubeDepth        u32      # 16.16 depth along the tube: the high word (3Ah) is the depth, 32h at the start (0Ah with the debug display), 0E0h the end, killed outside 0Ah..0FAh (ssobj_Main); ssobj_Approach adds DepthSpd<<8 to it each frame; the sprite key is 3E8h plus the depth (ADD DE,(XIZ+3Ah) 3CA005)
+scoped  Object  ssobj        3A  DepthPx          u16      # the depth along the tube, the 16.16 long's whole part: 32h at the start (0Ah with the debug display), 0E0h the end
 scoped  Object  ssobj        3C  DepthSpd         s16      # the object's speed down the tube: 6AAh (200h with the debug display) for rings and bombs, 355h for emeralds and flowers (ssobj_SetStart, SpcStg_Object); sign-extended and shifted left 8 into TubeDepth by ssobj_Approach
 scoped  Object  ssobj        3E  FrameCnt         u16      # frames the object has run: 0 at the start (ssobj_SetStart, SpcStg_Object), INCW in sub_3CA002 (3CA03C); its bit 1 flashes the flower's palette (BIT 1,(XIZ+3Eh) 3CA01F)
 scoped  Object  ssobj        40  SonicLink        u16      # the link to Special Stage Sonic's record, given by the script command that adds the object (LDW (XIY+40h),HL 3C9C53 etc.); ssobj_ChkSonic reads his depth (+40h), PosX (+12h) and PosY (+16h) through it
@@ -13499,6 +13524,7 @@ scoped  Object  SSShadow     3C  FacingIdx        u8       # which of the eight 
 scoped  Object  SSShadow     3D  LowOnTube        u8       # copy of Sonic's LowOnTube (LD A,(XIX+3Dh) 3CA7E3, LD (XIZ+3Dh),A 3CA7E6): non-zero puts the shadow on him, 0 casts it on the tube's floor
 scoped  Object  SSSonic      38  TurnSpd          s16      # Sonic's speed round the tube, 8.8 of the angle: 0 at SpcStgSonic (LDW (XIZ+38h),0 3CA392), +/-200h or 0 at SSSonic_Idle, slows by a fourth (SUB WA,(XIZ+38h) 3CA3EE, SRA 2), clamped to +/-600h (CPW 3CA444, 3CA450), added to the angle by SSSonic_Turn (3CA720, 3CA723)
 scoped  Object  SSSonic      3A  TubeAngle        u16      # Sonic's angle round the tube, 8.8: the high byte (3Bh) is the angle (C0h the bottom: LD (XIZ+3Bh),0C0h 3CA397), the low byte its fraction; SSSonic_Turn adds TurnSpd (ADD (XIZ+3Ah),WA 3CA723), SSSonic_SetAngl writes it from his place (CalcAngle), CP 0D8h/0A8h (3CA407, 3CA40D) tell when he is near the bottom
+scoped  Object  SSSonic      3B  TubeAnglePx      u8       # the angle round the tube, the 8.8 word's whole part (C0h the bottom: LD (XIZ+3Bh),0C0h 3CA397)
 scoped  Object  SSSonic      3C  FacingIdx        u8       # which of the eight poses by his angle: (angle+10h)>>5 in SSSonic_Draw (LD (XIZ+3Ch),A 3CA6FE and the same in its two other branches), 0 at SpcStgSonic (3CA39F); the shadow copies it
 scoped  Object  SSSonic      3D  LowOnTube        u8       # 1 while Sonic is low on the tube, the angle outside 6..79h ((angle-6) >= 74h at the start of each state, the C's compare), 0 high up or in the air (LD (XIZ+3Dh),0 in the jump states); the shadow copies it
 scoped  Object  SSSonic      3E  StateTmr         u8       # frames of the current state: 14h before he slides down (SSSonic_Idle LD (XIZ+3Eh),20 3CA3DA, DEC 3CA3FE), 1Eh while hurt; 0 when it runs out
@@ -18343,7 +18369,7 @@ local LoadFadePalList 23E44E s6 saved_entry
 # param SetPaletteList xix entry   [left out, four_out: another line names xix]
 # result SetPaletteList xix entry   [left out, four_out: no variable a line can name is near it (inlined, or kept or passed another way now)]
 local SetPaletteList entry,23E46F,23E484 xix entry
-local SetPaletteList entry,23E46F,23E47D xwa0 pal_id
+local SetPaletteList 23E46F,23E47D xwa0 pal_id
 local SetPaletteList 23E480 s4 saved_entry
 local ClearPlanePals 23E48D,23E497,23E4B0,23E4B8 xbc0 count
 local ClearPlanePals 23E4AB,23E4B6 xiy pal_slot
@@ -20673,7 +20699,7 @@ local BadEnd_Main 3D6EC9 t_load8 timer
 local GoodEnd_Main 3D6F56 t_load8 timer
 local DoDelayedBGM 3D6F79 t_sub8 delay
 local GetLastTrialAct entry,3D7000,3D700E,3D7017,3D701A,3D7020 xwa0 level
-local r07_Dtl_Load 3D751E,3D75E5,3D7680,3D76A8,3D76BB,3D76CE,3D76E1 xbc0 rank
+# local r07_Dtl_Load 3D751E,3D75E5,3D7680,3D76A8,3D76BB,3D76CE,3D76E1 xbc0 rank   [left out, s3: more than one variable is near it: xbc0_2, xbc0]
 local r07_Dtl_Load 3D7630 s2 advanced
 local r07_Dtl_Load 3D7637 s7 saved_rank
 local r07_Dtl_Load 3D764E s5 saved_best_time
@@ -21487,7 +21513,7 @@ local Bios_BattADCInt FF2DDF xwa3 voltage
 local Bios_BattADCInt FF2DCE s2 saved_sr
 local Bios_BattRdHigh FF2E58 xwa0 int_levels
 local Bios_BattRdLow FF2E64 xwa0 int_levels
-local Bios_IdFlash entry,FF309F xix chip_base
+local Bios_IdFlash FF309F xix chip_base
 local Bios_IdFlash2B FF30B5 xix chip_base
 local Bios_IdFlash2B entry,FF30BA xwa0 flash_id
 param Bios_GetFlashID xix chip_base
