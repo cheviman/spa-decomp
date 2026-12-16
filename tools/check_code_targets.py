@@ -96,7 +96,9 @@ NUMBER = re.compile(r"\b0x([0-9A-F]{6})u?\b")
 FAULTS = ("routine", "new object", "callback")
 NOT_COUNTED = ("given to others", "other")
 # the variables of the RAM that are an object: the number put in one is its routine
-OBJECTS = ("PlayerObject",)
+# (round 7: tools/ram_fields.py writes the objects at a fixed address' routine as their field, PLAYER_OBJECT->State)
+OBJECTS = ("PlayerObject", "PLAYER_OBJECT->State", "POWERUP_OBJECT->State", "GLOBAL_OBJECT->State",
+           "ROOT_OBJECT->State", "NO_OBJECT->State")
 # a store through the types' records (types-1): OBJECT(xiz)->State is the object's routine (its offset 0, as
 # ngp_write32(xiz, N) was); any other 32-bit field of a record is at an offset of it (BOBJ(x)->State is +40h), as
 # ngp_write32(x + n, N) was, and a narrower one holds no address (main fills WIDE_FIELDS from program.h). An object
@@ -252,11 +254,11 @@ def table_base(text, names):
     paged = re.search(r"0x([0-9A-F]{2})0000u \| \(uint16_t\)\((?:0x([0-9A-F]+)u)", text)
     if paged:
         return int(paged.group(1), 16) << 16 | int(paged.group(2), 16)
-    named = re.search(r"\bROM_REF\((\w+)\)", text) or re.search(r"\b(\w+)_ADDRESS\b", text) \
-        or re.search(r"\b(\w+)\[", text) \
-        or re.search(r"\b(?:TABLE32|ROM_AT32)\((\w+),", text)
-    if named and named.group(1) in names:
-        return names[named.group(1)]
+    # (the first of these that names a datum: a pointer's row, script_byte[1], is no table's name)
+    for pattern in (r"\bROM_REF\((\w+)\)", r"\b(\w+)_ADDRESS\b", r"\b(\w+)\[", r"\b(?:TABLE32|ROM_AT32)\((\w+),"):
+        named = next((found for found in re.finditer(pattern, text) if found.group(1) in names), None)
+        if named:
+            return names[named.group(1)]
     numbers = [int(value, 16) for value in NUMBER.findall(text) if value != "FFFFFF"]
     return next((value for value in numbers if BASE <= value < END), None)
 
@@ -331,7 +333,7 @@ def use_of_variable(lines, at, variable):
         field = re.fullmatch(rf"\t+{FIELD_STORE} = {re.escape(variable)};", later)
         if field:
             return field_kind(field)
-        if re.fullmatch(rf"\t+(?:{'|'.join(OBJECTS)}) = {re.escape(variable)};", later):
+        if re.fullmatch(rf"\t+(?:{'|'.join(map(re.escape, OBJECTS))}) = {re.escape(variable)};", later):
             return "routine"
         called = next((call for call in CALL.findall(later) if call not in NOT_CALLS | hardware.CALLS
                        and not call.startswith(("ngp_", "DATA", "RAM", "TABLE"))), None)
@@ -408,7 +410,7 @@ def main():
                 if address not in table and (address not in cases or kind in ("routine", "new object")):
                     kinds[kind][address].append(f"{name}: {text}"
                                                 + (" (a case of a switch)" if address in cases else ""))
-            stored = re.fullmatch(rf"(?:ngp_write32\((.*?), |(?:{'|'.join(OBJECTS)}) = )(.*?)\)?;", text)
+            stored = re.fullmatch(rf"(?:ngp_write32\((.*?), |(?:{'|'.join(map(re.escape, OBJECTS))}) = )(.*?)\)?;", text)
             put = re.fullmatch(r"(\w+) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32)\(.*);", text)
             if stored and not re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1) or ""):
                 value = stored.group(2)

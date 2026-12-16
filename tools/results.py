@@ -963,7 +963,28 @@ def member_names(program, members, returning):
             taken.add(base)
         if changes:
             renamed[kind] = changes
+    # (then tools/member_names.txt's names, for the members still a register's: STRUCT MEMBER NAME, the local worker's
+    # proposals, each checked; a line whose struct or member is not there, or whose name the struct has, is left out)
+    for kind, member, name in member_table():
+        if kind not in members or member not in members[kind] or member in renamed.get(kind, {}) \
+                or not REGISTER_MEMBER.match(member):
+            continue
+        taken = (set(members[kind]) | set(renamed.get(kind, {}).values())) - {member}
+        if name in taken or name in C_WORDS or REGISTER_MEMBER.match(name):
+            continue
+        renamed.setdefault(kind, {})[member] = name
     return renamed
+
+
+MEMBER_TABLE = pathlib.Path(__file__).resolve().parent / "member_names.txt"
+
+
+def member_table():
+    """tools/member_names.txt's lines: (struct, member, name)."""
+    if not MEMBER_TABLE.exists():
+        return []
+    return [tuple(line.split()[:3]) for line in MEMBER_TABLE.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#") and len(line.split()) >= 3]
 
 
 def finish(out, form=None):

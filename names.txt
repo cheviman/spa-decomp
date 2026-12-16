@@ -3844,20 +3844,20 @@ comment  SetAniScriptObj  Sets this object's animation script at normal speed fr
 comment  SetAnimScript  Sets an animation script with its speed, from its start.
 comment  DoAnimScript  Runs this object's animation script: advances its timer by its speed and carries out its commands.
 comment  AniScriptJmpTbl  The animation script's command table, whose first entry ends the script.
-comment  asJ1_SpriteWait  The animation script's command table entry for showing a sprite with the default flags and waiting.
-comment  asJ2_Jump  The animation script's command table entry for jumping to another place in the script.
-comment  asJ3_Wait  The animation script's command table entry for waiting some frames.
-comment  asJ4_SprFlgPos  The animation script's command table entry for showing a sprite with given flags and position.
-comment  asJ5_Copy1  The animation script's command table entry for writing a byte into the object's record.
-comment  asJ6_Copy2  The animation script's command table entry for writing a word into the object's record.
-comment  asJ7_Copy4  The animation script's command table entry for writing a long word into the object's record.
-comment  asJ8_SprFrame  The animation script's command table entry for showing one of several sprite frames.
-comment  asJ9_CallCode  The animation script's command table entry for running a routine of the object.
-comment  asJA_CondJump  The animation script's command table entry for a conditional jump in the script.
-comment  asJB_PlaySound  The animation script's command table entry for playing a sound.
-comment  asJC_SpritePlr  The animation script's command table entry for showing a sprite of the player.
-comment  asJD_ChgPalette  The animation script's command table entry for changing the object's palette.
-comment  asJE_SpriteFlg  The animation script's command table entry for showing a sprite with given flags.
+comment  asJ1_SpriteWait  The animation script's sprite-wait command: waits until the object's animation timer reaches the command's frame count, adds a sprite with the object's current flags, palette and key only while AniWaiting is 0, then dispatches the next command through the command table.
+comment  asJ2_Jump  The animation script's jump command: saves the script pointer in the object, follows the jump's target, reads the command there, and dispatches to its handler through the script's jump table.
+comment  asJ3_Wait  The animation script's wait command: subtracts the command's frame count from the object's animation timer when the timer exceeds it, then advances to the next command and dispatches to its handler.
+comment  asJ4_SprFlgPos  Adds a sprite with the given flags and position, then dispatches the next animation script command based on the command byte following the sprite data.
+comment  asJ5_Copy1  Writes a byte from the animation script's command data into the object's record, then dispatches to the next animation script command via the command table.
+comment  asJ6_Copy2  Writes the command's word into the object's record at the command's offset, then advances the object's animation script pointer and jumps to the next animation script command.
+comment  asJ7_Copy4  Writes a 32-bit value from the animation command into the object's record at the command's offset, then dispatches to the next animation script command based on the command's opcode.
+comment  asJ8_SprFrame  Reads a 32-bit value from the object's record, checks it against the condition's count, and dispatches to the animation command at the resolved frame offset to show one of several sprite frames.
+comment  asJ9_CallCode  Runs the object routine named by the animation script's jump entry, then carries out the command that follows it by dispatching that command's opcode through the animation script jump table.
+comment  asJA_CondJump  Evaluates the animation script's conditional jump by calling as9_CondJump and passes back the updated animation speed, angle, and jump table offset.
+comment  asJB_PlaySound  The animation script's play-sound command: plays the sound held by the animation sound record, then dispatches to the next animation script command chosen from the command byte stored after that sound.
+comment  asJC_SpritePlr  Adds a player sprite to the screen using the command's key, speed, and angle, then dispatches to the next animation script command based on the command byte's jump table index.
+comment  asJD_ChgPalette  The animation script's change-palette command: removes the object's current palette slot, adds a new palette by the command's palette ID, then dispatches the next animation script command via the jump table.
+comment  asJE_SpriteFlg  Adds a sprite with the given flags, then reads the next command's opcode from the script and dispatches to its handler.
 comment  as_AddSpritePlr  Shows a sprite of the player in both of its palettes, mirrored by the command's flags, unless the script is waiting.
 comment  as_AddSprFlgPos  Shows a sprite at an offset from the object, mirrored by the command's flags, in its first or second palette, unless the script is waiting.
 comment  as_AddSpriteFlg  Shows a sprite at the object's position, mirrored by the command's flags, in its first or second palette, unless the script is waiting.
@@ -3951,7 +3951,7 @@ comment  GetPlr2Pos  Gets the other player's position and facing, as received ov
 comment  GetRings_OthPlr  Gets the other player's rings, as received over the link cable.
 comment  ShowDuelHUD  Sends this player's position and facing, or in the ring duel the ring count, to the other system over the link cable.
 comment  InitDuelMode  In a duel mode, starts the duel over the link cable with the player at the origin and sends that position.
-comment  DoDuelLink  During a duel over the link cable, trades the players' positions each frame and, at the act's end, its result, then fades out.
+comment  DoDuelLink  During a duel over the link cable, trades the players' positions each frame and, at the act's end, its result, calling SetPauseFadeOut after a clear but not after a death.
 comment  GetDuelResult  Returns the duel's result (picks the result screen's banner) and the kind of ending noted by the duel's link exchange.
 comment  ResetCameras  Turns off the camera shake, enables the camera limits of both planes and resets both planes' cameras.
 comment  ResetPlaneCam  Resets a plane's camera: its current and last positions, movement accumulators and the camera's X and Y limits.
@@ -4244,13 +4244,13 @@ comment  ChkPushHbTop  Finds a solid object box whose top a point is just inside
 comment  GetCollDataPtr  Returns the collision data of the level tile at a point, the pixel's place in the tile and the tile's two collision maps.
 comment  BGCollChkAng10  Unused: the level collision check toward the direction given as an angle, sixteen pixels deep.
 comment  BGCollChk1_10  The level's wall check to the right of a point, sixteen pixels deep.
-comment  BGCollChk1  Looks for the level's wall to the right of a point within a reach, or else a solid object's side, and returns how far to push and the angle.
+comment  BGCollChk1  Looks for the level's wall to the left of a point within a reach, or else a solid object's side, and returns how far to push and the angle.
 comment  BGCollChk2_10  The level's wall check to the left of a point, sixteen pixels deep.
 comment  BGCollChk2  Looks for the level's wall to the left of a point within a reach, or else a solid object's side, and returns how far to push and the angle.
 comment  BGCollChk3_10  The level's ceiling check above a point, sixteen pixels deep.
 comment  BGCollChk3  Scans the background collision downward from a point over the given pixels: with carry, the distance to a solid and its angle; else checks solid objects' undersides.
 comment  BGCollChk4_10  Runs BGCollChk4 over sixteen pixels.
-comment  BGCollChk4  Checks the solid objects' tops at a point, then scans the background collision upward over the given pixels: with carry, the distance to a solid and its angle.
+comment  BGCollChk4  Checks the solid objects' tops at a point, then scans the background collision downward over the given pixels, returning the distance to a solid and its angle.
 comment  PlrNop1     Unused: an empty routine that only returns, followed by animation scripts and the default attack hitbox.
 comment  GetLifeCounter  Gets LifeCounter for display, at most nine.
 comment  Death_ChkBelow  Once the dying player has fallen below the bottom of the screen, takes a life from LifeCounter and returns with carry; otherwise returns without it.
@@ -4298,7 +4298,7 @@ comment  RingSparkleInit  Starts the ring sparkles: swaps in their palette, sets
 comment  RingSparkle_Ani  The ring sparkles' state: runs their animation and removes them when it ends.
 comment  WaterSplashInit  The water splash object made by CheckWater: sets its flags, palette and splash animation, then goes on to its animating state.
 comment  WaterSplash_Ani  The water splash's state: runs its animation and removes it when it ends.
-comment  Plr_TakeHit  Hurts the player unless invincible: it loses its shield or its rings (ten at most in the ring Duel) and is knocked back, or dies with none; Chaotic Space has its own.
+comment  Plr_TakeHit  Hurts the player unless invincible: it loses its shield or its rings and is knocked back, or dies with no rings left, except in the ring Duel where it scatters ten rings at most and is hurt instead of dying; Chaotic Space has its own.
 comment  GetPlrFacing  Returns with carry when the player faces left, from its sprite flags in PlayerSprFlags.
 comment  DoSpring  Unless the player is dying, launches it off a spring in the given direction, yellow (weak) or red (strong), through SpringPtrTbl; returns with carry when it did.
 comment  DoSpring_Up  The upward spring: when the player comes down onto it from the air, bounces it up in Plr_SpringJump, faster for the red spring.
@@ -4449,7 +4449,7 @@ comment  ShowHUDRingIcon  Adds the HUD's turning ring icon, its frame changing w
 comment  ShowHUD_RingsL  For the ring Duel, shows the ring icon, the rings held (at most 99) in big digits and, after a slash, the rings to reach.
 comment  RemoveHUD  Makes the HUD go away, clearing the flag that keeps it shown.
 comment  GetCurrentLevel  Gets the current level's number, CurLevel.
-comment  PlayLevelBGM  Plays the current level's music through plbgm_jumptbl.
+comment  PlayLevelBGM  Plays the current level's background music: looks up the current level's entry in plbgm_jumptbl and calls the matching BGM routine (one per zone, with variants), or reports an invalid jump.
 comment  plbgm_nsi1  Loads and plays the Neo South Island 1 music.
 comment  plbgm_nsi2  Loads and plays the Neo South Island 2 music.
 comment  plbgm_sp1  Loads and plays the Secret Plant 1 music.
@@ -4599,7 +4599,7 @@ comment  PathMove_Exec  Moves the player one frame along a path by the path's ty
 comment  PathMove_InitWk  Starts the player's walk along a path: at its first point, speed made positive, with Sonic's or Tails' walking up animation.
 comment  PathMove_Walk  The player walks along the path's points, speeding up to a cap with the animation following, until the path ends.
 comment  PathMove_InitRl  Starts the player's roll through a pipe: faces the first point, keeps the faster of their speeds, with the rolling animation and the spindash sound.
-comment  PathMove_Roll  The player rolls along the pipe's points, sped up or slowed by the pad and turning back when stopped, until the path ends.
+comment  PathMove_Roll  The player rolls along the pipe's points each frame, sped up or slowed by the pad and turning back through PathMove_RevDir when the speed drops below zero, until the path ends.
 comment  PathMove_InitFx  Starts the player's fixed-speed path: at its first point, rolling at a set speed with the spindash sound.
 comment  PathMove_InitDl  Starts the player's delayed path: at its first point, rolling at a set speed with the spindash sound, held for forty-five frames.
 comment  PathMove_Delay  Holds the player while drawing a sprite every other frame, then moves them along the path at a set speed and launches or stops them at its end.
@@ -4607,9 +4607,9 @@ comment  GetPathData  Reads the player's next path point, forward or backward by
 comment  PathMove_NextPt  Reads the player's next path point, forward or backward by the path's direction, and moves the path pointer past it.
 comment  PathMove_RevDir  Reverses the direction in which the player goes along the path.
 comment  Obj_PltfrmLoad  A moving platform's first state: its speed, direction and range from its level data, across or up and down by its type, its start and a second palette.
-comment  Obj_PltfrmMain  The moving platform: goes back and forth within its X and Y ranges, stopping three frames at each turn, and pushes the player out of its box.
+comment  Obj_PltfrmMain  The moving platform: goes back and forth within its X and Y ranges, stopping for two frames at each turn, and pushes the player out of its box each frame.
 comment  Obj03_Load  The path swapper's setup: its mode from the level data, its lower and upper Y in order and the player's position kept, then its main state.
-comment  Obj03_Main  The path swapper: when the player crosses its X within its Y range, switches the player's path plane by its mode (toggle, fixed or by direction).
+comment  Obj03_Main  The path swapper: when the player crosses its X within its Y range (now or the frame before), switches the player's path plane by its mode (toggle, fixed or by direction).
 comment  BossObjPrgm  The boss trigger's setup: the boss's number from the level data and that boss's body box from BossBdyBoxes, then its waiting state.
 comment  BossObj_Wait  The boss trigger: when the player touches it, it becomes the boss of its number, with that boss's object data from BossObjPtrList and its first state.
 comment  Opts_BossHitCnt  Returns the boss's hit count by the difficulty: six hits on easy, eight on normal.
@@ -4976,7 +4976,7 @@ comment  stc03_ChangePal  Tube script command: loads the given palettes for the 
 comment  stc04_CurDir  Tube script command: sets the way the tube is turning now; the code after it ends the step and waits for the next one.
 comment  DoSpcStgScript  Runs the special stage's script of rings, bombs, flowers, turns and checkpoints, starting with its first rings needed, until a wait; carry when it finishes.
 comment  ssc00_Wait  Special stage script command: waits the given number of frames.
-comment  ssc01_TubeDir  Special stage script command: sets the tube's next turn.
+comment  ssc01_TubeDir  Special stage script command: sets the tube's next turn direction, then dispatches to the next script command, looping back if it is another tube direction.
 comment  ssc02_Ring  Special stage script command: adds a ring at the given angle round the tube.
 comment  ssc03_RingWait  Special stage script command: adds a ring at the given angle round the tube, then waits the given number of frames.
 comment  ssc04_Bomb  Special stage script command: adds a bomb at the given angle round the tube.
@@ -4994,7 +4994,7 @@ comment  SpcStg_Object  A special stage ring, bomb, Chaos Emerald or continue fl
 comment  ssobj_SetStart  A special stage ring or bomb starts far down the tube at its speed, farther and slower with the debug display on; the bomb's and flower's setups follow.
 comment  ssobj_JumpStart Unused: a jump to the ring and bomb start; the Chaos Emerald's setup after it, its palette by stage, is reached from the special stage object.
 comment  ssobjXX_Bomb  Unused: a special stage bomb with another palette that starts nearer and slower than the others, then the objects' common setup.
-comment  ssobj_Main  A special stage object each frame: comes down the tube, goes once out of range, is placed on the screen by its size and checks Sonic touching it.
+comment  ssobj_Main  A special stage object each frame: comes down the tube and is removed once out of range. It is placed on the screen from its tube angle, center distance and depth, its size is set from the depth, and it checks Sonic touching it except for Kind 2 objects.
 comment  ssobj_Approach  Moves a special stage object along the tube toward Sonic by its speed.
 comment  ssobj_ChkSonic  Returns with carry when a special stage object is at Sonic's depth in the tube and within sixteen pixels of him on the screen.
 comment  ssobj_GetSize  Gets a special stage object's sprite size for how near it is; the code after it draws it with its shadow and handles Sonic touching it.
@@ -5049,7 +5049,7 @@ comment  GetPuzzleOpts  Gets how many extra options the options screen opens, no
 comment  GoRoom_Init  The go-to-room menu: hides the screen behind an empty window and clears the scroll planes.
 comment  GoRoom_Load  The go-to-room menu: sets its sprite, palettes, tiles and tile maps, then runs the menu of its five choices from the one last chosen.
 comment  ActSel_Init  The act select: hides the screen behind an empty window.
-comment  ActSel_Load  Act select: sets up its mode, palettes, tiles and tile maps, marks the acts not cleared in Story mode as closed, adds the rank marks and fades in.
+comment  ActSel_Load  Act select sets up its mode, palettes, tiles and tile maps and marks the acts not cleared in Story mode as closed; all modes but mode 0 add the rank marks before setting the camera and fading in.
 comment  ActSel_WinOn  The Time Trial act select: shows the screen through the default window, then runs the menu.
 comment  ActSel_Trial  Time Trial act select: scrolls the background, moves the cursor and picks an open act with the select sound, or fades out and goes back on B.
 comment  ActSel_GoBack  After B in the act select, once faded out, tells its parent which room to go back to by the mode and removes the act select.
@@ -5058,7 +5058,7 @@ comment  ActSel_DuelNop Unused: a lone return; the code after it, reached from t
 comment  ActSel_DuelRush  Duel Rush act select: scrolls the background, moves the cursor, and picks an unlocked act agreed over the link with the select sound, or goes back on B.
 comment  ActSel_DuelRngs  Duel Rings act select: scrolls the background, moves the cursor, and picks an unlocked act agreed over the link with the select sound, or goes back on B.
 comment  ActSel_NoRkInit  Time Trial act select's no-rank marks: loads their two palettes and the number of acts cleared in Story mode, then shows them.
-comment  ActSel_NoRkShow  Puts the no-rank mark beside every cleared act without a rank time, and in its second palette beside every act not yet cleared in Story mode.
+comment  ActSel_NoRkShow  Puts the no-rank mark beside every cleared act without a rank time, and draws it in its second palette beside every act beyond LastAct, regardless of mode.
 comment  ActSel_RankInit  Time Trial act select's platinum, gold and silver marks: loads their palettes, starts their animation and gets the acts cleared.
 comment  ActSel_RankShow  Animates the platinum, gold and silver rank marks and puts each beside the act whose best time reached that rank.
 comment  ActSel_BrnzInit  Time Trial act select's bronze marks: loads their palette and starts their animation.
@@ -5169,7 +5169,7 @@ comment  TCardAct_Out  The title card's act sprite moves off to the left, then t
 comment  TCardAct_None  For a level without an act sprite: waits until the title card leaves, then tells it and goes.
 comment  GetTCardTileMap  Gets the zone title card's tile map of the current level's zone name.
 comment  Obj1C_Load  A row of breakable blocks: takes their number and direction and its body box, and gets ready at the first block not yet broken.
-comment  Obj1C_Main  A breakable block: pushes the player out unless rolled up, and when attacked breaks with the Capsule Explode sound, its debris flying, then goes on to the next block.
+comment  Obj1C_Main  A breakable block: pushes the player out unless rolled up, and when attacked breaks with the Capsule Explode sound and its debris flying, going on to the next block until the last.
 comment  Obj1C_PieceMode Unused: a lone mode instruction before the breakable block's debris piece setup.
 comment  Obj1C_SetPiece  Sets a breakable block's debris piece at the given offset with its speeds, the way the player moves, a little random.
 comment  Obj1C_MovPiece  Moves a breakable block's debris piece by its speeds under gravity and draws it every other frame.
@@ -5470,7 +5470,7 @@ comment  SSClrMsg1_Wait  The first clear sign stays in the middle for thirty fra
 comment  SSClrMsg1_Exit  The first clear sign flies on left off the screen, then tells the stage and goes away.
 comment  SSClrMsg2_Show  The special stage's second clear sign, after the Chaos Emerald music: shown in the middle for sixty frames, then tells the stage and goes away.
 comment  Obj0C_Load  The monitor: its item from its layout entry, its counters, collision size and the palette of its item.
-comment  Obj0C_Main  The monitor flickers between its item and static, bumps up when hit from below, else breaks into its item and broken shell; solid, with gravity.
+comment  Obj0C_Main  The monitor flickers between its item and static each frame, and is solid with gravity; a hit bumps it up, but when the player is not below it and AccelY is not negative it breaks into its item and broken shell.
 comment  Obj0C_IconInit  The monitor's item icon: its palettes and its item's animation at the monitor's position.
 comment  Obj0C_Icon  The item icon rises, with the ring or speed shoe sound for those items, gives its item once at the top, then stays thirty frames and goes away.
 comment  Obj0C_ShellInit  The broken monitor left behind: its palette and broken shell animation at the monitor's position.
@@ -6158,7 +6158,7 @@ comment  Obj66_DashAim  A Balkiry of the fourth kind: once less than 136 pixels 
 comment  DoFlyBadnikFrm  The Nebula's and the Balkiry's frame: near the screen it animates, is destroyed when attacked and hurts the player; removed once left behind.
 comment  SetObjScrX  Notes the object's X on the screen, for the Nebula's and the Balkiry's checks.
 comment  Obj69_Load  The Aerobase propeller platform's first state: its palette, its kind from the level data and its body box.
-comment  Obj69_Main  The propeller platform turns by the global timer: flat and solid for half of each 256 frames, edge-on otherwise, with its phase by its kind.
+comment  Obj69_Main  Each frame the propeller platform turns by the global timer: flat and solid for half of each 256 frames, edge-on otherwise, with its phase by its kind; at the phase boundaries it calls ABPropPlfrm_D for the transition frames, then draws its boxes or is killed offscreen.
 comment  ABPropPlfrm_H  Draws the propeller platform flat and makes it solid on top.
 comment  ABPropPlfrm_V  Draws the propeller platform edge-on, where it is not solid.
 comment  ABPropPlfrm_D  Draws the propeller platform turning, half way between flat and edge-on, and marks it as drawn this frame.
@@ -6318,7 +6318,7 @@ comment  AllClear_Emer  One of the all clear screen's seven emeralds: adds its p
 comment  SndTest_Init  The sound test: hides the screen behind an empty window.
 comment  SndTest_Load  The sound test: loads its tiles, font, palettes and tile maps, prints the first song's title and spawns its sprites, cursor and character.
 comment  SndTest_Main  The sound test: left and right move among its five buttons, A presses one and B the exit; when a song's time runs out it shows as stopped.
-comment  SndTest_Press  Presses the sound test's chosen button: previous or next song, the last three once all is cleared, play the song with its group, stop, or exit.
+comment  SndTest_Press  Presses the sound test's chosen button: previous or next song, the last four once all is cleared, play the song with its group, or stop, then goes back to SndTest_Release.
 comment  SndTest_Release  Lets the sound test's pressed button go up after three frames; the exit button loads the options music and goes back to the options.
 comment  SndTest_Sprite  A sprite of the sound test: adds its palette, then draws it each frame at its place.
 comment  SndTest_Cursor  The sound test's cursor: adds its palette, then draws its sprite under the chosen button each frame.
@@ -6466,12 +6466,12 @@ comment  StopScrlBands  Ends the scroll bands: turns the timer 0 interrupt off a
 comment  ScrlBands_Int  The scroll bands' timer 0 callback: sets the first plane's X scroll for the band the screen has reached and times the next, starting over after the last.
 comment  InitSoundDriver  Loads the Z80's sound driver with the Z80 and sound chip off, then turns them on, sets the Z80's timer and waits for its first tick.
 comment  ResetSndQueue  Empties the sound queue and the sound flags, and takes the Z80's current answer as the one expected next.
-comment  PlaySound  Turns a sound's number into the Z80 driver's command and puts it in the sound queue, or sets or clears a sound flag, with carry when done.
+comment  PlaySound  Turns a sound's number into the Z80 driver's command and puts it in the sound queue, or sets or clears a sound flag.
 comment  ProcessSndQueue  Each frame, once the Z80 has answered the last command, sends it the next command of the sound queue with an interrupt.
 comment  WriteZ80CmdWait  Sends a command to the Z80 and waits until the driver's command counter shows it was carried out.
 comment  WriteZ80SndCmd  Sends a command to the Z80 with an interrupt and waits up to 100 tries for its answer, with carry when none comes.
 comment  CalcSoundGroup  Gets the song number of a sound group's first sequence, or minus one when the group has no song.
-comment  LoadSoundGroup  Loads a sound group into the Z80: stops the effects, and the music unless the song stays, reloads the driver on a failure, then copies its tables and sequences.
+comment  LoadSoundGroup  Loads a sound group into the Z80: stops the effects, and the music unless the song stays, reloads the driver when a Z80 command fails, then copies its tables and sequences, and reports failure when the group is missing or its sequences are empty.
 comment  ReadSndQueue  Takes the next command from the sound queue's ring buffer, with carry when there was one.
 comment  WriteSndQueue  Tells whether the sound flags hold back music or sound effects, returning without carry for a driver command.
 comment  CalcZ80SndCmdID  Turns a sound's number into the Z80 driver's command: a stop, a special command, or the sequence's place in the loaded group with its priority bit.
@@ -6969,7 +6969,7 @@ comment  Plr_HoldBox  Holding a box each frame: moves up or down within eight pi
 comment  Plr_BubbleWait  After an air bubble, waits until DoPlrMainAction's carry is set, then clears its speeds and leaves the ground.
 comment  Death_DrownSink  Drowning each frame: sinks faster up to a top speed, until Death_ChkBelow finds it below the screen.
 comment  Death_SuperDrop  Falls faster each frame until its height on the screen is past A0h, then loses a life and is thrown up dying with the death sound.
-comment  PowerUp_InvLoop  While player flag 6 is clear and flag 5 is set, draws itself at the player's place every other frame; then starts again at PowerUp_Init.
+comment  PowerUp_InvLoop  While player flag 6 is clear and flag 5 is set, draws itself at the player's place every other frame, staying in this state.
 comment  DrownJingle_Chk  Waits until the player is dying or has at least 360 frames of air; in the water it first stops the music, plays the air bubble sound and waits twenty frames.
 comment  DrownJingle_End  Counts down, then restores the music and goes away.
 comment  Game_DuelRings  Waits for a signal, then spawns RngDuel_Init's object with a tenth of DuelRingGoal, and waits for its signal.
@@ -6998,9 +6998,9 @@ comment  Boss4_TurnStop  Changes its X speed by 40h a frame until it is zero, th
 comment  Boss4_TurnEnd  Counts down, then goes to Boss4_Pause.
 comment  Boss4_ClearEnd  In game mode 0, removes the HUD and spawns TCardOut_Load's object, then waits for its signal.
 comment  Boss5_DiveWait  The dive: counts down before it starts going down.
-comment  Boss5_DiveDown  The dive: falls faster each frame until 20h above the height in +40h, then waits twenty frames.
+comment  Boss5_DiveDown  The dive: the Gigantic Angel boss falls faster each frame until it reaches its base height plus 20h, then moves to the low hover state; it takes the player's hits along the way and is defeated once its hits run out.
 comment  Boss5_DiveLow  The dive: counts down at its lowest point, then starts going up.
-comment  Boss5_DiveUp  The dive: climbs to 6Eh above the height in +40h, then sets its X speed by its facing and goes back to Boss5_Main.
+comment  Boss5_DiveUp  The Gigantic Angel boss rises until it reaches its starting height plus 6Eh, then sets its horizontal speed according to its facing, and returns to Boss5_Main while checking hits and hurting the player.
 comment  Boss6_WaitTold  Waits until its signal is 0Ah, clears it and goes on to Boss6_ActEnd.
 comment  Boss6_WaitLand  Waits until the player is not in the air, makes it wait, and calls DoActClear at its place.
 comment  Boss6_StartClr  Waits for a signal, then starts the act clear and waits thirty frames for the clear pose.
@@ -7018,10 +7018,10 @@ comment  SpcStg_NextGoal  Waits for a signal, then sets the next ring goal and s
 comment  SpcStg_RingWait  Counts down, then goes on to the stage's end with enough rings, or to its failure without them.
 comment  SpcStg_FailSet  Turns pausing off, sets bit 0 of SSFlags1 and goes to SpcStg_Fail.
 comment  SpcStg_ClrMsg1  Counts down, then spawns SSClrMsg1_Init's object and waits for a signal.
-comment  SpcStg_ClrSpawn  Waits for a signal, then spawns SpcStg_Object with 2 in its +44h and C0h in its +43h, fades the sound out and waits a second.
+comment  SpcStg_ClrSpawn  Runs each frame until the stage's signal is set, then spawns a SpcStg_Object of kind 2 at tube angle C0h, fades the sound out, sets the state timer and switches to SpcStg_EmrMusic.
 comment  SpcStg_EmrMusic  Counts down, then loads the Chaos Emerald's sound group, plays its music and waits twenty frames.
 comment  SpcStg_ClrMsg2  Counts down, then spawns SSClrMsg2_Show's object and waits for a signal.
-comment  SpcStg_GetEmr  Waits for a signal, marks the stage's emerald as collected (only when +3Bh is 0 and the stage is below 6), then fades out.
+comment  SpcStg_GetEmr  Waits for a signal, then marks the stage's emerald as collected when the stage's no-emerald flag is clear and its stage number is below 6, and finally fades out.
 comment  ssobj_Loop  A special stage object's next frames: goes straight to the part of its code that sets its sprite's order key.
 comment  ssobj_EndAnim  Runs its animation script until the carry is set, then goes away with its children.
 comment  ssobj_EndAnim2  Runs its animation script until the carry is set, then goes away with its children.
@@ -7047,14 +7047,14 @@ comment  ActSel_RngsRun  Duel Rings act select each frame: scrolls the backgroun
 comment  ActSel_DuelWait  Keeps the mode's cursor drawn until a signal, then sets its parent's signal to 17h and gives it the act and the mode, and goes away.
 comment  DbgOpt_RunAnim  Runs its animation script each frame.
 comment  TitleCard_Gone  Waits until its signal is 1, gives its parent the signal 2 and goes away with its children.
-comment  Obj4A_SetStill  Sets the animation in +32h and goes on to Obj4A_WaitPlr.
+comment  Obj4A_SetStill  Sets the object's animation to the still frame and transitions to Obj4A_WaitPlr, where it waits for the player.
 comment  Obj4A_SetCatch  Goes on to Obj4A_Catch.
 comment  Obj4A_Catch  Waits for the player, with a negative Y speed, to touch it on its path, then takes the player's place and speed along its angle and launches again.
 comment  ABBox_Delay  Counts down, then flies away to the left with its flying animation.
 comment  Knux_MoveCount  Knuckles moves by his X speed, stopping at an edge, until he counts down, then stands.
 comment  Knux_JumpRise  Knuckles slows down as he rises; at the top he turns to the player and starts gliding.
 comment  Knux_DefendLoop  Knuckles defends until Knux_DoFrame's carry is set, then turns around and picks his next move.
-comment  b7_FlyMove  The boss moves by its X speed up to the place in +3Ah, then stops there and goes back to b7_Main.
+comment  b7_FlyMove  The boss flies horizontally at its current speed until it reaches its fly goal X position, then stops, clears the fly flag, and returns control to b7_Main.
 comment  StateDoNothing  Does nothing each frame.
 comment  SSClrMsg1_Fly  The first clear sign moves by its speeds until it is left of X 50h, then stays there for thirty frames.
 comment  SSClrMsg2_Wait  The second clear sign runs its animation and counts down, then sets its parent's signal to 1 and goes away.
@@ -7076,38 +7076,38 @@ comment  r18_Menu_DuelRm  Blinks the cursor until its signal is 1, then sets its
 comment  r18_Menu_Discon  Blinks the cursor until a signal, then sets its parent's signal to 2Ch (r2C_LinkDisconnect) and goes away with its children.
 comment  RunScreens_Wait  Waits for a signal: for FFh sets its parent's signal to FFh and goes away with its children, for any other goes on to DbgScr_Start.
 comment  OptScr_SSNext  Waits for a signal: for FFh, or when the next special stage needs an emerald not held, sets its parent's signal to 1 and goes away; else starts that stage, or after six goes on to AllClear_Load.
-comment  r0C_Best_Leave  Waits for a signal, sets its parent's signal to 0Dh and gives it its +3Dh, and goes away with its children.
+comment  r0C_Best_Leave  Waits for its own signal each frame, then sets its creator's signal to 0Dh and gives it the current act, and removes itself and its children.
 comment  Obj0E_Turn  The lamp post's lamp turns and blinks until its angle is 40h, then the post is passed.
-comment  r0F_Top5_Leave  Waits for a signal, sets its parent's signal to 2Ah and gives it its +3Fh, and goes away with its children.
-comment  Obj11_Flicker  The ring shown: flickers by the bits of +3Eh while it counts down, and goes away after it or when DoSSRingWarp's carry is set, with the ring's sparkles.
+comment  r0F_Top5_Leave  When signalled, sets its parent's signal to 2Ah and gives it the current act number, then removes itself and its children.
+comment  Obj11_Flicker  The ring shown: each frame it doubles its flicker bits, drawing it with sprite flags 10h, or with 0 when the bits wrap around; its countdown timer ends it, and DoSSRingWarp's signal ends it with the ring's sparkles.
 comment  ContScr_Running  The continue screen's character moves until its X is past C8h, then the screen fades out.
 comment  NameEnt_Leave  Waits for a signal, sets its parent's signal to 2, stops the scroll bands, saves the configuration and goes away with its children.
 comment  NameEnt_Leave2  Waits for a signal, sets its parent's signal to 2, stops the scroll bands, saves the configuration and goes away with its children.
-comment  NameEnt_RunPg0  The first kana page's key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Bh, its own key, with two looks by +44h.
-comment  NameEnt_RunPg1  The second kana page's key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Ch, its own key, with two looks by +44h.
-comment  NameEnt_RunABC  The letters' key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Dh, its own key, with two looks by +44h.
-comment  NameEnt_RunDel  The delete key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Eh, its own key, with two looks by +44h.
-comment  NameEnt_RunEnd  The end key each frame: its palette and tiles show whether its parent's +3Dh (+3Eh when +3Fh is 2) is 5Fh, its own key, with two looks by +44h.
-comment  TrlShct_Answer  Waits for its signal and keeps it in +3Eh, then starts the fade to black.
-comment  TrlShct_Leave  Waits for a signal, sets its parent's signal to 8 if +3Eh is 1 and to 28h otherwise, and goes away with its children.
+comment  NameEnt_RunPg0  The first kana page's cursor: each frame it adds the cursor sprite and writes its palette, a highlighted look while the parent's chosen key is the end key and held, though a parent on Page 2 can be drawn without touching the palette.
+comment  NameEnt_RunPg1  Each frame it draws the second kana page's cursor helper: the palette and tile map change when the parent's chosen kana key or letter is the one it marks, and again while the parent's press timer runs.
+comment  NameEnt_RunABC  Each frame, the letter key's palette and tiles follow the parent: its chosen kana or letter key picks the palette, the highlighted one while that key's press timer is non-zero, and the parent's palette slot picks the character tiles.
+comment  NameEnt_RunDel  The delete key each frame: draws its sprite, choosing the palette and tiles for the plain or pressed look by the parent's chosen key and press timer, though on the kana page it can draw the key with neither chosen.
+comment  NameEnt_RunEnd  The end key each frame: sets its palette and tile map based on whether the parent's chosen kana or letter is the end key and whether the button is held, then draws the key's sprite.
+comment  TrlShct_Answer  Waits each frame until the object's signal is set, keeps that signal as the answer, adds a FadeOutToBlack routine to the global object list, then sets the leaving state and calls TrlShct_Leave straight away.
+comment  TrlShct_Leave  Waits for a signal, then sets its parent's signal to room 8 if the trial's answer is 1 and to room 40 otherwise, hands its own Param to the parent, and removes itself with its children.
 comment  YesNo_NoWait  Runs the cursor's animation and counts down, then goes on to YesNo_Choose.
 comment  DataRst_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
-comment  DataRst_MsgEnd  Waits for a signal, sets its parent's signal to 1 if +3Dh is 0, or to 1Dh otherwise, and goes away with its children.
+comment  DataRst_MsgEnd  Each frame, returns while its signal is 0; otherwise sets its parent's signal to 1Dh and its parameter to 2 when the data mode is set, or to 1 otherwise, and goes away with its children.
 comment  Obj31_Restart  The elevator: sets how far it goes and its hit box, and goes on to Obj31_Wait.
 comment  Need50_SlideIn  The banner each frame: moves it with its tile map and the camera, until the low byte of its X is below 70h.
 comment  Need50_MsgWait  Counts down, then sets its parent's signal to 1, ends the act clear and stays.
 comment  Need50_Idle  Does nothing each frame.
 comment  Top5Upd_Answer  Waits for its signal: 2 starts the fade to black, any other goes to Top5Upd_Link.
 comment  Top5Upd_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
-comment  Top5Upd_Wait  Counts up in +38h until its signal is 1, for Top5Upd_Done, or 2, for Top5Upd_Fail.
+comment  Top5Upd_Wait  The top-five update's wait routine: counts up its wait timer, and moves on to Top5Upd_Done when the signal is 1 or to Top5Upd_Fail when the signal is 2.
 comment  Top5Upd_DoneA  Waits for A, then shows the end's message.
 comment  Top5Upd_FailA  Waits for A, then shows the retry's message.
 comment  Top5Upd_EndIdle  Does nothing each frame, so the end's message stays.
 comment  Top5Upd_RetIdle  Does nothing each frame, so the retry's message stays.
-comment  Top5Upd_MarkRun  Goes away once its parent's signal is not 0; until then draws as many marks as its parent's +0Dh, by its parent's count.
+comment  Top5Upd_MarkRun  On the top five screen, draws a rank mark for each of the parent's best times, animating it, or removes itself once the parent's signal is no longer zero.
 comment  Obj3B_FlyOn  Keeps moving by its speeds, with the badnik's frame.
 comment  Obj3C_PopAnim  Runs the pop's animation and counts down, then goes away with its children.
-comment  Obj3F_PiecesRun  Each frame, adds its Y speed, 60h more for each piece, to the nine pieces' values from +38h (only up to 200h), then takes 80h off the speed.
+comment  Obj3F_PiecesRun  Each frame, advances the broken pillar's nine piece values by the pillar's Y speed plus 60h more for each piece, adding a piece's speed only while it stays at most 200h. Then takes 80h off the pillar's Y speed.
 comment  r13_Conn_Idle  Does nothing each frame.
 comment  r13_Conn_Leave  Counts down, then sets its parent's signal to 3 and goes away with its children.
 comment  r2C_Disc_Idle  Does nothing each frame, so the link disconnection screen stays.
@@ -7121,7 +7121,7 @@ comment  r19_Res_Leave  Waits until its signal is 1, sets its parent's signal to
 comment  r19_ResSonAnim  Runs its animation script each frame.
 comment  ActClr_DuelEnd  Counts down, then sets its parent's signal to 1, ends the act clear and stays.
 comment  ActClr_DuelIdle  Does nothing each frame.
-comment  RngDuel_RingArc  Counts down, then draws eight rings on each of four arcs, eight pixels further in each frame; at 140h it shows its count's map and stops the arcs.
+comment  RngDuel_RingArc  Counts down, then draws up to eight rings on each of four arcs, eight pixels further in each frame, showing only the rings that fall inside the arc's bounds; once the arcs have spread far enough it shows its count's map and stops the arcs.
 comment  RngDuel_WaitEnd  Counts down, then goes to RngDuel_Burst.
 comment  RngDuel_Circle  Counts down, then draws eight rings in a circle eight pixels wider each frame, until it is 54h wide, and starts the fade to white.
 comment  RngDuel_Leave  Waits for a signal, clears both scroll maps, sets its parent's signal to 1 and goes away with its children.
@@ -7131,7 +7131,7 @@ comment  Boss6_DebrisFly  Moves with its animation, and goes away when the anima
 comment  TitleHand1Draw  Draws the first layer of Sonic's hand each frame.
 comment  TitleHand2Draw  Draws the second layer of Sonic's hand each frame.
 comment  PuzzView_Pick  The gallery each frame: the d-pad steps through the pictures, and Option or B leaves.
-comment  PuzzView_Leave  Waits for a signal, sets its parent's signal to 1Dh and its +0Dh to 1, and goes away with its children.
+comment  PuzzView_Leave  Waits for its signal, then sets the puzzle view's parent object's signal to 1Dh and its parameter to 1, and removes itself and its children.
 comment  PuzzView_FadeWt  Waits for a signal, then goes on to PuzzView_Keys.
 comment  PuzzView_Keys  Option leaves the view; B or the d-pad's direction 4 empties the window and waits four frames.
 comment  PuzzView_ToBld  Counts down, then sets its parent's signal to 20h (r20_Puzzle_Build2) and goes away with its children.
@@ -7144,8 +7144,8 @@ comment  ContSel_Leave  Flashes the choice until its signal is 1, then sets its 
 comment  ContSel_ZoneRun  Draws the sprite of its parent's chosen level each frame.
 comment  ContSel_LblRun  Draws the label's sprites each frame, by its parent's chosen level.
 comment  ContSel_CurRun  Draws the cursor beside its parent's chosen act, and changes its palette every five frames, or every frame once a level is chosen.
-comment  ContSel_BlnkRun  Changes the look of the chosen act's line every five frames, until its parent's +40h is not 0, when it goes away.
-comment  Boss6_EggShake  Eggman moves by his speeds from the place in +38h and +3Ah, shown from a pixel less to two more at random, with explosions by a count; off the screen he sets his parent's signal to 1 and goes away with his children.
+comment  ContSel_BlnkRun  Flashes the chosen act's name line each frame, swapping its tile map between two pictures every five frames, and removes itself once the parent has chosen a level.
+comment  Boss6_EggShake  The boss's egg each frame: moves by its speeds, jitters its position one pixel around an anchor at random, and counts down its invulnerability timer; when that timer runs out it adds a BossExplodeLd explosion, and when off screen it calls Boss6_EggDone.
 comment  AllClear_Load  Empties the window, then goes to AllClear_Init on the next frame.
 comment  AllClear_PressA  Waits for A, then starts the fade to black.
 comment  AllClear_Leave  Waits for a signal, plays sound 226h, sets its parent's signal to 1 and goes away with its children.
@@ -7155,7 +7155,7 @@ comment  SndTest_GoKeys  Goes on to SndTest_Keys.
 comment  SndTest_Keys  The sound test each frame: counts down to set its palettes again, left and right move over the five buttons, and A presses one.
 comment  SndTest_SprRun  Draws its sprite each frame.
 comment  SndTest_CurRun  Draws the cursor under its parent's chosen button each frame.
-comment  SndTest_CharRun  Runs its animation script, starts SndTest_AniRun again by a count taken from its parent's values, and changes it as its parent's +3Bh says.
+comment  SndTest_CharRun  Each frame, runs its animation script, restarts SndTest_AniRun after a count taken from its parent's values or a fixed count, and sets SndTest_AniIdle or SndTest_AniRun from its parent's PressState.
 comment  TitleAnim_GoPan  Spawns TitleAnim_Pan's object and goes on to TitleAnim_Scrl.
 
 # ======== the targets of assets-16's jumps with no name or row (30-11-2026): the table each is in ========
@@ -7175,8 +7175,8 @@ comment  TitleAnim_GoPan  Spawns TitleAnim_Pan's object and goes on to TitleAnim
 
 # ======== what the C says above the functions of assets-16 (30-11-2026) ========
 
-comment  PathMove_Fixed  Moves the player along the path's points at the speed in +18h; at the end, type 3 sends them off at 800h or stops them, by +0Dh's bit 6, and any other sends them off with the speed booster's sound; sets the carry then.
-comment  r2B_Top5_Adv  Room 43: starts r0F_Top5_Browse's object, and gives it +3Fh and +39h.
+comment  PathMove_Fixed  Moves the player along the path's points at its path speed, turning toward each; at the path's end, type 3 sends it off sideways at 800h when bit 6 of its Param is set or else stops it, and any other type drops it at A00h with sound 97h.
+comment  r2B_Top5_Adv  Spawns a new top-five browse object, passing it the current action and the mode-pick state as its parameters.
 comment  r1C_TitleMain  Room 28: starts the title logo's object.
 
 # The parameters, results and local variables (tools/variable_names.py), 2-12-2026: program_00 to 12 (spa-names-a)

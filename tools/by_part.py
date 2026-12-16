@@ -5,7 +5,7 @@
     Description: a pass over the written C: a variable written by parts ((x & ~0xFF00u) | (b << 8)) becomes a
                  variable for each part, joined only where a read takes several; parameters and result pointers
                  split with it, and parts nothing reads go
-    Version:     0.2.0
+    Version:     0.3.0
     Created:     14-12-2026
     Modified:    16-12-2026
     Author:      Sebastian Toyos
@@ -27,6 +27,10 @@ reads every function of the C written into OUT (the .c files and program.h), and
   (batch 8's), and then moves one group at a time where its own cost and its bridges' together come down; a pointer
   kept whole because a caller hands it an address, and a parameter by value that callers hold by parts, may be cut
   the same way where their callers pay for it;
+- a read through a pointer takes only the bits its value is used for ((uint8_t)*p_x: 8), so that a bridge, or the
+  temporary of a pointer kept whole, is filled with what the callee may read and gives back what it may write;
+- the parts of a variable written with one value are written each with its own C where that repeats no work (at most
+  one part is more than variables and numbers under the bitwise operators), not through a split temporary;
 - a part nothing reads goes, with its writes and its parameters (a copy of a part into another is no read);
 - a variable whose address goes anywhere else, or a function called by address, stays whole.
 
@@ -65,6 +69,12 @@ ROUNDS, SWEEPS = 4, 8      # (the choice's rounds, each with a count of the read
 # Whether a group may take back a cut its storage left out (the bits it reads alone then cost no cast, but each read of
 # the whole is a join again: tried, 28 masks fewer for 29 16-bit and 18 32-bit joins more)
 ADD_CUTS = False
+# Whether a read through a pointer takes only the bits its value is used for ((uint8_t)*p_x reads 8), so that a call's
+# bridge fills only what the callee reads (pointer_bits, demanded) and a pointer kept whole is handed only those bits
+READ_BITS = True
+# Whether the parts of a variable written with one value are written each with its own C where at most one of them is
+# more than variables and numbers under the bitwise operators (bitwise), instead of through a split temporary
+PART_OPS = True
 # Whether the pointers kept whole because a caller hands them an address may be cut, with a bridge at every call
 BARRIERS = True
 # Whether the parameters by value that callers hold by parts may be cut as they are (value_cost)
@@ -959,7 +969,21 @@ def pointer_bits(program):
                             if argument.kind == "id" and argument.op == pointer and param in target.pointers:
                                 handed[function.name, pointer].add((target.name, param))
                                 uses -= 1
-                if uses:
+                if uses and READ_BITS:
+                    # (a read through the pointer reads only the bits its value is used for: (uint8_t)*p_x, a
+                    # declaration of 8 bits that *p_x starts...; the pointer handed to a call's pointer is above)
+                    handed_here = sum(1 for expr in exprs for node in expr.walk()
+                                      if node.kind == "id" and node.op == pointer) - uses
+                    found, other = 0, -handed_here
+                    for expr, top in zip(exprs, tops(function, line, exprs)):
+                        bits, rest = demanded(expr, pointer, top & full)
+                        found |= bits
+                        other += rest
+                    if other or found & ~full:
+                        read, write = full, full
+                    else:
+                        read |= found
+                elif uses:
                     read, write = full, full
             reads[function.name, pointer], writes[function.name, pointer] = read, write
     changed = True
@@ -972,6 +996,86 @@ def pointer_bits(program):
                 if (read, write) != (reads[slot], writes[slot]):
                     reads[slot], writes[slot], changed = read, write, True
     return reads, writes
+
+
+def tops(function, line, exprs):
+    """The bits each of a line's expressions is used for: a declaration's start value or a value put into a variable
+    as many as the variable holds, the rest all 32."""
+    if line.kind == "declare":
+        kind = line.data[0].split()[-1]
+        width = UNSIGNED.get(kind) or SIGNED.get(kind)
+        values = [(depth, dims) for depth, _, dims, value in line.data[1] if value is not None]
+        return [mask_of(width) if width and not depth and not dims else mask_of(32) for depth, dims in values]
+    found = []
+    for expr in exprs:
+        if expr.kind == "assign" and expr.op == "=":
+            name = variable_of(function, expr.kids[0])
+            width = width_of(function, name) if name is not None and name not in function.pointers else None
+            found.append(mask_of(width) if width else mask_of(32))
+        else:
+            found.append(mask_of(32))
+    return found
+
+
+def demanded(node, pointer, bits):
+    """(the bits of *pointer that 'node' uses, where only 'bits' of its own value are used; how many times the
+    pointer is used otherwise than read through, or handed to a call: those read every bit)."""
+    node = node.bare()
+    if node.kind == "unary" and node.op == "*" and node.kids[0].bare().kind == "id" \
+            and node.kids[0].bare().op == pointer:
+        return bits, 0
+    if node.kind == "id":
+        return 0, int(node.op == pointer)
+    if node.kind == "call" and node.kids[0].bare().kind == "id":
+        # (a value handed is used whole; the pointer itself handed is a use of it, which pointer_bits takes back
+        # where it goes to a pointer of a function it knows)
+        found, other = 0, 0
+        for argument in node.kids[1:]:
+            got = demanded(argument, pointer, mask_of(32))
+            found, other = found | got[0], other + got[1]
+        return found, other
+    if node.kind == "cast" and (node.op in UNSIGNED or node.op in SIGNED):
+        width = UNSIGNED.get(node.op) or SIGNED[node.op]
+        return demanded(node.kids[0], pointer, mask_of(width) if bits else 0)
+    if node.kind == "assign" and node.op == "=":
+        found, other = demanded(node.kids[1], pointer, bits or mask_of(32))
+        target = node.kids[0].bare()
+        if not (target.kind == "id" or target.kind == "unary" and target.op == "*"):
+            got = demanded(node.kids[0], pointer, mask_of(32))
+            found, other = found | got[0], other + got[1]
+        elif target.kind == "id" and target.op == pointer:
+            other += 1
+        return found, other
+    if node.kind == "binary":
+        left, right = node.kids
+        shift = const_value(right)
+        if node.op == "&":
+            keep = const_value(right)
+            if keep is not None:
+                return demanded(left, pointer, bits & keep)
+            keep = const_value(left)
+            if keep is not None:
+                return demanded(right, pointer, bits & keep)
+        if node.op in ("|", "^"):
+            a, b = demanded(left, pointer, bits), demanded(right, pointer, bits)
+            return a[0] | b[0], a[1] + b[1]
+        if node.op == ">>" and shift is not None:
+            # (bits shifted in from above the top are its sign where the value is signed: the top bit is read)
+            found, other = demanded(left, pointer, bits << shift & mask_of(32) | (1 << 31 if bits >> (32 - shift) else 0)
+                                    if 0 <= shift < 32 else mask_of(32))
+            return found, other + demanded(right, pointer, mask_of(32))[1]
+        if node.op == "<<" and shift is not None:
+            found, other = demanded(left, pointer, bits >> shift)
+            return found, other + demanded(right, pointer, mask_of(32))[1]
+        if node.op in ("+", "-", "*") and bits:
+            low = mask_of(bits.bit_length())
+            a, b = demanded(left, pointer, low), demanded(right, pointer, low)
+            return a[0] | b[0], a[1] + b[1]
+    found, other = 0, 0
+    for kid in node.kids:
+        got = demanded(kid, pointer, mask_of(32))
+        found, other = found | got[0], other + got[1]
+    return found, other
 
 
 def bridgeable(function, line):
@@ -1803,15 +1907,34 @@ class Rewriter:
         self.around[key] = held
         self.spares[held] = UNSIGNED[kind]
         pointer = "*" if name in function.pointers else ""
+        # (the callee's bits: those it may read are filled, and those it may write taken back; a part it writes only
+        # in part is filled too, so that what it keeps is right)
+        full = mask_of(UNSIGNED[kind])
+        callee = key[3][1]
+        reads = self.program.pointer_reads.get(callee, full) if READ_BITS else full
+        writes = self.program.pointer_writes.get(callee, full) if READ_BITS else full
+        lanes = self.lanes(function, name)
+        filled = [(low, high) for low, high, _ in lanes if reads & mask_of(high - low) << low
+                  or writes & mask_of(high - low) << low and ~writes & mask_of(high - low) << low]
         if self.held and self.held[0] == name:
             self.before.append(f"{held} = {self.held[1]};")
+        elif not filled:
+            self.before.append(f"{held} = 0u;")
         else:
             # (a call with a bridge: its cost is bridge_cost's)
             saved, self.sink, self.quiet = self.sink, None, self.paired and key[3] in self.program.bridged_calls
-            self.before.append(f"{held} = {unparen(self.whole(function, name))};")
+            if filled[0][0] == 0 and filled[-1][1] == UNSIGNED[kind]:
+                text = self.whole(function, name)
+            else:
+                start, end = filled[0][0], filled[-1][1]
+                found = self.join(function, name, start, end - start)
+                text = f"(uint32_t){wrap(found.text)} << {start}" if start else found.text
+            self.before.append(f"{held} = {unparen(text)};")
             self.sink, self.quiet = saved, False
-        for low, high, part in self.lanes(function, name):
+        for low, high, part in lanes:
             if not self.is_live(function.name, name, low):
+                continue
+            if not writes & mask_of(high - low) << low and (self.held is None or self.held[0] != name):
                 continue
             self.after_.append(f"{pointer}{part} = {held} >> {low};" if low else f"{pointer}{part} = {held};")
             self.used.add((function.name, name, low))
@@ -2017,7 +2140,8 @@ class Rewriter:
             return []
         clash = any(re.search(r"(?<![\w>.*])" + re.escape(earlier) + r"(?!\w)", text)
                     for index, (_, text) in enumerate(written) for earlier, _ in written[:index])
-        if len(written) == 1 or not clash and (not self.expensive(value) or all(plain(text) for _, text in written)):
+        if len(written) == 1 or not clash and (not self.expensive(value) or all(plain(text) for _, text in written)
+                                                or PART_OPS and sum(not bitwise(text) for _, text in written) <= 1):
             return [f"{indent}{target} = {unparen(text)};" for target, text in written]
         # (worked out once, over the bits of the parts written)
         targets = [target for target, _ in written]
@@ -2322,6 +2446,16 @@ def plain(text):
     """True for the C of a number, a variable or a field, shifted or cast at most."""
     text = re.sub(r"\((?:u?int\d+_t)\)|>> \d+|->|[()]", " ", text).split()
     return len(text) == 1 and re.fullmatch(r"\*?[\w.]+(?:\[\w+\])?", text[0]) is not None
+
+
+def bitwise(text):
+    """True for the C of variables and numbers put together only by casts and the bitwise operators: each part's
+    own C, which repeats no work of the others (a sum's carry, a call, a read of memory)."""
+    text = re.sub(r"\((?:u?int\d+_t)\)", " ", text)
+    if re.search(r"\w\s*\(", text):
+        return False
+    tokens = re.findall(r"\s+|[()~&|^]|<<|>>|\*?[A-Za-z_]\w*\b|0x[0-9A-F]+u\b|\d+u?\b", text)
+    return sum(map(len, tokens)) == len(text)
 
 
 def converted(text, bits):

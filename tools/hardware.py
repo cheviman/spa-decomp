@@ -134,6 +134,57 @@ SR_LEVELS = [
 	(re.compile(r"^(\t+)(\w+) = sr_rest & ~0xD7u;$", re.M), "irq_save"),
 	(re.compile(r"^(\t+)sr_rest = (\w+);\n\1ngp_sr_written\(\);$", re.M), "irq_restore"),
 ]
+
+# The same on the Pocket's side (the BIOS's files and the link's driver), where the SR is written in more ways: the
+# level of an EI other than 0 and 7 (irq_level_set), the register bank (the SR's RFP, bits 8-10: bank_select), the two
+# in one write, and a DI (an EI 7 whose level the POP SR after it overwrites, so the C has no level written) before a
+# POP SR. Each rule's text is the whole statement, so what no rule takes stays sr_rest, and apply() stops on it
+def _level(indent, level):
+	return f"{indent}{ {'7': 'irq_off()', '0': 'irq_on()'}.get(level, f'irq_level_set({level}u)') };"
+
+
+MACHINE_SR = [
+	# (the bank and the level in one write, the EI after it; and the EI before it, the SWI's entry)
+	(re.compile(r"^(\t+)sr_rest = \(\(\(sr_rest & ~0x700u\) \| 0x([0-7])00u\) & 0x8FFFu\) \| 0x([0-7])000u;\n"
+	            r"\1ngp_ei\(\3\);$", re.M),
+	 lambda m: f"{m[1]}bank_select({m[2]}u);\n{_level(m[1], m[3])}"),
+	(re.compile(r"^(\t+)ngp_ei\((?P<level>[0-7])\);\n\1sr_rest = \(\(\(sr_rest & 0x8FFFu\) \| 0x(?P=level)000u\) & "
+	            r"~0x700u\) \| 0x([0-7])00u;$", re.M),
+	 lambda m: f"{_level(m[1], m[2])}\n{m[1]}bank_select({m[3]}u);"),
+	(re.compile(r"^(\t+)sr_rest = \(sr_rest & 0x8FFFu\) \| 0x([1-7])000u;\n\1ngp_ei\(\2\);$", re.M),
+	 lambda m: _level(m[1], m[2])),
+	(re.compile(r"^(\t+)sr_rest = sr_rest & 0x8FFFu;\n\1ngp_ei\(0\);$", re.M), lambda m: _level(m[1], "0")),
+	(re.compile(r"^(\t+)sr_rest = \(sr_rest & ~0x700u\) \| 0x([0-7])00u;$", re.M),
+	 lambda m: f"{m[1]}bank_select({m[2]}u);"),
+	(re.compile(r"^(\t+)(\w+) = sr_rest & ~0xD7u;$", re.M), lambda m: f"{m[1]}{m[2]} = irq_save();"),
+	(re.compile(r"^(\t+)ngp_ei\(7\);\n\1sr_rest = (\w+);\n\1ngp_sr_written\(\);$", re.M),
+	 lambda m: f"{m[1]}irq_off();\n{m[1]}irq_restore({m[2]});"),
+	(re.compile(r"^(\t+)sr_rest = (\w+);\n\1ngp_sr_written\(\);$", re.M), lambda m: f"{m[1]}irq_restore({m[2]});"),
+]
+
+# The CPU's stack (memory_sp, the XSP of the functions whose stack stays in the work RAM): the machine's, behind
+# stack_pointer and the pushes and pops of ngp/hardware.h. A move of the pointer by a sum is first split in two
+# moves, so that a pop and a push after it are seen as such; a push is the move down and the write at the new place,
+# of the same width; a pop the read at the place and the move up; a move up with nothing read is a drop
+MACHINE_STACK = [
+	(re.compile(r"^(\t+)memory_sp = memory_sp \+ (\d+)u - (\d+)u;$", re.M),
+	 lambda m: f"{m[1]}memory_sp = memory_sp + {m[2]}u;\n{m[1]}memory_sp = memory_sp - {m[3]}u;"),
+	(re.compile(r"^(\t+)memory_sp = memory_sp - 2u;\n\1ngp_write16\(memory_sp, (.+)\);$", re.M),
+	 lambda m: f"{m[1]}stack_push16({m[2]});"),
+	(re.compile(r"^(\t+)memory_sp = memory_sp - 4u;\n\1ngp_write32\(memory_sp, (.+)\);$", re.M),
+	 lambda m: f"{m[1]}stack_push32({m[2]});"),
+	(re.compile(r"^(\t+)((?:(?!memory_sp).)*)ngp_read32\(memory_sp\)((?:(?!memory_sp).)*);\n\1memory_sp = memory_sp \+ 4u;$", re.M),
+	 lambda m: f"{m[1]}{m[2]}stack_pop32(){m[3]};"),
+	(re.compile(r"^(\t+)memory_sp = memory_sp \+ (\d+)u;$", re.M), lambda m: f"{m[1]}stack_drop({m[2]}u);"),
+	(re.compile(r"^(\t+)memory_sp = ((?:(?!memory_sp).)+);$", re.M), lambda m: f"{m[1]}stack_pointer_set({m[2]});"),
+	(re.compile(r"\bmemory_sp\b"), lambda m: "stack_pointer()"),
+]
+
+# A PUSH F and its POP F around calls: what the C keeps of F in sr_rest is its bits 3 and 5 (the flags are the C's
+# variables, and the values the code tests after the POP are those the C kept before the calls). The POP puts them
+# back as the PUSH found them, so where no function called between the two writes the SR's low byte, the pair
+# changes nothing and goes (with the variable, if nothing else uses it)
+F_KEPT = re.compile(r"^(\t+)(\w+) = sr_rest & 0x28u;\n(.*?)^\1sr_rest = \(sr_rest & ~0xFFu\) \| \2;\n", re.M | re.S)
 EFFECTS = {
 	"ngp_ei(7);": "system_call_begin();",
 	"ngp_check();": "irq_point();",
@@ -162,6 +213,8 @@ HEADER = Path(__file__).resolve().parent / "console" / "ngp" / "runtime" / "incl
 CALLS = frozenset(re.findall(r"^\w+ (\w+)\(", HEADER.read_text(encoding="utf-8"), flags=re.M))
 
 ACCESS = re.compile(r"\bngp_(read|write)(8|16|32)\(")
+# the CPU's state, which no text of the C reads or writes once the calls are in (the SR's rest, F''s, the stack)
+CONTEXT = re.compile(r"\b(?:sr_rest|f_alt_rest|memory_sp|ngp_ei|ngp_sr_written)\b")
 
 
 def _arguments(text, start):
@@ -180,6 +233,20 @@ def _arguments(text, start):
 			parts.append(text[first:index])
 			first = index + 1
 	raise SystemExit(f"hardware.py: a call with no end: {text[start - 20:start + 60]!r}")
+
+
+def _drop_declared(text, variable):
+	"""'text' without 'variable' in its declaration, when the declaration is all that is left of it."""
+	if len(re.findall(rf"\b{variable}\b", text)) != 1:
+		return text
+	match = re.search(rf"^(\t(?:const )?\w+ )(.*\b{variable}\b.*);\n", text, flags=re.M)
+	if match is None:
+		return text
+	names = [part.strip() for part in match[2].split(",")]
+	left = [part for part in names if not re.match(rf"{variable}\b", part)]
+	if len(left) == len(names):
+		return text
+	return text[:match.start()] + (f"{match[1]}{', '.join(left)};\n" if left else "") + text[match.end():]
 
 
 class _Function:
@@ -236,6 +303,33 @@ class _Function:
 			self.counts["rewrites"] = self.counts.get("rewrites", 0) + 1
 		return text
 
+	def machine(self, text, sr_written):
+		"""The CPU's own state in the Pocket's side's and the game's text: the SR's level and bank, and the stack.
+		'sr_written' gives the bits of the SR a function of the program may write, by its name."""
+		gone = []
+
+		def kept(match):
+			between = match[3]
+			for call in re.findall(r"\b(\w+)\(", between):
+				if sr_written(call) & 0x28:
+					return match[0]
+			if "sr_rest" in between:
+				return match[0]
+			self.counts["PUSH F/POP F that change nothing"] = self.counts.get("PUSH F/POP F that change nothing", 0) + 1
+			gone.append(match[2])
+			return between
+		text = F_KEPT.sub(kept, text)
+		for variable in gone:
+			text = _drop_declared(text, variable)
+		for pattern, write in MACHINE_SR + MACHINE_STACK:
+			def counted(match, write=write):
+				new = write(match)
+				for call in re.findall(r"\b(irq_\w+|bank_select|stack_\w+)\(", new):
+					self.counts[call] = self.counts.get(call, 0) + 1
+				return new
+			text = pattern.sub(counted, text)
+		return text
+
 	def effects(self, text):
 		for pattern, call in SR_LEVELS:
 			def level(match):
@@ -285,21 +379,28 @@ class _Function:
 		return text
 
 
-def apply(texts, names, files, registers):
+def apply(texts, names, files, registers, sr_written):
 	"""(the functions' texts with the interface's calls, {call: how many}): 'texts' and 'names' are by entry, 'files'
-	the generation's ([(path, description, entries)]) and 'registers' the names of the hardware's places."""
+	the generation's ([(path, description, entries)]), 'registers' the names of the hardware's places and
+	'sr_written' the bits of the SR a function may write, by the function's name (0 for a name that is no function)."""
 	side = {entry: path for path, _, entries in files for entry in entries}
 	counts, used, changed, written = {}, set(), dict(texts), set()
-	left = []
+	left, context = [], []
 	for entry, text in texts.items():
 		name = names[entry]
 		written.add(name)
-		if side[entry] in POCKET_SIDE:
-			if name in REWRITES:
-				changed[entry] = _Function(name, registers, counts, used).rewrites(text)
-			continue
 		function = _Function(name, registers, counts, used)
-		text = function.bios_area(function.effects(function.rewrite(function.rewrites(text))))
+		if side[entry] in POCKET_SIDE:
+			# (the Pocket's side keeps its accesses by address; the CPU's state is the machine's, there too, and so are
+			# the system call the BIOS makes itself and the points where interrupts are taken)
+			text = function.effects(function.machine(function.rewrites(text) if name in REWRITES else text, sr_written))
+			if CONTEXT.search(text):
+				context.append(f"{name}: {CONTEXT.search(text)[0]}")
+			changed[entry] = text
+			continue
+		text = function.bios_area(function.effects(function.machine(function.rewrite(function.rewrites(text)), sr_written)))
+		if CONTEXT.search(text):
+			context.append(f"{name}: {CONTEXT.search(text)[0]}")
 		for match in ACCESS.finditer(text):
 			parts, _ = _arguments(text, match.end())
 			if parts[0].strip() in registers:
@@ -308,8 +409,9 @@ def apply(texts, names, files, registers):
 	missed = [f"{name}: {rule[0]} of {rule[1]}" for name, rules in RULES.items()
 	          for index, rule in enumerate(rules) if (name, index) not in used]
 	absent = sorted((set(JOBS) | set(REWRITES)) - written)
-	if left or missed or absent:
+	if left or missed or absent or context:
 		raise SystemExit("\n".join(["hardware.py:"] + [f"  a register with no call: {line}" for line in left]
+		                           + [f"  the CPU's state with no call: {line}" for line in context]
 		                           + [f"  a rule that matched nothing: {line}" for line in missed]
 		                           + [f"  a job that is no function: {name}" for name in absent]))
 	return changed, counts

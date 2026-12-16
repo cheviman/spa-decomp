@@ -1,8 +1,8 @@
 # Name:        code_targets_accepted.txt
 # Description: what check_code_targets.py finds in the C that is right as it is, each with its reason
-# Version:     0.1.2
+# Version:     0.1.3
 # Created:     30-11-2026
-# Modified:    14-12-2026
+# Modified:    16-12-2026
 # Author:      Sebastian Toyos
 #
 # Kept by hand: the form is in check_code_targets.py (THE KIND | WHAT | WHERE | THE REASON). A line is added or
@@ -175,7 +175,7 @@ no target | ngp_invalid_jump(ngp_read32(0x3FFF00u) & 0xFFFFFFu); | Bios_PowerInt
 no target | ngp_invalid_jump(ngp_read32(0x3FFF20u) & 0xFFFFFFu); | Bios_PowerInt | with 33h at 9FFFF8, in the second flash chip, which this cartridge does not have. The C stops if it gets here
 
 # How much it looked at
-count | 3117 | functions | what s2 has
+count | 3116 | functions | what s2 has, less 1: r12_Menu_Cursor, which nothing calls and only r12_Menu_Retry's code runs on into (sub_3D6365 in the listing), is that function's code
 count | 1672 | addresses in the code table | what s2 has
 count | 227 | cases | what s2 has
 count | 49979 | instructions | what s2 has

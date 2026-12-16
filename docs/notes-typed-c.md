@@ -1128,6 +1128,383 @@ structs handed back member by member). Left: `address_constants` 111 (none is RA
 groups read whole, the 108 hardware-side context registers; spa-gg has to follow the prototypes of
 `build/{gg-form,bridge,stack}/prototypes.txt` and drop its extractor's `out_pointers()`.
 
+### Batch 14, third round: the casts C's conversions make say nothing (16-12-2026)
+
+A new pass, `tools/plain_casts.py`, runs as the very last step of `write_c`, after the names and the form
+(`results.finish`, `calls_apart`, `records_after_structs`). `PLAIN_CASTS = True` in `decompile_program.py`;
+`--no-plain-casts` leaves it out. It changes no name and no line of a named value (the names table's fingerprints do
+not see casts or types).
+
+- **What a cast is.** A cast `(T)e` goes when the program without it is the same on both compilers the C is for: the
+  PC's (an `int` of 32 bits) and the Game Gear's SDCC (an `int` of 16, a `long` of 32). The pass walks from the cast up
+  to where its value ends, in one of two states: `VALUE` (e's value fits T, only the type changes) or `LOW n` (only the
+  low n bits are the same: through `+ - * & | ^ ~`, unary minus and the left side of `<<`), up to a cast to n bits or
+  fewer, or a variable, a field, an argument of the program's own function or a result of n bits or fewer.
+- **The rules that keep it safe.** An operation whose type changes may not overflow a signed type (C does not say what
+  that gives); a shift's count stays below the width of its left side's new type; an operation worked out in fewer
+  bits on the Z80 keeps only those bits (`LOW n` is cut to the width of the operation's new type). A comparison is the
+  same only where both sides convert to the same type as before. A value put somewhere is compared with what that place
+  took before, in the type it had before (not its new one).
+- **Where nothing goes.** Nothing is touched in an argument of a macro or of the runtime (the PC's prototypes are taken
+  as the contract on both), in a test of a value cut to fewer bits, in the new part of a partial write
+  (`(x & ~0xFFFFu) | (uint16_t)(x + 1u)`: the cast says which part it is), in a switch's value (its default's
+  `ngp_invalid_jump(value + base)` writes it the same, and `check_code_targets` reads them together), or where a type is
+  not known. A cast of a
+  number is written as the number it gives: `(uint16_t)0x2200FFFEu` is `0xFFFEu`.
+- **The declarations.** The locals, the parameters and results of the program's functions and the members of the
+  `*_Result` structs are declared at the width and sign of what is put in them, as a greatest fixpoint per type
+  (narrowest first: `int8_t`, `uint8_t`, `int16_t`, `uint16_t`): every place that may take the type takes it, and those
+  whose writes do not fit, or whose reads would not give the same program, go back until none does. A variable
+  shifted right by its new width or more (`write_cmd >> 8`) keeps the old one: the value is the same 0, but MSVC warns
+  (C4333). Signed only where a
+  value put in it can be negative (else a `uint8_t` would become an `int8_t` for nothing). Functions and structs that
+  the hand-written C names stay as they are. A local that changes type moves into the function's declaration of its new
+  type. Then the casts run again over the new types.
+- **The check.** `tools/check_casts.py BEFORE AFTER` pairs the statements of each function (initialisers by name) and
+  works out every statement whose text or whose places' types differ with random values (the edges and random 32-bit
+  ones), by C's rules on both compilers, and compares what each hands on: the value stored, converted to where it goes,
+  a test's truth, the arguments, the indices, the results; a signed overflow or a too wide shift in the new one only is
+  a difference. It found three errors of the first versions before any scenario ran: `(uint32_t)v * (int16_t)0x600u`
+  without the cast is a 16-bit product on the Z80; `(int32_t)` dropped in a comparison whose sides then convert to
+  `unsigned`; and a `uint8_t` that went to a `uint32_t` parameter with zeros, taken for an `int8_t` going to an `int8_t`
+  one once the parameter had been narrowed.
+- `tools/cast_census.py OUT` sorts every cast by where it is (operand, comparison, store, argument, shift, pointer,
+  chained, split) and what it does (narrows, widens, changes the sign, the same type), with those the pass would call
+  redundant.
+
+| | before | after |
+|---|---|---|
+| casts (the meter's) | 7298 | 3911 |
+| `u32_values` | 2193 | 2095 |
+| lines | 65588 | 65790 |
+| strict functions | 826 | 827 |
+
+The pass drops 3362 casts and cuts 25 numbers; it narrows 802 locals (440 `uint16_t` -> `int16_t`, 264 -> `uint8_t`,
+92 `uint32_t` -> 8 or 16 bits), 45 parameters, 1 result and 9 `*_Result` members (the prototypes spa-gg has to follow:
+`build/r7-widths/prototypes.txt`). The lines grow by 202: a local whose new type the function had no declaration of
+gets one.
+
+What is left (cast_census): the joins `(uint32_t)hi << 16 | lo` (835, and about 214 more of a 32-bit value) are batch
+8's; the sign of a comparison or a shift (`(int16_t)x < y`, about 570) and the cuts a comparison reads
+(`(uint8_t)(a + b) < c`, about 500) are what the original does; the cuts inside an expression (`(uint8_t)x * 3u`,
+about 580) are the width the original works out; the casts of a macro's or the runtime's value (`tl_lifted_div16`,
+`ROM_REF`: the type is the port's or hidden in the macro) stay. `u32_values` stays far from 1,500: of the 2,095, the writes are
+32 bits for real: copies between `uint32_t` values (405), the `.ret` of functions that hand back a whole register (275),
+joins `hi << 16 | lo` (138), sums of addresses (117), ROM and RAM addresses, routines: batch 8's register chains.
+
+### Round 7, the data read as structs (16-12-2026)
+
+`tools/rom_walks.py`, a pass after the names (`use_names` works its names out over the lines as the passes before
+wrote them, so it runs on the C it was made for; with the walks before it, 38 register names came back) and before
+the form steps. It first writes `rom_structs`' pointers back as the reads they were made of, then reads each walk
+through one pointer a record, then runs `rom_structs` again:
+
+- **A walk**: in one block, a local reference that is only stepped by constants (`src += 4u`, `dac_setup++`) or
+  copied (`rom_word = src`) between reads of the same struct is one place plus a known number of bytes at each read.
+  The reads of one place are one record: its pointer is taken once before the first of them and each read is its
+  field (`dac_setup_2->TrdcAnd` for `DACSETUP(dac_setup - 0x2u)->TrdcAnd` after two steps). A label (`case`) or any
+  other change of the reference ends the walk. 54 walks, 143 reads.
+- **Never two records through one pointer.** The cartridge's data is in pieces, and the C finds the piece of an
+  address (`data_at`); a pointer into one piece does not reach the next. The first try read a walk's rows through one
+  pointer (`ani_copy[1].Cmd` for the command after an `AniCopy`), and special_ring differed from frame 1462: the
+  signpost's script went on into the next piece (after a label), `asJ7_Copy4` read the bytes after its own piece, and
+  the signpost never set `FrontShown`. Each row is looked up again at its own address, as before.
+- **A table's row**: where the reference is set to `ROM_REF(Table) + offset` and the offset is a whole number of rows
+  whatever its value (`X * size`, `X << k`, or that cut to a width the size divides), the row is
+  `ROM_ROW(VIEW, Table, index)` (rom_data.h: `VIEW(ROM_REF(Table) + index * sizeof(struct))`, the same address in 32
+  bits, looked up as before), taken right after the reference is set: `hud_func = ROM_ROW(HUDFUNC, GMode_HUDFuncs,
+  (int8_t)(game_mode << 3) / 8)`. The offset is not of the reference itself, and calls in it are only reads
+  (`SAME_CALLS`). Where the reference is still read after (passed on, say), the row is read through it instead
+  (`PALENTRY(pal_entry)`): the index is not worked out a second time. 10.
+- **The RAM's records** by address, `OBJECT(obj_anim - 0x1Eu)`, are read the same way where the same place is read
+  again: one `struct Object *` taken once.
+- The steps, copies and assignments (with only reads in them) of a walk's reference that nothing reads afterwards go
+  (a read after them in the block, after the statements around them, or anywhere in a loop around them keeps them:
+  31), and so do the locals nothing uses any more (18).
+- `table_calls.c`'s 185 calls are named after the routine they call (`call_Gbl_WaitSignal`, was `call_23AE9A`).
+- `check_code_targets.py`: a table's name is the first of its patterns that names a datum (a pointer's row,
+  `script_byte_2[1]`, came before `ROM_AT32(SSCmdTable, ...)` and hid it).
+
+Meter, e694a62 -> this: `rom_struct_reads` 558 -> 498, `ram_struct_reads` 59 -> 35, `address_names` 185 -> 0,
+`page_links` 96 -> 96, `casts` 7298 -> 7298. What is left of the 498: conversions of a reference the code holds as a
+4-byte number in the RAM (`self->LvlData`, read in place or once into a local) or gets from its caller, once per
+function or per turn of a loop that walks a stream (the animation and special stage scripts, the text, the scroll
+bands), each command of a stream read at its own address; reads of a one-field view (`ROMBYTE(x)->Value`,
+`ROMWORD`...) of such a stream; tables whose offset is not a whole number of rows whatever its value (a byte that
+indexes 4-byte rows, `(int16_t)(CurLevel * 0xEu)`); and the `<< 16 |` joins. None of these is offset arithmetic
+inside a record. Taking them down needs the references typed where they are stored (RAM fields and parameters as a
+handle per struct) or the streams' loops written over an index: both change the prototypes spa-gg ports, and the
+first how the RAM is laid out. The 96 page links are the 16-bit moves inside a register's 64 KB page (`LINKED(dest,
+...)` over the video RAM and the work RAM, `ref_step`): writing them as plain 16-bit values needs the value ranges to
+prove the page is 0 in a port too (`obj_addr` is the port's), not done.
+
+Not done: the cartridge's tables as `const struct X Table[N]` arrays. The data stays in `rom_data`'s pieces, found by
+address, with the pointers inside written as `ROM_PTR`; a typed array per table would have to hold what the game
+reads past a table's end (the next piece) the same way.
+
+What spa-gg has to follow: `ROM_ROW(VIEW, Table, index)` (a `VIEW(...)` call, one record), `struct Object *` locals
+taken once over `OBJECT(...)`, and the names of `table_calls.c`'s functions.
+
+### The functions that go on into the next one, and the jumps the C checks (16-12-2026)
+
+Round 7's piece on the functions' bounds. The meter's `chained_functions` (853 of 3323) counted every function
+whose last statement calls the function at the next address. A census of the 853, by why the next one (B) is an
+entry of the program's analysis (`tlcs900/analysis.py`: symbols.txt's functions, every call's target, every
+target of a jump through a register), found the pieces already in the form the game's code has:
+
+| why B is a function of its own | functions | the C |
+|---|---|---|
+| a routine the object loop calls (an object's state) | 709 | A sets `self->State = ROUTINE(B)` and runs B at once (684 with the store the statement before); from the next frame on the object loop calls B |
+| other functions jump to it (93), call it (26) or reach it through a register (8) | 127 | a shared tail, or an entry in the middle: one function, which A hands its values to (`DrawMapRowBtm` -> `DrawMapRow(column, map_row, ...)`) |
+| A calls it, and its last use is the code running on into it | 16 | A's own helper (`InitAllJoypads` -> `InitJoypad` twice) |
+| nothing: a name of symbols.txt on code A runs on into | 1 | `r12_Menu_Cursor`, now code of `r12_Menu_Retry` |
+
+Copying B's code into A would not make the 709 or the 127 the game's own functions: B is still a routine, or
+still reached from elsewhere, and A would have its copy. So the meter now tells them apart (noise_report.py
+0.1.7): `chained_all` is the old count, `state_runs` the functions whose next one is a routine the program reaches
+by address (program.h's `NAME_ROUTINE` enum, tools/routine_refs.py), `shared_entries` those whose next one other
+functions name, and `chained_functions` the rest. The first two are the original's own, and accepted. The next function
+is the next of symbols.txt's that the C has (a name that only labels code is none). On this round's C the meter
+has 852 in all: 716 state runs, 119 shared entries and 17 left; its rule is the C's (the routines of the enum,
+and the names in the other functions' code), and 7 of the census's 127 are routines of the enum too (script
+commands, a callback).
+
+`decompile_program.py` makes no function of a name of symbols.txt that only labels code (`label_entries`): no
+instruction calls it or jumps to it through a register, and the one way into it is the instruction before it, of
+the function before, running on into it. In this program that is `r12_Menu_Cursor` (Valley Bell's
+`sub_3D6365`, which nothing calls). A name some jump reaches stays a function: `LoadLevelCS`, which
+`Game_LoadLvl` jumps to in another part of the program, and `Bios_DIPowerOff`, which `Bios_PowerInt` jumps to
+from three places, both were labels by a rule that took any way in from one function, and both read better as
+functions.
+
+The 17 `chained_functions` left are the original's helpers, each checked: 15 that A calls more than once, the
+last call being the code running on into it (`ResetCameras` -> `ResetPlaneCam`, `PrintBCDNum` -> `PrintBCDDigit`,
+`SomePlrCollChk` -> `Plr_GetTileRing` four times, and now `r12_Menu_Retry` -> `r12_Menu_GoAct`, which the merged
+label's code ends in), and 2 that A calls once with a `CALR` and then a `RET`, the
+routine being only the next one in the program (`UpdBossTileMap` -> `DrawBossTileMap`, `Obj4A_DrawHold` ->
+`Obj4A_HoldPlr`): there is no running on into them at all. None is a piece to merge.
+
+`invalid_jump` (69) is two things, each site listed in build/r7-chained/invalid_jump_sites.md:
+
+- 63 defaults of a switch over the targets of a jump or a call through a register (CHECKED_JUMPS): the original
+  goes wherever the value says; the C runs the targets the static analysis found and stops on any other. 17 are
+  the animation scripts' jump table (16 commands that go on to the next one, and asCondJump), 1 the scripts'
+  asCall, 30 a table read by an index (26 with no bound in the code: a byte of a script, of the object's
+  definition or of its record, or a level's number; 4 bounded by the code, CheckPauseBtn's two, ShowHUD_2's and
+  StartActClear's, whose table is the cartridge's data), 4 a routine in a field of the running object (the HUD's
+  two, GenericObjLoop's, BossEscapeEnd's), 2 a routine in a variable (Timer0Int's, CopyFontTile's), 1 the BIOS's
+  table of system calls, and 8 the BIOS's handlers through the vectors the game writes in the RAM. None of them
+  is closed by the code alone: the index or the value comes from the data, or from RAM the analysis follows the
+  stores of but not that one was made before the jump (a vector before the game writes it, a field of a new
+  object). The constants' jumps (CONSTANT_JUMPS) are closed already: no default.
+- 6 ways the program never takes, which the C has no code for, each with its reason in
+  tools/code_targets_accepted.txt's "places with no target" (read from the listing and the BIOS, apart from the
+  generator): the BIOS's cold start, with the watchdog mode's bit 4 clear (the C only writes 14h and F0h there);
+  the way out when PowerState is not 5AA5h, twice (nothing in the C writes PowerState); the two hooks at 3FFF00
+  and 3FFF20, with CCh at 9FFFF7 or 33h at 9FFFF8, in a second flash chip this cartridge does not have; and
+  VBlankInt's call through `VBlankCallback`, which is 0 (only `SetVBlankCallbk`, which nothing calls, puts
+  anything else there: NO_TARGET). The cold start and the two ways out are POWER_STOPS; the C stops if it gets
+  to any of the six.
+
+### Batch 8, fourth round: the registers' cuts by cause (16-12-2026)
+
+A census of the 768 32-bit joins (`(uint32_t)hi << 16 | lo`) and the 170 partial writes of e694a62, before changing
+anything (`build/r7-joins/census/`):
+
+- **Where the joins come from.** All of them are `by_part`'s: the C right after the pass has the 768 and 131 the meter
+  counts, and no later pass adds or removes one. By the line they are in (763 of them match the census's pattern): 189 stores into 32-bit fields
+  (`self->PosX = (uint32_t)qwa0 << 16 | claw_x`), 131 call arguments, 117 `split32 = ...` temporaries, 83 conditions,
+  71 `passed32` fills before a call that keeps its pointer whole, 71 assignments, 64 returns.
+- **What the joined value is** (the local worker read each of the 320 functions with a join, one answer per join with
+  a check of the form; a draft, spot-checked by hand): 595 one number the program uses whole (16.16 positions and
+  speeds, addresses, ROM references, counters), 133 two values that travel in one register (an X and a Y, a sprite's
+  attribute byte and its palette), 40 an upper half the function never sets, passed through to a call or a result.
+- **Why a number used whole is cut.** By `by_part`'s own count (`choose`'s reads, group by group), 163 groups cut at 16
+  read their upper half only together with the lower one: 286 joins. They are cut because a write replaces only the
+  lower half (the TLCS-900's `LD WA,...` keeps QWA), so the value read whole is made of two writes. Declared whole, each
+  of those writes is a mask (`x = (x & ~0xFFFFu) | v`): 181 of them, and `u32_values` up by the variables. The cost
+  model already weighs exactly this (`WIDE`), and moving the weight moves the noise from one count to the other
+  without taking any away (measured after the two changes below, `by_part`'s output alone): `WIDE` 6 (as is) 675
+  joins and 160 masks, 3: 604 and 225, 2: 595 and 261; round 1's `WIDE` 1, before them: 701 and 366, `u32_values`
+  +289. A constant upper half (the cut kept for a value whose upper part is always 0) is 1 join, and a parameter
+  every caller hands 0 is 12: not worth a pass.
+- **Round 6's `c0, b0`.** The 61 BC parameters it split into bytes are whole again at e694a62 (the merge's own
+  generation): only `PushPlrOutOfBox` and `SSTube_PutTMap` take `uint8_t c0, uint8_t b0`. Every caller of
+  `PushPlrOutOfBox` hands `b0` the number 0 and `c0` a byte (a mask and a zero: two values, the cut is right);
+  `SSTube_PutTMap`'s two callers hand both halves of one variable, and its cut comes from its own byte writes
+  (left as it is: a parameter cut by its own writes is not chosen by its callers, which round 6 measured as worse).
+
+Two changes in `tools/by_part.py`, each taking joins away without adding masks:
+
+- **A read through a pointer reads only the bits it uses** (`READ_BITS`, `demanded`, `tops`): `pointer_bits` took any
+  read of `*p` as a read of every bit, so `uint8_t angle = (uint8_t)*p_xwa0;` (`DoSineLookup`) asked its callers for
+  the whole register. Now the bits a read takes go down the expression (casts, `&` by a number, shifts, `+ - *` for
+  their low bits, the width of the variable a value goes into) and up through pointers handed on, as before. The
+  bridges use it, and so does a pointer kept whole because a caller hands it an address: `through` fills its temporary
+  with only the parts the callee may read (and those it writes in part), and writes back only the parts it may write.
+  The `passed32` joins go 71 -> 26: before `DoSineLookup` and `CopyTileMapBlk`,
+  `passed32 = (uint32_t)qwa0 << 16 | wa0;` is `passed32 = wa0;` now.
+- **The parts of one value written each with its own C** (`PART_OPS`, `bitwise`): a variable cut in parts and written
+  with one value went through `split32` whenever the value was more than a variable, so
+  `split32 = (((uint32_t)qwa0 << 16 | max_fall) & 0xFF00FFFFu) | 0x180000u; shot_spd_grav = split32; qwa0 = split32 >> 16;`
+  joined the halves to take them apart again. Where at most one part's C is more than variables and numbers under the
+  bitwise operators (so no work is done twice), each part is written alone: `shot_spd_grav = max_fall;
+  qwa0 = (qwa0 & 0xFF00u) | 0x18u;`. `split32 =` lines 946 -> 619.
+
+Tried and left out: a cut at 24 as well as 8 and 16 (the bank bytes, `(x & ~0xFF0000u) | 0x180000u`): 16-bit joins
+131 -> 106 alone, but with the two changes above it adds 4 32-bit joins and 2 16-bit ones and 6 masks; and the weights,
+above.
+
+What is left, and why: the joins of numbers used whole whose lower half is written alone (the 286 above and their
+like in the groups whose halves are also read apart), which are as many masks if declared whole. Neither target
+(32-bit joins under 400, partial writes under 100) can be reached by the cuts: they are the same writes seen from
+the two sides. What would take both away is a way of writing a register's half that is neither a join nor a mask:
+for the 16.16 numbers, a struct or union with the integer and the fraction (`pos.whole`, `pos.part.hi`), which both
+compilers lay out alike (little endian). That is a change of how the C holds values, not of the cuts, and is left to
+decide.
+
+The 8 copy-backs and 3 result pointers are not the cuts': `CopyNumTiles` and `CopyNumTilesInv` are reached by address
+(`FontCopyFunc`), so `results.py` keeps their signature (2 pointers `p_src`, 5 copy-backs); `CheckGameReset` is in
+`pointer_flow.EXTERNAL` (the third pointer); the other 3 copy-backs hand back a `struct Object *`, which `results.py`
+does not take (only the unsigned result pointers).
+
+Checked on a full generation of this tree (`build/r7-joins/report.md`): structure 0 problems over 3117 functions and
+every planted fault found (condition 2320/2320, statement 3812/3812, cases 131/131, end 3947/3947), 0 lines re-keyed,
+code targets 173 of 173, the MSVC build with no errors (the 3 C4305 of before), 66 of 66 scenarios the same in state,
+picture and sound. The meter, e694a62 -> this: joins `<< 16 |` 768 -> 675, `<< 8 |` 131 -> 112, `partial_writes`
+170 -> 160, `u32_values` 2193 -> 2176, casts 7298 -> 7134, lines 65588 -> 65144; `copy_backs` 8, `result_pointers` 3,
+`split_stores` 15, `whole_bits` 27, `part_reads` 7 the same. Up: register names 251 -> 299, stack names 17 -> 18 and
+clean/strict functions 870/826 -> 860/820, the names table's: 149 of its lines no longer match the lines this
+changes and are left out by design; a round of the names over the merged C gives them back.
+
+### Round 7: what was left of the TLCS-900 (16-12-2026)
+
+The piece named "rest" (`build/r7-rest/report.md` has the numbers): the CPU's own state, the addresses written by name
+and the wide accesses, out of the game's C.
+
+- **The machine behind `ngp/hardware.h`.** `tools/hardware.py`'s new `machine()` pass rewrites what the lift leaves of
+  the SR and of XSP as calls of the console's interface, on the game's side and on the Pocket's: an EI's level as
+  `irq_off()` (7), `irq_on()` (0) or `irq_level_set(n)`, the RFP as `bank_select(n)`, `sr_rest & ~0xD7u` as
+  `irq_save()` and its write back as `irq_restore(x)`; the stack as `stack_push16/32`, `stack_pop32`, `stack_drop`,
+  `stack_pointer()` and `stack_pointer_set()`. The runtime (console 0.2.0 of `hardware.h`/`hardware.c`) does what the
+  lift did with `sr_rest`, `memory_sp`, `ngp_ei` and `ngp_write16/32`, so the C runs the same. ram_addresses.py's
+  `stack()` (32-bit pushes and pops of the game's side only) and its `STACK_HELPERS` go: the machine's pass covers
+  both sides and the 16-bit pushes (Bios_SysCallInt's return address, PowerInt's battery voltage). The Pocket's side
+  takes `effects()` too (its own system call, `ngp_check` as `irq_point()`). The pass stops the generation if any
+  `sr_rest`, `f_alt_rest`, `memory_sp`, `ngp_ei` or `ngp_sr_written` is left in a function.
+- **Boss5's PUSH F/POP F** (`x = sr_rest & 0x28u; ... sr_rest = (sr_rest & ~0xFFu) | x;`): F's bits 3 and 5 are
+  kept around code that cannot change them. The pass asks the core (`emitter.written_mask(entry, lift.SR_REST)`, the
+  dataflow's summary) which bits of the SR each call in between may write; when none writes 0x28 and the text in
+  between has no `sr_rest`, the save and the restore go with their variable (2 in boss_gigantic_angel.c).
+- **The routines' addresses by number.** table.c's BIOS tables of routines (`BiosCallTable`, `BiosVectors`) become
+  `NAME_routines[]`, rows of `ngp_game_code` (a BIOS entry the C has no function for is a row with NULL), and the
+  runtime's `ngp_code_table` takes a `routines` array whose element's value is the row's address. The reports of a
+  jump out of a table of jumps (`ngp_invalid_jump(subject + TABLE_ADDRESS)`) and the stops at an address
+  (`ngp_invalid_jump(X_ADDRESS)`) read `routine_address(X_ROUTINE)`; `routine_refs.restore()` reads it back as the
+  address for `check_code_targets.py`, as it does `ROUTINE()`. The Pocket's files take the leftovers' rule
+  of the RAM names too (`X_ADDRESS` -> `rec_addr(&X)`, ram_addresses.py's `POCKET_ADDRESSES`), and only that one.
+- **The wide accesses as fields** (47 -> 11). `symbols.txt`: Obj3F's pillar at its real offsets (3E PiecePtr, 42
+  PieceCur, 46 DropY) and its pieces as a view of their own (`Obj3FPcs`: 38 Heights u32[4], 48 HeightLast); r0C's
+  ranks by act (`ActRank u8[0E]` at 3E, after RankSel so the room manager's byte 43 keeps its name); the parts read
+  alone (`MarkFrameLo`, `ShowTmrLo`, `ClearBonusW`, `ClearStepW`, `StepX`/`StepY`, `HalfHeight`, `MovedPx`,
+  `RecvPtrLo`, Colour's `RgbHi`, SprPiece's `Count` for a column of tiles, r10's `RankSel`), two RAM words
+  (`curWindowXY`, `curWindowWH`), and two pointer lines (CalcSoundGroup's list of sequences as RomLong,
+  ssobj_ChkSonic's SonicLink as SSSonic). `tools/wide_reads.py` (new, before the names) writes a read wider than its
+  field whose mask or cast keeps exactly the field's bits as the field (SoundTest_Main's 6, ChkPushHbTop's Owner).
+- **The names table** (`tools/local_names.txt`): 14 lines whose values' lines changed were taken again with the
+  names they had (`local_names.py dump`/`merge` on a generation without the names, `build/r7rest/gen_nonames.py`),
+  CalcSoundGroup's and Obj_OscInit's with a name the check grounds (`song_offset`, `step_y_word`) and
+  ssobj_ChkSonic's two distances named anew; ChkPushHbTop's and r0C_Best_Init's are named by the rules now. Three
+  values the new fields made (CalcSoundGroup's `group_data`, CopySprites' `rem_sprite_tiles`, Obj68_Load's
+  `half_height`) have lines of their own: 3057 -> 3060 lines, 0 left out. The generation without the names must see
+  the text the names pass sees: `wide_reads` runs before the names for that.
+
+Left, and why: `context_registers` 3 is table.c's declaration of the shared registers. `address_constants` 14: the
+flash's two save blocks (6, the cartridge's places), the BIOS's table of the interrupt-level registers (6 I/O
+places) and the system call's return address (2). `wide_access` 11: the animation scripts' and the sound test's
+object bytes at an offset the ROM gives (3 + 6), RoomButton's second palette list (a 24-bit pointer at +3, inside the
+first one's 32 bits: C has no field there) and PuzHeld's word read of the two PalSlot bytes (an array of the Object).
+`bus_access` 8 are ram.c's. spa-gg has to implement the new calls (`irq_level_set`, `bank_select`, the `stack_*`)
+and `ngp_code_table`'s `routines` (`routine_address()`).
+
+### Round 7: the names that were still the machine's (16-12-2026)
+
+What was left of the CPU in the names after round 6: 251 register names, 54 flags, 11 temps, 17 stack slots, 42 code
+addresses written as numbers and 209 RAM variables (`build/r7-names/report.md` has the whole account).
+
+- **The RAM inside a record is the record's field.** `tools/ram_fields.py` runs after the names: a RAM name that lies
+  inside one of the five objects at fixed addresses (`ROOT_OBJECT`, `NO_OBJECT`, `GLOBAL_OBJECT`, `PLAYER_OBJECT`,
+  `POWERUP_OBJECT`) becomes the field of `struct Object` at its offset, of its size and signedness, its own fields
+  first and then the kind's member (`PlayerPosX` -> `PLAYER_OBJECT->PosX`, `PlayerInvulTmr` ->
+  `PLAYER_OBJECT->Plr.InvincTmr`, `CutsceneStep` -> `PLAYER_OBJECT->Param`); the BIOS's work area (6C00h-6FFFh, 122
+  names) becomes `struct BiosWork` at `BIOS_WORK`, its fields at their offsets with pads between them. A name read
+  inside a wider access (`AS`/`AT`) or used by `ram.c`/`ram_image.c` stays, and so do the five with no field of their
+  size (`ram_fields.txt` lists them with why). The objects' macros are `((struct Object *)ram_at(X_ADDRESS))` now.
+  `struct BiosWork` is packed, as `struct Object` is, and its size asserted: unpacked, MSVC moved its 32-bit fields
+  and only the scenarios saw it (setup stopped on a Z80 vector read four bytes off). `check_code_targets.py` takes a
+  routine stored as `PLAYER_OBJECT->State` as it took `PlayerObject`.
+- **The code table's routine addresses by name.** The 41 bridges of `table_calls.c` hand the routine its own Pocket
+  address in XWA (the object loop's `CALL T,XWA`; `Boss6_GrabHold` reads it as a plane byte). `calls_apart` writes
+  them `CODE_AT(name)`, `#define name_AT 0x......u` in `program.h`: the address, not `ROUTINE(name)`, which is a
+  routine number on spa-gg. The one other "code address", `TitleAnim_Frame`'s `0x3E0809u`, is three size arguments
+  in one (9 wide, 8 high, 3Eh); `noise_report.py` knows it (`NOT_CODE`).
+- **The results' members by what the callers call them.** `tools/member_names.txt` (STRUCT MEMBER NAME, read by
+  `results.member_names()` after its own rule): for a member still named after its register, the name most of the
+  callers' named reads give it (half of them at least), else the worker's, if a caller uses it.
+- **A pointer to a record is named after the record.** `tools/pointer_names.py`: a register parameter or local of
+  type `struct S *` is called `snake(S)` in its function and its prototype when that name is free (`struct PalSlot
+  *pal_slot`); a `struct Object *` takes the name of the object at a fixed address it is set to (`player`,
+  `power_up`, `global_obj`) or the one the callee's prototype gives what it hands back through it (`AddObjToGblList`'s
+  `p_child` -> `child`, `CompareMoveDir`'s `p_player` -> `player`).
+- **The rest by the table.** Two rounds of `local_names.py dump`/worker/`merge` on the values still named after a
+  register, a flag, a temp or a stack slot (the rules grew a paragraph: a value only handed on takes the name of
+  what receives it; a flag from a comparison is `cond_equal`, `cond_minus`...; null where nothing says). `--final
+  NAMED_OUT` gives the worker the prototypes and calls of a named generation instead of the no-names one.
+  `tools/gen_nonames.py` (round 6's) is in `tools/` now. `merge` let an answer replace a line that still matched,
+  and the worker, shown the values named before, renamed 333 of them; those lines are back, and an answer now names
+  only a value with no line.
+- **Headers.** 60 `comment` lines of `symbols.txt`/`names.txt` rewritten (`tools/apply_headers.py` applies a TSV):
+  26 that were raw offsets, 14 "command table entry", 2 too short, and those of the 100 largest functions a review
+  against the code found wrong (21, two kept for want of proof).
+
+The meter, e694a62 -> this: register names 251 -> 50, flag names 54 -> 0, temps 11 -> 4, stack slots 17 -> 1, code
+numbers 42 -> 0, RAM variables 209 -> 52, clean functions 870 -> 919, strict functions 82.6% -> 85.8%; `u32_values`
+2193 -> 2197 and lines +2 (values that shared a register, named apart). Left: 14 register names handed through
+results (the hardware's context, and `ChkObjInCamX`'s member its callers read as three things), 14 parameters whose callers never name what they hand in, 20 locals the
+worker could not ground, 2 pointers whose record's name is taken; the RAM's own areas (the BIOS's object list, the
+link's buffers, the sprite RAM, the text window) as records of their own. Checked on its generation: structure 0 problems over 3117 functions and every planted
+fault found, 0 lines re-keyed, code targets 173 of 173, the MSVC build with no errors (the 3 C4305 of before), 66 of 66
+scenarios the same in state, picture and sound.
+
+### The seventh round together (16-12-2026)
+
+Six pieces, each checked alone on e694a62 in its worktree (`build/r7-{widths,structs,chained,joins,rest,names}/
+report.md`), applied together in that order (rest's `console.diff` in `tools/console`); `build/r7-merge/report.md`
+has every resolution. Every diff but the first conflicted only here (the six sections kept, in that order), rest's
+import and names' two hunks of `decompile_program.py` met structs' and widths' changes (kept both: names' pointers
+and fields run after structs' walks, widths' casts stay the last step of all), and the two names tables were joined.
+
+`gen_nonames.py` now skips every step after the names (walks, pointers, fields, form, casts), and the table was made
+again on the merged C: joins' cuts left 165 lines out; the worker named the values of the 70 functions concerned,
+shown the names they had (43 came back as they were; the rest are no values any more, their parts named by the
+rules), then the 44 functions joins' parts left with a register's name: 3058 -> 3179 lines, 0 left out. `merge`
+keeps a line that still matches (an answer only names a value with none).
+
+The meter (0.1.8) splits `rom_struct_reads` as decided: `rom_offset_reads` (a view at a constant offset of a
+reference) and `rom_ref_reads` (a held reference converted to its struct), the raw total kept. e694a62 -> this:
+casts 7298 -> 3714, `u32_values` 2193 -> 2073, `chained_functions` 853 -> 17 (`state_runs` 716 and
+`shared_entries` 119 accepted), `context_registers` 114 -> 3, `address_constants` 111 -> 14, `address_names` 185 -> 0,
+`code_numbers` 42 -> 0, register names 251 -> 61, flags 54 -> 0, stack names 17 -> 0, `ram_variables` 209 -> 53,
+`wide_access` 47 -> 11, `rom_struct_reads` 558 -> 498 (at an offset 71 -> 32, held references 487 -> 466),
+`ram_struct_reads` 59 -> 35, clean functions 870 -> 925, strict functions 82.6% -> 92.0%. Up: nothing.
+One more resolution came from the check: rest writes a jump's base as `routine_address(X_ROUTINE)`, and widths'
+casts pass then took the cast of the stop `ngp_invalid_jump(value + base)` that `check_code_targets` reads with the
+switch's value (one switch lost, 170 of 173); the pass leaves the stop as written now. Checked on the final
+generation (`build/r7-merge/m4`): structure 0 problems over 3116 functions and every planted fault found, 0 lines
+re-keyed, code targets 173 of 173, the MSVC build with no errors (the 3 C4305 of before), 66 of 66 scenarios the
+same in state, picture and sound; the meter saved.
+`build/decompiled` is this C now (round 6's in `build/decompiled_prev`); spa-gg's list is in the merge's report.
+
 ## Appendix: the 47 entries that read what the routine before them left
 
 From `build/typed/base3.consumed.json` (the least fixed point, kept apart by entry). The last column is the local

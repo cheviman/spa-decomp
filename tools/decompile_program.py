@@ -73,13 +73,18 @@ import program_files  # noqa: E402
 import ram_addresses  # noqa: E402
 import ram_literals  # noqa: E402
 import ram_records  # noqa: E402
+import ram_fields  # noqa: E402
+import pointer_names  # noqa: E402
 import ram_variables  # noqa: E402
 import rom_arrays  # noqa: E402
 import rom_refs  # noqa: E402
 import rom_structs  # noqa: E402
+import rom_walks  # noqa: E402
 import results  # noqa: E402
 import use_names  # noqa: E402
 import widths  # noqa: E402
+import plain_casts  # noqa: E402
+import wide_reads  # noqa: E402
 import routine_names  # noqa: E402
 import routine_refs  # noqa: E402
 import variable_names  # noqa: E402
@@ -594,6 +599,7 @@ def load_program(args):
 	for _, targets, _ in found.pushed_returns.values():
 		reached |= {COPIED_HANDLERS.get(target, target) for target in targets}
 	entries.update({target: None for target in reached})
+	known = set(entries)
 	for line in (ROOT / "symbols.txt").read_text(encoding="utf-8").splitlines():
 		words = line.split("#", 1)[0].split()
 		if len(words) >= 3 and words[1] == "func" and int(words[0], 16) in instructions \
@@ -610,6 +616,15 @@ def load_program(args):
 		code.append(instruction)
 		at += instruction.length
 	program = Program(read_byte, instructions, entries, computed)
+	# a name of symbols.txt that only labels code the function before it runs on into (nothing calls it or jumps to it
+	# from elsewhere, and nothing reaches it by address): no function of its own, the code is that function's
+	labels = label_entries(program, set(entries) - known)
+	if labels:
+		print("labels:     " + ", ".join(f"{program.names[entry]} (in {program.names[owner]})"
+		                                 for entry, owner in sorted(labels.items())) + ": code of the function before them")
+		for entry in labels:
+			del entries[entry]
+		program = Program(read_byte, instructions, entries, computed)
 	program.system_call_code = code
 	program.dump = memory_image
 	program.pushed_returns = found.pushed_returns
@@ -635,6 +650,28 @@ def load_program(args):
 	program.kinds = target_kinds(program, found, unreached)
 	check_kinds(program, found, program.kinds)
 	return program, banks, waits
+
+
+def label_entries(program, named):
+	"""{entry: the function it is in} for the entries of 'named' (symbols.txt's functions that nothing else made
+	entries) that are only labels: no instruction calls them or jumps to them through a register, and the one way into
+	them is the code before them, of the function before, running on into them. (One that a jump reaches is left a
+	function: LoadLevelCS, which Game_LoadLvl jumps to in another part of the program, and Bios_DIPowerOff, the
+	power-off that Bios_PowerInt jumps to from three places.)"""
+	targets = {target for instruction in program.instructions.values() for target in program.targets_of(instruction)}
+	owners = {}
+	for entry, body in program.bodies.items():
+		for address in body:
+			owners.setdefault(address, set()).add(entry)
+	labels = {}
+	for entry in sorted(named):
+		if entry in targets or entry not in program.entries:
+			continue
+		ways = [address for address in program.callers[entry] if address != entry]
+		if len(ways) == 1 and ways[0] + program.instructions[ways[0]].length == entry \
+				and len(owners.get(ways[0], ())) == 1:
+			labels[entry] = min(owners[ways[0]])
+	return labels
 
 
 Found = namedtuple("Found", "code handlers system_targets system_calls pushed_returns")
@@ -1915,7 +1952,7 @@ def analysis_key(args, program):
 	                          "tlcs900.profile", "tlcs900.analysis", "tlcs900.function", "recompile",
 	                          "static_targets", "decompiler.needs")):
 		add(path.relative_to(ROOT).as_posix(), path.read_bytes().replace(b"\r\n", b"\n"))
-	for part in (load_program, game_targets, check_jump, check_jumps, check_fields, check_no_target,
+	for part in (load_program, label_entries, game_targets, check_jump, check_jumps, check_fields, check_no_target,
 	             check_addresses, check_uses, check_called, origins, target_kinds, check_kinds, reached_functions,
 	             unreached_reasons, check_unreached,
 	             check_xiz, check_nowhere, check_pokes, check_game,
@@ -2612,6 +2649,8 @@ def main():
 	                    help="let a range test have a read of the bus twice (to compare the C)")
 	parser.add_argument("--no-tail-globals", action="store_true",
 	                    help="leave a tail call's value out of the global variable it is (to see handed_back find it)")
+	parser.add_argument("--no-plain-casts", action="store_true",
+	                    help="leave the casts tools/plain_casts.py drops (the C tools/check_casts.py compares with)")
 	parser.add_argument("--no-cache", action="store_true",
 	                    help="work the analysis out again, and do not keep it in build/cache/")
 	parser.add_argument("--data-set", type=int, choices=(1, 2, 3, 4),
@@ -2636,8 +2675,9 @@ def main():
 	REKEY = args.rekey
 	if args.data_set and not args.facts:
 		parser.error("--data-set needs --facts")
-	global PLANT, RAM_RECORDS
+	global PLANT, RAM_RECORDS, PLAIN_CASTS
 	PLANT = args.plant
+	PLAIN_CASTS = PLAIN_CASTS and not args.no_plain_casts
 	RAM_RECORDS = args.ram_records
 	if args.from_snapshot:
 		out = Path(args.out)
@@ -2955,15 +2995,30 @@ def typed_stage(out, rom=None):
 	# holds: ROM references as RomRef, routines as RoutineRef, the casts the types make redundant gone, and the shifts
 	# of a value by its width or more written as 0)
 	print(f"widths 2:   {widths.apply(out, ROOT, final=True)}")
+	# (round 7: a read wider than its field, masked or cast to the field's bits, as the field; before the names, whose
+	# table, tools/local_names.txt, is made from the text they see)
+	print(f"wide reads: {wide_reads.apply(out)}")
 	# (batch 16, last of all: the variables still named after a register named after what the C says they hold)
 	if NAMES:
 		print(f"names:      {use_names.apply(out)}")
+	# (the record a reference read again as it steps past it, read as one pointer, the RAM's records by address too,
+	# and a table's row by its index; after the names, which are worked out over the lines as the passes before wrote
+	# them, and then the structs taken once again)
+	print(f"walks:      {rom_walks.apply(out)}")
+	if POINTER_NAMES:
+		print(f"names:      {pointer_names.apply(out)}")
+	# (the RAM's names that are a record's fields as those fields, after the names: the names pass and
+	# tools/local_names.txt's fingerprints see the C as before)
+	if RAM_FIELDS:
+		print(f"fields:     {ram_fields.apply(out)}")
 	# (last of all, the form both compilers take, the PC's and a banked port's SDCC: the structs handed back with no
 	# compound literal, through a pointer (results.STRUCT_RESULTS); the code table's calls in a file of their own; the
 	# arrays of a struct after the struct)
 	print(f"form:       {results.finish(out)}")
 	print(f"form:       {calls_apart(out)}")
 	print(f"form:       {records_after_structs(out)}")
+	if PLAIN_CASTS:
+		print(f"casts:      {plain_casts.apply(out, ROOT)}", flush=True)
 
 
 def write_c(program, args, out):
@@ -3363,7 +3418,9 @@ def write_c(program, args, out):
 	                               + "\n".join(declarations + marked_labels) + "\n\n" + "\n".join(emitter.layouts.declarations())
 	                               + "\n\n" + "\n".join(prototypes) + "\n\n#endif\n", encoding="ascii")
 	# (the console's hardware behind its interface, ngp/hardware.h: on the final text, tools/hardware.py)
-	texts, calls = hardware.apply(texts, names, files, {item.name for item in emitter.memory.hardware.values()})
+	by_name = {name: entry for entry, name in names.items()}
+	texts, calls = hardware.apply(texts, names, files, {item.name for item in emitter.memory.hardware.values()},
+	                              lambda name: emitter.written_mask(by_name[name], lift.SR_REST) if name in by_name else 0)
 	print("hardware:   " + ", ".join(f"{count} {call}" for call, count in sorted(calls.items())))
 	write_sources(out, files, texts, "program.h")
 	write_table(program, flow, emitter, names, entries, out, named, bios_tables)
@@ -3403,12 +3460,19 @@ BY_PART = True
 # the results no caller reads (tools/results.py) and the register names (tools/use_names.py)
 RESULTS = True
 NAMES = True
+# the casts C's own conversions make say nothing, and the variables at the width and sign of their values, on both
+# compilers (tools/plain_casts.py; tools/check_casts.py checks it against a generation with --no-plain-casts)
+PLAIN_CASTS = True
 # the cartridge's data as the game's runtime loads it (tools/data_assets.py), for the arrays (tools/rom_arrays.py)
 PIECES = ROOT / "assets" / "pieces"
 # tools/ram_records.py: "on", "skip" (only the regions' names left to it) or "off" (--ram-records)
 RAM_RECORDS = "on"
 # tools/ram_addresses.py: the RAM's addresses out of the game's C as numbers
 RAM_ADDRESSES = True
+# tools/ram_fields.py: the RAM's names inside an object or the BIOS's work area as the record's fields
+RAM_FIELDS = True
+# tools/pointer_names.py: a pointer to a record still named after a register named after the record
+POINTER_NAMES = True
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"
@@ -3694,13 +3758,19 @@ def write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 	emitter.slot_values = {entry: {("r", 0): entry} for entry in program.object_routines.keys() | program.poked_routines.keys()}
 	emitter.slot_note = "the address in XWA, as the object loop's CALL T,XWA leaves it"
 	wrappers, rows = {}, []
+	CODE_AT_ENTRIES.clear()
 	for address, entry in sorted(table.items()):
 		wrapper = emitter.wrapper(entry)
 		if wrapper is None:
 			rows.append(f"\t{{ 0x{address:06X}u, {names[entry]} }},")
 		else:
-			wrappers[entry] = wrapper
-			rows.append(f"\t{{ 0x{address:06X}u, call_{entry:06X} }},")
+			# (the address the slot's call leaves in XWA is the routine's own: calls_apart writes it CODE_AT(name), last of
+			# all, as the passes over the text read table.c's calls by their numbers)
+			if entry in emitter.slot_values and f"0x{entry:06X}u" in wrapper:
+				CODE_AT_ENTRIES[names[entry]] = entry
+			# (named after the routine it calls, not its address: call_Gbl_WaitSignal)
+			wrappers[entry] = wrapper.replace(f"call_{entry:06X}(", f"call_{names[entry]}(")
+			rows.append(f"\t{{ 0x{address:06X}u, call_{names[entry]} }},")
 	start = program.hand_over
 	by_value, by_pointer = emitter.by_value(start), emitter.by_pointer(start)
 	if emitter.returned(start) is not None or any(value[0] != "r" for value in by_value + by_pointer):
@@ -3752,16 +3822,49 @@ def write_table(program, flow, emitter, names, entries, out, named, bios_tables)
 # as it does the routines (spa-gg: 185 functions, ~4.6 KB, more than its fixed bank has room for); the PC's build
 # compiles them as before. None: they stay in table.c, static
 TABLE_CALLS = "table_calls.c"
+# the routines' own addresses the code table's calls hand on (write_table): what the object loop's CALL T,XWA leaves in
+# XWA, by the routine's name; with TABLE_CALLS, calls_apart puts them in program.h
+# (calls_apart writes each one CODE_AT(name), the Pocket's address on both builds: the routine may read it as a
+# number, where ROUTINE(name) is the form a state stores, a routine's number on a port that numbers them)
+CODE_AT_ENTRIES = {}
+CODE_AT_NOTE = "/* the routines' addresses on the Pocket that the object loop's CALL T,XWA leaves in XWA, for the code table's calls */"
 BRIDGE = re.compile(r"^(static )?void (call_\w+)\(void\)$")
+
+
+def code_at_names(table):
+	"""table.c's calls (its lines, changed in place) with each routine's own address, the one the object loop's call
+	leaves in XWA, as CODE_AT(name); the lines of program.h that define them."""
+	named = {}
+	for name, entry in CODE_AT_ENTRIES.items():
+		heads = [f"{static}void call_{label}(void)" for static in ("static ", "") for label in (f"{entry:06X}", name)]
+		start = next((table.index(head) for head in heads if head in table), None)
+		if start is None:
+			continue
+		end = table.index("}", start)
+		for at in range(start, end):
+			if f"0x{entry:06X}u" in table[at]:
+				table[at] = table[at].replace(f"0x{entry:06X}u", f"CODE_AT({name})")
+				named[name] = entry
+	if not named:
+		return []
+	return [CODE_AT_NOTE, "#define CODE_AT(name) name##_AT"] \
+		+ [f"#define {name}_AT 0x{entry:06X}u" for name, entry in sorted(named.items(), key=lambda item: item[1])]
 
 
 def calls_apart(out):
 	"""table.c's calls (write_table's wrappers) moved to TABLE_CALLS, last of all: the passes over the text treat
 	table.c apart, and see them there as they always did. Returns what it did."""
 	from decompile import file_header
-	if not TABLE_CALLS:
-		return "kept in table.c"
 	table = (out / "table.c").read_text(encoding="ascii").split("\n")
+	defines = code_at_names(table)
+	if defines:
+		header = (out / "program.h").read_text(encoding="utf-8").split("\n")
+		end = len(header) - 1 - header[::-1].index("#endif")
+		header[end:end] = defines + [""]
+		(out / "program.h").write_text("\n".join(header), encoding="utf-8", newline="\n")
+	if not TABLE_CALLS:
+		(out / "table.c").write_text("\n".join(table), encoding="ascii", newline="\n")
+		return "kept in table.c"
 	kept, moved, names, index = [], [], [], 0
 	while index < len(table):
 		found = BRIDGE.match(table[index]) if index + 1 < len(table) and table[index + 1] == "{" else None

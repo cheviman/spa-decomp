@@ -2,9 +2,9 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.1.6
+Version:     0.1.8
 Created:     29-11-2026
-Modified:    10-12-2026
+Modified:    16-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -18,7 +18,11 @@ together), a part of one read by a shift, stores written as several (split_store
 writes: the C's text cannot show them), pointers moved within a page (LINKED, PAGE_ADD, IN_PAGE), results copied back, partial writes, the
 registers the whole program shares, the jumps no scenario gave, functions without a comment, the checks' trace,
 casts, the names made of an address, a routine's address written as a number, and the functions that go on into the
-next one; and the functions with none of the leftovers, per thousand. A count that went up (clean_functions down)
+next one (chained_all), by why the next one is a function of its own: a routine the program reaches by address, an
+object's state the function sets and runs at once (state_runs), one other functions call or jump to too (shared_entries),
+both the original's own and accepted, and the rest (chained_functions); the ROM's records read through a view
+(rom_struct_reads), split into a view at a constant offset of a reference, arithmetic inside a record
+(rom_offset_reads), and a held reference converted to the struct it names (rom_ref_reads); and the functions with none of the leftovers, per thousand. A count that went up (clean_functions down)
 fails the run; functions, lines, the trace and the bus's accesses at a register's name are measures, not leftovers.
 
 Usage: py tools/noise_report.py [--save] [--src DIR] [--symbols FILE]
@@ -36,6 +40,9 @@ KEY_ORDER = [
 	"goto",
 	"sub_functions",
 	"chained_functions",
+	"chained_all",
+	"state_runs",
+	"shared_entries",
 	"unk_names",
 	"unk_fields",
 	"address_names",
@@ -67,6 +74,8 @@ KEY_ORDER = [
 	"ram_variables",
 	"ram_struct_reads",
 	"rom_struct_reads",
+	"rom_offset_reads",
+	"rom_ref_reads",
 	"invalid_jump",
 	"uncommented",
 	"trace_calls",
@@ -130,6 +139,9 @@ TRACE_RE = re.compile(r"ngp_trace_function")
 CAST_RE = re.compile(r"\((?:u?int(?:8|16|32)_t)\)")
 # a number of six digits, which is a routine's address when symbols.txt has a function or a code label there
 CODE_NUMBER_RE = re.compile(r"\b0x([0-9A-F]{6})u\b")
+# the numbers that are a code label's address by chance, by function, each with what it is (not counted)
+NOT_CODE = {("TitleAnim_Frame", 0x3E0809): "CopyTileMapBlk's three size arguments in one: 9 wide, 8 high and 3Eh, "
+                                           "as its neighbours' 0x3E0B14u and 0x3E1314u"}
 # a statement that calls a function by its name, with what it hands back kept or returned (the name is put in)
 CALL_STATEMENT = r"^(?:return )?(?:[\w>*().\-\[\]]+ = )?{name}\("
 
@@ -214,6 +226,25 @@ def program_routines(symbols):
 	return addresses, {name: functions[i + 1][1] for i, (_, name) in enumerate(functions[:-1])}
 
 
+def function_addresses(symbols):
+	"""(address, name) of symbols.txt's functions."""
+	found = []
+	for line in symbols.read_text(encoding="utf-8").splitlines():
+		words = line.split()
+		if len(words) >= 3 and words[1] == "func" and re.fullmatch(r"[0-9A-F]{6}", words[0]):
+			found.append((int(words[0], 16), words[2]))
+	return found
+
+
+def routines_by_address(src_dir):
+	"""The routines the program reaches by address (program.h's enum of NAME_ROUTINE, tools/routine_refs.py): the
+	objects' states, the handlers, the callbacks."""
+	header = src_dir / "program.h"
+	if not header.exists():
+		return set()
+	return set(re.findall(r"^\t(\w+)_ROUTINE,", header.read_text(encoding="ascii"), re.M)) - {"NO"}
+
+
 def code_line(line):
 	"""True for a line of code: not a comment's, a blank one or a brace's (the measure's rule)."""
 	return not (line.strip() in ("", "{", "}") or line.startswith(("/*", "   ", " *")))
@@ -222,7 +253,10 @@ def code_line(line):
 def count_noise(src_dir, symbols):
 	"""Count the noise metrics in all .c files in src_dir, with the routines' addresses of 'symbols' (symbols.txt)."""
 	counts = {k: 0 for k in KEY_ORDER}
-	routines, following = program_routines(symbols)
+	routines = program_routines(symbols)[0]
+	lasts, naming = {}, {}    # {function: its last line of code}; {name: the functions whose code names it}
+	order = [name for _, name in sorted((address, name) for address, name in function_addresses(symbols))]
+	by_address = routines_by_address(src_dir)
 	all_address_names = set()
 	all_funcs = []
 	all_lines = []
@@ -267,7 +301,14 @@ def count_noise(src_dir, symbols):
 		if ram_struct_re:
 			counts["ram_struct_reads"] += len(ram_struct_re.findall(file_text))
 		if rom_struct_re:
-			counts["rom_struct_reads"] += len(rom_struct_re.findall(file_text))
+			# (the total, and split as round 7 decided: a view at a constant offset of a reference, `VIEW(ref + 0x4u)`,
+			# is arithmetic inside a record; any other is a held reference converted to the struct it names, at its own
+			# address, which only references typed where they are stored would take away)
+			for found in rom_struct_re.finditer(file_text):
+				counts["rom_struct_reads"] += 1
+				end = closing(file_text, found.end() - 1)
+				offset = end > 0 and at_offset(file_text[found.end():end])
+				counts["rom_offset_reads" if offset else "rom_ref_reads"] += 1
 		counts["invalid_jump"] += len(INVALID_RE.findall(file_text))
 		counts["trace_calls"] += len(TRACE_RE.findall(file_text))
 		counts["casts"] += len(CAST_RE.findall(file_text))
@@ -302,6 +343,8 @@ def count_noise(src_dir, symbols):
 			# address_names: the names made of an address on the function's lines of code, its own name and its
 			# parameters' too, but the sub_ functions (their own count); distinct, over the whole program
 			code = [lines[start]] + [l for l in lines[start + 2:end] if code_line(l)]
+			for found in set(re.findall(r"\b[A-Za-z_]\w*\b", "\n".join(code[1:]))):
+				naming.setdefault(found, set()).add(name)
 			for l in code:
 				all_address_names.update(found.group(0) for found in NAME_KINDS["address_names"].finditer(l)
 				                         if not SUB_FUNC_RE.match(found.group(0)))
@@ -310,14 +353,13 @@ def count_noise(src_dir, symbols):
 			# listing writes by its name
 			for l in code[1:]:
 				counts["code_numbers"] += sum(int(found.group(1), 16) in routines
+				                              and (name, int(found.group(1), 16)) not in NOT_CODE
 				                              for found in CODE_NUMBER_RE.finditer(l))
 
 			# chained_functions: the last statement, at the function's own level, calls the function at the next address:
 			# the original's code goes on into it, one piece of code with a second entry
-			last = code[-1] if len(code) > 1 else ""
-			if name in following and last.startswith("\t") and not last.startswith("\t\t") \
-					and re.match(CALL_STATEMENT.format(name=re.escape(following[name])), last.strip()):
-				counts["chained_functions"] += 1
+			# (the next one among the C's functions: a name of symbols.txt that only labels code is none)
+			lasts[name] = code[-1] if len(code) > 1 else ""
 
 			# uncommented: definition line not right after a line ending in '*/'
 			if start == 0 or not lines[start - 1].rstrip().endswith("*/"):
@@ -409,6 +451,24 @@ def count_noise(src_dir, symbols):
 
 			if is_clean:
 				counts["clean_functions"] += 1
+
+	# the functions that go on into the next one, by why the next one is a function of its own: a routine the program
+	# reaches by address (an object's state, which the object loop runs from the next frame on: the function sets it
+	# and runs it at once), one that other functions call or jump to too (a shared tail, or an entry in the middle,
+	# which the function hands its values to), and the rest, chained_functions
+	written = [name for name in order if name in lasts]
+	for name, next_one in zip(written, written[1:]):
+		last = lasts[name]
+		if not (last.startswith("\t") and not last.startswith("\t\t")
+		        and re.match(CALL_STATEMENT.format(name=re.escape(next_one)), last.strip())):
+			continue
+		counts["chained_all"] += 1
+		if next_one in by_address:
+			counts["state_runs"] += 1
+		elif naming.get(next_one, set()) - {name}:
+			counts["shared_entries"] += 1
+		else:
+			counts["chained_functions"] += 1
 
 	# Set the distinct name counts
 	counts["unk_names"] = len(all_unk_names)
@@ -593,6 +653,19 @@ def kept_value(text):
 		return kept_value(masked[0]) if len(masked) > 1 and all(map(MASK_RE.fullmatch, masked[1:])) else text
 	masked = top_level(text, " & ")
 	return kept_value(masked[0]) if len(masked) > 1 and all(map(MASK_RE.fullmatch, masked[1:])) else text
+
+
+def at_offset(argument):
+	"""Whether a view's argument is a reference plus or minus a number, at its top level: `ref + 0x4u`, `p - 2u`."""
+	found = re.fullmatch(r"(.+)\s[+-]\s(?:0x[0-9A-Fa-f]+|\d+)u?", argument.strip(), re.S)
+	if not found:
+		return False
+	depth = 0
+	for char in found.group(1):
+		depth += (char == "(") - (char == ")")
+		if depth < 0:
+			return False
+	return depth == 0
 
 
 def closing(text, start):

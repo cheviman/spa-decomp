@@ -52,23 +52,6 @@ BIOS_AREA = 0x6C00
 SIZES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2, "uint32_t": 4, "int32_t": 4}
 # the files of the C that are this tool's (never read as the C's)
 OWN_FILES = ("ram.c", "ram_image.c")
-# the program's stack for the values the code keeps there (tools/ram_addresses.py's stack_push32, stack_pop32)
-STACK_C = """/* Pushes a 32-bit value on the program's stack: the stack pointer moves down and the value goes there. */
-void stack_push32(uint32_t value)
-{
-	memory_sp = memory_sp - 4u;
-	ngp_write32(memory_sp, value);
-}
-
-/* Pops a 32-bit value off the program's stack: the value is taken and the stack pointer moves up. */
-uint32_t stack_pop32(void)
-{
-	const uint32_t value = ngp_read32(memory_sp);
-
-	memory_sp = memory_sp + 4u;
-	return value;
-}
-"""
 HEADER = "/* Written by tools/decompile_program.py (tools/ram_variables.py): {what} */\n"
 
 # a loop that copies: the count's step, the access, then the rest, until the count is over
@@ -419,7 +402,7 @@ def accessor(width, moved):
 	return get + [""] + put
 
 
-def write_ram_c(moved, fills, widths, copied, stack=False):
+def write_ram_c(moved, fills, widths, copied):
 	lines = [HEADER.format(what="the work RAM's variables that are C's"), '#include "program.h"', ""]
 	for storage in moved:
 		if storage.whole:
@@ -444,8 +427,6 @@ def write_ram_c(moved, fills, widths, copied, stack=False):
 	for width in sorted(widths):
 		lines += [""] + accessor(width, [s for s in moved if any(s.first < end and first < s.end for first, end in copied)])
 	text = "\n".join(lines) + "\n"
-	if stack:
-		text += "\n" + STACK_C
 	if "memset(" in text:
 		text = text.replace('#include "program.h"', '#include <string.h>\n#include "program.h"', 1)
 	return text
@@ -583,7 +564,7 @@ def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" 
 	PRIOR.update(moved=everything, fills=all_fills, widths=all_widths, copied=all_copied)
 	if again:
 		PRIOR["second"] = PRIOR.get("second", []) + moved
-	(out / "ram.c").write_text(write_ram_c(everything, all_fills, all_widths, all_copied, "stack_push32" in header), encoding="ascii", newline="\n")
+	(out / "ram.c").write_text(write_ram_c(everything, all_fills, all_widths, all_copied), encoding="ascii", newline="\n")
 	fault_at = None
 	if fault:
 		places = [v.address for s in storages for v in s.variables if v.name == fault]

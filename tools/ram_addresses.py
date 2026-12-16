@@ -24,8 +24,8 @@ apply
    nothing but the game reached can be the C's, and a walk over several variables, a fill of words, or an access
    that crosses two of them cannot go wrong. The two fills of the RAM (the loops tools/ram_variables.py turns into
    clears) are left as they are.
-4. The program's stack (memory_sp) as push and pop (stack_push32, stack_pop32): the values the code keeps there for
-   itself, which nothing but it reaches.
+4. (The program's stack, memory_sp, is the machine's: tools/hardware.py writes its pushes and pops as the calls of
+   ngp/hardware.h before this pass.)
 
 leftovers
 5. A RAM name's address that is still a number (a stored link, a value handed to a callee that takes a number, a value
@@ -48,15 +48,12 @@ import ram_records as rr  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 OWN_FILES = ("ram.c", "ram_image.c")
 POCKET_SIDE = ("pocket_", "bios", "table")
+# the files of the Pocket's side whose RAM names' NAME_ADDRESS the leftovers write as the storage's number
+POCKET_ADDRESSES = ("pocket_", "bios")
 RAM_FIRST, RAM_END = 0x4000, 0x7000
 # the objects the RAM keeps by name, and the macro that is the pointer to each
 OBJECT_MACROS = {"RootObject": "ROOT_OBJECT", "NoObject": "NO_OBJECT", "GlobalObject": "GLOBAL_OBJECT",
                  "PlayerObject": "PLAYER_OBJECT", "PowerUpObject": "POWERUP_OBJECT"}
-STACK_HELPERS = """/* The program's stack, for the values the code keeps there for itself (memory_sp is its pointer): the 32-bit value
-   a push puts and a pop takes back, in the RAM the Pocket keeps its stack in */
-void stack_push32(uint32_t value);
-uint32_t stack_pop32(void);
-"""
 
 
 def is_game(path):
@@ -178,7 +175,7 @@ class Pass:
 				continue
 			edits.append((*line, f"\t{kind} {', '.join(keep)};\n" if keep else ""))
 
-	# ---- 2, 3 and 4: the objects, the bus and the stack ----
+	# ---- 2 and 3: the objects and the bus ----
 
 	def converter(self, function, objects, statement_ok):
 		"""convert(node, kids' text) for render: what the pass writes in place of a node, or None"""
@@ -230,47 +227,6 @@ class Pass:
 			if new != text[node.start:node.end]:
 				edits.append((node.start, node.end, new))
 
-	def stack(self, function, edits):
-		"""memory_sp = memory_sp - 4u; ngp_write32(memory_sp, X);  and  ... ngp_read32(memory_sp) ...; memory_sp = memory_sp + 4u;"""
-		text = self.texts[function.path]
-		items = [(what, item) for what, item in function.body if what in ("expression", "declaration")]
-		taken = set()
-		for at, (what, item) in enumerate(items):
-			if what != "expression" or at + 1 >= len(items) or item.start in taken:
-				continue
-			after = items[at + 1]
-			if self.text_of(function, item) == "memory_sp = memory_sp - 4u" and after[0] == "expression" \
-					and after[1].kind == "call" and after[1].kids[0].op == "ngp_write32" \
-					and self.text_of(function, after[1].kids[1]) == "memory_sp" and "\n" not in text[item.end:after[1].start].strip("\t;\n"):
-				first = line_bounds(text, item)
-				second = line_bounds(text, after[1])
-				if first is None or second is None or first[1] != second[0]:
-					continue
-				value = self.text_of(function, after[1].kids[2])
-				edits.append((first[0], second[1], f"{text[first[0]:item.start]}stack_push32({value});\n"))
-				taken.update((item.start, after[1].start))
-				self.counts["pushes"] += 1
-		for at, (what, item) in enumerate(items):
-			if at + 1 >= len(items):
-				continue
-			after = items[at + 1]
-			if after[0] != "expression" or self.text_of(function, after[1]) != "memory_sp = memory_sp + 4u":
-				continue
-			if item.start in taken or after[1].start in taken:
-				continue
-			reads = [node for node in item.walk() if node.kind == "call" and node.kids[0].op == "ngp_read32"
-			         and self.text_of(function, node.kids[1]) == "memory_sp"]
-			if len(reads) != 1 or what != "expression":
-				continue
-			node, line = reads[0], line_bounds(text, after[1])
-			if line is None or text[item.end:line[0]] != ";\n":
-				continue
-			first = text.rfind("\n", 0, item.start) + 1
-			new = text[first:node.start] + "stack_pop32()" + text[node.end:item.end] + ";\n"
-			edits.append((first, line[1], new))
-			taken.update((item.start, after[1].start))
-			self.counts["pops"] += 1
-
 	# ---- the run ----
 
 	def find_fills(self):
@@ -298,7 +254,6 @@ class Pass:
 				claimed = [(a, b) for a, b, _ in fn_edits]
 				later = []
 				self.bus_and_objects(function, later)
-				self.stack(function, later)
 				# (a dead store's line is no more: what else was to be changed in it goes with it)
 				later = [edit for edit in later if not any(a <= edit[0] < b or edit[0] <= a < edit[1] for a, b in claimed)]
 				edits += fn_edits + self.stack_clean(later)
@@ -318,8 +273,6 @@ class Pass:
 
 	def write_header(self):
 		header = self.header
-		if "stack_push32" not in header:
-			header = header.replace("\n#endif\n", "\n" + STACK_HELPERS + "\n#endif\n", 1)
 		if "ROOT_OBJECT" not in header:
 			lines = ["/* The objects the RAM keeps by name, as pointers (the rest are reached by a link, obj_from_ref) */"]
 			for name, macro in OBJECT_MACROS.items():
@@ -389,8 +342,12 @@ class Leftovers(Pass):
 		self.found = self.extents() if self.final else []
 		forms = name_forms(self.header, self.ram_names)
 		for path in self.paths:
-			if not is_game(path):
+			# (the Pocket's side keeps its accesses by address, and its numbers: only a name's NAME_ADDRESS is the
+			# storage's number there, the same value by the name, as the game's)
+			pocket = path.name.startswith(POCKET_ADDRESSES)
+			if not is_game(path) and not pocket:
 				continue
+			self.ids_only = pocket
 			edits = []
 			for function in self.functions:
 				if function.path != path:
@@ -405,7 +362,7 @@ class Leftovers(Pass):
 		return ", ".join(f"{count} {what}" for what, count in sorted(self.counts.items()))
 
 	def sweep(self, node, shielded, shield, forms, edits):
-		if self.final and node.kind == "num" and not shielded and self.inside_macro(node):
+		if self.final and not self.ids_only and node.kind == "num" and not shielded and self.inside_macro(node):
 			number = op.number_of(node)
 			found = self.name_at(number) if number is not None and RAM_FIRST <= number < RAM_END else None
 			if found:
@@ -431,6 +388,7 @@ class Leftovers(Pass):
 		self.in_macro = was
 
 	in_macro = False
+	ids_only = False
 
 	def inside_macro(self, node):
 		return self.in_macro

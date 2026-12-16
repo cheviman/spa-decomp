@@ -3,9 +3,9 @@ Name:        routine_refs.py
 Description: batch 12 of the typed C: every routine the program reaches by address has a number in one list, its row in
              table.c's ngp_game_code. A field or a variable that keeps a routine is written ROUTINE(Name), a switch on
              one is over routine_of() with a case a number, and a jump into a table of jumps is a switch over the offset
-Version:     0.1.0
+Version:     0.2.0
 Created:     14-12-2026
-Modified:    14-12-2026
+Modified:    16-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -16,11 +16,13 @@ hash are the same); a build with NGP_ROUTINE_NUMBERS (the Game Gear's) stores th
     NAME_ADDRESS of a routine only where the C still needs the address itself (a table of jumps' base, a place it
     stops with)
   - table.c: ngp_game_code with a row for each number (no function where the routine is only ever switched on: a call
-    of it by address stops as before), and the PC's routine_stored() and routine_of() over it
+    of it by address stops as before), and the PC's routine_stored() and routine_of() over it; the BIOS's tables of
+    routines (the vectors, the system calls) as the numbers of their rows (code_tables)
 restore() gives a file as it was, for the tools that read the C's numbers (tools/check_code_targets.py).
 """
 import re
 from collections import Counter
+from pathlib import Path
 
 import routine_names
 
@@ -42,11 +44,14 @@ def listed(header):
 
 
 def restore(text, routines):
-    """'text' with the routines of 'routines' (listed's) as their numbers again, and the switches as they were."""
+    """'text' with the routines of 'routines' (listed's) as their numbers again (ROUTINE(), NAME_ROUTINE and
+    routine_address(NAME_ROUTINE)), and the switches as they were."""
     if not routines:
         return text
     text = re.sub(r"\bswitch \(routine_of\((.*)\)\)$", r"switch (\1)", text, flags=re.M)
     text = re.sub(r"\bROUTINE\((\w+)\)", lambda m: f"0x{routines[m.group(1)]:06X}u", text)
+    text = re.sub(r"\broutine_address\((\w+)_ROUTINE\)",
+                  lambda m: f"0x{routines[m.group(1)]:06X}u" if m.group(1) in routines else m.group(0), text)
     return re.sub(r"\b(\w+)_ROUTINE\b",
                   lambda m: f"0x{routines[m.group(1)]:06X}u" if m.group(1) in routines else m.group(0), text)
 
@@ -120,7 +125,9 @@ def switches(lines, routines, where, counts):
                 if text != f"ngp_invalid_jump({subject});":
                     raise SystemExit(f"routine_refs: {where}: {subject} is used besides the switch over a table of "
                                      f"jumps: {text}")
-                lines[number] = lines[number].replace(f"({subject});", f"({subject} + {base}_ADDRESS);")
+                # (a jump no case takes: to the table's address and the offset, the table by its row)
+                table_row = routines.number(routines.named[base], base)
+                lines[number] = lines[number].replace(f"({subject});", f"({subject} + routine_address({table_row}_ROUTINE));")
             for (number, _), address in zip(cases, addresses):
                 difference = address - routines.named[base]
                 if difference < 0:
@@ -151,6 +158,32 @@ def stored(text, routines, counts):
     return TOKEN.sub(one, text)
 
 
+STOPS = re.compile(r"\b(?:ngp_invalid_jump|ngp_unknown_call)\(")
+
+
+def stopped(text, routines, counts):
+    """'text' with each routine's address in a place the program stops with (a jump no case takes, a call of something
+    that is no routine: the address it went to, which is reported) as routine_address(Name_ROUTINE): its row's."""
+    done, position = [], 0
+    for match in STOPS.finditer(text):
+        if match.start() < position:
+            continue
+        depth, end = 1, match.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+
+        def one(found):
+            if found.group(1) or found.group(2) not in routines.named:
+                return found.group(0)
+            counts["addresses stopped at as routine_address()"] += 1
+            counts["left as an address"] -= 1
+            return f"routine_address({routines.number(routines.named[found.group(2)], found.group(2))}_ROUTINE)"
+        done += [text[position:match.end()], TOKEN.sub(one, text[match.end():end])]
+        position = end
+    return "".join(done + [text[position:]])
+
+
 def declarations(routines, order):
     """program.h's lines of the list and of what reads it."""
     lines = [BLOCK,
@@ -160,6 +193,7 @@ def declarations(routines, order):
              "enum", "{", "\tNO_ROUTINE,"]
     lines += [f"\t{routines.names[address]}_ROUTINE,".ljust(48) + f" /* {address:06X} */" for address in order]
     lines += ["\tROUTINE_COUNT", "};",
+              "uint32_t routine_address(unsigned number);     /* the Pocket's address of a routine, in both builds */",
               "#ifdef NGP_ROUTINE_NUMBERS",
               "#define ROUTINE(name) ((uint32_t)name##_ROUTINE)",
               "#define routine_of(stored) ((unsigned)(uint16_t)(stored))",
@@ -172,6 +206,13 @@ def declarations(routines, order):
 
 
 CONVERSIONS = """_Static_assert(sizeof ngp_game_code / sizeof ngp_game_code[0] == ROUTINE_COUNT, "a row for each number");
+
+/* the Pocket's address of a routine by its number, in both builds: where a jump that no case of a table of jumps takes
+   would go (the table's address and the offset) */
+uint32_t routine_address(unsigned number)
+{
+	return ngp_game_code[number].address;
+}
 
 #ifndef NGP_ROUTINE_NUMBERS
 /* the Pocket's address of a routine, which is what a field or a variable keeps of it */
@@ -200,6 +241,44 @@ unsigned routine_of(uint32_t stored)
 """
 
 
+CODE_TABLE = re.compile(r"^static const uint32_t (\w+)_values\[(\d+)\] =\n\{\n((?:\t\w+_ADDRESS,\s+/\* \+[0-9A-F]+ \*/\n)+)\};\n",
+                        re.M)
+CODE_TABLE_ROW = re.compile(r'^(\t\{ "(\w+)", 0x[0-9A-F]{6}u, 4, \d+, )\2_values( \},)$', re.M)
+
+
+def code_tables(table, header, symbols, routines, counts):
+    """table.c's text with the BIOS's tables of routines (decompile_program.py's bios_table_lines: an element each a
+    routine's or a code label's NAME_ADDRESS) as the routines' numbers, NAME_routines[]: each is a row of ngp_game_code
+    (with no function where the C has none: a BIOS entry nothing of the program runs), whose address the runtime puts in
+    the table's bytes (ngp_code_table's routines). A table with another value stays as it is."""
+    declared = {name: int(value, 16) for name, value in re.findall(r"^#define (\w+)_ADDRESS 0x([0-9A-F]+)u", header, re.M)}
+    code = {}
+    for line in Path(symbols).read_text(encoding="utf-8").splitlines():
+        words = line.partition("#")[0].split()
+        if len(words) >= 3 and words[1] in ("func", "code") and re.fullmatch(r"[0-9A-F]{6}", words[0]):
+            code.setdefault(words[2], int(words[0], 16))
+    done = set()
+
+    def one(match):
+        name, count, body = match.groups()
+        elements = re.findall(r"^\t(\w+)_ADDRESS,\s+(/\* \+[0-9A-F]+ \*/)$", body, re.M)
+        if any(code.get(label) is None or declared.get(label) != code[label] for label, _ in elements):
+            return match.group(0)
+        lines = [f"static const uint16_t {name}_routines[{count}] =", "{"]
+        for label, comment in elements:
+            lines.append(f"\t{routines.number(code[label], label)}_ROUTINE,    {comment}")
+        counts["routines in the BIOS's tables"] += len(elements)
+        done.add(name)
+        return "\n".join(lines + ["};", ""])
+
+    table = CODE_TABLE.sub(one, table)
+    table = CODE_TABLE_ROW.sub(lambda m: f"{m.group(1)}NULL, {m.group(2)}_routines{m.group(3)}" if m.group(2) in done
+                               else m.group(0), table)
+    if len(re.findall(r"\b(\w+)_routines\b", table)) != 2 * len(done):
+        raise SystemExit(f"routine_refs: table.c's registry has not the BIOS's tables {sorted(done)} once each")
+    return table
+
+
 def apply(out, symbols):
     """Rewrites the C of 'out' (its .c files, program.h and table.c) with the routines by number; the log's line."""
     header = (out / "program.h").read_text(encoding="utf-8")
@@ -211,7 +290,8 @@ def apply(out, symbols):
             continue
         lines = path.read_text(encoding="utf-8").split("\n")
         switches(lines, routines, path.name, counts)
-        texts[path] = stored("\n".join(lines), routines, counts)
+        texts[path] = stopped(stored("\n".join(lines), routines, counts), routines, counts)
+    table = code_tables(table, header, symbols, routines, counts)
     order = sorted(set(routines.rows) | routines.used)
     repeated = [name for name, count in Counter(routines.names[address] for address in order).items() if count > 1]
     if repeated:

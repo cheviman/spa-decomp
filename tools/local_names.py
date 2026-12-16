@@ -20,6 +20,7 @@ join or split, costs names and never a wrong one.
     py -I tools/local_names.py dump OUT WORK         the tasks (WORK/tasks.jsonl) the worker names the values by
     py -I tools/local_names.py check ANSWER SPEC     the answer's names are fit (exit 0) or the reasons (exit 1)
     py -I tools/local_names.py merge OUT WORK        the table from WORK/answers/*.json, checked again against OUT
+    ... dump|merge OUT WORK --final NAMED_OUT         the prototypes and callers' lines from a named generation (round 7)
 """
 
 import json
@@ -61,6 +62,17 @@ Rules:
   `slot_found`, `hit`; one only passed on as the function's own result (`return carry;`) is named for what the function's
   name asks (`is_off_screen` for a function that checks if it is off the screen).
 
+The values left for this list are the hard ones (round 7): most are only handed on, or come in as flags. For them:
+- A value only handed on (to a parameter of a function it calls, into a field of what it returns, back to its caller
+  unchanged) is named after what that parameter or field is called, or after what its callers hand in (the callers'
+  lines are given): `ani_cond`, `jump_table`, `level_number`. One that is kept and given back unchanged is named for
+  what it is: `caller_level`, `kept_angle`.
+- A flag a caller hands in from a comparison it made (zero, negative, overflow, carry, as parameters) is named for
+  what it tells of that comparison, with a word of the function: `cond_equal` (zero), `cond_minus` (negative),
+  `cond_overflow` (overflow), `cond_below` (carry); a flag a called function returns, for what it answers.
+- A counter a loop counts up to a limit is named for what it waits for: `wait_loops`, `retry_count`.
+- Answer null only where neither the code, the prototypes nor the callers' lines say anything about the value.
+
 Examples (xix@1 is the first value of xix):
   `xix = (uint16_t)self->PosX; xiy = (uint16_t)(self->PosY + ...); xix = ConvertToScrPos(xix, ..., &xiy);`
       -> {"xix@1": "pos_x", "xiy@1": "pos_y"}
@@ -96,6 +108,34 @@ def render(names, function, marks):
     return "\n".join(comment + [f"{found.group(1)}{function.name}({params})", "{"] + body + ["}"]), entry_new
 
 
+# (round 7) a generation with the names, whose prototypes and callers' lines the tasks and the merge's vocabulary take
+# instead of the output's own, where the callees' parameters are still registers too: `--final NAMED_OUT`
+FINAL = {}
+
+
+def load_final(path):
+    """FINAL from a named generation: its prototypes by function, and the lines that call each function."""
+    path = pathlib.Path(path)
+    protos, calls = {}, {}
+    for line in (path / "program.h").read_text(encoding="utf-8").splitlines():
+        match = by_part.HEADER.match(line.rstrip(";")) if line.endswith(");") else None
+        if match:
+            protos[match.group(2)] = line
+    call_re = re.compile(r"\b([A-Za-z_]\w*)\(")
+    for c_file in sorted(path.glob("*.c")):
+        current = None
+        for line in c_file.read_text(encoding="ascii").splitlines():
+            head = re.match(r"^\w[\w *]*?\b(\w+)\(.*\)$", line)
+            if head and not line.startswith(("\t", " ")):
+                current = head.group(1)
+                continue
+            if current and line.startswith("\t"):
+                for name in set(call_re.findall(line)):
+                    if name in protos and name != current:
+                        calls.setdefault(name, []).append(f"{current}: {line.strip()}")
+    FINAL.update(protos=protos, calls=calls)
+
+
 def prototypes_of(names, function):
     called = set()
     for line in function.lines:
@@ -104,6 +144,8 @@ def prototypes_of(names, function):
                 if node.kind == "call" and node.kids[0].kind == "id" and node.kids[0].op in names.program.functions \
                         and node.kids[0].op != function.name:
                     called.add(node.kids[0].op)
+    if FINAL:
+        return [FINAL["protos"][name] for name in sorted(called) if name in FINAL["protos"]][:30]
     found = []
     for line in names.program.header:
         match = by_part.HEADER.match(line.rstrip(";")) if line.endswith(");") else None
@@ -113,6 +155,9 @@ def prototypes_of(names, function):
 
 
 def callers_of(names, function, limit=4):
+    if FINAL:
+        return [line for line in FINAL["calls"].get(function.name, ())
+                if not line.startswith(function.name + ":")][:limit]
     found = []
     for caller, node in names.callers.get(function.name, ()):
         if caller != function.name:
@@ -302,7 +347,7 @@ def merge(out, work):
                 continue
             table.append((function.name, mark, name, names.fingerprint(function, key)))
     kept = {}
-    # the table's own lines stay while they still name a value of this output (a later answer for one replaces it)
+    # the table's own lines stay while they still name a value of this output
     for line in TABLE.read_text(encoding="utf-8").splitlines() if TABLE.exists() else ():
         if not line or line.startswith("#"):
             continue
@@ -313,8 +358,10 @@ def merge(out, work):
         keyed = {f"{variable}@{k}": key for variable, k, key in names.web_list(target)}
         if mark in keyed and names.fingerprint(target, keyed[mark]) == fingerprint:
             kept[function, mark] = (name, fingerprint)
+    # an answer names only a value the table has no line for: a name already given stays (round 7's second merge, whose
+    # tasks showed the worker values named before, put new names on 333 of them)
     for function, mark, name, fingerprint in table:
-        kept[function, mark] = (name, fingerprint)
+        kept.setdefault((function, mark), (name, fingerprint))
     # (a name this function's other values were already given is refused by the check; here only the whole is looked at)
     for (function, mark), (name, fingerprint) in sorted(kept.items()):
         new_lines.append(f"{function} {mark} {name} {fingerprint}")
@@ -328,6 +375,10 @@ def merge(out, work):
 
 if __name__ == "__main__":
     sys.setrecursionlimit(10000)
+    if "--final" in sys.argv:
+        at = sys.argv.index("--final")
+        load_final(sys.argv[at + 1])
+        del sys.argv[at:at + 2]
     command = sys.argv[1]
     if command == "dump":
         print(dump(sys.argv[2], sys.argv[3]))

@@ -1,0 +1,31 @@
+# names for the members of the structs handed back that are still a register's: STRUCT MEMBER NAME
+# (round 7: the name the callers' variables give what they read from the member, where one name holds at least half
+#  of the named reads, else the local worker's proposal where a caller uses it; tools/results.py's member_names applies them)
+AddObjToGblList_Result xwa0 pos_x_lo
+Boss5_ChkHit_Result bc0 speed_y
+Boss5_ChkHit_Result de0 pos_y
+CheckPauseBtn_Result xhl0 carried
+Coll_AtkPlrHurt_Result wa0 pos_x_lo
+Coll_AtkPlrHurt_Result bc0 end_y_lo
+Coll_AtkPlrHurt_Result de0 pos_y
+Comm_Init_Result xhl0 duel_pos
+CopyFontTile_Result xhl0 char_list_ptr
+CopyTileMap_Result xde0 updated_src_ptr
+DoAnimScript_Result wa0 ani_speed
+DoAnimScript_Result bc0 angle_lo
+DoAnimScript_Result hl0 jump_table_lo
+DrawBodyBox_Result xde0 spr_key
+Game_SyncLink_Result xhl3 source
+GetPlnTileAddr_Result xhl0 tilemap_base
+Knux_ChkGndHit_Result bc0 end_y_lo
+Obj40_Reset_Result bc0 angle_lo
+Pal_RefNew_Result xiy pal_slot
+PlrHitboxCheck_Result bc0 claw_state
+Plr_ChkSkid_Result wa0 accel_input
+Plr_ChkSkid_Result xbc0 gnd_speed
+ReadSndQueue_Result xwa0 comm_value
+SSTube_LdTiles2_Result xix cursor
+ShowDuelHUD_Result xhl3 source
+as_AddSprFlgPos_Result wa0 ani_timer
+as_AddSprFlgPos_Result xde0 sprite_flags
+as_AddSpritePlr_Result xde0 spr_key
