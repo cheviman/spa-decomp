@@ -1,0 +1,856 @@
+# comments inside the long functions, one before each step: FUNCTION KEY@N TEXT (tools/block_comments.py;
+# drafted by the local worker from the code, each one read against the code before it was kept)
+ActSel_DuelLoad 20354f@1 Sets the camera, fades in and enters `ActSel_DuelRush` when `DuelLastAct` is a later act.
+ActSel_DuelLoad 20354f@2 Sets the camera, fades in and enters `ActSel_DuelRush`.
+ActSel_DuelLoad 78b777@1 Fills the tile map and calls `DoSomethingVDP` for each act threshold above `DuelLastAct`.
+ActSel_DuelLoad 8c2c8b@1 Leaves the duel load to `ActSel_RngsLoad` when the mode is not 3.
+ActSel_DuelLoad 940431@1 Starts the duel choice and copies `ActSel_DuelMap` to the tile map.
+ActSel_Load 02b274@1 Loads the duel selection screen and returns if the mode is 3 or higher.
+ActSel_Load 0cecd0@1 Sets up rank initialization objects, camera, and fade-in for the selected mode.
+ActSel_Load 255022@1 Copies the act selection tiles and fonts into VRAM.
+ActSel_Load 432a45@1 Clears rank marks and hides the act selection screen for acts below the final trial act.
+ActSel_Load 9386fa@1 Copies the mode selection map and adjusts the destination by the last trial act.
+ActSel_Load b50dbd@1 Initializes the `ActSel` state variables and reads `ActSelAct` from the room.
+ActSel_Load c64c1e@1 Loads the act selection palette and clears both scroll maps.
+ActSel_Load d39741@1 Copies the act selection tile maps into VRAM.
+ActSel_MoveCur 6c2dbb@1 If down is pressed, move the cursor down two acts.
+ActSel_MoveCur 9950da@1 Moves the cursor when right is pressed.
+ActSel_MoveCur 9950da@2 Moves the cursor when left is pressed.
+ActSel_MoveCur c5a569@1 Moves the cursor up a row, two acts back, when up is pressed.
+ActSel_NoRkShow 254f6c@1 Places the rank mark with `AddSpriteObject` when `rank_goal_time` is 4.
+ActSel_NoRkShow 27903d@1 Loops over the acts except act 8 and reads each rank goal time with `GetRankGoalTime`.
+ActSel_NoRkShow dd3f39@1 Checks whether the act lies within `LastAct`.
+ActSel_NoRkShow e4dfd0@2 Places the uncleared rank mark with `AddSpriteObject` using `PalSlot`.
+ActSel_RankShow 76db36@1 Counts down `FrameTmr` and calls ActSel_NextFrm when it runs out.
+ActSel_RankShow c41d78@1 Looks up the goal time for the act with `GetRankGoalTime`.
+ActSel_RankShow c5119f@1 Loops over every act to place rank marks on the results screen.
+ActSel_RankShow e4dfd0@1 Adds a rank mark sprite at the act's position.
+ActSel_RankShow e4dfd0@2 Adds a rank mark sprite at the act's position.
+ActSel_RankShow e4dfd0@3 Adds a rank mark sprite at the act's position.
+ActSel_RushMove 984ce6@1 Switches the action cursor column and plays the cursor sound on `JoypadPress`.
+ActSel_RushMove 984ce6@2 Switches the action cursor column the other way on `JoypadPress`.
+ActSel_RushMove b88ce7@1 Moves the action cursor up and plays a cursor sound on `JoypadPress`.
+ActSel_RushMove d924ab@1 Moves the action cursor down and plays a cursor sound on `JoypadPress`.
+BGCollChk1 01f478@1 Sets `CollPointX`, `CollPointY` and `CollReachLeft` for the left collision check.
+BGCollChk1 5f65de@1 Reads the map with `GetCollDataPtr` and updates `CollReachLeft` and `CollPushDist`.
+BGCollChk1 69dae5@2 Calls `ChkPushHbLeft` with the stored point to return the push distance and angle.
+BGCollChk1 fd20f5@1 Steps left through the tile map until a wall or the end of the reach stops it.
+BGCollChk2 01f478@1 Starts the background collision check at `point_x` and `point_y` with `coll_reach_left`.
+BGCollChk2 30776f@1 On a wall marker, reduces `CollReachLeft` and advances `point_x`.
+BGCollChk2 5f65de@1 Fetches the collision data with `GetCollDataPtr` and forms the map pointer.
+BGCollChk2 671799@2 Calls `ChkPushHbRight` with `CollPointX` and `CollPointY` after the reach runs out.
+BGCollChk2 7b684b@2 Spends a `CollReachLeft` step per tile pixel and calls `ChkPushHbRight` on the last.
+BGCollChk2 fd20f5@1 Scans the tile row for a positive byte and records `tile_coll` on a hit.
+BGCollChk3 01f478@1 Sets `CollPointX`, `CollPointY`, `Coll_CurPlane` and `CollReachLeft` for the check.
+BGCollChk3 5f65de@1 Reads `tile_coll` and the wall map at the current point with `GetCollDataPtr`.
+BGCollChk3 664d1e@2 Falls back to `ChkPushHbBottom` at the stored `CollPointX` and `CollPointY`.
+BGCollChk3 eaf45b@1 Consumes `CollReachLeft` and `point_y` while the `ROMBYTE` entry is empty.
+BGCollChk3 fd20f5@1 Scans the collision entry until a negative byte or the end of `CollReachLeft`.
+BGCollChk4 01f478@1 Starts the check with `CollPointX` and `CollReachLeft`, then calls `ChkPushHbTop`.
+BGCollChk4 30776f@1 Advances past non-solid tiles while `CollReachLeft` remains.
+BGCollChk4 4cb2e3@1 Scans from `CollPointX` and `CollPointY` with `GetCollDataPtr`.
+BGCollChk4 7b684b@2 Spends one pixel of `CollReachLeft` and steps down, returning zero push when exhausted.
+BGCollChk4 87cf67@1 Returns the push distance and angle when a tile has a positive value.
+Bios_PowerInt 15d9e0@1 Clears `PowerNMICtrl` and checks `WatchdogCtrl` for a cold start.
+Bios_PowerInt 8c83b7@1 Clears `PwrHoldCnt` and `PwrHoldFlg` and returns when `PowerState` matches.
+Bios_PowerInt b5970c@1 Restores the stack to `StackTop` and calls `Bios_Sleep` when it is out of range.
+Bios_PowerInt d74203@1 Sets the memory and chip select registers.
+Bios_PowerInt eb98e5@1 Reads the battery twice and calls `Bios_DIPowerOff` when `BattVoltage` is too low.
+Bios_PowerInt ef76a4@1 Reads the boot hook marks and calls `Bios_IdFlash2` or `Bios_IdFlash` by `PowerState`.
+Boss1_Main 075bac@1 If not attacking, check if the player's attack hits the boss.
+Boss1_Main 1340e7@1 If `Signal` is set, clear it and set `BossFlags` bit 4.
+Boss1_Main 15bac1@1 If `BossFlags` bit 0 is set, check for a player attack or body collision.
+Boss1_Main 26e364@1 Decrement `ShotsLeft` and reset the burst delay when empty.
+Boss1_Main 425ccc@1 Create a shot object aimed at the player and play the sound.
+Boss1_Main 4824a8@5 Aim at the player's position and calculate the shot angle.
+Boss1_Main 856c33@1 Decrement `ShotDelay` and return early if not yet time to fire.
+Boss1_Main 8586f4@1 Boss takes a hit: flash, sound, rebound, and reduce `HitsLeft`.
+Boss2_Main 027022@1 Decrements the boss's remaining hit count.
+Boss2_Main 0be73d@1 Reverses the boss's angle if it hits the vertical camera limit.
+Boss2_Main 17e0fa@1 Resets the charge timer and calculates the angle toward the player.
+Boss2_Main 2f0c00@1 Checks if the player has attacked the boss.
+Boss2_Main 3c93c0@1 Counts down the stop timer while the boss is stationary.
+Boss2_Main 4587d5@1 Counts down the charge timer before the boss attacks.
+Boss2_Main 4f7028@1 Reverses the boss's angle if it hits the horizontal camera limit.
+Boss2_Main 5a946b@1 Checks if the boss can hurt the player on contact.
+Boss2_Main 6628bd@1 Bounces the boss off the floor with a randomized angle.
+Boss2_Main 9606d6@1 Bounces the boss off walls with a randomized angle.
+Boss2_Main b223ac@1 Reduces the boss's speed after being hit.
+Boss2_Main bba492@1 Moves the boss using sine-based velocity from its angle.
+Boss2_Main d47215@1 Checks if the boss has already been hit this charge cycle.
+Boss2_Main de810f@1 Marks the boss as hit, plays a flash effect and sound.
+Boss5_ChkHit 35669d@1 Counts down `HitsLeft` and sets `BossFlags` as the hit count gets low.
+Boss5_ChkHit 4824a8@1 Computes the angle with `CalcAngle` and sets the player's speed with `SetPlrSpeed`.
+Boss5_ChkHit 5abb8d@1 Flashes the boss palette, makes it invulnerable, and plays a sound.
+Boss5_ChkHit 717ea0@1 Checks whether the player's attack hits the boss with `Coll_AtkByPlr`.
+Boss5_Main 5c1995@1 Spawns a bomb from `Boss5_BombLoad` when the bomb timer expires.
+Boss5_Main 690b52@1 Fires a fan of five shots and plays a sound when the shot timer expires.
+Boss5_Main 850a1a@1 Sets `BossFlags` when the boss's signal is raised.
+Boss5_Main 8d8ad2@1 Moves the boss vertically with a sine wave and counts bobs.
+Boss5_Main b82679@1 Reverses the boss's horizontal speed at the camera limits.
+Boss5_Main bbdbd6@1 Checks for a hit and defeats the boss when `HitsLeft` is exhausted.
+Boss6_Fist 036a4f@1 Calls `Boss6_FistUpd` when `ArmCmd` is zero; otherwise takes the command from the object.
+Boss6_Fist 7121e1@1 Handles the special values for `Angle` and `BossFlags` with `Boss6_FistUpd`.
+Boss6_Fist ba8cd1@1 Starts the grab with `Boss6_FistGrab`, setting `BossMode`, `HitsLeft` and `SprKey`.
+Boss6_Fist f57d6f@1 Launches the fist with `Boss6_PartLoad`, `PlaySound` and `Boss6_FistFly`.
+Boss6_Fist fd7ab7@1 Reads `ArmCmd` from the object in `Creator`.
+CalcZ80SndCmdID 131592@1 Checks whether `z80_cmd_word` has its high bit clear.
+CalcZ80SndCmdID 2972ab@1 Fails when `seq_id_found` is zero, otherwise builds the ID from `SeqBufSize`.
+CalcZ80SndCmdID 81ba5c@1 Walks the sequence IDs until an entry's `Value` matches `z80_cmd_word`.
+CalcZ80SndCmdID b08622@1 Reads the sequence ID buffer at `SeqIDBuffer` and sets `priority`.
+CalcZ80SndCmdID da39a3@5 Writes the command word, volume and pitch into `result_out`.
+CheckCollision 28ab4c@1 Computes each `hitbox1` box with `GetHitBoxCoords` and tests it with `ChkHitBoxList`.
+CheckCollision 5bb0fa@1 Returns no collision in `result_out` when `hitbox1` or `hitbox2` is empty.
+CheckCollision da39a3@1 Returns no collision in `result_out` after the loop ends without an overlap.
+CheckPauseBtn 2276ae@1 Fades the screen in while `CurPauseMode` is 3.
+CheckPauseBtn 42a63d@1 Runs the duel confirm while the pause countdown is active.
+CheckPauseBtn 5fa661@1 Plays a sound and starts the pause screen for the current mode.
+CheckPauseBtn b6f497@1 Unpauses the game when the pause button is pressed again.
+CheckPauseBtn bc4ad4@1 Runs the pause menu for the current `CurPauseMode`.
+CheckPauseBtn ce9d3c@1 Returns the pause state when `CurPauseMode` is unset.
+ContSel_Draw 41e2fd@1 Adds `ContSel_Blink` and `FadeInFromBlack`, then switches to `ContSel_Main`.
+ContSel_Draw 699ac2@1 Draws the level picture and maps for `LevelIdx`, with special sets for 8 and 13.
+ContSel_Draw 76084f@1 Resets both cameras and adds `ContSel_ZoneSpr`, `ContSel_Label` and `ContSel_ActCur`.
+ContSel_Draw 87e6df@1 Clears the background, loads `ContSel_Set` and draws `ContSel_TopMap` for level 1.
+ContSel_Draw f9966c@1 Draws `ContSel_ActMap` and `ContSel_Act2Map` and picks the act palette.
+ContSel_Run c2f65a@1 Starts the flash and returns while the level is being chosen.
+ContSel_Run e6c7c1@1 Moves the cursor to the zone's second act when down is pressed and it is cleared.
+ContSel_Run f41f16@1 Moves the cursor to the zone's first act when up is pressed.
+CopyFontTile 131592@1 Draws the upper case, lower case and symbol characters with `CopyFontTile`.
+CopyFontTile 2cb08b@1 Selects the tile-copy routine for the following text.
+CopyFontTile 7bcaa2@1 Draws the characters of `char_list` one after another.
+CopyFontTile afe0d0@1 Reads the next character from `char_list` and stops at the end of the text.
+CopyFontTile de7e05@1 Draws one character of text with the routine held in `FontCopyFunc`.
+CopySprites 017137@1 Walks the `SPRENTRY` list by `Next`, skipping entries with too many `RemSpriteTiles`.
+CopySprites 07cc9a@1 Records `SprTileCount` and clears the unused sprite entries and palette bytes.
+CopySprites 47010d@2 Draws one `SPRPIECE` tile when its position falls on screen.
+CopySprites 5edb5b@1 Prepares the sprite scroll, `SpriteRAM`, `SpriteCollectn` and `SprObjRAM` for the frame.
+CopySprites 7f7531@1 Clips a repeated-tile strip from a `SPRPIECE` to the screen.
+CopySprites e84b68@1 Writes each repeated tile and palette ID until the strip ends.
+Credits_Roll 0aeacc@1 Advances `BlockIdx` and prints the next block from `Credits_TxtPtrs`.
+Credits_Roll 306f4f@1 Moves the credits camera and resets it at `BlockIdx` or at the top.
+Credits_Roll 992b87@1 Advances the credits bob timer and flips `BobSpd` when it expires.
+Credits_Roll bf0ac8@1 Lights the map cells marked in `AtkBox` with `DoSomethingVDP`.
+Credits_Roll d13aa4@1 Counts down `RollTmr` and enters `Credits_SlidOut` unless at a `Credits_Stops` stop.
+Credits_Roll e14d3f@1 Reads the seen ending and enters `Credits_CongCam` when `JoypadPress` is pressed.
+DataRst_Init 5890f7@1 Copies the tiles, the `DataRst_PalLst` palette list, the fonts and the background map.
+DataRst_Init 63d254@1 Picks the question map by language and prints the reset, puzzle or trial text.
+DataRst_Init e20268@1 Adds the palette with `AddObjPalette` and clears the scroll maps and cameras.
+DataRst_Init e5d071@1 Adds the init and scroll objects, sets the speeds and adds the yes/no menu.
+DbgOpt_Main 46f0eb@1 Advances the object by its speed with `Obj_AddSpeedXY`.
+DbgOpt_Main 5e1086@1 Moves the cursor, cycles look and toggles `OptionBits` with `JoypadPress`.
+DbgOpt_Main 649322@1 Closes the menu with `KillObjectTree` or shows values with `DbgOpt_ShowVals`.
+DbgOpt_Main e3a21b@1 Closes the menu on cursor 5, else toggles the option's bit in `OptionBits`.
+DbgOpt_Main faf0cb@1 Swaps red and blue in the palette entries with `SwapPalRedBlue`.
+DbgOpt_ShowVals 3c354a@1 Applies the all clear setting and prints its ON and OFF with `PrintText`.
+DbgOpt_ShowVals 4dcab8@1 Applies the body box setting and prints its ON and OFF with `PrintText`.
+DbgOpt_ShowVals 4de5b8@1 Applies the muteki setting and prints its ON and OFF with `PrintText`.
+DbgOpt_ShowVals 75e1ec@1 Applies the debug display setting and prints its ON and OFF with `PrintText`.
+DbgOpt_ShowVals ad94c3@1 Applies the attack box setting and prints its ON and OFF with `PrintText`.
+DoAnimScript 76efc4@1 Finds the object, clears `AniWaiting`, and reads `AniScript` and `AniSpeed`.
+DoAnimScript 89bd03@1 Advances `AniTimer` and looks up the handler for `Cmd` in `AniScriptJmpTbl`.
+DoAnimScript b40781@1 Carries out the animation command selected from `AniScriptJmpTbl`.
+DoDuelLink 648068@2 Sends the first death result to the opponent and waits for their response.
+DoDuelLink 6baa4c@1 Sends the death result to the opponent and waits for their response.
+DoDuelLink bb77e2@1 Updates the duel HUD while the match continues.
+DoDuelLink c675e0@1 Returns immediately if the duel link is not active.
+DoDuelLink d80214@1 Polls the link and checks if the opponent sent a duel result.
+DoRoomJump 07a96f@1 Restarts the BGM if `RestartBGM` is set.
+DoRoomJump 4ea3e5@1 Dispatches to the room routine matching the jump target.
+DoRoomJump 75eebe@1 Clears the plane palettes and reads the jump target from `RoomJumpTbl`.
+DoRoomJump cf648d@1 Returns if no room jump is requested.
+DoRoomJump e06533@1 Signals the creator to end and kills the object tree.
+DrawHitBoxes 1016e2@1 Gets the hit box corners with `GetHitBoxCoords` when `box` is set.
+DrawHitBoxes 6a7f75@1 Draws the second corner with `AddSpriteObject` when it is on screen.
+DrawHitBoxes 8eca0c@1 Picks the first corner from `sprite_flags` and converts it with `ConvertToScrPos`.
+DrawHitBoxes 8eca0c@2 Picks the second corner from `spr_key` and converts it with `ConvertToScrPos`.
+DrawHitBoxes a1adaf@1 Draws the first corner with `AddSpriteObject` when it is on screen.
+DrawLvlBlock 73446d@1 Masks the lower level rows with the next gone row read through `RAMBYTE`.
+DrawLvlBlock 9bdff0@2 Draws the full level block unmasked with `TILEROWS`.
+DrawLvlBlock b3a488@1 Draws the level block, hiding the cells gone for `LvlDrawTileX` and `LvlDrawTileY`.
+Eggface_Main 134c0f@1 Turns the boss to face the player with `AnimRight` or `AnimLeft`.
+Eggface_Main 2e9c83@1 Keeps the boss on the `Creator` without animation while bit 64 of `BossFlags` is set.
+Eggface_Main 9c39e3@1 Handles bit 4 changes, clearing bits 16 and 32 and playing `AnimBit4` or `AnimBit5`.
+Eggface_Main f07ec1@1 Plays `AnimBit3`, syncs position and flags to `Creator`, then animates if bit 64 is clear.
+GoalMarkR_Main 27903d@1 Loops over each `mark_row` and gets its rank time with `GetRankGoalTime`.
+GoalMarkR_Main 283ab9@1 Adds the platinum, silver or gold mark with `AddSpriteObject` for the row's rank.
+GoalMarkR_Main b251d6@1 Counts down the frame timer and calls `StepRankMarkAni` to animate the marks.
+GoalMarkR_Main bc911e@1 Sets the row limit to 12 or 13 based on `Angle` and `Mode`.
+InitializeObj c0235c@1 Falls back to the base animation script in `State` when the primary script is empty.
+InitializeObj dc3fff@1 Starts the object's animation script, adds its palette and sets `State` from `obj_def`.
+InitializeObj ed3fa4@1 Counts the object as active and loads its position and `ObjDef` from the level data.
+InitializeObj fbfeff@1 Runs the generic object program's `InitCode` and `GenericObjLoop` without a script.
+InitializeObj fbfeff@2 Runs the generic object program's `InitCode` and `GenericObjLoop` for the object.
+LoadFontTiles 4f0753@1 Copies the default tile with `CopyFontTile` for any other character.
+LoadFontTiles 6c84fb@1 Copies the special glyph tiles with `CopyFontTile` for the special character entries.
+LoadFontTiles 7e995d@1 Sets `FontCopyFunc` to `CopyNumTiles` and loads `FontTileTable`.
+LoadFontTiles a3e689@1 Switches `FontCopyFunc` between `CopyNumTiles` and `CopyNumTilesInv`.
+LoadFontTiles c0a582@1 Reads each character from the character list and copies its tile with `CopyFontTile`.
+LoadFontTiles f43b7c@1 Works out where the font tiles go in tile memory.
+LoadObjects 32b2b5@1 Skips objects whose `LoadBits` mark them loaded or destroyed, and `Param` 1 on easy.
+LoadObjects 6499d8@1 Adds objects whose definition bit 2 is set with `AddObjToGblList`.
+LoadObjects c69ac8@1 Advances `SlotIdx` and steps to the next object and block column.
+LoadObjects d32bb8@1 Finds the load flags for the object type with `OBJFLAG`.
+LoadObjects de53f1@1 Gets the current level block and scans the blocks around it for objects.
+LoadObjects ee16cb@1 Reads the object-data pointer with `ref_read16` and gets its slot and count.
+LoadObjects fc1e19@1 Gets the camera position with `GetCameraPos` and adds the object when outside its range.
+LoadSoundGroup 12eafb@1 Copies song sequence data and instrument offsets for each sequence to the Z80.
+LoadSoundGroup 1e178a@1 Looks up the sound group entry in the SoundGroupList table.
+LoadSoundGroup 32d848@1 Stores the loaded sound group as the current sound group.
+LoadSoundGroup 4539aa@1 Checks the current sound group and sends a follow-up command if needed.
+LoadSoundGroup 795aaa@1 Splits the raw size from the sound group id and resets the sound queue.
+LoadSoundGroup 96b3f1@1 Clears the SeqIDBuffer before loading the sound group data.
+LoadSoundGroup beaf2c@1 Sends the sound command to the Z80 and reloads the driver on failure.
+LoadSoundGroup dab290@1 Reads the sound group header offsets and copies the initial data to the Z80.
+LoadSoundGroup e0b67d@1 Copies instrument data for each sequence entry to the Z80 destination.
+LoadSoundGroup ef6fa9@1 Loads the sound driver when the Z80 command wait fails.
+NameEnt_DrawPg 059aee@1 Draws `NameEnt_NameBar` and moves to `NameEnt_WinOn`.
+NameEnt_DrawPg 2d6f7f@1 Draws `NameEnt_Page0` and `NameEnt_NameBar`, then moves to `NameEnt_WinOn`.
+NameEnt_DrawPg 77f079@1 Copies `NameEnt_BgEn` or `NameEnt_BgJp` to the tilemap as the background.
+NameEnt_DrawPg 79c8e4@1 Draws `NameEnt_Page1` and `NameEnt_NameBar`, then moves to `NameEnt_WinOn`.
+NameEnt_DrawPg 850d54@1 Fills the tilemap and copies `NameEnt_Page2` into it.
+NameEnt_DrawPg 906f40@1 Draws `NameEnt_PageEn` and `NameEnt_NameBar`, then moves to `NameEnt_WinOn`.
+NameEnt_DrawPg 96ef88@1 Prints `NameEnt_AbcText` and writes its font tiles with `WriteFontTile`.
+NameEnt_Main 180bfd@1 Moves the cursor right with D-right, skipping special rows.
+NameEnt_Main 180bfd@2 Moves the cursor left with D-left, skipping special rows.
+NameEnt_Main 180bfd@3 Moves the cursor down with D-down, saving the column position.
+NameEnt_Main 180bfd@4 Moves the cursor up with D-up, restoring the saved column.
+NameEnt_Main 2ca5da@1 Writes the selected character to the name buffer and updates the display.
+NameEnt_Main 34a5fe@1 Switches to a different page when the cursor reaches the page markers.
+NameEnt_Main 3fb63e@1 Draws the blinking cursor over the current letter or kana slot.
+NameEnt_Main 8988fa@1 Moves the cursor to the end mark when the name is full or Option is pressed.
+NameEnt_Main bdc003@1 Slides the name entry bands in and ticks the blink timer.
+NameEnt_Main ca998a@2 Saves the name and fades out to leave the name entry screen.
+NameEnt_Main eb37e7@1 Saves the player name and fades out to finish the name entry.
+NameEnt_RunABC 185988@1 Refreshes the parent palette from `CursorKana` and `PressTmr` when `Page` is not 2.
+NameEnt_RunABC 8ab9eb@1 Adds a sprite with `AddSpriteObject` when the parent's byte is not 2.
+NameEnt_RunABC fc3550@1 Picks the letter palette from `CursorLtr` and `PressTmr` and calls `AddSpriteObject`.
+NameEnt_RunDel 185988@1 Reads the parent's `NameEnt` `Page` and picks the delete cursor palette.
+NameEnt_RunDel 8ab9eb@1 Calls `AddSpriteObject` for the delete cursor when `spa_read8` is not 2.
+NameEnt_RunDel fc3550@1 Picks the delete cursor palette from `CursorLtr` and `PressTmr`.
+NameEnt_RunEnd 277972@1 Sets the end key's palette from `CursorKana` and `PressTmr` on other pages.
+NameEnt_RunEnd 8ab9eb@1 Draws the end key sprite with `AddSpriteObject` when `spa_read8` is not 2.
+NameEnt_RunEnd cd0e6c@1 Picks the end key's palette from `CursorLtr` and `PressTmr` on page 2.
+NameEnt_RunPg1 022c1b@6 Resets the palette and draws the sprite with `AddSpriteObject`.
+NameEnt_RunPg1 277972@1 Marks the parent's chosen kana key with the palette from `CursorKana` and `PressTmr`.
+NameEnt_RunPg1 8ab9eb@1 Adds the sprite object with `AddSpriteObject` when the parent's page value is not 2.
+NameEnt_RunPg1 8f4b00@2 Marks the parent's chosen letter while `PressTmr` runs and draws its sprite.
+NameEnt_RunPg1 cd0e6c@1 Marks the parent's chosen letter and draws its sprite with `AddSpriteObject`.
+Obj03_Main 9548be@1 Draws the body box with `AddSpriteObject` when `GetDbg_BodyBox` is set.
+Obj03_Main 985c41@1 Swaps the path plane when the player crosses `PosX`, as set by `SwapMode`.
+Obj03_Main ba066d@1 Removes the object and its two palettes when `Obj_OffScrnKill` reports it off screen.
+Obj03_Main db88b9@1 Records the player position when both it and `PlrPrevY` are outside `MinY` to `MaxY`.
+Obj03_Main df5fa5@1 Chooses `PathSwap_Toggle`, `PathSwap_Plane0` or `PathSwap_Plane1` by `SwapMode`.
+Obj04_Main 16a9e0@1 Pushes the player out of the solid body with `PushPlrOutOfBox` when on screen.
+Obj04_Main 7c26d7@1 Draws the body box with `DrawBodyBox` and pushes the player out.
+Obj04_Main 9f96ea@1 Runs `DoSpriteAnimat` and draws the attack box with `DrawAtkBox`.
+Obj04_Main a353b1@1 Clears `SprungNow` and checks `Coll_AtkPlr` for a player hit, bouncing with `DoSpring`.
+Obj04_Main ba066d@1 Removes its palettes and switches to `KilledObjState` when `Obj_OffScrnKill` is true.
+Obj0C_Main 3ab574@1 Applies `AccelY` to `SpeedY` and advances `PosYfct8` and `PosY`.
+Obj0C_Main 47af95@1 Sets `AccelY` upward and clears `Bumped` when the object was bumped.
+Obj0C_Main 5679e6@1 Toggles `FlickPhase` and switches the animation script every `FlickTmr` frames.
+Obj0C_Main 5fb28e@1 Calls `DoSpriteAnimat`, `DrawBodyBox`, and `DrawAtkBox` to draw the object.
+Obj0C_Main 9c124d@1 Calls `Coll_AtkByPlr` and destroys the badnik when hit from above.
+Obj0C_Main ba066d@1 Calls `Obj_OffScrnKill` and transitions to `KilledObjState` when off screen.
+Obj0C_Main e1f930@1 Lands on the floor and clears `Bouncing` when `Bouncing` is set.
+Obj0C_Main eac3bd@1 Calls `IsPlrAttacking` and `GetPlrSpeed` to set `SolidMask`.
+Obj10_Burst 576a69@1 Counts `BurstOrAnimal` down and stays solid until it reaches 1.
+Obj10_Burst 622055@1 Adds three animals with `Obj10_AddAnimal` for the three angles.
+Obj10_Burst b55090@1 Spawns three part objects with `Obj10_InitPart` and `AddObjToGblList`.
+Obj10_Burst c11779@1 Switches to `Obj10_Free`, sets `Obj10_AniBurst` and plays the burst sound.
+Obj10_Burst d8397f@1 Advances the sprite animation with `DoSpriteAnimat` and draws the body box.
+Obj1C_Main 55561f@1 Destroys the last block or adds `Obj1C_Debris` and counts down `BlocksLeft`.
+Obj1C_Main 557e66@1 Draws the body box and pushes the player out when `PLAYER_OBJECT` lacks flag 4.
+Obj1C_Main 717ea0@1 Hits the block with `Coll_AtkByPlr` and returns when the attack misses.
+Obj1C_Main 8941c2@1 Plays the explode sound through `PlaySound` when the block is hit.
+Obj1C_Main b04761@1 Clears the four foreground cells that make up the block with `RemoveFGCell`.
+Obj1C_Main ba066d@1 Removes the object's palettes and kills it when `Obj_OffScrnKill` reports off screen.
+Obj1D_Main 17ef21@2 Measures the player's distance and draws the body and attack boxes.
+Obj1D_Main 29b8a7@1 Adds a gravity shot with `AddObjToGblList` and aims it at the player.
+Obj1D_Main 8c62a3@1 Climbs with `Obj1D_NextClimb` and turns to face the player.
+Obj1D_Main 8ceac8@1 Plays `Obj1D_AniThrow` and draws the body and attack boxes.
+Obj1D_Main 9c124d@1 Destroys the badnik when `Coll_AtkByPlr` says the player hit it.
+Obj1D_Main ba066d@1 Kills the badnik with `Obj_OffScrnKill` when it leaves the screen.
+Obj1D_Main ec7e0b@1 Hurts the player when `Coll_AtkPlrHurt` finds the attack box.
+Obj1E_Main 036ae3@1 Pauses the badnik and fires a `ShotInitAngle` or `ShotInitGrav` toward `PlrRight`.
+Obj1E_Main 0e35a7@1 Draws the badnik's sprite, body and attack box.
+Obj1E_Main 17ef21@1 Measures the player's distance with `GetPlayerPos` and sets `PlrRight` to their side.
+Obj1E_Main 32781c@1 Hurts the player with `Coll_AtkPlrHurt` when the badnik's `AtkBox` touches them.
+Obj1E_Main 586f6c@1 Counts `ShotTmr` down when close to the player and draws the badnik until it expires.
+Obj1E_Main 66db11@1 Counts `PauseTmr` down and crawls back and forth within `CrawlRange`.
+Obj1E_Main 9c124d@1 Destroys the badnik with `BadnikDestroy` when `Coll_AtkByPlr` hits its `BodyBox`.
+Obj1E_Main b983d6@1 Plays `Obj1E_Anim` and sets `ShotTmr` for the next shot.
+Obj1E_Main ba066d@1 Kills the object and removes its palettes when `Obj_OffScrnKill` says it is off screen.
+Obj1F_Main 17ef21@1 Calls `GetPlayerPos` and sets `PlrSide` based on the player's horizontal position.
+Obj1F_Main 32781c@1 Calls `Coll_AtkPlrHurt` to check if the badnik's attack box hurts the player.
+Obj1F_Main 9c124d@1 Calls `Coll_AtkByPlr` and calls `BadnikDestroy` if the player hits it.
+Obj1F_Main afdbbb@1 Moves the badnik up or down within `CrawlRange` of `HomeY`.
+Obj1F_Main b5c18e@1 Spawns a gravity shot toward the player and resets `ShotTmr` and `PauseTmr`.
+Obj1F_Main ba066d@1 Calls `Obj_OffScrnKill` and transitions to `KilledObjState` if off screen.
+Obj1F_Main bb38ba@1 Counts down `ShotTmr` and returns early after drawing sprites if it is not yet zero.
+Obj1F_Main cb258d@1 Counts down `PauseTmr` while the badnik is paused.
+Obj22_Main 1fb6c0@1 Starts `Plr_CScrewStart` on the matching side, or toggles `PathSwap_Toggle`.
+Obj22_Main 54a0d9@1 Sets `Plr_Walking` or `Plr_Rolling` and stores the speed in `GndSpeed`.
+Obj22_Main 580044@1 Checks `LastPlrX`, `PosX` and `PosY` to see if the player crossed the object.
+Obj22_Main b1a727@1 Draws the body box and gets the player position.
+Obj22_Main ba066d@1 Removes the palettes and enters `KilledObjState` when `Obj_OffScrnKill` is true.
+Obj2D_Pull 04ca3f@1 Clears `AtkBox` or sets it from the hitbox list for the current `BulletCnt`.
+Obj2D_Pull 380ef0@1 Draws each bullet of `BulletCnt` as a sprite with `AddSpriteObject` along the path.
+Obj2D_Pull 68f9e7@1 Counts `SegDist` down by the speed and fires `Obj2D_Shoot` when `BulletCnt` is empty.
+Obj2D_Pull b4d0f1@1 Resets the object to `HomeY` with `Obj2D_Reset` after it passes `EndY`.
+Obj2D_Pull ba066d@1 Removes both palettes and enters `KilledObjState` when `Obj_OffScrnKill` succeeds.
+Obj2D_Pull cdbfbd@1 Checks `AtkBox` with `Coll_AtkPlrHurt`, draws `DrawAtkBox`, moves with `Obj_AddSpeedXY`.
+Obj2D_Shoot 04ca3f@1 Clears `AtkBox` when `BulletCnt` is zero, or selects the hitbox for `GoDown`.
+Obj2D_Shoot 08fe28@1 Adds a sprite for each bullet counted by `BulletCnt`.
+Obj2D_Shoot 5736a5@1 Kills the object with `Obj_OffScrnKill` once it leaves the screen.
+Obj2D_Shoot 5c9597@1 Removes the object palettes with `RemoveObjPal` and switches to `KilledObjState`.
+Obj2D_Shoot b4d0f1@1 Moves `PosY` back and switches to `Obj2D_StartPull` when reaching `EndY`.
+Obj2D_Shoot cdbfbd@1 Hits the player with `Coll_AtkPlrHurt`, draws the attack box and moves the object.
+Obj2E_Arch 0a413f@1 Shows up to six bullets with `ShowSPBullet` and checks each with `PlrHitboxCheck`.
+Obj2E_Arch 983bf2@1 Moves the object and restarts `Obj2E_Load` past `EndX` at `HomeX`.
+Obj2E_Arch edc568@1 Kills the object off screen, removes its palettes and enters `KilledObjState`.
+Obj32_Main 0fb30f@1 Checks whether the object is still on screen.
+Obj32_Main 21c4b8@1 Deflects the player based on the object's contact angle.
+Obj32_Main 357c31@1 Updates the object's contact angle and speed from the side table.
+Obj32_Main 3d36f5@1 Deflects the player away from the object.
+Obj32_Main 58695b@1 Checks whether the player's attack hits the object.
+Obj32_Main c28496@1 Draws the object's body and attack boxes.
+Obj32_Main edc568@1 Kills the object if it is off screen.
+Obj32_Main fc70b4@1 Checks whether the player touches the object.
+Obj33_Bounce 59e1aa@1 Computes the bounce speed with `CalcBumpSpd` and stores `BumpIdx`.
+Obj33_Bounce 992e99@1 Picks the side corner angle with `Obj33_CornerAng` against `Angle`.
+Obj33_Bounce 9ec265@1 Calls `SetPlrSpeed`, applies `Obj33_Wobbles`, and plays the bumper sound.
+Obj33_Bounce dec5cc@1 Gets the player angle and saved position to pick the side with `SIDESTEP`.
+Obj36_Flat 0e35a7@1 Draws the object's body and attack boxes with `DrawBodyBox` and `DrawAtkBox`.
+Obj36_Flat 4f2edd@1 Spawns the points sprite, counts the hit and plays the bumper sound.
+Obj36_Flat 75cc6b@1 Checks the attack box against the player and updates `Touching`.
+Obj36_Flat 8e9ef2@1 Kills the object and removes its palettes when `Obj_OffScrnKill` or `HitsLeft` ends it.
+Obj36_Flat b00a47@1 Adds score with `AddScore` and redraws while `Touching` is set.
+Obj36_Flat c40f17@1 Sets `Obj36_AniFlat` and launches the player with `SetPlrSpeed`.
+Obj36_Slant 0b7e74@1 Bounces the player away from the bumper based on their position.
+Obj36_Slant 2fcdcd@1 Plays a sound and changes the palette after the first hit.
+Obj36_Slant 4b1b76@1 Checks if the object is off screen or has no hits remaining.
+Obj36_Slant 4f2edd@1 Spawns a points sprite when the object is first hit.
+Obj36_Slant 75cc6b@1 Tests the attack box against the player.
+Obj36_Slant 8f76d4@1 Clears the signal and switches to the alternate routine when arg1 is 2.
+Obj36_Slant2 0736a3@1 Changes the object palette with `AddObjPalette` on the last hit.
+Obj36_Slant2 0e35a7@1 Animates and draws the slant object with `DoSpriteAnimat`.
+Obj36_Slant2 2a474b@1 Checks with `Coll_AtkPlr` whether the player is hitting it.
+Obj36_Slant2 8b4f1b@1 Knocks the player away with `SetPlrSpeed`, upward or downward.
+Obj36_Slant2 8e9ef2@1 Kills the object when it leaves the screen or has no hits left.
+Obj36_Slant2 b00a47@1 Adds 100 points, adds a points sprite to the list and plays a sound.
+Obj38_Main 0e35a7@1 Advances the object's sprite animation with `DoSpriteAnimat`.
+Obj38_Main 8cac3e@1 Draws the object's body box with `DrawBodyBox`.
+Obj38_Main a55d01@1 Draws the object's attack box with `DrawAtkBox`.
+Obj38_Main ba066d@1 Kills the object and removes its palettes when `Obj_OffScrnKill` is true.
+Obj38_Main d5f613@1 Draws `Obj38_Body` as the body box and then restores `BodyBox`.
+Obj38_Main e9faee@1 Handles spring and body touches, then pushes the player out of `Obj38_Body`.
+Obj3C_Bubble 082745@1 Sways the bubble from its spout with `SineVals` and applies its speed.
+Obj3C_Bubble 0bdaf6@1 Removes the bubble when `IsPosInWater` reports it is out of the water.
+Obj3C_Bubble 6612d9@1 Marks the bubble as breathed, moves it beside the player and draws it.
+Obj3C_Bubble 9e0b2b@1 Checks the vertical distance to the player and kills the bubble when it is too far.
+Obj3C_Bubble d267b7@1 Checks whether the player touches the bubble and draws it if not.
+Obj3C_Bubble d54cb8@1 Counts down `PopDelay` and switches to `Obj3C_Pop` when it reaches zero.
+Obj40_Main 978b5a@1 Kills the object off screen with `Obj_OffScrnKill` or calls `DoSpriteAnimat`.
+Obj40_Main cb156a@1 Wakes up when the player comes near `PosX`.
+Obj40_Main cb156a@2 Opens with `Obj40_AniOpen` and sets `ShotDelay` when the player moves away.
+Obj40_Main ea69c2@1 Counts down `ShotDelay` and fires an arrow with `Obj40_AniArrow` at zero.
+Obj43_Main 2837e5@1 Clamps `SpeedY` or adds `Gravity` while `Triggered` is set.
+Obj43_Main a198bd@1 Stops `SpeedY`, puts the object on the floor and plays a sound on landing.
+Obj43_Main a8e121@1 Advances the sprite animation and pushes the player out when not on the floor.
+Obj43_Main ba066d@1 Kills the object with `KilledObjState` and removes its palettes when off screen.
+Obj43_Main ebc6f9@1 Measures the player's distance with `GetPlayerPos` and sets `Triggered` when close.
+Obj43_Main fbd0e7@1 Counts down `ShakeTmr` and shakes `PosY` until the timer ends.
+Obj44_Main 0e35a7@1 Advances the animation and draws the body and attack boxes.
+Obj44_Main 2d651d@1 Pushes the player out of the object's body box with `PushPlrOutOfBox`.
+Obj44_Main 42c281@1 Touching the player starts `Obj44_Ani`, sets `LaunchTmr` and plays a sound.
+Obj44_Main 7f4ce5@1 Clears `Pressed` when `Coll_TouchPlr` reports the player is no longer touching.
+Obj44_Main a72ad6@1 Counts down `LaunchTmr` and launches up toward the player when it reaches zero.
+Obj44_Main ba066d@1 Kills the object with `Obj_OffScrnKill` and removes its palettes when off-screen.
+Obj4E_ChkGrab 4df4cb@1 Bounces the player with `SetPlrSpeed` and `PlaySound` according to the angle.
+Obj4E_ChkGrab 5ac425@1 Calls `GetSavedPlrPos`, `CalcAngle` and `GetPlrSpeed` for the position, angle and speed.
+Obj4E_ChkGrab 6fc30a@1 Checks whether the player touches the object with `Coll_TouchPlr`.
+Obj4E_ChkGrab 9d9236@1 Returns true if the saved player position is within 15 pixels horizontally.
+Obj4E_Main 2b14cc@1 Adds the reels with `Obj4E_ReelsInit` and waits in `Obj4E_WaitReels` when `Arg1` is set.
+Obj4E_Main ba066d@1 Kills the object and removes its palettes when `Obj_OffScrnKill` passes.
+Obj4E_Main c3f0f8@1 Sets `PtsLeft` from `Arg2` and starts `Obj4E_GivePts`.
+Obj4E_Main ebcb49@1 Draws the reels when `Arg1` is set and kills the object if `GetDeathMode` is nonzero.
+Obj4E_Main fa5852@1 Draws the body box, then on `Obj4E_ChkGrab` plays a sound and sets `Plr_CCPtsGrab`.
+Obj4E_PayPrize 163629@1 Draws the prize ring around the spiral with `DoSineLookup` and `AddSprObj_Plane2`.
+Obj4E_PayPrize 1b3e6b@1 Adds rings with `AddRings` and plays a sound with `PlaySound` when `Reel3Cnt` changes.
+Obj4E_PayPrize 208421@1 Advances `SpiralPos` and loads `Prize` before the payout loop.
+Obj4E_PayPrize 8926fb@1 When `Param` is clear, signals `Creator` and enters `KilledObjState` after `RemoveObjPal`.
+Obj4E_TurnReel 284525@1 Advances the reel's `Phase` and `Steps` and calls `Obj4E_SetRowPal`.
+Obj4E_TurnReel 4ce511@1 Draws the `SlotReelStrips` strip into tile VRAM when `Phase` is 2.
+Obj4E_TurnReel 568ee5@1 Draws the `SlotMachTiles` strip into tile VRAM from the reel's `Steps` and `Pos`.
+Obj4E_TurnReel 5b1c9c@1 Does nothing when the reel's `Count` is zero.
+Obj4E_TurnReel 62539e@4 Copies the reel's tiles back and draws the second half of the `SlotMachTiles` strip.
+Obj4E_TurnReel 9d6618@1 Calls `Obj4E_PalDown` on `tile_addr_7` and its neighbouring tile addresses.
+Obj5C_Main 0cdf1f@1 Converts both body ends to screen position and adds them with `AddSpriteObject`.
+Obj5C_Main 2c59b2@1 Sets `PosX` and `PosY` with `DoSineLookup` and advances `OrbitAngle` by `TurnSpd`.
+Obj5C_Main 5bd9c0@1 Advances the sprite animation and finds the first body end with `DoSineLookup`.
+Obj5C_Main 5c9597@1 Removes both object palettes and calls `KilledObjState`.
+Obj5C_Main d58ca7@1 Pushes the player out of `BodyBox` and draws the body and attack boxes.
+Obj5D_End1 1595ee@1 Switches to `Obj5D_Straight2`, sets `SpeedY` by `LoopDir` and pushes the player out.
+Obj5D_End1 841e84@1 Kills the object tree when `Obj_OffScrnKill` reports the object is off screen.
+Obj5D_End1 b9a5e0@1 Pushes the player out of `BodyBox` and draws it until `ArcAngle` hits the end.
+Obj5D_End1 c02b89@1 Animates the sprite and moves the object along the arc with `DoSineLookup`.
+Obj5D_End2 841e84@1 Kills the object tree once `Obj_OffScrnKill` reports it off the screen.
+Obj5D_End2 b9a5e0@1 Keeps the player out of the `BodyBox` and draws it while the arc is not at its end.
+Obj5D_End2 c02b89@1 Animates the sprite and moves it around its centre along the arc with `DoSineLookup`.
+Obj5D_End2 f5db66@1 Switches to `Obj5D_Straight1`, sets `SpeedY`, and pushes the player out of the `BodyBox`.
+Obj5D_Load 222daa@1 Initializes the loop shape and reads platform count from level data.
+Obj5D_Load c79192@1 Starts the parent object moving vertically and transitions to the next state.
+Obj5D_Load fe4e25@1 Spawns platforms around the loop, each placed on a straight segment or an arc.
+Obj62_Frame 040ac5@1 Hurts the player if `AtkBox` is active and kills the object if `Obj_OffScrnKill` is true.
+Obj62_Frame 0e35a7@1 Runs `DoSpriteAnimat` and draws the body and attack boxes.
+Obj62_Frame 4e0243@1 Destroys the badnik with `BadnikDestroy` when `ClawState` is set.
+Obj62_Frame 79db8d@1 Checks `Coll_AtkByPlr`; on a miss, hurts the player and kills the object offscreen.
+Obj62_Frame d7ff5d@1 Fires a `ShotInitGrav` shot with `AddObjToGblList`, places it and destroys the badnik.
+Obj64_Chase 55afd0@1 Turns toward the player with `GetAngleToPlr` and sets `SpeedX` and `SpeedY`.
+Obj64_Chase d291f1@1 Moves the object by `Obj_AddSpeedXY`.
+Obj64_Chase ee1902@1 Clamps `PosX`/`PosY` to the `Obj64` box and starts `Obj64_Explode` when `PhaseTmr` ends.
+Obj64_Explode 425ccc@1 Spawns the first explosion spike via `ShotInitAngle` and `AddObjToGblList`.
+Obj64_Explode 425ccc@2 Spawns the second explosion spike via `ShotInitAngle` and `AddObjToGblList`.
+Obj64_Explode 425ccc@4 Spawns the fourth explosion spike via `ShotInitAngle` and `AddObjToGblList`.
+Obj64_Explode 7d7aba@1 Counts down the flash timer and returns until it reaches one.
+Obj64_Explode 8e582a@1 Plays the burst animation and sets the upward speed.
+Obj64_Explode aec40b@1 Clears `SprFlags` and hands over to `Obj64_Spike` after the fourth spike is placed.
+Obj64_Explode cc1580@1 Sets the `SprFlags` bit and spawns the third explosion spike.
+Obj64_Explode db5c08@4 Clears `SprFlags` and hands over to `Obj64_Spike` when the fourth slot was empty.
+Obj69_Main 43bbdc@1 Calls `ABPropPlfrm_D` on the phase boundaries selected by `PropMode`.
+Obj69_Main 574c27@1 Draws the body with `DrawBodyBox` and the attack box with `DrawAtkBox`.
+Obj69_Main 5c9597@1 Removes both palettes with `RemoveObjPal` and enters `KilledObjState`.
+Obj69_Main 5df0c0@1 Picks `ABPropPlfrm_H` or `ABPropPlfrm_V` by `PropMode` and angle when `DrewDiag` is not 1.
+Obj69_Main 718ea0@1 Calls `Obj_OffScrnKill` to check whether the object has left the screen.
+Obj69_Main c8b58c@1 Clears `DrewDiag` and takes the low byte of `GlobalTimer`.
+Obj75_Main 0e35a7@1 Animates the sprite with `DoSpriteAnimat` and draws with `DrawBodyBox` and `DrawAtkBox`.
+Obj75_Main 479fed@1 Hurts the player with `Coll_AtkPlrHurt` when `AtkBox` is active.
+Obj75_Main 696799@1 Counts down `ShotTmr` and fires a `ShotInitAngle` shot when it hits zero.
+Obj75_Main 841e84@1 Kills the object with `Obj_OffScrnKill` and `KillObjectTree` when off screen.
+Obj75_Main 9c124d@1 Checks `Coll_AtkByPlr` on `BodyBox` and calls `BadnikDestroy` on a hit.
+Obj_PltfrmMain 1cba78@1 Moves the platform when `RangeX` is zero, else reverses `SpeedX` and pauses.
+Obj_PltfrmMain 3a92af@1 Reverses `SpeedY` and pauses when `PosY` hits the `RangeY` limit.
+Obj_PltfrmMain 48d7d3@1 Counts down `PauseTmr` while pausing and moves the platform.
+Obj_PltfrmMain 560940@5 Moves the platform by `SpeedX` and `SpeedY`.
+Obj_PltfrmMain 7ae274@1 Draws the platform body box.
+Obj_PltfrmMain 98b0d8@1 Animates the platform sprite.
+Obj_PltfrmMain ba066d@1 Kills the platform when it leaves the screen.
+OptScr_Load 0670c3@1 Shows the life count and selection marker, sets the camera and enters `OptScr_WinOn`.
+OptScr_Load 0d0935@1 Shows the Special Stage line and flashes it when `GetSeenSpcSt` is clear.
+OptScr_Load 7dc566@1 Shows the Sound Test line and flashes it when `GetSeenSnTst` is clear.
+OptScr_Load 96af93@1 Draws the option values with `ShowVal_Diffclt`, `ShowVal_TmOver` and `ShowVal_AutoPO`.
+OptScr_Load a049f3@1 Resets `CursorIdx` and the scroll map, then draws the option screen tiles and maps.
+OptScr_Load f3166c@1 Clears the plane pals and loads the saved puzzle options into `OptScr`.
+OptScr_Main 1d0bbd@1 Saves configuration data to SRAM when leaving the options screen.
+OptScr_Main 3094ae@1 Enters sound test mode or returns to the main menu.
+OptScr_Main 34141d@1 Moves the menu cursor up or down with the d-pad, wrapping past the ends.
+OptScr_Main 617c26@1 Fades to white and goes on to the special stage.
+OptScr_Main 641f93@3 Saves configuration data to SRAM and shows the SRAM error message on failure.
+OptScr_Main 8fb5df@1 Saves the options to SRAM and leaves when B is pressed.
+OptScr_Main 9e06b9@3 Cycles the life count and saves the configuration data to SRAM.
+OptScr_Main 9e4bda@1 Changes the life count or toggles difficulty, time over and auto power off.
+OptScr_Main eaa39e@1 Starts the sound test.
+OptScr_Main f587fe@1 Plays a confirm or cancel sound and acts on the selected menu item.
+PathMove_Fixed 045352@1 Any other type plays a sound with `PlaySound` and drops the object.
+PathMove_Fixed 0c632f@1 Reads the path point with `GetPathData` and measures its offset from `PosX` and `PosY`.
+PathMove_Fixed 4050d1@1 Computes the squared distance to the point to compare with `PathSpeed`.
+PathMove_Fixed 811f1b@1 Turns toward the new point with `CalcAngle` and moves along `Angle` by `PathSpeed`.
+PathMove_Fixed d53e05@1 Moves the object along its current `Angle` by `PathSpeed`.
+PathMove_Fixed f3c820@1 Type 3 stops the object or sends it sideways when bit 6 of `Param` is set.
+PathMove_Fixed f518eb@1 Checks whether the path has ended.
+PathMove_Fixed fb2365@1 Steps to the next path point with `PathMove_NextPt` and reads it with `GetPathData`.
+PathMove_Roll 0c632f@1 Aims the object at the current path point with `CalcAngle`.
+PathMove_Roll 0c632f@2 Measures how far the object is from the path point against `PathSpeed`.
+PathMove_Roll 615ffa@1 Caps `PathSpeed` at its maximum.
+PathMove_Roll 6add27@1 Advances with `PathMove_NextPt` when close enough to the point, ending the path.
+PathMove_Roll 806daa@1 Adjusts `PathSpeed` from `JoypadHold`, reversing direction when it falls below zero.
+PathMove_Roll 83b942@1 Sets `AniSpeed` from `PathSpeed` for the object's animation.
+PathMove_Roll d53e05@1 Moves the object by `SpeedX` and `SpeedY` from `DoSineLookup`.
+PathMove_Walk 0c632f@1 Aims the object at the current path point with `CalcAngle`.
+PathMove_Walk 0c632f@2 Measures the distance to the path point to compare with `PathSpeed`.
+PathMove_Walk 3597d7@1 Reads the next path point and checks whether the path is finished.
+PathMove_Walk 35cb6b@1 Advances the object towards the path point by `PathSpeed` and updates `AniSpeed`.
+PathMove_Walk 811f1b@2 Turns towards the new path point and moves the object at `PathSpeed`.
+PathMove_Walk fb2365@1 Snaps the object to the next path point with `PathMove_NextPt`.
+PlaySound 131592@1 When the queue is not full, adds the command to `SndQueue` or updates `SndFlags`.
+PlaySound 4a2cdb@1 Looks up the sound command with `CalcZ80SndCmdID` and stores `updated_sound_id`.
+PlaySound b67de4@1 Queues a valid sound command with `WriteSndQueue` and reads the queue flags.
+PlaySound c94fe6@2 Adds the command to `SndQueue` when the queue was empty.
+PlaySound da39a3@1 Stores the sound number and command result in `result_out`.
+Plr_ChkBalance 1de13b@1 Checks the ground with `BGCollChk4_10` and returns to `PlrAni_Idle` if pushed.
+Plr_ChkBalance 4e7339@3 Steps back to the centre and returns to `PlrAni_Idle` if the ground pushes back.
+Plr_ChkBalance 6a7031@5 Plays `PlrAni_BalBack` while the player balances at the edge.
+Plr_ChkBalance 737f29@1 Returns to an idle animation when `Angle` is set or left/right is held.
+Plr_ChkBalance a2853f@1 Checks the edge on the facing side and plays `PlrAni_BalFront` when it is missing.
+Plr_ChkStandObj 3cf367@1 Picks the stand object from the two sensors' push distances and saves its `PosX` and `PosY`.
+Plr_ChkStandObj 7e2c02@1 Clears `StandObj` when the second sensor finds no stand object.
+Plr_ChkStandObj a7857d@1 Checks the stand object at the player's right sensor with `ChkPushHbTop`.
+Plr_ChkStandObj c8c106@1 Selects `StandObj` by `SpeedX` and records its previous position.
+Plr_ChkStandObj d52cca@1 Checks the left sensor with `ChkPushHbTop` and keeps its angle and push distance.
+Plr_GroundAccel 455c16@1 Accelerates the player to the left, skidding when it moves the other way.
+Plr_GroundAccel 455c16@2 Accelerates the player to the right, skidding when it moves the other way.
+Plr_GroundAccel 6576ad@1 Halves the acceleration and speed limit when the player is in water.
+Plr_GroundAccel 839e55@1 Slows the player toward a stop when no direction key is held.
+Plr_GroundAccel 85521c@1 Slows the player to a stop while the control lock timer is active.
+Plr_GroundAccel 9a2482@1 Reads the held keys and ignores forward when the player is forced to face one way.
+Plr_GroundColl 0bfa32@1 Checks the front wall top and bottom for a horizontal push.
+Plr_GroundColl 0bfa32@2 Checks the rear wall for a push using `ChkPushHbRight`.
+Plr_GroundColl 0bfa32@3 Checks the front wall top and bottom for a horizontal push.
+Plr_GroundColl 0bfa32@4 Checks the rear wall for a push using `ChkPushHbLeft`.
+Plr_GroundColl 793dc9@2 Checks the left and right ceiling for a vertical push.
+Plr_GroundColl df076a@1 Checks the floor below the player for a landing push.
+Plr_GroundColl df96a7@1 Loads the player's collision radius and computes the move speed.
+Plr_ProbeGround 21e156@1 Loads the player object and its collision radius.
+Plr_TakeHit 15e3ec@1 Skips the hit when `GetDbg_Muteki` or `InvincTmr` is active.
+Plr_TakeHit 2e8a40@1 Starts `Plr_CSKnockInit` or, for `ShotKind` 2, `Plr_CSHurtInit` after `GetCurrentLevel`.
+Plr_TakeHit 621a3a@1 Scatters the ring Duel's rings with `ScatterRings`, subtracts them and starts `Plr_Hurt`.
+Plr_TakeHit c8353c@1 Scatters rings with `ScatterRings`, removes them with `AddRings` and starts `Plr_Hurt`.
+Plr_TakeHit c8353c@2 Caps `scatter_ring_count` before `ScatterRings`, then subtracts and starts `Plr_Hurt`.
+Plr_TakeHit ca7f2f@1 Reads `GetRingCounter` and `GetGameMode` to choose the ring branch.
+Plr_TakeHit d8df03@1 Clears the `Flags` bit, plays the hurt sound and starts `Plr_Hurt` with `SetInvulTimeMin`.
+Plr_TakeHit da39a3@2 Returns whether the hit landed and the player's updated values.
+Plr_TakeHit ebf738@1 Plays the hurt sound and calls `DoDeath` when the ring count is zero.
+PowerUp_Init 01bece@1 Copies the invincibility timer to `BlinkTmr` and draws three stars with `PowerUp_3Stars`.
+PowerUp_Init 2c8a0e@1 Shifts the trail points back and records the player's position as the newest trail point.
+PowerUp_Init 609355@1 Starts the shield power-up when `PLAYER_OBJECT` has the shield flag set.
+PowerUp_Init cae516@1 Starts the invincible power-up when `PLAYER_OBJECT` has the invincibility flag set.
+PowerUp_InvLoop 01bece@1 Copies `InvincTmr` to `BlinkTmr` and draws the stars on even values.
+PowerUp_InvLoop 21e38a@1 Clears `BlinkTmr` and sets `State` to `PowerUp_Wait` while invincibility lasts.
+PowerUp_InvLoop 25233f@1 Blinks `ShieldBlink` and follows the player with `GetPlayerPos`.
+PowerUp_InvLoop 2c8a0e@1 Moves the trail positions and stores the player position in `Trail0X` and `Trail0Y`.
+PowerUp_InvLoop 609355@1 Plays the shield sound with `PlaySound` and sets `PowerUp_Ani` for the shield.
+PowerUp_InvLoop b6604d@1 Starts the invincibility music and sets the shield palette with `AddObjPalette`.
+PowerUp_Invinc 01bece@1 Sets `BlinkTmr` from `InvincTmr` and skips the frame when `InvincTmr` is odd.
+PowerUp_Invinc 2c8a0e@1 Moves the trail positions into `AtkBox` and records `Trail0X` and `Trail0Y`.
+PowerUp_Invinc 3e590a@1 Waits for `Flags` to turn the invincibility shield on.
+PowerUp_Invinc 529f91@1 Calls `RemoveObjPal`, `AddObjPalette` and `PlaySound`, then starts `PowerUp_Ani`.
+PowerUp_Invinc b6604d@1 Starts `PlayInvincMusic` and resets the shield's palette, sprite and trail positions.
+PowerUp_Invinc baf482@1 Toggles `ShieldBlink`, sets `BlinkTmr`, and follows the player with `GetPlayerPos`.
+PowerUp_Wait 01bece@1 Blinks with `InvincTmr` and draws the three shield stars with `PowerUp_3Stars`.
+PowerUp_Wait 2c8a0e@1 Shifts the trail positions, sets `AtkBox`, and stores the player position in `Trail0X`.
+PowerUp_Wait 609355@1 Starts the shield with `AddObjPalette` and enters `PowerUp_InvLoop`.
+PowerUp_Wait baf482@1 Toggles `ShieldBlink` and `BlinkTmr` and moves the shield onto the player.
+PowerUp_Wait cae516@1 Plays `PlayInvincMusic` and switches to `PowerUp_Invinc` when `Flags` is set.
+Puzzle_Buttons 048072@1 Leaves the puzzle when Option is pressed, putting back the held part, or swaps the view.
+Puzzle_Buttons 19cc29@1 In the board view, leaves the puzzle when Option is pressed, or swaps the view.
+Puzzle_Buttons 1cf3ba@1 Walks the board squares and checks the buttons while a square is unfinished.
+Puzzle_Buttons 1d6d72@1 Leaves the puzzle when Option is pressed, or swaps the view.
+Puzzle_Buttons 1d6d72@2 On a filled slot, leaves the puzzle when Option is pressed, or swaps the view.
+Puzzle_Buttons 4f9d35@1 Works out the board square and reads its part with GetPuzSlotPart.
+Puzzle_Buttons 9344e0@1 Plays the slot sound with PlaySound, chosen by the part held in the hand.
+Puzzle_Buttons b72c6b@1 Reads the cursor, sets HandFree from HeldPart and animates with Puzzle_Anim.
+Puzzle_Buttons bd21b8@1 Turns the cursor into a board square and swaps the part with Puzzle_SwapPart.
+Puzzle_Buttons cee9c7@1 Runs Puzzle_ExitBtnS or Puzzle_ExitBtnB when the exit square is chosen.
+Puzzle_Buttons d13c9d@1 Finds the first slot with Puzzle_1stSlot and draws it with Puzzle_DrawSlot.
+Puzzle_Buttons fc0d7f@1 Marks the boards done in PuzzDoneBoards and fades the palette with Puzzle_FadePals.
+Puzzle_DrawSlot 292876@1 Applies the `Puzzle_SlotPal` palette to the slot map with `DoSomethingVDP`.
+Puzzle_DrawSlot 81e68c@1 Copies the part tile and map data, then writes `SRAMWorkData` to the slot.
+Puzzle_DrawSlot ded54f@1 Resolves `part` with `PuzPartByLang` and reads its `PuzParts_Ofs2` entry.
+Puzzle_DrawSlot df3d52@1 Selects `Puzzle_SlotSMap` or `Puzzle_SlotBMap` by `View` and copies it.
+Puzzle_DrawSlot f7dd14@1 Clears the empty slot map and copies `Puzzle_BoardMap` or `Puzzle_StockMap`.
+Puzzle_Main 08f7fb@1 Moves the cursor with `Puzzle_CurMove` and stops if it stayed on `OldCur`.
+Puzzle_Main 148453@1 Selects the board and starts `Puzzle_Slide` when `ChkPuzBoardDone` is true.
+Puzzle_Main 29c2e1@1 Selects the next page with `Puzzle_SetCur` and starts `Puzzle_Slide`.
+Puzzle_Main 8bff47@1 Reads the cursor with `Puzzle_GetCur` and stores it in `OldCur`.
+Puzzle_Main a2864c@1 Draws the tab and page with `Puzzle_DrawTab` and `Puzzle_DrawPage`.
+RngDuel_RingArc 46002e@1 Widens the arcs and calls `RngDuel_Roll` until `ArcSpread` reaches its limit.
+RngDuel_RingArc 95bd13@1 Stops the roll, copies the `RingGoal` digits and sets `RngDuel_Text`.
+RngDuel_RingArc 9e97e0@1 Draws the top arc of rings with `ShowRingSprite` as `RingAngle` steps down.
+RngDuel_RingArc 9e97e0@2 Draws the bottom arc of rings with `ShowRingSprite` as `RingAngle` steps down.
+RngDuel_RingArc 9e97e0@3 Draws the left arc of rings with `ShowRingSprite` as `RingAngle` steps down.
+RngDuel_RingArc 9e97e0@4 Draws the right arc of rings with `ShowRingSprite` as `RingAngle` steps down.
+SSRes_Slide 19314a@1 Sets `RingStep` from `RingBonus` and moves to `SSRes_SlideEnd` once the bands are in.
+SSRes_Slide 4b3136@1 Draws `SSRes_DrawRings`, `SSRes_DrawClear`, `SSRes_DrawScore` as the bands scroll in.
+SSRes_Slide 8d69b8@1 Draws a large number for each emerald bit set in `GetEmeraldBMask`.
+SSRes_Slide c0aac7@1 Draws the result picture and sets `ClearBonus` from `ResultFlags`.
+SSRes_Slide c2e3a7@1 Draws the result picture pieces as `ScrlBand0Scroll` and `ScrlBand1Scroll` reach range.
+SSRes_Slide e886ce@1 Prints `SSRes_Text1`, `SSRes_Text2` and `SSRes_Text3` onto the result screen.
+SSSonic_Air 96c9de@1 Calculates jump velocity from tube angle and plays jump sound.
+SSSonic_Air a52391@1 Reads the pad and applies left or right speed change.
+SSSonic_Air bae369@1 Sets fail animation, changes palette, and updates position.
+SSSonic_Air d4955f@1 Checks if Sonic is low on the tube and handles ring loss on hit.
+SSSonic_Air edecea@1 Sets the tube angle and transitions to the standing state.
+SSSonic_Air f80332@1 Updates position on tube and draws Sonic if not failing.
+SSSonic_Air fdba43@1 Checks if Sonic has landed and draws him if so.
+SSSonic_EmrAnim 1cbc99@1 Lands back on the tube and decelerates the turning speed.
+SSSonic_EmrAnim 2796d0@1 Keeps Sonic standing on the tube until the emerald or a failure is signalled.
+SSSonic_EmrAnim 2af56c@1 Switches to the emerald-collected state when the emerald is reached.
+SSSonic_EmrAnim 325014@1 Counts down `StateTmr`, then plays the emerald animation.
+SSSonic_EmrAnim 96c9de@1 Jumps off the tube, plays the jump sound, and checks for landing.
+SSSonic_EmrAnim 9b379a@1 Draws Sonic on the tube, or plays the failure animation if signalled.
+SSSonic_EmrAnim d4955f@1 Checks for a hit, a jump, or the emerald being collected while waiting.
+SSSonic_HitWait 1fbf59@1 Applies gravity and checks whether Sonic lands on the tube.
+SSSonic_HitWait 2f2b34@1 Brakes the tube rotation and checks if Sonic has stopped.
+SSSonic_HitWait 39b91e@1 Drops rings from Sonic and plays the hurt animation.
+SSSonic_HitWait 4077ae@1 Counts down the hit-stun timer, drawing Sonic while it runs.
+SSSonic_HitWait 9153b7@1 Checks the d-pad for running or jumping off the tube.
+SSSonic_HitWait 96c9de@1 Launches Sonic into the air with a jump sound and animation.
+SSSonic_HitWait a52391@1 Reads the d-pad to adjust horizontal speed in the air.
+SSSonic_HitWait d4955f@1 Checks for the emerald or a failed special stage.
+SSSonic_Idle 2af56c@1 Transitions to the chaos emerald state if the emerald flag is set.
+SSSonic_Idle 2f2b34@1 Slows down the tube turning speed while Sonic is idle.
+SSSonic_Idle 40d6fe@1 Moves Sonic to the bottom of the tube if the bottom flag is set.
+SSSonic_Idle 64a9ab@1 Starts the slip state if the timer expires and the tube angle is in range.
+SSSonic_Idle 9153b7@1 Returns to running on a d-pad hold, else redraws Sonic on the tube.
+SSSonic_Idle 91593a@1 Drops rings and plays the hurt animation if Sonic is hit while idle.
+SSSonic_Idle 96c9de@1 Jumps into the air, plays the jump sound, and sets speed from the tube angle.
+SSSonic_Idle 9b379a@1 Updates the screen position and draws Sonic if not in the fail state.
+SSSonic_Idle bae369@1 Plays the fail animation, changes the palette, and updates position for the fail state.
+SSSonic_Idle ce0a2c@1 Resets the state timer and puts Sonic in the standing state.
+SSSonic_RunPad 1fbf59@1 Calls `SSSonic_Upright`, `SSSonic_Fall` and `SSSonic_ChkLand` to handle landing.
+SSSonic_RunPad 2166fb@1 Handles a hit: drops rings with `SSSonic_DropRng` and goes to `SSSonic_HitWait`.
+SSSonic_RunPad 2af56c@1 Goes to `SSSonic_GotEmr` when the emerald is got.
+SSSonic_RunPad 2f2b34@1 Brakes `TurnSpd`, counts the stand timer, and slips when `TubeAnglePx` leaves its range.
+SSSonic_RunPad 52e63d@1 Slips with `SSSonic_SlipSet` while `TurnSpd` is low on the tube.
+SSSonic_RunPad 801e33@1 Reads the d-pad, clamps `TurnSpd`, and goes to `SSSonic_Idle` with no direction held.
+SSSonic_RunPad 9153b7@1 Goes to `SSSonic_Run` on a held d-pad, else draws Sonic with `SSGetScrPos`.
+SSSonic_RunPad 96c9de@1 Jumps from the sine table at `TubeAnglePx`, plays the sound and goes to `SSSonic_Air`.
+SSSonic_RunPad 9b379a@1 Draws Sonic at the tube position, or on failure plays `SSSonic_AniFail`.
+SSSonic_RunPad edecea@1 Sets the stand timer and goes to `SSSonic_Stand`, or to `SSSonic_ToBottm`.
+SSSonic_Slip 2166fb@1 Handles a hit by dropping rings and switching to SSSonic_HitWait.
+SSSonic_Slip 40d6fe@1 Transitions to SSSonic_ToBottm when the bottom of the tube is reached.
+SSSonic_Slip 7cd4da@1 Adjusts TurnSpd from the sine table to spin the tube.
+SSSonic_Slip 9153b7@1 Checks for jump input and launches Sonic into SSSonic_Air.
+SSSonic_Slip a52391@1 Reads the pad for air control and checks if Sonic has landed.
+SSSonic_Slip edecea@1 Resets to SSSonic_Stand and applies braking to TurnSpd.
+SSSonic_SlipSet 2af56c@1 Checks if an Emerald is collected and updates the state.
+SSSonic_SlipSet 40d6fe@1 Transitions to `SSSonic_ToBottm` if the bottom of the tube is reached.
+SSSonic_SlipSet 4625ba@1 Goes back to `SSSonic_Slip` when `TubeAnglePx` is out of its range.
+SSSonic_SlipSet 9153b7@1 Switches to `SSSonic_Run` when left or right is held.
+SSSonic_SlipSet 96c9de@1 Sets the speed and animation for jumping off the tube.
+SSSonic_SlipSet bae369@1 Sets the animation to `SSSonic_AniFail` and updates the palette.
+SSSonic_SlipSet d4955f@1 Handles the logic for getting hit by an obstacle or enemy.
+SSSonic_SlipSet fdba43@1 Checks for landing on a surface with `SSSonic_ChkLand`.
+SSSonic_Stand 2af56c@1 Goes to `SSSonic_GotEmr` when the emerald is got.
+SSSonic_Stand 2f2b34@1 Slows the tube rotation and checks if Sonic can stand still.
+SSSonic_Stand 9153b7@1 Checks for input to run, jump, or stand still on the tube.
+SSSonic_Stand 96c9de@1 Calculates jump speed based on tube angle and plays the jump sound.
+SSSonic_Stand 9b379a@1 Updates Sonic's position on the tube or plays the failure animation if falling.
+SSSonic_Stand a52391@1 Adjusts the horizontal speed with left and right and checks for landing.
+SSSonic_Stand bd065d@1 Checks if Sonic is at the low side of the tube and handles being hit by an enemy.
+SSSonic_ToBottm 146115@1 Brakes `TurnSpd` during `StateTmr`, then goes to `SSSonic_SlipSet` or `SSSonic_ToBottm`.
+SSSonic_ToBottm 1cbc99@1 Clears the jump flag, sets `SSSonic_AniRun`, and enters `SSSonic_Stand`.
+SSSonic_ToBottm 4b040f@1 Handles `SSSonic_GotEmr` and `SSSonic_AniFail` on the tube, then places and draws Sonic.
+SSSonic_ToBottm 5fb2cb@1 Updates `LowOnTube`; on a hit, drops rings with `SSSonic_DropRng` and hurts Sonic.
+SSSonic_ToBottm 616dee@1 Turns Sonic towards the bottom of the tube with `TubeAnglePx` and `TurnSpd`.
+SSSonic_ToBottm 9153b7@1 Switches to `SSSonic_Run` while left or right is held, else redraws Sonic.
+SSSonic_ToBottm 96c9de@1 Launches Sonic with `SSSonic_AniJump`, `SpeedX` and `SpeedY`, and plays the jump sound.
+SSSonic_ToBottm a52391@1 Steers Sonic in the air with `SSSonic_GetPad` and checks landing with `SSSonic_ChkLand`.
+SSTubeBend 6e3650@1 Bends the point with `SineVals` in the next `tube_dir` case.
+SSTubeBend 6e3650@2 Bends the point with `SineVals` in the following `tube_dir` case.
+SSTubeBend 6e3650@3 Bends the point with `SineVals` in the last `tube_dir` case.
+SSTubeBend da39a3@4 Hands the bent position and depth back in `result_out`.
+SSTubeBend f3f077@1 Bends the point with `SineVals` after reading `SSCurTubeDir` into `tube_dir`.
+SaveActResult 0a7a06@1 Saves the trial and top five times for mode 1 with `SaveTrialTime` and `SaveTop5Time`.
+SaveActResult 2e0bdb@1 Reads `GetClearTime` and advances `StoryNextLevel` and `ClearedLevel`.
+SaveActResult 344410@1 Returns without saving when `game_mode` is not 0.
+SaveActResult a8f0b4@1 Saves the mode 2 trial and top five times when `GetRingCounter` is high enough.
+SaveTop5Time 2c2bc2@2 Writes the clear time and `PlrTrialName` into the last slot and sets `Top5Rank`.
+SaveTop5Time 6112d5@1 Shifts slower entries down the table until the new time finds its rank.
+SaveTop5Time a813ca@1 Calls `GetTop5Addr` and `GetClearTime`, rejecting a zero or slower `TOP5FLASH` time.
+SaveTop5Time c2f1d0@1 Refreshes the work data and searches the top-5 table with `FindTop5Entry`.
+ScatterRings 554c50@1 Rounds up half of `ring_count` and caps the scatter count at 8.
+ScatterRings 5bb0fa@1 Returns early when `ring_count` is zero.
+ScatterRings 5fa2e1@1 Spawns and launches each lost ring with `LostRing` and `AddObjToGblList`.
+ScatterRings cc89e8@1 Plays the ring loss sound with `PlaySound`.
+ShowPlr2Shadow 26f3f2@1 Draws player 2's walk sprite with `AddSprObjFromIZ` while they are on screen.
+ShowPlr2Shadow 3b2bde@1 Gets player 2's position with `GetPlr2Pos` and its distance off screen.
+ShowPlr2Shadow 8c516b@1 Pins the shadow to the top or bottom edge with `AddSprObjFromIZ`.
+ShowPlr2Shadow f64b51@1 Pins the shadow to the left or right edge with `AddSprObjFromIZ`.
+SndTest_CharRun 41714c@1 Counts down `PressTmr` against the parent's `PlaySong` and `SongTmr`.
+SndTest_CharRun 596347@1 Updates the character's animation from the parent's `PressState`.
+SndTest_CharRun 878184@1 Handles `SongTmr` branches that set `PressTmr` and `SndTest_AniRun`.
+SndTest_CharRun b02552@1 Sets `SndTest_AniRun` from `MusRoom_Chars` when `PlaySong` is not the special one.
+SndTest_CharRun b56c16@1 Updates the character's animation with `DoAnimScript`.
+SndTest_Press 042bc1@1 Leaves for `SndTest_Release` when `PlayState` is 0.
+SndTest_Press 0922c3@1 Fades the palette with `SetPaletteFade` and sets `PressState` to 2 or 1.
+SndTest_Press 138ef5@1 Loads the selected group with `LoadSoundGroup` and starts the song with `PlaySound`.
+SndTest_Press 37aae4@1 Resets `PressTmr` and fades the palette with `SetPaletteFade`.
+SndTest_Press 6a4a40@1 Stops the sound with `PlaySound` and sets `PlayState` to 2.
+SndTest_Press 719097@1 Steps `SongIdx` back, prints the title with `PrintText`, and plays it with `PlaySound`.
+SndTest_Press 719097@2 Steps `SongIdx` forward, prints the title, and plays it with `PlaySound`.
+SoundTest_Main 01bf72@1 Lowers or raises the selected entry and reloads its bank with `LoadSoundGroup`.
+SoundTest_Main 2861f2@1 Shows the bank number and name and draws the cursor at the row.
+SoundTest_Main 58ce96@1 Plays a sound on B and moves the selected row with up/down input.
+SoundTest_Main 798ddd@1 Prints the music and sound effect numbers and names with `PrintHexNum4` and `PrintText`.
+SoundTest_Main b4358f@1 Plays a sound and closes the sound test with `KillObjectTree`.
+SoundTest_Main ba2664@1 Plays the selected music or sound effect through `PlaySound`.
+SoundTest_Main ef175f@1 Cycles the palette with `SndTst_CyclePal` and draws the row tile.
+WriteSRAMBlock 3fc06a@1 Feeds the watchdog and writes the save data to flash with `WRITE_FLASH_RAM`.
+WriteSRAMBlock 488356@1 Resets and erases the flash through `ngp_swi` when `HdrStartAddr` is blank.
+WriteSRAMBlock 7669d0@1 Erases the flash block with `CLR_FLASH_RAM` and reports failure through `SRamErrCode`.
+WriteSRAMBlock 77f56f@1 Verifies the written checksum with `CalcSRAMChkSum` and `SAVESUMFLASH`.
+as9_CondJump 2128b0@1 Reports an invalid condition with `ngp_invalid_jump` for an unknown `count`.
+as9_CondJump 6e4cd7@1 Reads `ani_cond` and compares its `Value` with the `AT8` byte at `field_offset`.
+as9_CondJump c66887@1 Runs the `asCond_GT` to `asCond_NE` comparison chosen by `count`.
+as9_CondSkip 61cbff@1 Reads the next command from `ANICOND` and picks its handler in `AniScriptJmpTbl`.
+as9_CondSkip b40781@1 Runs the command selected by `AniScriptJmpTbl`, handing sprite work to its handler.
+as9_CondSkip da39a3@1 Returns the animation command result to the caller.
+as9_CondTaken 2829e9@1 Selects the animation command handler from `AniScriptJmpTbl`.
+as9_CondTaken 84a253@1 Runs the conditional jump with `asJA_CondJump` and copies its result.
+as9_CondTaken ee7c68@1 Sets the object's `AniScript` to the condition target and reads its `Cmd`.
+asJ1_SpriteWait 08568f@1 Subtracts the wait frames from the animation timer.
+asJ1_SpriteWait 2829e9@1 Looks up the command handler in the jump table.
+asJ1_SpriteWait 2ce99c@1 Adds a final sprite to the object list if not paused.
+asJ1_SpriteWait 722b04@1 Checks if the current animation frame matches the wait duration.
+asJ1_SpriteWait 87a048@1 Subtracts the final wait frames from the timer.
+asJ1_SpriteWait 94cea7@1 Adds a sprite to the object list when animation is not paused.
+asJ1_SpriteWait 9d5a59@1 Reads the current animation script command.
+asJ1_SpriteWait b40781@1 Dispatches the next animation command.
+asJ1_SpriteWait da9efd@1 Reads the animation timer from the object.
+asJ1_SpriteWait e66deb@1 Fetches the animation object from `obj_anim`.
+asJ1_SpriteWait eeddd1@1 Advances the script pointer and updates the object state.
+asJ2_Jump 0ef4d0@1 Stores the script pointer in `AniScript` and reads the next command.
+asJ2_Jump 2829e9@1 Selects the command handler from `AniScriptJmpTbl`.
+asJ2_Jump 68ac7c@1 Hands the sound, player sprite and palette commands to their handlers.
+asJ2_Jump 84a253@1 Evaluates the condition through `asJA_CondJump` and returns its result.
+asJ2_Jump 8c361e@1 Hands the sprite commands to `asJ1_SpriteWait`, `asJ3_Wait` or `asJ4_SprFlgPos`.
+asJ3_Wait 08568f@1 Advances to the next command in the script and fetches its dispatch index.
+asJ3_Wait 2b15df@1 Returns immediately if the command's `Frames` count is zero.
+asJ3_Wait 2b15df@2 Returns early if the timer's high byte does not match the wait frames.
+asJ3_Wait b40781@1 Dispatches to the command handler matching the animation command index.
+asJ3_Wait c21f9c@1 Increments `AniWaiting` and fetches the current wait command.
+asJ3_Wait cd193d@1 Advances the script pointer and reports whether the next command is a wait.
+asJ4_SprFlgPos 5a028a@1 Adds the sprite's flags and position with `as_AddSprFlgPos` and reads the next command.
+asJ4_SprFlgPos b40781@1 Runs the action the script command selects, such as `asJ1_SpriteWait` or `asJ2_Jump`.
+asJ4_SprFlgPos e6e2d6@1 Applies the sprite flags with `asJE_SpriteFlg` when the script command ends the loop.
+asJ5_Copy1 6b98c5@1 Reads the next `Cmd` and selects its handler in `AniScriptJmpTbl`.
+asJ5_Copy1 844d3a@1 Writes `ValueB` to the object field at `Offset` and advances `AniScript`.
+asJ5_Copy1 84a253@1 Runs `asJA_CondJump` and returns its stored result.
+asJ5_Copy1 e6e2d6@1 Runs `asJE_SpriteFlg` for the sprite flag command.
+asJ6_Copy2 2829e9@1 Runs the animation action selected from `AniScriptJmpTbl`.
+asJ6_Copy2 641689@1 Runs the conditional animation jump with `asJA_CondJump`.
+asJ6_Copy2 7430cf@1 Dispatches sound, player-sprite, and palette animation commands.
+asJ6_Copy2 844d3a@1 Reads the next `ANICOPY` entry and stores its `ValueW` in the object field.
+asJ6_Copy2 e6e2d6@1 Sets the sprite flags with `asJE_SpriteFlg`.
+asJ7_Copy4 4fbda4@1 Stores the `ANICOPY` value in the object and advances `AniScript`.
+asJ7_Copy4 6b98c5@1 Reads the next `ANICOPY` command and picks its `AniScriptJmpTbl` handler.
+asJ7_Copy4 8c9888@1 Reports an invalid jump through `ngp_invalid_jump`.
+asJ7_Copy4 b40781@1 Dispatches the command opcode to its `AniScriptJmpTbl` handler.
+asJ8_SprFrame 61cbff@1 Reads the next command and runs its handler from `AniScriptJmpTbl`.
+asJ8_SprFrame a85931@1 Adds the sprite flags or position with `as_AddSpriteFlg` or `as_AddSprFlgPos`.
+asJ8_SprFrame ede5fe@1 Checks `ani_field_value` against the `ANICOND` count and jumps with `as9_CondJump`.
+asJ9_CallCode 70b2dd@1 Executes animation code routines until a control command is reached.
+asJ9_CallCode a4d591@1 Dispatches the animation script opcode through the routine jump table.
+asJ9_CallCode b40781@1 Dispatches the animation command opcode to execute the action.
+asJ9_CallCode d41a8e@1 Advances the animation script pointer to the next command.
+asJ9_CallCode e6e2d6@1 Sets the sprite flag for the object.
+asJB_PlaySound 17dff4@1 Plays the sound stored in the animation script and reads the next command byte.
+asJB_PlaySound 2829e9@1 Dispatches to the next animation script command chosen from the command byte.
+asJB_PlaySound 84a253@1 Jumps to another script command when the condition in `asJA_CondJump` holds.
+asJB_PlaySound e6e2d6@1 Sets the sprite flags for the object with `asJE_SpriteFlg`.
+asJC_SpritePlr 172e32@1 Adds the player sprite with `as_AddSpritePlr` and fetches the next command byte.
+asJC_SpritePlr 84a253@1 Jumps the script conditionally through `asJA_CondJump`.
+asJC_SpritePlr b40781@1 Executes the command chosen from `AniScriptJmpTbl`, such as `asJ1_SpriteWait`.
+asJC_SpritePlr e6e2d6@1 Sets the sprite flags with `asJE_SpriteFlg`.
+asJD_ChgPalette 54d694@1 Adds the new palette from `ani_pal` with `AddObjPalette`.
+asJD_ChgPalette b24e89@1 Removes the object's old palette slot with `RemoveObjPal`.
+asJD_ChgPalette da2b94@1 Reads the next animation command and dispatches it through `AniScriptJmpTbl`.
+asJD_ChgPalette e6e2d6@1 Applies the sprite flags command with `asJE_SpriteFlg`.
+asJE_SpriteFlg 03a942@1 Changes the palette with `asJD_ChgPalette` for the palette command.
+asJE_SpriteFlg 553416@1 Reads the next animation command and selects its handler from `AniScriptJmpTbl`.
+asJE_SpriteFlg 5717eb@1 Adds a sprite flag with `as_AddSpriteFlg` and advances `script_ptr`.
+asJE_SpriteFlg 68ac7c@1 Plays a sound with `asJB_PlaySound` or updates the sprite player with `asJC_SpritePlr`.
+asJE_SpriteFlg 84a253@1 Checks the condition with `asJA_CondJump` and returns its result.
+boss0_main 075bac@1 Checks `Coll_AtkByPlr`, then `IsPlrAttacking` and `Coll_AtkPlrHurt` when it misses.
+boss0_main 9605e0@1 Plays `Boss0_AniMove` for the two `BossMode` values that start a move.
+boss0_main b1ecf9@1 On a hit, `PlrSetRebound` bounces the player and one `HitsLeft` point is lost.
+boss0_main ca147c@2 On the last hit, `AddScore1000` scores and `Boss0_Defeated` runs.
+boss0_main d6ecfd@1 Checks `IsPlrAttacking` and `Coll_AtkPlrHurt` while `BossFlags` bit 1 is set.
+boss0_main e47c98@1 Advances `SwingCnt` and keeps the boss moving until it is due to swing.
+boss0_main f6af4a@1 Moves the boss, reversing at camera edges and toggling `BossMode`.
+boss0_main f9b5ea@4 Starts the `Boss0_Anim` swing and returns to `Boss0_AniMove` after it.
+ngp_ram_image_load 19dd6f@1 Loads the sound queue, Z80 driver offsets, sprite records and puzzle data.
+ngp_ram_image_load 5218ef@1 Loads the debug flags, HUD flag, level time and water level.
+ngp_ram_image_load 56ae3d@1 Loads the level draw state and collision sensor offsets.
+ngp_ram_image_load 72b8f3@1 Loads the demo key sequence pointer and link communication buffers.
+ngp_ram_image_load abb7d4@1 Loads the global fade color and palette refresh flag.
+ngp_ram_image_load afd4d9@1 Loads the BIOS stack pointer, VBlank callback and frame counters.
+ngp_ram_image_load b00d66@1 Loads the object list, sprite tile count and random seed state.
+ngp_ram_image_load d40915@1 Loads the game score, player position, ring counter and life state.
+ngp_ram_image_load e06379@1 Loads the player 2 ring counter and duel result state.
+ngp_ram_image_poison 1c4a2c@1 Returns early if the RAM image has not been loaded.
+ngp_ram_image_poison b3f49a@1 Fills the main working RAM blocks with the poison value.
+ngp_ram_image_poison b3f49a@146 Poisons the remaining scattered fields near the end of RAM.
+ngp_ram_image_poison b3f49a@25 Poisons the scattered single-byte and short fields across RAM.
+ngp_ram_image_poke 12d7e9@1 Sets the sprite tile, palette and map queue records.
+ngp_ram_image_poke 191dda@1 Sets `GameScore`, the player screen position, `RingCounter` and lives.
+ngp_ram_image_poke 352eb7@1 Sets `ConfigRAM`, the options and the puzzle progress.
+ngp_ram_image_poke 3e4233@1 Sets `StartStackPtr`, `VBlankCallback` and the frame counters.
+ngp_ram_image_poke 4aaba2@1 Sets `LvlDrawOn`, the level draw position and the collision sensors.
+ngp_ram_image_poke 567dcb@1 Sets `CSViewPosX` and the cutscene left and right limits.
+ngp_ram_image_poke 71cb3d@1 Sets the sound queue positions and the Z80 driver offsets.
+ngp_ram_image_poke 8d58f0@1 Sets the fade color, `NeedPalRefresh` and the map drawing.
+ngp_ram_image_poke c0a73b@1 Sets `GameMode`, `Top5Rank`, `Pause_Enable` and `Pause_Cntdown`.
+ngp_ram_image_poke c41cf9@1 Sets the sprite list, the `RNGState` and the demo key data.
+ngp_ram_image_poke ce8c47@1 Sets the debug flags, `LevelTime` and the lamp post position.
+ngp_ram_image_poke da58d1@1 Sets the text line state, the duel result and the camera shake.
+ngp_ram_image_poke effe22@1 Sets the level records, the trial times and the puzzle memory.
+ngp_ram_image_write 05c3e4@1 Writes sprite tile IDs, joypad state, palettes and map data.
+ngp_ram_image_write 4c33a4@1 Writes camera shake, level draw and collision sensor state.
+ngp_ram_image_write 554210@1 Writes score, player position, rings, lives, debug flags, sound and config.
+ngp_ram_image_write 593afe@1 Writes sprite object counts, palette IDs and the RNG state.
+ngp_ram_image_write da0afd@1 Returns early if no RAM image has been loaded.
+ngp_ram_image_write df44a7@1 Writes push hitboxes, level object flags and trial times.
+ngp_ram_image_write ecb854@1 Writes the stack pointer, VBlank callback and frame counters.
+r03_Duel_Loop 599f8d@1 Leaves the duel room through `r03_Duel_Exit` when `ExitTmr` reaches zero.
+r03_Duel_Loop 62bea8@1 Takes the partner's choice from `Comm_SyncChoice` and confirms it for `ModePick`.
+r03_Duel_Loop 7b8d6f@1 Sends `Choice` through `Comm_SyncChoice` and confirms it for `ModePick`.
+r03_Duel_Loop a83755@1 Switches `Choice` on `JoypadPress` and resets the palette and camera.
+r03_Duel_Loop d629f9@1 Blinks the unconfirmed choice and counts down the confirmed one with `r03_Duel_CntDn`.
+r07_Dtl_Load 000669@1 Initializes the time trial state and adds the zone palette.
+r07_Dtl_Load 038aa1@1 Copies the zone tile block, palette list and tile maps.
+r07_Dtl_Load 12ef50@1 Displays the zone name and initializes the camera positions.
+r07_Dtl_Load 1367d4@1 Maps the selected stage signal to the internal zone number.
+r07_Dtl_Load 29d70d@1 Adds the zone text object to the global list.
+r07_Dtl_Load 399399@1 Retrieves the best time and draws it on the status screen.
+r07_Dtl_Load 589a4b@1 Gets the target time for the rank and draws it on the screen.
+r07_Dtl_Load 63cb8d@1 Clears the screen planes and loads the number font tiles.
+r07_Dtl_Load b60a29@1 Compares the best time with the target and draws the time difference.
+r07_Dtl_Load d19c38@1 Sets the color palette and mark index based on the best rank.
+r07_Dtl_Load dde496@1 Starts the fade-in effect and transitions to the main game state.
+r0C_Best_Load 510854@1 Fills the remaining tile map area with blank tiles.
+r0C_Best_Load 7270cd@1 Fades in from black and sets the state to show.
+r0C_Best_Load 79cf89@1 Sets the starting act, clears the scroll maps and copies the screen tiles.
+r0C_Best_Load 916b1b@1 Loads rank marks and times for the standard mode page.
+r0C_Best_Load b1f4b3@1 Reads the goal record for the current act.
+r0C_Best_Load d2f8b8@1 Loads rank marks and times for the adventure mode page.
+r0C_Best_Load f722eb@1 Loads goal marks and times for the standard mode page.
+r0C_Best_Load feb0e1@1 Loads goal marks and times for the adventure mode page.
+r0C_Best_Main 0a78a1@1 Plays a sound and fades to black before leaving.
+r0C_Best_Main 27e346@1 Moves to the previous act when up is pressed.
+r0C_Best_Main 750f31@1 Checks if the current act has a best time to browse.
+r0C_Best_Main b740ad@1 Moves to the next act when down is pressed.
+r0C_Best_Main dfa70f@1 Centers the camera on the best times screen.
+r0C_Best_Main e73e22@1 Turns the page when right or left is pressed.
+r0C_Best_Main ed2a3c@1 Plays a sound and opens the top five list for the act.
+r0F_Top5_Load 1a68fe@1 Adds the `Top5MarkN_Init`, `Top5MarkR_Init` and `Top5MarkB_Init` markers.
+r0F_Top5_Load 21ff3f@1 Shows the new time row when `NewTime` is one, else goes to `r0F_Top5_Show`.
+r0F_Top5_Load 2cdb07@1 Picks a title tilemap by `CurAct` and `Mode` and copies it with `CopyTileMapBlk`.
+r0F_Top5_Load 548e2d@1 Prints `Top5_PlaceTx` and `Top5_BlankTx` and draws the names, times and ranks.
+r0F_Top5_Load 6cf872@1 Saves `NewTime`, sets the camera and blink timers and clears the scroll maps.
+r0F_Top5_Load 8277b4@1 Loads `Top5_PalLst`, `BestScr_Tiles`, the font tiles and `BestScr_BgMap`.
+r0F_Top5_Load d372a9@1 Sets `ZoneNum` from `CurAct` and calls `r0F_Top5_ZnAct` for the act zones.
+r0F_Top5_Main 8b3c83@1 Toggles the blink timer to flash the selected act on screen.
+r0F_Top5_Main b4358f@2 Fades out and leaves the top five when A is pressed.
+r0F_Top5_Main cbd741@1 Draws the top-five rank row when a new time is entered.
+r0F_Top5_Main dfa70f@1 Centers the camera on the act selection area.
+r0F_Top5_ZnAct 268dac@1 Draws the zone digit with `CopyTileMapBlk` and `Top5_Digit1` to `Top5_Digit6`.
+r0F_Top5_ZnAct a69351@1 Checks `ZoneNum` to pick the zone's digit.
+r0F_Top5_ZnAct d7c42d@1 Draws the act digit for `CurAct` with `CopyTileMapBlk`.
+r19_Res_Load 149324@1 Loads the tiles, sets the palette list and copies the background map.
+r19_Res_Load 62cd17@1 Clears both scroll maps with `ClearScrollMap` and sets the camera limits and positions.
+r19_Res_Load 7270cd@1 Starts the fade-in with `FadeInFromBlack` and switches to `r19_Res_Main`.
+r19_Res_Load f91178@1 Adds two `r19_ResSonic` objects whose signals depend on the duel values.
+r19_Res_Load fdd7df@1 Gets the duel values and copies the title and subtitle maps.
+spa_ram_fill_4000 3affa5@1 Clears the sprite, palette, and level record buffers.
+spa_ram_fill_4000 6619d5@1 Clears the save options and story progress flags.
+spa_ram_fill_4000 adf19e@1 Clears the link communication send buffer.
+spa_ram_fill_4000 ebff73@1 Clears all game variables and state to zero.
+ssobj_Main 370ad6@2 Places the object with `SSGetScrPos`, sets `SizeIdx`, and draws it if Kind 2 or not hit.
+ssobj_Main 37c745@1 Hurts Sonic with a Kind 1 bomb or collects a Kind 3 flower with its own animation.
+ssobj_Main 3a54ab@1 Approaches Sonic and moves a Kind 2 object at the depth limit into `ssobj_Loop`.
+ssobj_Main 92c5e8@1 Removes the object tree when `DepthPx` leaves the allowed range.
+ssobj_Main cfaf95@1 Returns when `ssobj_ChkHidden` reports the object hidden.
+ssobj_Main f1f8a1@1 Advances RNG for the sparkle flags and offsets, adds `CurSSRings` and plays a sound.

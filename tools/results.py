@@ -7,9 +7,9 @@
                  parameter by value where the body reads it); one some caller reads is handed back: the function
                  returns it (alone, as the one result), or, with others, in a struct by value. The caller takes
                  from the result only what it reads
-    Version:     0.3.0
+    Version:     0.4.0
     Created:     15-12-2026
-    Modified:    15-12-2026
+    Modified:    16-12-2026
     Author:      Sebastian Toyos
 
 tools/pointer_flow.py says, by liveness over the whole program, what each pointer takes in (IN: the value that comes
@@ -24,6 +24,11 @@ can hoist: a statement, `x = F(...)`, `return F(...)`, an `if` or `switch` head 
 - at each call the pointers' arguments are by value (`&v` is `v`, a variable nothing gives a value `0u`), the call
   itself is `r = F(...)` before the line, and the variables the caller reads after the call take their field
   (`v = r.x`; the ones no one reads are not taken).
+
+A pointer no way through the callee writes (pointer_flow's may-write) is no result: the value comes back as it went, so
+the caller keeps its own. A parameter by value whose value the callee never reads goes from the prototype and from
+every call (where each call gives a plain value there), unless the C written by hand names the function: the high half
+of a register the caller zeroed or carried along and the routine never looks at.
 
 Routines the C reaches by address, the ones the runtime calls, functions with a flow the line tree cannot follow (a
 goto), pointers whose address goes anywhere else, and the calls the pass cannot hoist (inside `else if`, `while`, `&&`,
@@ -68,8 +73,9 @@ class Pointer:
 
 class Plan:
     """What one function becomes."""
-    def __init__(self, name, pointers, ret_type, ret_keep):
+    def __init__(self, name, pointers, ret_type, ret_keep, unread=()):
         self.name, self.pointers = name, pointers
+        self.unread = frozenset(unread)     # the places of the parameters by value the body never reads: they go
         self.by_index = {each.index: each for each in pointers}
         self.ret_type, self.ret_keep = ret_type, ret_keep
         self.outs = [each for each in pointers if each.out]
@@ -134,7 +140,7 @@ def make_plans(program, flow, only=None):
     for caller, function in functions.items():
         for index, facts in enumerate(flow.facts[caller]):
             for call in facts.calls:
-                if call.callee in candidates:
+                if call.callee in functions:
                     sites[call.callee].append((caller, index, call))
     results = {}
     for name, pointers in candidates.items():
@@ -145,13 +151,17 @@ def make_plans(program, flow, only=None):
             each = Pointer(pointer, index, kind)
             found.append(each)
         results[name] = found
-    # (what each pointer is: in, out)
+    # (what each pointer is: in, out; one that no way writes hands the caller's value back as it came, so it is no
+    # result: the caller keeps its own)
     for name, found in results.items():
         for each in found:
             key = (name, each.param)
-            outward = key in flow.out_live
+            outward = key in flow.out_live and key in flow.may
             inward = key in flow.in_body or key in flow.in_ret or (outward and key not in flow.must)
             each.into, each.out = inward, outward
+    unread = unread_values(program, flow, sites)
+    for name in unread:
+        results.setdefault(name, [])
     # (the sites that decide whether a function can be converted)
     dropped = set()
     for name, found in results.items():
@@ -212,7 +222,7 @@ def make_plans(program, flow, only=None):
         fields = len(outs) + (1 if ret_keep else 0)
         if (fields > 1 and not STRUCT_RETURNS) or fields > MAX_FIELDS:
             continue
-        if not outs and not any(True for _ in found):
+        if not outs and not any(True for _ in found) and not unread.get(name):
             continue
         used = set(functions[name].identifiers)
         for each in found:
@@ -225,7 +235,7 @@ def make_plans(program, flow, only=None):
             else:
                 each.local = base + "_in"
             used.add(each.local)
-        plans[name] = Plan(name, found, ret_type, ret_keep)
+        plans[name] = Plan(name, found, ret_type, ret_keep, unread.get(name, ()))
     # (what hands back the same fields hands back the same struct: the first of them, in the order of the files, names it)
     shapes = {}
     for name in sorted(plans, key=lambda each: (str(functions[each].file), functions[each].start)):
@@ -234,6 +244,41 @@ def make_plans(program, flow, only=None):
             plan.struct = shapes.setdefault(tuple(plan.fields), plan.struct)
             plan.new_type = plan.struct
     return plans, sites
+
+
+def unread_values(program, flow, sites):
+    """{function: the places of its parameters by value whose value the body never reads (IN neither for the body
+    nor for the return value), where every call gives a plain value there}: the high halves of a register a routine
+    never looks at, which the caller zeroed or carried along"""
+    functions = program.functions
+    outside = named_outside()
+    found = {}
+    for name, function in functions.items():
+        if name in flow.by_address or name in flow.unfollowed or name in outside or name in pointer_flow.EXTERNAL:
+            continue
+        places = []
+        for index, (kind, depth, param) in enumerate(function.params):
+            if depth or kind not in pointer_flow.INT_TYPES or (name, param) in flow.in_body or (name, param) in flow.in_ret:
+                continue
+            if all(len(call.node.kids) - 1 == len(function.params)
+                   and any(arg.kind == "val" and arg.param == param for arg in call.args)
+                   for _, _, call in sites[name]):
+                places.append(index)
+        if places:
+            found[name] = places
+    return found
+
+
+def named_outside():
+    """the names the C written by hand uses: what it calls keeps its parameters"""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    words = set()
+    for folder in ("runtime", "game", "tests", "tools/console/ngp/runtime", "tools/console/ngp/game",
+                   "tools/console/ngp/reference"):
+        for path in (root / folder).rglob("*"):
+            if path.suffix in (".c", ".h", ".cpp"):
+                words |= set(re.findall(r"[A-Za-z_]\w*", path.read_text(encoding="utf-8", errors="replace")))
+    return words
 
 
 def unbraced_bodies(lines):
@@ -318,6 +363,8 @@ class Rewriter:
                     kept, outs = [], []
                     for position, argument in enumerate(arguments):
                         pointer = callee.by_index.get(position)
+                        if position in callee.unread:
+                            continue
                         if pointer is None:
                             kept.append(argument.text())
                             continue
@@ -366,7 +413,7 @@ class Rewriter:
             lines_here = pre + ([] if drop_line else [text])
             emitted.append((index, lines_here))
         # (the function's own pointers)
-        if plan is not None:
+        if plan is not None and plan.pointers:
             emitted, needs_value = self.own_pointers(function, plan, emitted, tails)
         # (the lines, with the braces a statement that grew needs)
         body = []
@@ -386,6 +433,12 @@ class Rewriter:
             declarations.append(f"\t{plans[callee].struct} {variable};")
         if needs_value:
             declarations.append(f"\t{plan.ret_type} ret_value = 0;")
+        if plan is not None:
+            # (a parameter that goes and that the body still uses as its own variable: a local of it)
+            for index in sorted(plan.unread):
+                kind, _, param = function.params[index]
+                if param in function.identifiers:
+                    declarations.append(f"\t{kind} {param} = 0;")
         if declarations:
             body = insert_declarations(body, declarations)
         return body, handed
@@ -559,6 +612,8 @@ def new_params(function, header, plan):
     new = []
     for index, part in enumerate(parts):
         pointer = plan.by_index.get(index)
+        if index in plan.unread:
+            continue
         if pointer is None:
             new.append(part)
         elif pointer.into:
@@ -652,8 +707,17 @@ def apply(out, only=None):
     outs = sum(len(plan.outs) for plan in plans.values())
     structs_count = len(shapes)
     direct = sum(1 for plan in plans.values() if plan.fields and not plan.struct and plan.outs)
+    halves = re.compile(r"(?:p_)?q(?:wa|bc|de|hl)\d+(?:_\d+)?(?:_in)?$")
+    unread = [program.functions[plan.name].params[index][2] for plan in plans.values() for index in plan.unread]
+    kept = [(plan.name, each.param) for plan in plans.values() for each in plan.pointers
+            if (plan.name, each.param) in flow.out_live and (plan.name, each.param) not in flow.may]
+    gone = [each.param for plan in plans.values() for each in plan.pointers if not each.into and not each.out]
     return (f"{pointers} result pointers of {len(plans)} functions: {outs} handed back ({direct} as the one result, "
-            f"{structs_count} in a struct), {pointers - outs} nobody reads; {changed} functions written again")
+            f"{structs_count} in a struct), {pointers - outs} nobody reads or the callee hands back as it came "
+            f"({len(kept)}, {sum(bool(halves.match(p)) for _, p in kept)} of them high halves), {len(gone)} of them "
+            f"gone from the prototype ({sum(bool(halves.match(p)) for p in gone)} high halves); {len(unread)} parameters "
+            f"by value the callee never reads gone ({sum(bool(halves.match(p)) for p in unread)} high halves); "
+            f"{changed} functions written again")
 
 
 

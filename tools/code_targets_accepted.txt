@@ -170,7 +170,7 @@ data | 3CFFFF | TDat_262E22 | pixels of tiles (art/data_062E22.til)
 # 4. The places with no target
 no target | ngp_unknown_call(v_blank_callback, 0x2000E7u); | VBlankInt | dword_4006, which is 0: 200168 puts 0 there, 2000E1 clears it, and only 20022E (SetVBlankCallbk, which nothing calls) puts something else
 no target | ngp_invalid_jump(0xFF204Au); | Bios_PowerInt | the BIOS's cold start, with WDMOD's bit 4 clear: the C only writes 14h and F0h there, which have it. The C stops if it gets here
-no target | ngp_invalid_jump(0xFF1980u); x2 | Bios_PowerInt | the BIOS's way out when PowerState is not 5AA5h, and nothing in the C writes PowerState. The C stops if it gets here
+no target | ngp_invalid_jump(0xFF1980u); | Bios_PowerInt | the BIOS's way out when PowerState is not 5AA5h, and nothing in the C writes PowerState. The C stops if it gets here (once since round 8: the two ways there are one tail)
 no target | ngp_invalid_jump(ngp_read32(0x3FFF00u) & 0xFFFFFFu); | Bios_PowerInt | with CCh at 9FFFF7, in the second flash chip, which this cartridge does not have. The C stops if it gets here
 no target | ngp_invalid_jump(ngp_read32(0x3FFF20u) & 0xFFFFFFu); | Bios_PowerInt | with 33h at 9FFFF8, in the second flash chip, which this cartridge does not have. The C stops if it gets here
 
@@ -179,18 +179,18 @@ count | 3116 | functions | what s2 has, less 1: r12_Menu_Cursor, which nothing c
 count | 1672 | addresses in the code table | what s2 has
 count | 227 | cases | what s2 has
 count | 49979 | instructions | what s2 has
-count | 1764 | numbers (routine) | what s2 has, less 2: Plr_TakeHit puts Plr_CSKnockInit and Plr_CSHurtInit in a register written by parts (by_part.py), and no use is read in a part of one; both are still there by name
-count | 486 | numbers (new object) | what s2 has, less 1: ScatterRings puts LostRing in a register written by parts (by_part.py)
+count | 1688 | numbers (routine) | what s2 has less the 76 copies of round 8's shared tails, less 2: Plr_TakeHit puts Plr_CSKnockInit and Plr_CSHurtInit in a register written by parts (by_part.py), and no use is read in a part of one; both are still there by name
+count | 479 | numbers (new object) | what s2 has less the 7 copies of round 8's shared tails, less 1: ScatterRings puts LostRing in a register written by parts (by_part.py)
 count | 19 | numbers (callback) | what s2 has
 count | 4 | numbers (at an offset) | what s2 has
 count | 0 | numbers (routine (the BIOS's)) | what s2 has
 count | 0 | numbers (new object (the BIOS's)) | what s2 has
 count | 4 | routines in the table at 39C431 | what s2 has
 count | 2 | routines in the table at 3E15AC | what s2 has
-count | 67 | switches | what s2 has
+count | 66 | switches | what s2 has, less 1: InitializeObj's two copies of the switch over GenericObjPrgs' InitCode are one since round 8 (a shared tail)
 count | 4 | of them with no stop in their default | each has a case for every address its register gets (10-12-2026, the core's CLOSED_SWITCHES): DrawMapColumns and DrawMapRows (draw_routine: 23EAC9 or 23EB73, 23E9D1 or 23EA6B), RestoreBGM (39CE5F or 39DF31), PrintNum_Digit (XIY: PrintNum_Do16x8 at 3D7BFC or PrintNum_Do8x8 at 3D7C6E, the only ways into PrintNum_Main; WriteFontTile and DrawLargeNumber, which its loop calls, do not write XIY)
-count | 28 | tables of longs | what s2 has
-count | 499 | entries | what s2 has
+count | 27 | tables of longs | what s2 has, less 1: InitializeObj's GenericObjPrgs, read by one switch since round 8
+count | 491 | entries | what s2 has, less 8: InitializeObj's GenericObjPrgs, read by one switch since round 8
 count | 17 | tables of jumps | what s2 has
 count | 4 | tables of numbers | what s2 has
 count | 1 | tables of numbers of 3 bytes | what s2 has

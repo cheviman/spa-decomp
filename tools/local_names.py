@@ -4,9 +4,9 @@
     Name:        local_names.py
     Description: makes the tasks the local worker names the remaining values from (dump), checks each answer (check),
                  and writes the table tools/local_names.txt from the checked answers (merge)
-    Version:     0.1.0
+    Version:     0.2.0
     Created:     15-12-2026
-    Modified:    15-12-2026
+    Modified:    16-12-2026
     Author:      Sebastian Toyos
 
 The table has a line for each value named: `FUNCTION VARIABLE@K NAME FINGERPRINT`. K is which of the variable's values it
@@ -72,6 +72,20 @@ The values left for this list are the hard ones (round 7): most are only handed 
   `cond_overflow` (overflow), `cond_below` (carry); a flag a called function returns, for what it answers.
 - A counter a loop counts up to a limit is named for what it waits for: `wait_loops`, `retry_count`.
 - Answer null only where neither the code, the prototypes nor the callers' lines say anything about the value.
+
+Round 8 adds two kinds of value to the list:
+- A register's parts: qwa0, qbc0, qde0, qhl0, qix, qiy are the upper 16 bits of a 32-bit register (xwa0 ...), wa0, bc0,
+  ix, iy its lower 16 bits, and a0, w0, c0, b0, e0, d0, l0, h0 (and qa0 ...) its bytes. Name the part for what it holds
+  in the game, never for which part it is. A part only handed on is named after the parameter or field it goes to.
+- A name that tells the machine's bookkeeping instead of the game: a value's half or byte (angle_lo, pos_y_hi,
+  map_size_b0), what the code saved or backed up around a call (saved_pos_x, accel_high_backup_left), a temporary.
+  Give it the name of what it is in the game: `angle_lo` that holds the angle is `angle` (or `obj_angle` when `angle`
+  is taken); `saved_pos_x`, kept across a call and put back, is `start_pos_x` or `prev_pos_x`; of a 16.16 value
+  (position, speed) whose two halves are joined again, the upper half is the whole pixels (`pos_y`) and the lower the
+  fraction (`pos_y_frac`); the size argument cut in bytes is `map_width`, `map_height`.
+- Never answer a name with hi, lo, high, low, upper, lower, half, whole, saved, save, backup, tmp, temp or b0..b3 as
+  one of its words, and never a register's name: if only such a name fits, answer null. A part the C reads only as
+  a half of a 32-bit value has no name of its own: answer null for it.
 
 Examples (xix@1 is the first value of xix):
   `xix = (uint16_t)self->PosX; xiy = (uint16_t)(self->PosY + ...); xix = ConvertToScrPos(xix, ..., &xiy);`
@@ -172,7 +186,9 @@ def dump(out, work):
     for sub in ("spec", "answers", "tasks"):
         (work / sub).mkdir(parents=True, exist_ok=True)
     names = use_names.Names(out)
-    names.run()
+    # (round 8) with the table's names: a value it names is shown by its name and not asked again, so the worker never
+    # renames one (round 7 had to restore 333 such renames at the merge)
+    names.run(table=names.load_table(TABLE), left_out=[])
     (work / "taboo.json").write_text(json.dumps(taboo_of(names)), encoding="utf-8")
     (work / "rules.txt").write_text(RULES, encoding="utf-8", newline="\n")
     lines, sizes = [], []
@@ -221,6 +237,10 @@ def answer_of(path):
     return json.loads(text)
 
 
+# a half of a value under another word than hi/lo (round 8: 93 of the worker's names were sound_id_upper, x_whole)
+HALF_WORD = re.compile(r"(?:^|_)(?:upper|lower|whole|half(?!_carry))(?:_|$)")
+
+
 def problems(answer, spec, taboo):
     found = []
     if not isinstance(answer, dict):
@@ -244,11 +264,18 @@ def problems(answer, spec, taboo):
         elif use_names.EMPTY_NAME.match(name) or use_names.REGISTER_NAME.match(name) or use_names.FLAG_NAME.match(name) \
                 or re.match(r"^(?:x?(?:wa|bc|de|hl|ix|iy|iz)\d?|[abcdehlw]\d)(?:_|$)", name):
             found.append(f"{mark}: '{name}' is named after a register or a flag")
+        elif use_names.BOOKKEEPING_NAME.match(name):
+            found.append(f"{mark}: '{name}' tells the machine's bookkeeping (hi, lo, high, low, saved, backup, b0..b3): "
+                         f"say what the value is in the game")
+        elif HALF_WORD.search(name):
+            found.append(f"{mark}: '{name}' says which half of a register it is (upper, lower, half, whole): say what "
+                         f"the value is in the game; a value the C reads only as a half has no name of its own")
         elif re.search(r"(?:^|_)(?:unused|unknown|param|parameter|temp|tmp|dummy|placeholder|register|reg|misc|stuff|thing)(?:_|$)", name):
             found.append(f"{mark}: '{name}' says nothing about what the value is")
         elif name in FILLERS:
             found.append(f"{mark}: '{name}' says nothing about what the value is")
-        elif name in use_names.KEYWORDS or name in taboo:
+        elif name in use_names.KEYWORDS or name in taboo or name == "result_out":
+            # (result_out: the pointer results.finish gives a function that hands back a struct)
             found.append(f"{mark}: '{name}' is a name of the program (a function, global, macro or C word)")
         elif name in spec["existing"]:
             found.append(f"{mark}: '{name}' is used in the function already")

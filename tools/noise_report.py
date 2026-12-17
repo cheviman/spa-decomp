@@ -2,7 +2,7 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.1.8
+Version:     0.1.9
 Created:     29-11-2026
 Modified:    16-12-2026
 Author:      Sebastian Toyos
@@ -10,7 +10,9 @@ Author:      Sebastian Toyos
 license:BSD-3-Clause
 Every kind of leftover the C can still have, counted in one pass, so a round shows what it took away and nothing
 comes back unseen (the descompilado-prolijo standard's meter): gotos, functions and memory named after their
-address, fields of records named after their offset, parameters and locals named after a register, the flags as variables, the decompiler's temporaries and
+address, fields of records named after their offset, parameters and locals named after a register (any word of the
+name: qwa0_3, saved_xix, xbc3_in, palette_c0) or after the machine's bookkeeping (bookkeeping_names: saved, backup,
+hi, lo, a byte b0..b3), the flags as variables, the decompiler's temporaries and
 stack slots, the console's bus reached by a computed address, the ROM read by address (ROM8..., rom_at: a dump), the
 program's data read by an address it works out, through the index of the assets' pieces (DATA8..., data_at: the
 address is the data's identity), several fields read at once (AS/AT, or shifted
@@ -22,7 +24,12 @@ next one (chained_all), by why the next one is a function of its own: a routine 
 object's state the function sets and runs at once (state_runs), one other functions call or jump to too (shared_entries),
 both the original's own and accepted, and the rest (chained_functions); the ROM's records read through a view
 (rom_struct_reads), split into a view at a constant offset of a reference, arithmetic inside a record
-(rom_offset_reads), and a held reference converted to the struct it names (rom_ref_reads); and the functions with none of the leftovers, per thousand. A count that went up (clean_functions down)
+(rom_offset_reads), and a held reference converted to the struct it names (rom_ref_reads); a value of the data read at a
+reference, at its width (ref_value_reads, ref_u16(src)); the magic numbers (magic_numbers): a number other than 0
+assigned to, compared with, masked into or handed as an argument to a name that holds codes (states, ids, flags:
+tools/magic_numbers.py says which, by how the whole C uses the name), where a name of the value would say what it
+means; loop bounds, sizes, shifts, offsets and the low bits a mask cuts a value to are not counted; and the functions
+with none of the leftovers, per thousand. A count that went up (clean_functions down)
 fails the run; functions, lines, the trace and the bus's accesses at a register's name are measures, not leftovers.
 
 Usage: py tools/noise_report.py [--save] [--src DIR] [--symbols FILE]
@@ -32,6 +39,9 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import magic_numbers  # noqa: E402
 
 # The fixed order of the report keys.
 KEY_ORDER = [
@@ -49,6 +59,7 @@ KEY_ORDER = [
 	"rom_names",
 	"code_numbers",
 	"register_names",
+	"bookkeeping_names",
 	"flag_names",
 	"temp_names",
 	"stack_names",
@@ -76,12 +87,20 @@ KEY_ORDER = [
 	"rom_struct_reads",
 	"rom_offset_reads",
 	"rom_ref_reads",
+	"ref_value_reads",
 	"invalid_jump",
 	"uncommented",
+	"long_uncommented",
 	"trace_calls",
 	"casts",
+	"magic_numbers",
+	"duplicate_tails",
+	"if_chains",
+	"loop_forms",
+	"nested_depth",
 	"clean_functions",
 ]
+FLOW_KEYS = ("duplicate_tails", "if_chains", "loop_forms", "nested_depth")
 # the two measures (clean_measure, below), per thousand, better higher: one that goes down fails the run, and so does
 # one that is not known. clean_lines and the faithful ones are by the core's rule, as in the other games; the strict ones
 # are the faithful lines and functions by this meter's own. clean_functions is an older count, by neither: it does not
@@ -94,6 +113,35 @@ FUNC_DEF_RE = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
 # The names the decompiler leaves for registers, flags, temps, and the stack.
 REG_PARAM_RE = re.compile(r"^(?:p_)?x?(?:wa|bc|de|hl)[0-3](?:_\d+)?$")
 REG_IDX_RE = re.compile(r"^(?:p_)?x(?:ix|iy|iz)(?:_\d+)?$")
+# (0.1.9) a name is a register's when any of its words is one: a register whole or in part, of any bank (xwa0, qwa0,
+# wa0, wa, xix, qix, ix, xsp), or one of its bytes (a0, w3, qa0) where a byte is not a value's own cut (angle_b0: byte 0
+# of the angle, a bookkeeping name); with a prefix or a suffix (saved_xwa0, passed_qwa0, xbc3_in, qwa0_3, palette_c0,
+# comm_main_get_xhl3). The fields a level's object is read from keep their own names (arg_w1: its ArgW1)
+REGISTER_WORD_RE = re.compile(r"^(?:[xq]?(?:wa|bc|de|hl)[0-3]?|[xq]?i[xyz]|xsp|q?[wabcdehl][0-3])$")
+NOT_REGISTER = {"arg_w1", "arg_w2"}
+# bookkeeping_names: a name that tells the machine's story, not the game's: what the code saved or backed up, a
+# temporary, a register's or a value's half or byte (hi, lo, high, low, high_word, b0..b3); a register's name is
+# counted as one and not here, and a result structure (..._result) is named after its function
+# a function this long does several things in a row: each step gets a comment (long_uncommented, 0.1.9)
+LONG_FUNCTION = 80
+BOOKKEEPING_WORDS = {"saved", "save", "backup", "bak", "tmp", "temp", "hi", "lo", "high", "low", "b0", "b1", "b2", "b3"}
+
+
+def register_name(name):
+	"""Whether a parameter's or local's name says only which register held the value (0.1.9)."""
+	if name in NOT_REGISTER:
+		return False
+	words = name.split("_")
+	return any(REGISTER_WORD_RE.match(word) and not (at and re.fullmatch(r"b[0-3]", word))
+	           for at, word in enumerate(words))
+
+
+def bookkeeping_name(name):
+	"""Whether a parameter's or local's name tells the machine's bookkeeping instead of what the value is (0.1.9)."""
+	if register_name(name) or name.endswith("_result"):
+		return False
+	return any(word in BOOKKEEPING_WORDS for word in name.split("_"))
+BLOCK_COMMENT_RE = re.compile(r"^\s*/\*.*\*/\s*$")
 TEMP_RE = re.compile(r"\bt\d+\b")
 STACK_RE = re.compile(r"\b(?:stack(?:_\d+)?|pushed\d+)\b")    # (pushed1: a value pushed for the next function, STACK_PASSES)
 FLAG_RE = re.compile(r"\b(?:zero|negative|overflow|carry|half_carry|subtract)\b")
@@ -118,6 +166,9 @@ WIDE_RE = re.compile(r"\b(?:AS|AT)(?:8|16|32)\(")
 # one read by a shift (its part_read): both write the count with a u, the registers' own shifts without one
 JOINED_RE = re.compile(r"\(\(uint32_t\)[^;]{1,80}? << (?:8|16|24)u\)")
 PART_RE = re.compile(r"\(uint(?:8|16)_t\)\([A-Za-z_][^;=|&+]*? >> (?:8|16|24)u\)")
+# a value of the data read at a reference it keeps, at its width (ref.h's ref_u16(src): a table's element walked, which the
+# C read before round 8 as the one member of a record, ROMWORD(src)->Value; tools/ref_values.py)
+REF_VALUE_RE = re.compile(r"\bref_[us](?:8|16|32)\(")
 PAGE_RE = re.compile(r"\b(?:LINKED|PAGE_ADD|IN_PAGE|ref_link|ref_step)\(")
 COPY_BACK_RE = re.compile(r"^\s*\*p_\w+ = ")
 PARTIAL_RE = re.compile(r"& ~0x[0-9A-F]+u\) \|")
@@ -181,13 +232,29 @@ def parse_functions(lines):
 
 
 def function_body_lines(lines, start, end):
-	"""Return the non-empty lines strictly inside the function body (between '{' and '}')."""
+	"""Return the non-empty lines strictly inside the function body (between '{' and '}'), but the block comments
+	(tools/block_comments.py's, one line each), which are not code (0.1.9)."""
 	out = []
 	for k in range(start + 2, end):
 		l = lines[k].rstrip("\n")
-		if l.strip():
+		if l.strip() and not BLOCK_COMMENT_RE.match(l):
 			out.append(l)
 	return out
+
+
+def declared_names(params, header_lines):
+	"""The names a function declares: its parameters' and its locals' at the head of its body, not what their
+	initialisers or array sizes name (0.1.9)."""
+	names = set(re.findall(r"(\w+)\s*(?:\[[^\]]*\])?\s*(?=,|$)", params))
+	for line in header_lines:
+		found = DECLARATION_RE.match(line)
+		if not found:
+			continue
+		for part in top_level(found.group(1), ", "):
+			named = re.match(r"\s*\**\s*(\w+)", part)
+			if named:
+				names.add(named.group(1))
+	return {name for name in names if not name[0].isdigit() and name not in ("void",)}
 
 
 def function_header_lines(lines, start, end):
@@ -250,6 +317,291 @@ def code_line(line):
 	return not (line.strip() in ("", "{", "}") or line.startswith(("/*", "   ", " *")))
 
 
+# ---- the shape of the control flow (duplicate_tails, if_chains, loop_forms, nested_depth) ----
+# The C is read back into statements (the generator's layout: one statement a line, a brace on a line of its own at
+# the indentation of what it opens, a body of one statement without braces one tab further in), and four things are
+# counted that a person would not write:
+# - duplicate_tails: a run of statements that ends a list the same way (a return, break or continue, the function's
+#   end, or the end of an if's side where both sides meet, an if that is a whole side meeting where that one does:
+#   the sides of an "else if" chain all meet at its end, as a switch's cases do) and is written again at another
+#   such end of the same function: two statements or more before the end, the same text. Each copy after the first
+#   counts. The results a function stores through result_out just before a return are part of that return (what
+#   it returns), not of the tail: two returns of different results are two different ends.
+# - if_chains: three or more tests of one value against constants, as "else if" (or "!=" ifs nested in each other's
+#   then side, the cases in the else sides) or as ifs one after another whose sides all leave (return, break,
+#   continue): a switch would say it.
+# - loop_forms: a loop that says its condition in the middle where a while, a do-while or a for would say it plainly:
+#   a for (;;) whose first statement is "if (c) { ...; break; }" or whose last is "if (c) { ...; break; }" (a way
+#   out at the top or the bottom), and a counted loop written as while or do-while: a variable set to a constant just
+#   before it, stepped by its last statement and tested by its condition, set nowhere else in it.
+# - nested_depth: the functions with a statement nested more than five levels deep.
+FLOW_DEPTH = 5
+FLOW_EXITS = re.compile(r"^(?:return\b.*|break|continue);$")
+FLOW_CONST = r"(?:0x[0-9A-F]+u?|\d+u?|[A-Z][A-Z0-9_]*)"
+FLOW_TEST_RE = re.compile(r"^(.+?) == " + FLOW_CONST + r"$")
+FLOW_OTHER_RE = re.compile(r"^(.+?) != " + FLOW_CONST + r"$")
+FLOW_STEP_RE = re.compile(r"^(\w+)(?:\+\+|--| [+-]= \S+| = \1 [+-] \S+);$")
+FLOW_SET_RE = re.compile(r"^(\w+) = " + FLOW_CONST + r";$")
+FLOW_RESULT_RE = re.compile(r"^result_out->\w+ = .+;$")
+
+
+def flow_tree(lines, start, end, indent):
+	"""The statements of lines[start:end], each at 'indent' tabs: [(kind, text, parts)], kind "stmt", "if" (parts:
+	then, else), "loop" (parts: kind, body, the do-while's condition), "switch" (parts: [(labels, body)]) or
+	"label"."""
+	nodes = []
+	i = start
+	while i < end:
+		node, i = flow_statement(lines, i, end, indent)
+		if node is not None:
+			nodes.append(node)
+	return nodes
+
+
+def flow_block(lines, i, end, indent):
+	"""The body at lines[i]: a braced block at 'indent' tabs or one statement a tab further in. (nodes, next line,
+	the closing line's text)."""
+	if lines[i].strip() == "{":
+		j = i + 1
+		while j < end and not (lines[j].startswith("\t" * indent + "}") and not lines[j].startswith("\t" * (indent + 1))):
+			j += 1
+		return flow_tree(lines, i + 1, j, indent + 1), j + 1, lines[j].strip() if j < end else "}"
+	node, j = flow_statement(lines, i, end, indent + 1)
+	return [node] if node is not None else [], j, ""
+
+
+def flow_statement(lines, i, end, indent):
+	"""(node, next line) of the statement at lines[i]."""
+	text = lines[i].strip()
+	if not text or text.startswith(("/*", "*", "//")):
+		return None, i + 1
+	if text.startswith("if (") and text.endswith(")"):
+		then, j, _ = flow_block(lines, i + 1, end, indent)
+		otherwise = []
+		if j < end and lines[j].strip() == "else":
+			otherwise, j, _ = flow_block(lines, j + 1, end, indent)
+		elif j < end and lines[j].strip().startswith("else if ("):
+			lines[j] = lines[j].replace("else if (", "if (", 1)
+			node, j = flow_statement(lines, j, end, indent)
+			otherwise = [node]
+		return ("if", text[4:-1], (then, otherwise)), j
+	if text.startswith(("for (", "while (")) and text.endswith(")"):
+		body, j, _ = flow_block(lines, i + 1, end, indent)
+		kind = "forever" if text in ("for (;;)", "while (1)") else text.split(" ")[0]
+		return ("loop", text, (kind, body, None)), j
+	if text == "do":
+		body, j, closing = flow_block(lines, i + 1, end, indent)
+		return ("loop", "do", ("do", body, closing[len("} while ("):-2])), j
+	if text.startswith("switch (") and text.endswith(")"):
+		body, j, _ = flow_block(lines, i + 1, end, indent)
+		cases = []
+		for node in body:
+			if node[0] == "label" and node[1].startswith(("case ", "default")):
+				if cases and not cases[-1][1]:
+					cases[-1][0].append(node[1])
+				else:
+					cases.append(([node[1]], []))
+			elif cases:
+				cases[-1][1].append(node)
+		return ("switch", text, cases), j
+	if text.endswith(":") and not text.endswith("::") and ("case " in text or re.fullmatch(r"\w+:", text) or text == "default:"):
+		return ("label", text, None), i + 1
+	return ("stmt", text, None), i + 1
+
+
+def flow_text(node):
+	"""The node's text, all of it (two nodes are the same statement when these are)."""
+	kind, text, parts = node
+	if kind == "if":
+		return f"if ({text}){{{';'.join(map(flow_text, parts[0]))}}}else{{{';'.join(map(flow_text, parts[1]))}}}"
+	if kind == "loop":
+		return f"{text}{{{';'.join(map(flow_text, parts[1]))}}}{parts[2]}"
+	if kind == "switch":
+		return text + "{" + ";".join(",".join(labels) + ":" + ";".join(map(flow_text, body)) for labels, body in parts) + "}"
+	return text
+
+
+def flow_leaves(nodes):
+	"""True when control never runs off the end of 'nodes'."""
+	if not nodes:
+		return False
+	kind, text, parts = nodes[-1]
+	if kind == "stmt":
+		return bool(FLOW_EXITS.match(text))
+	if kind == "if":
+		return bool(parts[1]) and flow_leaves(parts[0]) and flow_leaves(parts[1])
+	return False
+
+
+def flow_lists(nodes, ends, context, found):
+	"""Every list of statements with how it ends: (list, its end's key) into 'found'. 'ends' is the key of running
+	off the end of 'nodes' (None: the code after it, which is no end of its own); 'context' the loop or switch a
+	break or continue leaves."""
+	if nodes and nodes[-1][0] == "stmt" and FLOW_EXITS.match(nodes[-1][1]):
+		text, last = nodes[-1][1], len(nodes) - 1
+		if text == "return;":
+			# (the results stored just before a return are what it returns: "return (results){...}")
+			while last and nodes[last - 1][0] == "stmt" and FLOW_RESULT_RE.match(nodes[last - 1][1]):
+				last -= 1
+			text = " ".join(node[1] for node in nodes[last:])
+		key = text if text.startswith(("return", "result_out")) else (text, context.get(text))
+		found.append((nodes[:last], key))
+	elif ends is not None:
+		found.append((nodes, ends))
+	for node in nodes:
+		kind, text, parts = node
+		if kind == "if":
+			# (an if that is the whole side of an if, "else if" among them, meets where that one does)
+			whole = len(nodes) == 1 and isinstance(ends, tuple) and ends[0] == "join"
+			join = (ends if whole else ("join", id(node))) if parts[1] else None
+			flow_lists(parts[0], join, context, found)
+			flow_lists(parts[1], join, context, found)
+		elif kind == "loop":
+			flow_lists(parts[1], None, {"break;": id(node), "continue;": id(node)}, found)
+		elif kind == "switch":
+			inner = dict(context, **{"break;": id(node)})
+			for _, body in parts:
+				flow_lists(body, None, inner, found)
+
+
+def flow_chains(nodes):
+	"""The chains of tests of one value against constants in 'nodes', and in what they hold: [length]."""
+	found = []
+	run_value, run = None, 0
+	for node in nodes:
+		kind, text, parts = node
+		if kind == "if":
+			# the "else if" chain that starts here
+			# (with "!=", "x != 1 && x != 2", the case is the else side and the chain goes on in the then side)
+			tests, link = [], node
+			while link is not None:
+				equal = " != " not in link[1]
+				pattern, joined = (FLOW_TEST_RE, " || ") if equal else (FLOW_OTHER_RE, " && ")
+				values = [pattern.match(part) for part in link[1].split(joined)]
+				if not all(values) or len({value.group(1) for value in values}) != 1:
+					break
+				tests.append(values[0].group(1))
+				rest = link[2][1] if equal else link[2][0]
+				link = rest[0] if len(rest) == 1 and rest[0][0] == "if" else None
+			chained = []
+			for value in tests:
+				if chained and value != chained[0]:
+					break
+				chained.append(value)
+			if len(chained) >= 3:
+				found.append(len(chained))
+			# ifs one after another whose sides all leave
+			value = tests[0] if tests and " != " not in text and flow_leaves(parts[0]) and not parts[1] else None
+			if value is not None and value == run_value:
+				run += 1
+			else:
+				if run >= 3:
+					found.append(run)
+				run_value, run = value, 1 if value is not None else 0
+		else:
+			if run >= 3:
+				found.append(run)
+			run_value, run = None, 0
+		for inner in flow_inner(node):
+			found += flow_chains(inner)
+	if run >= 3:
+		found.append(run)
+	return found
+
+
+def flow_inner(node):
+	"""The lists of statements a node holds (an "else if"'s own if is followed as a list of one)."""
+	kind, text, parts = node
+	if kind == "if":
+		return [parts[0], parts[1]]
+	if kind == "loop":
+		return [parts[1]]
+	if kind == "switch":
+		return [body for _, body in parts]
+	return []
+
+
+def flow_loops(nodes):
+	"""The loops in 'nodes' that a while, a do-while or a for would say plainly (loop_forms)."""
+	found = 0
+	for index, node in enumerate(nodes):
+		kind, text, parts = node
+		if kind == "loop":
+			loop_kind, body, condition = parts
+			if loop_kind == "forever" and body:
+				# (a way out at the bottom with a continue before it, or with statements and another way out, is
+				# no do-while: the loop says it as it is)
+				breaks, continues = flow_own(body, "break;"), flow_own(body, "continue;")
+				for edge, bottom in ((body[0], False), (body[-1], True)):
+					if edge[0] == "if" and not edge[2][1] and edge[2][0] and edge[2][0][-1] == ("stmt", "break;", None) \
+							and not (bottom and continues) and (len(edge[2][0]) == 1 or breaks == 1):
+						found += 1
+						break
+			elif loop_kind in ("while", "do") and index and body:
+				head = text[len("while ("):-1] if loop_kind == "while" else condition
+				before = FLOW_SET_RE.match(nodes[index - 1][1]) if nodes[index - 1][0] == "stmt" else None
+				step = FLOW_STEP_RE.match(body[-1][1]) if body[-1][0] == "stmt" else None
+				if before and step and before.group(1) == step.group(1) and head \
+						and re.search(r"\b" + re.escape(step.group(1)) + r"\b", head) \
+						and not any(re.search(r"\b" + re.escape(step.group(1)) + r"\b(?: [-+*/|&^]?=[^=]|\+\+|--)", flow_text(other))
+						            for other in body[:-1]):
+					found += 1
+		for inner in flow_inner(node):
+			found += flow_loops(inner)
+	return found
+
+
+def flow_own(nodes, text):
+	"""How many 'text' statements (break; or continue;) in 'nodes' belong to the loop they are in: none of an inner
+	loop's, nor a switch's break."""
+	found = 0
+	for node in nodes:
+		kind, own, parts = node
+		if kind == "stmt":
+			found += own == text
+		elif kind == "if":
+			found += flow_own(parts[0], text) + flow_own(parts[1], text)
+		elif kind == "switch" and text == "continue;":
+			found += sum(flow_own(body, text) for _, body in parts)
+	return found
+
+
+def flow_depth(nodes, depth=0):
+	"""How deep the statements in 'nodes' go: an if's side, a loop's body or a switch's case is one level in (an
+	"else if" is no level of its own)."""
+	deepest = depth
+	for node in nodes:
+		kind, text, parts = node
+		if kind == "if":
+			deepest = max(deepest, flow_depth(parts[0], depth + 1))
+			otherwise = parts[1]
+			if len(otherwise) == 1 and otherwise[0][0] == "if":
+				deepest = max(deepest, flow_depth(otherwise, depth))
+			else:
+				deepest = max(deepest, flow_depth(otherwise, depth + 1))
+		else:
+			for inner in flow_inner(node):
+				deepest = max(deepest, flow_depth(inner, depth + 1))
+	return deepest
+
+
+def flow_counts(lines, start, end):
+	"""duplicate_tails, if_chains, loop_forms and nested (1 or 0) of the function at lines[start:end] (its head, its
+	braces)."""
+	body = flow_tree(list(lines), start + 2, end, 1)
+	ends = []
+	flow_lists(body, "return;", {}, ends)
+	seen, tails = set(), 0
+	for nodes, key in ends:
+		if len(nodes) < 2:
+			continue
+		tail = (key, flow_text(nodes[-2]), flow_text(nodes[-1]))
+		if tail in seen:
+			tails += 1
+		seen.add(tail)
+	return tails, len(flow_chains(body)), flow_loops(body), int(flow_depth(body) > FLOW_DEPTH)
+
+
 def count_noise(src_dir, symbols):
 	"""Count the noise metrics in all .c files in src_dir, with the routines' addresses of 'symbols' (symbols.txt)."""
 	counts = {k: 0 for k in KEY_ORDER}
@@ -295,6 +647,7 @@ def count_noise(src_dir, symbols):
 		counts["joined_reads"] += len(JOINED_RE.findall(file_text))
 		counts["part_reads"] += len(PART_RE.findall(file_text))
 		counts["page_links"] += len(PAGE_RE.findall(file_text))
+		counts["ref_value_reads"] += len(REF_VALUE_RE.findall(file_text))
 		counts["partial_writes"] += len(PARTIAL_RE.findall(file_text))
 		counts["context_registers"] += len(CTX_RE.findall(file_text))
 		counts["address_constants"] += len(ADDRESS_CONSTANT_RE.findall(file_text))
@@ -321,6 +674,8 @@ def count_noise(src_dir, symbols):
 		# Per-function counts
 		for name, start, end, params in funcs:
 			counts["functions"] += 1
+			for key, value in zip(FLOW_KEYS, flow_counts(lines, start, end)):
+				counts[key] += value
 
 			# Lines inside the function
 			body_lines = function_body_lines(lines, start, end)
@@ -364,24 +719,23 @@ def count_noise(src_dir, symbols):
 			# uncommented: definition line not right after a line ending in '*/'
 			if start == 0 or not lines[start - 1].rstrip().endswith("*/"):
 				counts["uncommented"] += 1
+			# long_uncommented (0.1.9): a function of LONG_FUNCTION lines or more with no comment inside, before its steps
+			# (tools/block_comments.txt)
+			if end - start + 1 >= LONG_FUNCTION and not any(l.lstrip().startswith("/*") for l in lines[start + 1:end]):
+				counts["long_uncommented"] += 1
 
 			# register_names: from params and local declarations
-			reg_names = set()
-			# From params
-			param_text = params
-			for ident in extract_identifiers(param_text):
-				if REG_PARAM_RE.match(ident) or REG_IDX_RE.match(ident):
-					reg_names.add(ident)
-			# From local declarations
+			# (0.1.9: by register_name, any word of the name; and the bookkeeping names, bookkeeping_name)
 			header_lines = function_header_lines(lines, start, end)
-			header_text = "\n".join(header_lines)
-			for ident in extract_identifiers(header_text):
-				if REG_PARAM_RE.match(ident) or REG_IDX_RE.match(ident):
-					reg_names.add(ident)
-			counts["register_names"] += len(reg_names)
+			declared = declared_names(params, header_lines)
+			# (clean_functions keeps the rule of before, whole register names, so the older count stays comparable)
+			reg_names = {ident for ident in extract_identifiers(params + "\n" + "\n".join(header_lines))
+			             if REG_PARAM_RE.match(ident) or REG_IDX_RE.match(ident)}
+			counts["register_names"] += sum(map(register_name, declared))
+			counts["bookkeeping_names"] += sum(map(bookkeeping_name, declared))
 
 			# temp_names: distinct t\d+ in the function
-			func_text = "\n".join(lines[start:end + 1])
+			func_text = "\n".join(l for l in lines[start:end + 1] if not BLOCK_COMMENT_RE.match(l))
 			counts["temp_names"] += len(set(TEMP_RE.findall(func_text)))
 
 			# stack_names: distinct stack(?:_\d+)? in the function
@@ -389,7 +743,7 @@ def count_noise(src_dir, symbols):
 
 			# flag_names: lines mentioning flags in the function
 			flag_lines = 0
-			for l in lines[start:end + 1]:
+			for l in func_text.split("\n"):
 				if FLAG_RE.search(l):
 					flag_lines += 1
 			counts["flag_names"] += flag_lines
@@ -469,6 +823,9 @@ def count_noise(src_dir, symbols):
 			counts["shared_entries"] += 1
 		else:
 			counts["chained_functions"] += 1
+
+	# the numbers a name would say (tools/magic_numbers.py's rule, in its docstring)
+	counts["magic_numbers"] = len(magic_numbers.magic_sites(src_dir)[0])
 
 	# Set the distinct name counts
 	counts["unk_names"] = len(all_unk_names)
@@ -854,8 +1211,8 @@ def clean_measure(src_dir):
 			clean = faithful = strict = total = 0
 			for index in range(start + 2, end):
 				line = text[index]
-				if line.strip() in ("", "{", "}") or line.startswith(("/*", "   ", " *")):
-					continue
+				if line.strip() in ("", "{", "}") or line.startswith(("/*", "   ", " *")) or BLOCK_COMMENT_RE.match(line):
+					continue		# (a step's comment inside the body, 0.1.9: not a line of code)
 				total += 1
 				copies[name] += name in BLOCK_COPIES and copy_line(line)
 				kinds = line_leftovers(text, index, name, own, shared, hardware)

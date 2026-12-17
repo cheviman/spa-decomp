@@ -48,6 +48,10 @@ SWAP = {"<": ">", ">": "<", "<=": ">=", ">=": "<=", "==": "==", "!=": "!="}
 DIRTY = "\0dirty"
 PURE_CALLS = frozenset("""ref_read8 ref_read16 ref_read32 ref_step ref_link ref_at obj_from_ref obj_ref obj_addr routine_of
 tl_lifted_div8 tl_lifted_div16 tl_lifted_mod8 tl_lifted_mod16 rec_addr""".split())
+# (the page links' rules, Program(pages=True)) the calls whose value is an address of the work RAM in every port, by
+# their definition: an object's ObjRef (program.h's obj_ref, a port's own too), the Pocket's address of a record
+# spa_rec gave (rec_addr)
+PAGE_CALLS = {"obj_addr": (0, 0xFFFF, "uint32_t"), "obj_ref": (0, 0xFFFF, "uint16_t"), "rec_addr": (0, 0xFFFF, "uint32_t")}
 SWEEPS = 60
 RERUNS = 400            # the times a function is followed again while what it stores is still growing
 SLOW = 40               # the growths of a fact that widen it to the numbers the program writes; past FAST, to the type
@@ -148,6 +152,7 @@ class Facts:
 	"""What the whole program can put in each place: {key: (low, high)}, grown until nothing changes"""
 
 	def __init__(self, thresholds):
+		self.fast = FAST                 # (the growths past which a fact is its type's whole range)
 		self.values, self.growth, self.thresholds = {}, defaultdict(int), thresholds
 		self.current = ""
 		self.changed = False
@@ -173,7 +178,7 @@ class Facts:
 		new = (min(old[0], low), max(old[1], high))
 		self.growth[key] += 1
 		first, last = span(ty)
-		if self.growth[key] > FAST:
+		if self.growth[key] > self.fast:
 			new = (first, last)
 		elif self.growth[key] > SLOW:
 			up = [number for number in self.thresholds if number >= new[1]]
@@ -188,8 +193,9 @@ class Facts:
 class Program:
 	"""The analysis: the facts of the whole C, and the ranges it found at the nodes that were asked for"""
 
-	def __init__(self, functions, header, routines, table_values, wanted):
+	def __init__(self, functions, header, routines, table_values, wanted, pages=False):
 		self.functions = functions
+		self.pages = pages                     # (the page links' rules: PAGE_CALLS, LINKED, PAGE_ADD)
 		self.by_name = {function.name: function for function in functions}
 		self.table_values = table_values       # (name, width, first, last offset) -> (low, high) or None
 		self.wanted = wanted                   # {id(node)} whose range is kept
@@ -230,6 +236,10 @@ class Program:
 						if target is not None:
 							self.mark(target, self.stored)
 		self.facts = Facts(sorted(numbers))
+		if pages:
+			# (the C at its end has counters that grow a step a sweep through a field and a parameter: there they
+			# are the type's whole range sooner, which takes nothing from the page links)
+			self.facts.fast = 25
 		for name in self.globals:
 			if ("global", name) in self.stored:
 				self.facts.values[("global", name)] = (0, 0)
@@ -969,6 +979,10 @@ class Walk:
 			if name in ("tl_lifted_div8", "tl_lifted_div16") and len(values) == 2 and values[0] and values[1] and \
 					not empty(values[0]) and not empty(values[1]) and values[1][0] > 0 and values[0][0] >= 0:
 				return values[0][0] // values[1][1], values[0][1] // values[1][0], "uint32_t"
+			if self.program.pages:
+				found = self.paged(name, values)
+				if found is not None:
+					return found
 			if name in PURE_CALLS or re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
 				return None
 			self.after_call(env)
@@ -999,6 +1013,25 @@ class Walk:
 			return (span(kind) if name in self.program.unknown_callers else NONE) + (kind,)
 		return returned[0], returned[1], kind
 
+	@staticmethod
+	def paged(name, values):
+		"""(tools/page_links.py's rules) the value of a call that gives an address of the work RAM, the same in every
+		port (PAGE_CALLS), and of a move within a 64 KB page whose page is one number (LINKED, PAGE_ADD); None for
+		any other"""
+		if name in PAGE_CALLS:
+			return PAGE_CALLS[name]
+		if name not in ("LINKED", "PAGE_ADD") or len(values) != 2 or None in values or any(map(empty, values)):
+			return None
+		(low, high, _), (first, last, kind) = values
+		if low >> 16 != high >> 16:
+			return None
+		page = low & 0xFFFF0000
+		if name == "PAGE_ADD":
+			first, last, _ = Walk.operate(None, "+", values[0], values[1])
+			kind = "uint32_t"
+		first, last = wrap(first, last, "uint16_t")
+		return page + first, page + last, "uint32_t"
+
 	def table(self, node, values):
 		"""A byte, word or long of a table the cartridge holds: what its entries are, where the index is in it"""
 		width = {"TABLE8": 1, "TABLE16": 2, "TABLE32": 4}[node.kids[0].op]
@@ -1024,5 +1057,5 @@ class _Name:
 		self.op = name
 
 
-def analyse(functions, header, routines, table_values, wanted):
-	return Program(functions, header, routines, table_values, wanted).run()
+def analyse(functions, header, routines, table_values, wanted, pages=False):
+	return Program(functions, header, routines, table_values, wanted, pages).run()

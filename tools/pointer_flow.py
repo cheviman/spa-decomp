@@ -5,11 +5,12 @@
     Description: the data flow of the written C's parameters and results: for every parameter (a result pointer
                  uint8_t *p_a0 or a value) whether the value that comes in is read (IN) and, for a pointer, whether
                  some caller reads what it holds after the call (OUT); for every function whether some caller reads
-                 the value it returns (RET). A dead store is no read: a variable written and not read afterwards
+                 the value it returns (RET); and whether some way through a function writes a pointer (may-write, compute_may).
+                 A dead store is no read: a variable written and not read afterwards
                  takes its right side's reads with it.
-    Version:     0.1.0
+    Version:     0.2.0
     Created:     15-12-2026
-    Modified:    15-12-2026
+    Modified:    16-12-2026
     Author:      Sebastian Toyos
 
 The cells followed are the function's locals of integer type and `*p` of each result pointer. Each is live "plain" or
@@ -378,6 +379,7 @@ class Flow:
                         if arg.kind == "ptr":
                             self.out_live.add((call.callee, arg.param))
         self.compute_must()
+        self.compute_may()
         self.live = {}
         changed = True
         self.rounds = 0
@@ -397,6 +399,37 @@ class Flow:
                 if function in self.ret_live and (callee, pointer) not in self.out_live:
                     self.out_live.add((callee, pointer))
                     changed = True
+
+    # -- may-write: some way through the function writes the pointer (or a callee it hands the pointer to does)
+
+    def compute_may(self):
+        """self.may: (function, pointer) where the value the caller lent can change. A pointer no way writes hands
+        the caller's value back as it came: the caller keeps its own"""
+        may = set()
+        for name, pointers in self.pointers.items():
+            cells = {"*" + pointer: pointer for pointer in pointers.values()}
+            if name in self.unfollowed or name in self.by_address:
+                may |= {(name, pointer) for pointer in pointers.values()}
+                continue
+            for facts in self.facts[name]:
+                for cell in facts.kills | facts.weak | facts.escapes:
+                    if cell in cells:
+                        may.add((name, cells[cell]))
+        changed = True
+        while changed:
+            changed = False
+            for name, pointers in self.pointers.items():
+                cells = {"*" + pointer: pointer for pointer in pointers.values()}
+                for facts in self.facts[name]:
+                    for call in facts.calls:
+                        for arg in call.args:
+                            if arg.kind != "ptr" or arg.cell not in cells or (name, cells[arg.cell]) in may:
+                                continue
+                            if call.callee not in self.pointers or call.callee in self.unfollowed \
+                                    or call.callee in self.by_address or (call.callee, arg.param) in may:
+                                may.add((name, cells[arg.cell]))
+                                changed = True
+        self.may = may
 
     # -- must-write: every way out of the function writes the pointer
 
@@ -535,7 +568,9 @@ class Flow:
         following = self.following[name]
         facts = self.facts[name]
         escaped = self.escaped_cells[name]
-        exit_live = {"*" + pointer for pointer in self.pointers.get(name, {}).values() if (name, pointer) in self.out_live}
+        # (a pointer no way writes hands back what came in by itself: the caller keeps its own, nothing here reads it)
+        exit_live = {"*" + pointer for pointer in self.pointers.get(name, {}).values()
+                     if (name, pointer) in self.out_live and (name, pointer) in self.may}
         exit_live |= escaped
         count = len(function.lines)
         live_out = [set() for _ in range(count)]

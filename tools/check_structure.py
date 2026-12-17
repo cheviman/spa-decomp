@@ -890,8 +890,8 @@ def hook(checker):
 		checker.take(functions)
 		make(self, functions, *rest, **named)
 
-	def taken(function, control_name):
-		tree, labels = structured(function, control_name)
+	def taken(function, control_name, *rest):
+		tree, labels = structured(function, control_name, *rest)
 		checker.tree(function, tree, labels)
 		return tree, labels
 	emit.Emitter.__init__ = made

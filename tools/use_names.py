@@ -8,9 +8,9 @@
                  function it is returned from or into calls the value, the table it indexes; a register that holds
                  several values along a function is split by value, and what no rule names takes the name of
                  tools/local_names.txt (the local worker's proposals, each one checked by tools/local_names.py)
-    Version:     0.2.0
+    Version:     0.3.1
     Created:     15-12-2026
-    Modified:    15-12-2026
+    Modified:    17-12-2026
     Author:      Sebastian Toyos
 
 Not a name written by hand: a name here is one the C already has, or one of the table's, which is checked before it is
@@ -42,8 +42,17 @@ from by_part import ParseError  # noqa: E402
 
 TABLE = pathlib.Path(__file__).resolve().parent / "local_names.txt"
 # the variables that say nothing: a register (and its parts), a flag, a temporary
-REGISTER_NAME = re.compile(r"^(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz)|t\d+)(?:_\d+)?$")
+# (round 8) and the registers' parts by_part writes apart: the high halves (qwa0, qix), the low ones of the index
+# registers (ix), the bytes (a0, w0, qa0), what the stack keeps of one (saved_xwa0) and the parts handed to a callee
+# (passed_wa0)
+REGISTER_NAME = re.compile(r"^(?:(?:saved|passed)_)?(?:[xq]?(?:wa|bc|de|hl)[0-3]|[xq]?i[xyz]|q?[wabcdehl][0-3]|t\d+)"
+                           r"(?:_\d+)?$")
 FLAG_NAME = re.compile(r"^(?:zero|negative|overflow|carry|half_carry|subtract)(?:_\d+)?$")
+# (round 8) and a name that tells the machine's bookkeeping, not what the value is: what the code saved or backed up, a
+# temporary, a value's half or byte (by_part's angle_lo, angle_hi, map_size_b0; the meter's bookkeeping_names): a
+# value so named is a candidate too, named by the rules or the table where the C says what it is, and keeping its
+# name where nothing does
+BOOKKEEPING_NAME = re.compile(r"^(?!\w*_result$)(?:\w+_)?(?:saved|save|backup|bak|tmp|temp|hi|lo|high|low|b[0-3])(?:_\w+)?$")
 # and a place of the stack: a value the function keeps there for a while (the core's stack_4) or one a function pushes
 # for the one it goes on into (decompile_program.py's STACK_PASSES, pushed1)
 STACK_NAME = re.compile(r"^(?:stack(?:_[0-9A-F]+)?|pushed\d+)(?:_\d+)?$")
@@ -52,6 +61,18 @@ EMPTY_NAME = re.compile(r"^(?:p_)?(?:saved_)?(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy
                         r"i[xyz]|q?i[xyz]|unread\d*|ignored\w*|split\d+|stack|stack_[0-9A-F]+|pushed\d+|t\d+|carry|zero|negative|overflow|half_carry|subtract|left_i[xy]|"
                         r"result|value|temp|tmp|field_[0-9A-Fa-f]+|var_\w+|unk_\w+|rom_\w+|(?:byte|word|dword|off)_[0-9A-Fa-f]+|"
                         r"jump_target|returned)(?:_\d+)?$")
+
+
+# (round 8) the vote of a caller whose variable has a bookkeeping name: against the others, never a name itself
+UNSAID = "\0unsaid"
+
+
+def empty(name):
+    """A name that does not go on to other values: one that says nothing, or tells the machine's bookkeeping (round 8);
+    a field's name is taken as the field says it all the same (nice)."""
+    return EMPTY_NAME.match(name) or BOOKKEEPING_NAME.match(name)
+
+
 KEYWORDS = {"auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
             "float", "for", "goto", "if", "inline", "int", "long", "register", "return", "short", "signed", "sizeof",
             "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "bool", "self",
@@ -314,7 +335,8 @@ class Names:
         found = []
         pointer_names = {name[2:] for name in function.pointers}
         for name, (kind, depth) in function.types.items():
-            if depth or kind == "mixed" or not (REGISTER_NAME.match(name) or FLAG_NAME.match(name) or STACK_NAME.match(name)) \
+            if depth or kind == "mixed" or not (REGISTER_NAME.match(name) or FLAG_NAME.match(name) or STACK_NAME.match(name)
+                                                   or BOOKKEEPING_NAME.match(name)) \
                     or name in pointer_names:
                 continue
             found.append(name)
@@ -537,7 +559,7 @@ class Names:
             if webs is not None and id(node) in webs.web_of:
                 return self.by_function[function.name].get(webs.web_of[id(node)])
             if node.op in function.types:
-                return None if EMPTY_NAME.match(node.op) or node.op in webs_names(self, function) else node.op
+                return None if empty(node.op) or node.op in webs_names(self, function) else node.op
             if node.op in self.globals:
                 return nice(node.op)
         return None
@@ -596,7 +618,7 @@ class Names:
                 names.add(self.label(target, item))
         names.discard(None)
         name = names.pop() if len(names) == 1 else None
-        return name if name and not EMPTY_NAME.match(name) else None
+        return name if name and not empty(name) else None
 
     def votes(self, function):
         """{(variable, root): Counter of the names its evidence gives}; the names given already are in by_function."""
@@ -653,7 +675,9 @@ class Names:
                 if index < len(arguments):
                     label = self.label(self.program.functions[caller], arguments[index])
                     if label and not EMPTY_NAME.match(label):
-                        weak[key][label] += 1
+                        # (a caller's name that tells the bookkeeping, angle_lo, is no name to give, but it is a
+                        # caller that does not agree: it counts against the others, as it did when it was a name)
+                        weak[key][UNSAID if empty(label) else label] += 1
         # `return x;` is what the callers store the result of this function into
         for line in function.lines:
             if line.kind == "return":
@@ -747,7 +771,7 @@ class Names:
         if given.startswith("p_"):
             given = given[2:]
         if not EMPTY_NAME.match(given):
-            vote(node, given)
+            vote(node, UNSAID if empty(given) else given)      # (a bookkeeping name: against, not a name)
 
     # ---- choosing ----
 
@@ -758,7 +782,7 @@ class Names:
         best = counter.most_common()
         if len(best) > 1 and best[0][1] < 3 * best[1][1]:
             return None
-        return best[0][0]
+        return best[0][0] if best[0][0] != UNSAID else None
 
     def run(self, rounds=6, table=None, left_out=None):
         self.rounds(rounds)

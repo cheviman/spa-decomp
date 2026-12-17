@@ -1,0 +1,881 @@
+# Sonic Pocket Adventure: the values the fields, variables and parameters take, by name (tools/enums.py writes them
+# as build/decompiled/enums.h and puts them in the C wherever a number goes to one of the targets).
+#
+# Format:
+#   # the comment: where the values come from (required, the lines right above the enum)
+#   enum NAME values|flags TARGET...
+#   	VALUE NAME [mask]    # what it means (where the code says so)
+#   	field MASK SHIFT NAME  # a number in the bits of MASK, written NAME(n)
+#   	targets TARGET...      # more targets
+#   	not TARGET...          # targets left out (KEY@FUNCTION where the name means something else)
+# TARGET is a key of tools/magic_numbers.py: Struct.Member (Object's top members, SprEntry.SprFlags), Family.Member
+# (a family's member of Object: Plr.Action), a global (JoypadPress), Function(parameter) (the parameter and its
+# callers' arguments), Function:local; KEY@FUNCTION or KEY@FAMILY only in that function or object family's functions,
+# KEY/self or KEY/other only where NAME is the running object's own member (self->Member) or another's. A value of a set of values is written by its name only where it is that
+# value whole; a set of flags writes a number as the names of its bits joined by |, a name of several bits first
+# (the one marked mask where the number is a mask), and a mask that clears flags as ~ them.
+
+# The sprite attributes' high byte (K2GE sprite word bits 8-15: tools/console/ngp/docs/hardware.md "Sprite Chain",
+# "Tile Data & Flipping", the priority check (spr_data & 0x1800) == priority << 11): the objects keep it in SprFlags
+# and AddSprObjFromIZ hands it to the sprite table (names.txt Object 14 SprFlags: bit 7 faces left)
+enum SPR flags Object.SprFlags *.SprFlags GetHitBoxCoords(flip_flags)
+	targets AllClear_EmrRun:ani_timer Obj3F_Crumble:sprite_flags_and_count
+	0x80 SPR_HFLIP          # bit 15 of the sprite word: flipped left-right (the object faces left)
+	0x40 SPR_VFLIP          # bit 14: flipped upside down
+	0x20 SPR_MONO_PAL       # bit 13: the mono console's second palette
+	0x18 SPR_PRIORITY mask  # bits 11-12: the priority, 0 hides the sprite
+	0x18 SPR_FRONT          # priority 3: in front of both planes
+	0x10 SPR_MIDDLE         # priority 2: between the planes
+	0x08 SPR_BACK           # priority 1: behind both planes
+	0x04 SPR_HCHAIN         # bit 10: placed from the sprite before it, in X
+	0x02 SPR_VCHAIN         # bit 9: placed from the sprite before it, in Y
+	0x01 SPR_TILE_HIGH      # bit 8: the tile number's ninth bit
+
+# The pad's buttons (the console's port B0: tools/console/ngp/docs/hardware.md "Joypad & Power"), as the pad records
+# keep them (names.txt struct Joypad: Hold the buttons now, Press the ones pressed this frame, PressRep with the
+# repeat), and the copies of them the functions test
+enum PAD flags JoypadPress JoypadHold JoypadPressRep
+	targets PauseMenu_Duel:joypad_press YesNo_Main:joypad_press Plr_GroundAccel:held_keys Plr_IgnoreFwd(held_keys)
+	targets PathMove_Roll:joypad_hold SSSonic_Air:buttons SSSonic_EmrAnim:buttons SSSonic_HitWait:buttons
+	targets SSSonic_Idle:buttons SSSonic_RunPad:buttons SSSonic_RunPad:buttons_2 SSSonic_ToBottm:buttons SSSonic_Stand:buttons
+	0x01 PAD_UP
+	0x02 PAD_DOWN
+	0x04 PAD_LEFT
+	0x08 PAD_RIGHT
+	0x10 PAD_A
+	0x20 PAD_B
+	0x40 PAD_OPTION
+
+# The sounds' numbers PlaySound takes (CalcZ80SndCmdID: 7Fh stops the music, under 20h a command to the driver, 20h-7Eh
+# a song, 80h on an effect): each song and effect by the name of its file in assets/music and assets/effects
+# (asset_names.txt: sound/bgmNN.bin and sound/seNN.bin, NN the number); the two commands the code sends as the
+# Speed Shoes start and run out (ExecMonitorItem, SpeedUpTimeout, RestoreBGM)
+enum SND values PlaySound(word)
+	0x01 SND_TEMPO_FAST      # the music faster: the Speed Shoes (ExecMonitorItem, RestoreBGM)
+	0x02 SND_TEMPO_NORMAL    # the music at its tempo again: the Speed Shoes ran out (SpeedUpTimeout)
+	0x20 BGM_CREDITS
+	0x21 BGM_TITLE_MUSIC
+	0x22 BGM_EXTRA_LIFE
+	0x23 BGM_INVINCIBILITY_THEME
+	0x24 BGM_ACT_CLEAR
+	0x25 BGM_GAME_CLEAR
+	0x26 BGM_CHAOTIC_SPACE_EMERALD_CUTSCENE
+	0x27 BGM_KNUCKLES_CUTSCENE_1
+	0x28 BGM_KNUCKLES_CUTSCENE_2
+	0x29 BGM_KNUCKLES_BOSS
+	0x2a BGM_GIGANTIC_ANGEL_ZONE_BOSS
+	0x2b BGM_METAL_SONIC_BOSS
+	0x2c BGM_SPECIAL_STAGE
+	0x2d BGM_CHAOS_EMERALD
+	0x2e BGM_DROWNING_JINGLE
+	0x2f BGM_CONTINUE
+	0x30 BGM_GAME_OVER
+	0x31 BGM_OPTIONS_MUSIC
+	0x32 BGM_NEO_SOUTH_ISLAND_1
+	0x33 BGM_NEO_SOUTH_ISLAND_2
+	0x34 BGM_SECRET_PLANT_1
+	0x35 BGM_SECRET_PLANT_2
+	0x36 BGM_COSMIC_CASINO_1
+	0x37 BGM_COSMIC_CASINO_2
+	0x38 BGM_AQUATIC_RELIX_1
+	0x39 BGM_AQUATIC_RELIX_2
+	0x3a BGM_SKY_CHASE
+	0x3b BGM_AEROBASE
+	0x3c BGM_GIGANTIC_ANGEL_1
+	0x3d BGM_GIGANTIC_ANGEL_2
+	0x3e BGM_BOSS_THEME
+	0x3f BGM_CHAOTIC_SPACE
+	0x40 BGM_LAST_UTOPIA
+	0x41 BGM_FINAL_EGGMAN_MOBILE_FLYING
+	0x42 BGM_BAD_ENDING
+	0x43 BGM_GOOD_ENDING
+	0x7f SND_STOP            # the music stopped (CalcZ80SndCmdID's command 2C3h)
+	0x80 SE_MENU_SELECT
+	0x81 SE_MENU_CANCEL
+	0x82 SE_CURSOR_MOVE
+	0x83 SE_S_TRG
+	0x84 SE_LAMP_POST
+	0x85 SE_JUMP
+	0x86 SE_S_018
+	0x87 SE_DEATH
+	0x88 SE_RING_LOSS
+	0x89 SE_SPEED_SHOE_COLLECTED
+	0x8a SE_EGGMAN_EXPLODE
+	0x8b SE_EGGMAN_HIT
+	0x8c SE_SHIELD
+	0x8d SE_FLOOR_CRUMBLING
+	0x8e SE_ARZ_PILLAR_RISE
+	0x8f SE_CAPSULE_EXPLODE
+	0x90 SE_CC_ELEVATOR
+	0x91 SE_SPIKE_MOVE
+	0x92 SE_S_041
+	0x93 SE_S_019
+	0x94 SE_BUMPER
+	0x95 SE_SPRING
+	0x96 SE_SWITCH
+	0x97 SE_SPEED_BOOSTER
+	0x98 SE_SPZ_PIPE_OBSTACLE_DESTROYED
+	0x99 SE_OBJECT_DESTROYED
+	0x9a SE_RING
+	0x9b SE_CC_POINTS
+	0x9c SE_CC_RECTANGLE_BUMPER
+	0x9d SE_CC_TRIANGLE_BUMPER
+	0x9e SE_CC_PINBALL_FLIPPER
+	0x9f SE_AIR_BUBBLE
+	0xa0 SE_WATER_SPLASH
+	0xa1 SE_SKIDDING
+	0xa2 SE_SPINDASH_RELEASE
+	0xa3 SE_SPINDASH_REVVING
+	0xa4 SE_PUZZLE_PART_COLLECTED
+	0xa5 SE_ENTER_SPECIAL_STAGE_RING
+	0xa6 SE_SCORE_RESULTS_FINISHED
+	0xa7 SE_SILVER_SONIC_ESCAPE
+	0xa8 SE_SCORE_RESULTS_COUNTING
+	0xa9 SE_SILVER_SONIC_DASH
+	0xaa SE_SIGNPOST_FALLING
+	0xab SE_BAD_ENDING_EXPLOSIONS
+	0xac SE_EXTRA_CUTSCENE_BECOME_SUPER
+	0xad SE_EGGMOBILE_FLYING
+	0xae SE_S_KBR
+	0xaf SE_SB2_01
+	0xb0 SE_SPZ_EGGMAN_PLATFORM_APPEAR
+	0xb1 SE_TIME_TRIAL_RANK_UP
+	0xb2 SE_GOOD_ENDING_ATMOSPHERE_AMBIENCE
+	0xb3 SE_PLANE_ENGINE_SOUND
+	0xb4 SE_PLANE_LANDING_GAZ_GRAB_SONIC
+	0xb5 SE_SB2_02
+	0xb6 SE_KNUX_CUTSCENE_EARTHQUAKE
+	0xb7 SE_EMERALD_FALL
+	0xb8 SE_ABZ_ROCKET_BURST
+	0xb9 SE_EGGMOBILE_ESCAPE
+	0xba SE_GAZ_EGGMAN_EXPLOSION
+	0xbb SE_SB5_03
+	0xbc SE_GAZ_BOMB_FALLING
+	0xbd SE_GAZ_EGGMAN_SHOOT
+	0xbe SE_CASINO_EGGMOBILE_CHARGE
+	0xbf SE_GAZ_EGGMAN_APPEAR
+	0xc0 SE_SILVER_SONIC_SHOT
+	0xc1 SE_SILVER_SONIC_RISE
+	0xc2 SE_SILVER_SONIC_CHARGE
+	0xc3 SE_S_PP3
+	0xc4 SE_SPECIAL_STAGE_FAIL
+	0xc5 SE_CONTINUE_FLOWER
+	0xc6 SE_CONTINUE
+	0xc7 SE_PUZZLE_PUT
+	0xc8 SE_PUZZLE_GRAB
+	0xc9 SE_PUZZLE_COMPLETE
+	0xca SE_PUZZLE_GRID_MOVE
+	0xcb SE_SBF_02
+	0xcc SE_ABZ_FANS
+	0xcd SE_MOVE_CORKSCREW
+	0xce SE_EXTRA_BOSS_ROCKET_BOUNCE
+	0xcf SE_FINAL_BOSS_SHOT
+	0xd0 SE_EXTRA_BOSS_APPEAR
+	0xd1 SE_FINAL_BOSS_APPEAR
+	0xd2 SE_FINAL_BOSS_DASHING
+	0xd3 SE_BOSS6S_LOOP
+	0xd4 SE_BAD_ENDING_EXPLOSION
+	0xd5 SE_BAD_ENDING_FALLING
+	0xd6 SE_UNUSED_0
+	0xd7 SE_UNUSED_1
+	0xd8 SE_UNUSED_2
+	0xd9 SE_BOSS6_EGG_LEAD
+
+# The sound groups LoadSoundGroup loads into the Z80 (assets/data/sound.txt's SoundGroupList, SndGrp_NN at its
+# place NN), each by the first song it holds (asset_names.txt); the two with no song by what their effects are
+enum SNDGRP values LoadSoundGroup(wa0_in)
+	0x00 SNDGRP_CREDITS
+	0x01 SNDGRP_TITLE_MUSIC
+	0x02 SNDGRP_EXTRA_LIFE
+	0x03 SNDGRP_INVINCIBILITY_THEME
+	0x04 SNDGRP_ACT_CLEAR
+	0x05 SNDGRP_GAME_CLEAR
+	0x06 SNDGRP_KNUCKLES_CUTSCENE_1
+	0x07 SNDGRP_KNUCKLES_BOSS
+	0x08 SNDGRP_GIGANTIC_ANGEL_ZONE_BOSS
+	0x09 SNDGRP_METAL_SONIC_BOSS
+	0x0a SNDGRP_SPECIAL_STAGE
+	0x0b SNDGRP_CHAOS_EMERALD
+	0x0c SNDGRP_DROWNING_JINGLE
+	0x0d SNDGRP_CONTINUE
+	0x0e SNDGRP_GAME_OVER
+	0x0f SNDGRP_OPTIONS_MUSIC
+	0x10 SNDGRP_NEO_SOUTH_ISLAND_1
+	0x11 SNDGRP_NEO_SOUTH_ISLAND_2
+	0x12 SNDGRP_SECRET_PLANT_1
+	0x13 SNDGRP_SECRET_PLANT_2
+	0x14 SNDGRP_COSMIC_CASINO_1
+	0x15 SNDGRP_COSMIC_CASINO_2
+	0x16 SNDGRP_AQUATIC_RELIX_1
+	0x17 SNDGRP_AQUATIC_RELIX_2
+	0x18 SNDGRP_SKY_CHASE
+	0x19 SNDGRP_AEROBASE
+	0x1a SNDGRP_GIGANTIC_ANGEL_1
+	0x1b SNDGRP_GIGANTIC_ANGEL_2
+	0x1c SNDGRP_BOSS_THEME
+	0x1d SNDGRP_CHAOTIC_SPACE
+	0x1e SNDGRP_LAST_UTOPIA
+	0x1f SNDGRP_BAD_ENDING
+	0x20 SNDGRP_GOOD_ENDING
+	0x21 SNDGRP_PLAYER_EFFECTS  # the player's effects only: jump, lamp post, death, skidding ...
+	0x22 SNDGRP_GAZ_EGGMAN  # Gigantic Angel's Eggman: its explosion, escape and bombs
+
+# A tile map's entry above its tile number (K2GE: tools/console/ngp/docs/hardware.md "Tile Data & Flipping",
+# "Palette Selection": bit 15 H-flip, 14 V-flip, 13 the mono palette, the colour palette (map_data & 0x1E00) >> 9),
+# as the text and number printers and DoSomethingVDP take it
+enum TILE flags PrintText(tile_flags) WriteFontTile(tile_flags) DrawLargeNumber(tile_flags)
+	targets PrintNum_8x8(palette) DoSomethingVDP(palette_in)
+	field 0x1E00 9 TILE_PAL  # bits 9-12: the colour palette, 0-15
+	0x8000 TILE_HFLIP        # bit 15: flipped left-right
+	0x4000 TILE_VFLIP        # bit 14: flipped upside down
+	0x2000 TILE_MONO_PAL     # bit 13: the mono console's second palette
+
+# The player's action (Plr.Action, the RAM's PlayerAction at +49h): what its animation is doing, each value written by
+# the player's animation scripts (assets/scripts/player.txt: asWriteByte 0x49 N at the start of the scripts named
+# below); Plr_ChkBalance, Plr_GroundAccel, Plr_CheckPush and the cutscenes test it, and the Chaotic Space ending
+# sets it itself
+enum ACTION values Plr.Action
+	0x01 ACTION_STAND          # PlrAni_Stand, PlrAni_Idle, PlrAni_IdleTl
+	0x02 ACTION_BALANCE_FRONT  # PlrAni_BalFront, PlrAni_BalFrtTl
+	0x03 ACTION_BALANCE_BACK   # PlrAni_BalBack, PlrAni_BalBckTl
+	0x04 ACTION_PUSH           # PlrAni_Push
+	0x05 ACTION_HURT           # PlrAni_Hurt (Plr_Hurt sets it too)
+	0x06 ACTION_SKID           # PlrAni_Skid
+	0x07 ACTION_SPRING_1       # PlrAni_Spring1
+	0x08 ACTION_SPRING_2       # PlrAni_Spring2
+	0x09 ACTION_ACT_CLEAR      # PlrAni_Clear, PlrAni_ClearTl
+	0x0A ACTION_FAN            # PlrAni_Fan
+	0x0B ACTION_GRAB_BOX       # PlrAni_GrabBox
+	0x0C ACTION_SPRING_3       # PlrAni_Spring3
+
+# The kinds of death DoDeath starts (DeathMode; the routine is DeathRoutines's at the kind, assets/data/
+# player_status.txt: Death_Normal, Death_Normal, Death_Drown, Death_SuperOut), by who asks for each
+enum DEATH values DoDeath(death_mode)
+	0x01 DEATH_NORMAL     # a deep pit or crushed by the background (CheckDeathPit, CheckBGDeath)
+	0x02 DEATH_TIME_OVER  # the time ran out (CheckTimeOver); Death_Normal too
+	0x03 DEATH_DROWN      # out of air under water (DoAirInWater); Death_Drown
+	0x04 DEATH_SUPER_OUT  # Super Sonic out of rings in Chaotic Space (CSRingCnt_Main); Death_SuperOut
+
+# A monitor's item (ExecMonitorItem's item_type, which runs one branch for each)
+enum ITEM values ExecMonitorItem(item_type)
+	0x01 ITEM_SHIELD        # the shield flag in the player's Flags
+	0x02 ITEM_TEN_RINGS     # AddRings 10
+	0x03 ITEM_INVINCIBLE    # InvincTmr 600 frames and the invincibility flag
+	0x04 ITEM_EXTRA_LIFE    # DoExtraLife
+	0x05 ITEM_SPEED_SHOES   # SpeedUpTmr and the faster tempo
+
+# The rooms: DoRoomJump runs RoomJumpTbl's routine at the room manager's Signal less 1 (assets/pieces/tables.txt
+# [RoomJumpTbl], the routine rNN for room NN; four places hold no routine), so a room's screens hand the manager, their
+# creator, the room to go to next in its Signal, and StartScreenSig and the debug screens take the same numbers
+enum ROOM values Object.Signal@DoRoomJump/self
+	targets Object.Signal@r07_Dtl_Main/other Object.Signal@r07_Dtl_Back/other Object.Signal@r07_Dtl_GoAct/other
+	targets Object.Signal@r12_Menu_GoAct/other Object.Signal@r12_Menu_GoBack/other Object.Signal@r12_Menu_Leave/other
+	targets Object.Signal@r18_Menu_Retry/other Object.Signal@r18_Menu_ActSel/other Object.Signal@r18_Menu_DuelRm/other
+	targets Object.Signal@r18_Menu_Discon/other Object.Signal@r19_Res_Leave/other Object.Signal@r0C_Best_Leave/other
+	targets Object.Signal@r0C_Best_Exit/other Object.Signal@r0F_Top5_Exit/other Object.Signal@r0F_Top5_Leave/other
+	targets Object.Signal@r13_Conn_Leave/other Object.Signal@ActSel_GoBack/other Object.Signal@ActSel_RushRun/other
+	targets Object.Signal@ActSel_RngsRun/other Object.Signal@ActSel_GoDetail/other Object.Signal@ActSel_DuelWait/other
+	targets Object.Signal@DataRst_Leave/other Object.Signal@DataRst_No/other Object.Signal@DataRst_MsgEnd/other
+	targets Object.Signal@Puzzle_Main/other Object.Signal@Puzzle_ExitFade/other Object.Signal@Puzzle_BtnLeave/other
+	targets Object.Signal@PuzzView_Leave/other Object.Signal@PuzzView_ToBld/other Object.Signal@Top5Upd_Leave/other
+	targets Object.Signal@r1F_Trial_EndAct/self Object.Signal@RoomSkipEmpty/self
+	targets Object.Signal@StartScreenSig/self Object.Signal@DbgScr_Main/self Object.Signal@DbgScr_Start/self
+	targets Object.Signal@DbgScr_ContEnd/self Object.Signal@RunScreens_Wait Object.Signal@GetMore_Done/other
+	0x01 ROOM_GO_TO_ROOM  # r01_GoToRoom
+	0x02 ROOM_TRIAL  # r02_TrialRoom
+	0x03 ROOM_DUEL  # r03_DuelRoom
+	0x04 ROOM_PUZZLE_BUILD  # r04_Puzzle_Build
+	0x05 ROOM_TRIAL_ACT_SELECT  # r05_ActSel_Trial
+	0x06 ROOM_TRIAL_RANKING  # r06_Trial_Ranking
+	0x07 ROOM_TRIAL_ACT_DETAILS  # r07_Trial_ActDetails
+	0x08 ROOM_TRIAL_START_ACT  # r08_Trial_StartAct
+	0x09 ROOM_NEXT_ACT_DETAILS  # r09_some_r07: the details of the next act
+	0x0a ROOM_PREV_ACT_DETAILS  # r0A_some_r07: the details of the act before
+	0x0b ROOM_ALL_CLEAR  # r0B_AllClear
+	0x0c ROOM_TRIAL_BEST  # r0C_Best_Trial
+	0x0d ROOM_TRIAL_BEST_SHORTCUT  # r0D_TrialBest_ShortCut
+	0x0e ROOM_TRIAL_DATA_INIT  # r0E_Trial_DataInit
+	0x0f ROOM_TRIAL_TOP5  # r0F_Trial_Top5
+	0x10 ROOM_TRIAL_TOP5_UPDATE  # r10_Trial_Top5Update
+	0x11 ROOM_TRIAL_ENTER_NAME  # r11_Trial_EnterName
+	0x12 ROOM_TRIAL_ACT_MENU  # r12_Trial_ActMenu
+	0x13 ROOM_LINK_CONNECT  # r13_LinkConnect
+	0x14 ROOM_NONE_14  # no routine in RoomJumpTbl
+	0x15 ROOM_NONE_15  # no routine in RoomJumpTbl
+	0x16 ROOM_NONE_16  # no routine in RoomJumpTbl
+	0x17 ROOM_DUEL_START_ACT  # r17_Duel_StartAct
+	0x18 ROOM_DUEL_ACT_MENU  # r18_Duel_ActMenu
+	0x19 ROOM_DUEL_END_ACT  # r19_Duel_EndAct
+	0x1a ROOM_NONE_1A  # no routine in RoomJumpTbl
+	0x1b ROOM_OPTIONS  # r1B_Options
+	0x1c ROOM_TITLE_MAIN  # r1C_TitleMain
+	0x1d ROOM_PUZZLE  # r1D_PuzzleRoom
+	0x1e ROOM_PUZZLE_VIEW  # r1E_Puzzle_View
+	0x1f ROOM_TRIAL_END_ACT  # r1F_Trial_EndAct
+	0x20 ROOM_PUZZLE_BUILD_2  # r20_Puzzle_Build2
+	0x21 ROOM_ACT_SELECT_TRIAL_TIME  # r21_ActSel_TrialTime
+	0x22 ROOM_ACT_SELECT_TRIAL_ADVENTURE  # r22_ActSel_TrialAdv
+	0x23 ROOM_ACT_SELECT_DUEL_RUSH  # r23_ActSel_DuelRush
+	0x24 ROOM_ACT_SELECT_DUEL_RINGS  # r24_ActSel_DuelRings
+	0x25 ROOM_PUZZLE_INIT  # r25_Puzzle_Init
+	0x26 ROOM_BAD_ENDING  # r26_BadEnding
+	0x27 ROOM_GOOD_ENDING  # r27_GoodEnding
+	0x28 ROOM_ADVENTURE_BEST  # r28_Best_Adv
+	0x29 ROOM_TITLE_ANIM  # r29_TitleAnim
+	0x2a ROOM_ADVENTURE_TOP5_SHORTCUT  # r2A_Trial_AdvTop5_ShortCut
+	0x2b ROOM_ADVENTURE_TOP5  # r2B_Top5_Adv
+	0x2c ROOM_LINK_DISCONNECT  # r2C_LinkDisconnect
+	0x2d ROOM_CONTINUE_SCREEN  # not a room: StartScreenSig starts the continue screen for it
+	0xff ROOM_EXIT  # DoRoomJump ends the rooms and tells its creator 1
+
+# An object's Flags (Object +0Bh; names.txt's PlayerFlags, the player's copy at 6713h): bit 0 for every object, the
+# rest the player's, each by the code that sets and tests it
+enum OBJF flags Object.Flags
+	0x01 OBJF_STATIC  # AddToGlobalLst2 sets it; RemoveObject keeps such an object's record
+	0x02 OBJF_IN_AIR  # Plr_SetInAir sets it, landing (Plr_ResetVars, Plr_PlnStand, Plr_Stop) clears it; the springs test it
+	0x04 OBJF_SMALL_HITBOX  # the rolling, spin dash and crouch hit boxes (Plr_HBox_Roll, _Spdash, _Crouch) set it, Plr_HBox_Stand clears it
+	0x08 OBJF_REBOUND  # PlrSetRebound sets it, Plr_Rebound bounces the player and clears it
+	0x10 OBJF_PUSHING  # Plr_GroundColl sets it against a wall, Plr_CheckPush tests it
+	0x20 OBJF_SHIELD  # ExecMonitorItem's shield sets it, a hit takes it away (Plr_TakeHit)
+	0x40 OBJF_INVINCIBLE  # ExecMonitorItem's invincibility sets it, CheckInvinc clears it when it runs out
+	0x80 OBJF_LOCKED  # LockPlayerX sets it, UnlockPlayerX clears it; while set Plr_CalcXYSpeed does not move the player by its speeds
+
+# The endings' parts tell the ending (BadEnd_Main, GoodEnd_Main) they are done in its Signal, each by its own value:
+# BadEnd_FlashOut C8h, EndPic_Done C9h, Credits_Done CAh; FFh ends the ending, which hands it to its creator
+enum ENDING values Object.Signal@BadEnd_Main Object.Signal@GoodEnd_Main Object.Signal@BadEnd_FlashOut/other
+	targets Object.Signal@EndPic_Done/other Object.Signal@Credits_Done/other
+	0xc8 ENDING_FLASH_DONE  # BadEnd_FlashOut: the bad ending's flashing picture has faded out; the ending starts the credits after a wait
+	0xc9 ENDING_PICTURES_DONE  # EndPic_Done: the ending's pictures are over (the good ending goes on as after C8h)
+	0xca ENDING_CREDITS_DONE  # Credits_Done: the credits are over (the bad ending then starts GetMore_Init, the good one ends)
+	0xff ENDING_EXIT  # the ending is over: it tells its creator FFh and goes away
+
+# SSFlags1 (names.txt 006910), the special stage's flags. Bit 0 is set when the stage's ending starts
+# (SpcStg_NextGoal special_stage.c:268, SpcStg_RingWait :294, SpcStg_FailSet :305) and by the SSSonic
+# states when Sonic is hit; the SSSonic states test it before reading the pad and break out, and clear
+# it when they return to SSSonic_Idle (0xEF clears bit 4).
+# Bit 3 is set by SpcStg_FailSlow (:342) and SpcStg_ClrMsg1 (:438) and tested by the SSSonic states to
+# send Sonic to SSSonic_ToBottm; bit 4 stops SSSonic_Turn.
+enum SS1 flags SSFlags1
+	0x1 SS1_STAGE_OVER  # set by the stage's end or failure and by a hit, tested by the SSSonic states to stop Sonic
+	0x2 SS1_ON_TUBE  # set as the SSSonic states work out Sonic's speed round the tube, cleared when he is off it (SSSonic_ChkLand); nothing tests it
+	0x4 SS1_HIT  # set with the ring drop when a bomb hits Sonic (with bits 0 and 4); nothing tests it
+	0x8 SS1_GO_TO_BOTTOM  # set by SpcStg_FailSlow and SpcStg_ClrMsg1, tested by the SSSonic states to go to SSSonic_ToBottm
+	0x10 SS1_NO_TURN  # set by SpcStg_FailWt1 and on a hit, tested so the SSSonic states skip SSSonic_Turn
+
+# SSFlags2 (names.txt 006911), the special stage's other flags. Bit 1 is set by ssobj_HurtSonic and
+# consumed by the SSSonic states, which then drop Sonic's rings (SSSonic_Idle special_stage_objects.c:535).
+# Bit 2 is set by SpcStg_EmrMusic (special_stage.c:492) and bit 3 by SpcStg_FailWt2 (:402); the SSSonic
+# states test both, going to SSSonic_GotEmr on bit 2 and playing SSSonic_AniFail on bit 3.
+enum SS2 flags SSFlags2
+	0x2 SS2_HURT  # set by ssobj_HurtSonic, cleared by the SSSonic states when they drop Sonic's rings
+	0x4 SS2_EMR_MUSIC  # set by SpcStg_EmrMusic, taken by the SSSonic states to go to SSSonic_GotEmr
+	0x8 SS2_FAILED  # set by SpcStg_FailWt2, makes the SSSonic states play SSSonic_AniFail
+	0x80 SS2_TUBE_STOPPED  # set by SpcStg_FailStop and SpcStg_EmrMusic before SSTubeFrameWait = 0xFF (unclear)
+
+# SSCopyFlags (names.txt 0068F5), the special stage's video-copy requests. Bits 0 and 2 are set by
+# stc00_BGData (special_stage.c:806, :772) and taken by CopyReqTileMaps (:680) to copy scroll 1's and
+# scroll 2's tiles and screen buffers; bits 1 and 3 are toggled by CopyReqTileMaps and tested by
+# stc00_BGData (:796, :778) and SSTube_LdTiles1 (:867) / SSTube_LdTiles2 (:833) to pick the area.
+# Bit 4 is set by the drawing and palette code and makes SpcStg_EachFrm (:658) skip ClrPalRefresh.
+enum SSCOPY flags SSCopyFlags
+	0x1 SSCOPY_SCROLL1  # set by stc00_BGData, cleared by CopyReqTileMaps before CopyReqTiles and CopyScr1Buf
+	0x2 SSCOPY_FLIP_SCROLL1  # toggled by CopyReqTileMaps, tested by stc00_BGData and SSTube_LdTiles1 to pick the area
+	0x4 SSCOPY_SCROLL2  # set by stc00_BGData, cleared by CopyReqTileMaps before CopyScr2Buf
+	0x8 SSCOPY_FLIP_SCROLL2  # toggled by CopyReqTileMaps, tested by stc00_BGData and SSTube_LdTiles2 to pick the area
+	0x10 SSCOPY_PAL_KEEP  # set by the drawing and palette code, makes SpcStg_EachFrm skip ClrPalRefresh
+
+# SSFrameToggle (names.txt 006906): bit 0 is toggled by SpcStg_Object (special_stage_objects.c:106,
+# :121), ssobj_SetStart (:148) and ssobjXX_Bomb (:173) as each new object copies it into Param, and is
+# never tested; bit 8 is toggled every frame by SpcStg_EachFrm (special_stage.c:648) and tested by
+# SSSonic_Draw (special_stage_objects.c:2305) to pick the frame Sonic is drawn on.
+enum SSFRAME flags SSFrameToggle
+	0x1 SSFRAME_OBJ_PARITY  # toggled as SpcStg_Object, ssobj_SetStart and ssobjXX_Bomb hand it to Param (unclear)
+	0x100 SSFRAME_DRAW_PHASE  # toggled by SpcStg_EachFrm, tested by SSSonic_Draw to pick Sonic's draw frame
+
+# SSRes.ResultFlags (scoped member, signal LD (XIZ+41h),A 3D3F35): bit 0 is the stage cleared with
+# enough rings, choosing SSRes_BandsIn/Out in SSRes_Init (special_stage_messages.c:266) and the clear
+# picture and ClearBonus C8h in SSRes_Slide (:293, :352); bit 1 is a continue earned (BIT 1 3D414F),
+# tested by SSRes_Continue (:502) and SSRes_BlinkCont (:653).
+enum SSRES flags SSRes.ResultFlags
+	0x1 SSRES_CLEARED  # stage cleared with enough rings, tested in SSRes_Init and SSRes_Slide
+	0x2 SSRES_CONTINUE  # continue earned, tested in SSRes_Continue and SSRes_BlinkCont
+
+# ssobj.Kind (scoped member, listing 'Object Type 00: Ring' 3C9C4C, 01 Bomb 3C9C97, 03 Continue Flower
+# 3C9CE6, emerald LD (XIY+44h),2 3C91CF): set by the script commands ssc04_Bomb/ssc05_BombWait,
+# SpcStg_ClrSpawn and ssc06_Flower/ssc07_FlowerWait, and tested by ssobj_Main (special_stage_objects.c:190,
+# :229) and ssobj_Draw (:372).
+enum SSOBJ values ssobj.Kind
+	0x1 SSOBJ_BOMB  # set by ssc04_Bomb and ssc05_BombWait
+	0x2 SSOBJ_CHAOS_EMERALD  # set by SpcStg_ClrSpawn, stops at depth E0h and draws only in ssobj_Main
+	0x3 SSOBJ_CONTINUE_FLOWER  # set by ssc06_Flower and ssc07_FlowerWait, blinks its palette in ssobj_Draw
+
+# Silver Sonic's status byte (+38). Bit 0 is set with bit 2 in Boss4_ChkHit and gates the palette
+# flash in Boss4_Update; bit 2 keeps InvulnTmr counting down in the beaten and fleeing states;
+# bit 1 is set in Boss4_StartAtk and cleared in Boss4_Defeated; bit 3 is set in Boss4_Defeated.
+# The panel and burst children use the byte as a countdown (PanelInit/Wait/Rise/Hold 1Eh, 18h, Fh and 14h, the
+# explosion and debris children 5 and 3): those functions are left out.
+enum BOSS4F flags Boss4.StatFlags
+	not Boss4.StatFlags@Boss4_PanelInit Boss4.StatFlags@Boss4_PanelWait Boss4.StatFlags@Boss4_PanelRise
+	not Boss4.StatFlags@Boss4_PanelHold Boss4.StatFlags@Boss4_PanelDone Boss4.StatFlags@Boss4_FleeBurst
+	0x1 BOSS4F_HIT_FLASH  # set in Boss4_ChkHit; Boss4_Update flashes its palette while set, cleared when InvulnTmr ends
+	0x2 BOSS4F_FIGHTING  # set in Boss4_StartAtk, cleared in Boss4_Defeated: the boss is in the fight
+	0x4 BOSS4F_HURT_FLASH  # set in Boss4_ChkHit with 0x1; the beaten and fleeing states count InvulnTmr down while set
+	0x8 BOSS4F_DEFEATED  # set in Boss4_Defeated: last hit landed, the act is cleared
+
+# The Gigantic Angel boss's status byte. Bit 0 is set with bit 2 in Boss5_ChkHit, gates the hit
+# check and the InvulnTmr countdown in Boss5_Update, and both are cleared when the timer ends.
+# Bit 1 is set in Boss5_StartAtk and cleared in Boss5_Defeated. Bit 4 is set in the attack and
+# dive states and when a bomb hurts the player (Eggman's face laughs). Bit 5 is set in
+# Boss5_Appear before it flies in. Bit 7 is set after two minutes or when few hits are left and
+# makes the bombs drop faster in Boss5_Main, BombLoad and BombWait.
+enum BOSS5F flags Boss5.BossFlags
+	0x1 BOSS5F_HIT_FLASH  # set in Boss5_ChkHit; ChkHit ignores a second hit and Update counts InvulnTmr down while set
+	0x2 BOSS5F_FIGHTING  # set in Boss5_StartAtk, cleared in Boss5_Defeated: the boss is harmful
+	0x4 BOSS5F_HURT_FLASH  # set in Boss5_ChkHit with 0x1, cleared with it in Boss5_Update when InvulnTmr ends
+	0x8 BOSS5F_DEFEATED  # set in Boss5_Defeated: last hit landed
+	0x10 BOSS5F_LAUGH  # set in WaitLaugh, the dive states, Blast and when a bomb hurts the player: Eggman's face laughs
+	0x20 BOSS5F_APPEARING  # set in Boss5_Appear before it flies in: entrance in progress (names.txt: face shows)
+	0x80 BOSS5F_ANGRY  # set in Boss5_Update after two minutes and in ChkHit with few hits left: faster bombs and attacks
+
+# The Last Utopia boss's status byte. Bit 0 is set on a hit and gates the InvulnTmr countdown in
+# Boss6_Update; bit 2 gates the palette flash in Boss6_EmrMain. Bit 1 is the harmful flag set in
+# StartAtk and GrabThrow and cleared in GrabTry and Defeated. Bit 3 is set in Defeated and makes
+# its arm, fist and emerald fall off. Bit 4 makes Eggman's face laugh, bit 5 is set when the grab
+# catches, bit 6 hides the pieces and face and is cleared by the 0xBF mask in PartWait, Dash,
+# SpinEnd and Defeated.
+enum BOSS6F flags Boss6.BossFlags
+	0x1 BOSS6F_HIT_FLASH  # set in ChkHit/ChkHits/EmrHit/EmrPlace; Update counts InvulnTmr down while set
+	0x2 BOSS6F_FIGHTING  # set in StartAtk and GrabThrow, cleared in GrabTry and Defeated: the boss is harmful
+	0x4 BOSS6F_HURT_FLASH  # set with 0x1 on a hit; Boss6_EmrMain flashes its palette while set
+	0x8 BOSS6F_DEFEATED  # set in Boss6_Defeated: the arm, fist and emerald children fall off
+	0x10 BOSS6F_LAUGH  # set in HurtPlr, GrabThrow and FistUpd: Eggman's face laughs
+	0x20 BOSS6F_GRAB_CATCH  # set in Boss6_GrabTry when the grab catches: it loads the miss script and plays sound 0xB4
+	0x40 BOSS6F_PART_HIDDEN  # set in PartOn/DashPrep/SpinUp: the pieces and face are hidden; cleared by the 0xBF mask
+
+# Global flags of the Last Utopia fight. Bit 0 is set in Boss6_EmrHit when the Chaos Emerald is
+# struck and picked in Boss6_PickAtk and ChkHits; bit 1 is set in Boss6_EmrBounce when the loose
+# emerald touches the player and read in DefWait2; bit 6 stops ChkHits cutting the boss to one hit
+# twice; bit 7 is set in DefWait2 when all the Chaos Emeralds are in and gates the extra boss.
+enum BOSS6G flags Boss6Flags
+	0x1 BOSS6G_EMR_HIT  # set in Boss6_EmrHit: the Chaos Emerald has been struck; picked in PickAtk and ChkHits
+	0x2 BOSS6G_EMR_TAKEN  # set in Boss6_EmrBounce when the player touches the loose emerald; read in DefWait2
+	0x40 BOSS6G_EMR_ONE_HIT  # set in Boss6_ChkHits: the boss has already been cut to its last hit
+	0x80 BOSS6G_EXTRA_BOSS  # set in Boss6_DefWait2 when all Chaos Emeralds are in: the extra boss path
+
+# What the Last Utopia boss is doing. Set by each attack prep (ShakePrep, SpinPrep, GrabPrep,
+# Fist) and reset to 3 by the recovery states (StartAtk, Return, SpinEnd, GrabBack, FistBack,
+# FistHold, EmrHold); EmrHold and EmrHit compare it to follow the boss.
+enum BOSS6MODE values Boss6.BossMode
+	0x1 BOSS6MODE_APPEAR  # set in Boss6_SetDelay and EmrPlace: the entrance; EmrHold follows the boss while it is 1
+	0x3 BOSS6MODE_ATTACK  # set in StartAtk and in the recovery states: back to picking its next attack
+	0xc BOSS6MODE_SHAKE  # set in Boss6_ShakePrep and Fist: the lunge and shake attack
+	0xd BOSS6MODE_SPIN  # set in Boss6_SpinPrep: the spinning attack; EmrHit follows the boss while it is 0xD
+	0xe BOSS6MODE_GRAB  # set in Boss6_GrabPrep and Fist: the grab attack
+
+# The options line the cursor is on, 0..6, set to 0 at OptScr_Load and moved by the pad in OptScr_Main.
+# Lines 0, 1 and 3 are the option lines OptScr_Main toggles in OptScr.OptBits (option_bit 0x100 << line),
+# line 2 is the lives line, 4 and 5 launch the sound test and the special stage, and 6 is EXIT.
+enum OPTCUR values OptScr.CursorIdx OptScr_Main:cursor_idx
+	0x00 OPTCUR_DIFFICULTY  # the first option line, OptScr_Main toggles OptBits bit 0 for it (options.c:159)
+	0x01 OPTCUR_TIME_OVER  # the second option line, OptScr_Main toggles OptBits bit 1 for it
+	0x02 OPTCUR_LIVES  # OptScr_Main changes the lives count with A and D on this line (options.c:193)
+	0x03 OPTCUR_AUTO_POWER_OFF  # the last always open line, it toggles OptBits bit 3 (options.c:176)
+	0x04 OPTCUR_SOUND_TEST  # OptScr_Main launches the sound test with LaunchMode 2 on this line (options.c:348)
+	0x05 OPTCUR_SPECIAL_STAGE  # OptScr_Main launches the special stage with LaunchMode 1 on this line (options.c:355)
+	0x06 OPTCUR_EXIT  # the cursor wraps to 0 from here and OptScr_Main leaves the screen on it (options.c:168)
+
+# The options screen's option bits, built from the saved options at OptScr_Load, toggled by OptScr_Main
+# (OptBits ^= 1 << line) and written back with SetDifficultOpt, SetTimeOverOpt and SetAutoPOffOpt.
+# ShowVal_Diffclt, ShowVal_TmOver and ShowVal_AutoPO each test one bit to print its value.
+enum OPTBITS flags OptScr.OptBits ShowVal.OptBits
+	0x01 OPTBITS_DIFFICULTY  # ShowVal_Diffclt prints Easy or Normal from this bit (3CC972)
+	0x02 OPTBITS_TIME_OVER  # ShowVal_TmOver prints On or Off from this bit (3CC9AA)
+	0x08 OPTBITS_AUTO_POWER_OFF  # ShowVal_AutoPO prints On or Off from this bit (3CC9E2)
+
+# The debug options turned on, read from the saved Dbg_ options at ShowDebugOption and toggled in
+# DbgOpt_Main with OptionBits ^= 1 << (Cursor << 1). DbgOpt_Apply and DbgOpt_ShowVals turn each one on
+# and print ON or OFF for it.
+enum DBGOPT flags DbgOpt.OptionBits
+	0x01 DBGOPT_DEBUG_DISPLAY  # DbgOpt_Apply turns the debug display on with Opt_DbgDisp_On (debug.c:761)
+	0x04 DBGOPT_ATTACK_BOX  # DbgOpt_Apply turns the attack box on with Opt_AtkBox_On (debug.c:772)
+	0x10 DBGOPT_BODY_BOX  # DbgOpt_Apply turns the body box on with Opt_BdyBox_On (debug.c:783)
+	0x40 DBGOPT_INVINCIBILITY  # DbgOpt_Apply turns invincibility on with Opt_Muteki_On (debug.c:794)
+	0x80 DBGOPT_ALL_CLEAR  # DbgOpt_Main toggles it and DbgOpt_ShowVals prints it with Opt_AllClr_On (debug.c:710)
+
+# The debug option menu's row, 0..4 with 5 EXIT, set to 0 at ShowDebugOption and moved by the pad in
+# DbgOpt_Main, which wraps it with DEC and INC and exits on EXIT.
+enum DBGCUR values DbgOpt.Cursor
+	0x00 DBGCUR_DEBUG_DISPLAY  # row 0 toggles OptionBits bit 0, the debug display (debug.c:692)
+	0x01 DBGCUR_ATTACK_BOX  # row 1 toggles OptionBits bit 2, the attack box (debug.c:693)
+	0x02 DBGCUR_BODY_BOX  # row 2 toggles OptionBits bit 4, the body box (debug.c:695)
+	0x03 DBGCUR_INVINCIBILITY  # row 3 toggles OptionBits bit 6, invincibility (debug.c:697)
+	0x04 DBGCUR_ALL_CLEAR  # row 4 toggles OptionBits bit 7, all clear (debug.c:699, 710)
+	0x05 DBGCUR_EXIT  # DbgOpt_Main leaves the menu with signal 1 on this row (debug.c:685)
+
+# The debug menu's row, 0..5, set at LoadDebugMenu and moved by the pad in DebugMenu, which wraps it
+# with DEC and INC and opens the chosen screen with A.
+enum DBGLINE values DbgMenu.CursorLine
+	0x01 DBGLINE_LEVEL_SELECT  # DebugMenu opens dbm_LvlSel on this row, as it does on row 0 (debug.c:72)
+	0x02 DBGLINE_GO_TO_ROOM  # DebugMenu opens ShowGoToRoom and waits for it (debug.c:77)
+	0x03 DBGLINE_DIRECTION  # DebugMenu opens ShowDirectMenu and waits for it (debug.c:86)
+	0x04 DBGLINE_DEBUG_OPTION  # DebugMenu opens ShowDebugOption and waits for it (debug.c:94)
+
+# The act select's mode (ActSel.Mode, from its Signal): the room that starts it hands it 1 to 4 (r21_ActSel_TrialTime,
+# r22_ActSel_TrialAdv, r23_ActSel_DuelRush, r24_ActSel_DuelRings, each object->Signal = N); ActSel_Load and
+# ActSel_DuelLoad draw their maps by it and ActSel_GoBack goes back to the room it came from
+enum SELMODE values ActSel.Mode Object.Signal@r21_ActSel_TrialTime/other Object.Signal@r22_ActSel_TrialAdv/other
+	targets Object.Signal@r23_ActSel_DuelRush/other Object.Signal@r24_ActSel_DuelRings/other
+	0x01 SELMODE_TRIAL_TIME  # r21_ActSel_TrialTime: the time trial's acts
+	0x02 SELMODE_TRIAL_ADVENTURE  # r22_ActSel_TrialAdv: the trial of the adventure's acts (ActSel_Load fills its own act map)
+	0x03 SELMODE_DUEL_RUSH  # r23_ActSel_DuelRush: the duel's Rush acts (ActSel_DuelLoad)
+	0x04 SELMODE_DUEL_RINGS  # r24_ActSel_DuelRings: the duel's Rings acts (ActSel_DuelWait draws its cursor with ActSel_RngsCur)
+
+# BattFlags: Bios_BattRdHigh and Bios_BattRdLow set 0x80 with the ADC mode and interrupt level to start a
+# reading; Bios_ReadBatt waits on it while it frames; Bios_BattADCInt clears it (mask 0x7F) and, for a voltage
+# low but not under its limit sets 0x40 with the next reading period. Nothing tests 0x40.
+enum BATT flags *.BattFlags
+	0x80 BATT_READING  # set by Bios_BattRdHigh/Bios_BattRdLow, cleared by Bios_BattADCInt, waited on by Bios_ReadBatt
+	0x40 BATT_LOW  # set by Bios_BattADCInt for a voltage low but not under its limit (names.txt BattFlags); nothing tests it
+
+# User_Shutdown: Bios_PowerHold sets 0x80 on the 31st frame of the power button's clear bit and returns
+# while it is set; Bios_VBlankInt runs the shutdown call on it, and with User_Answer 0x40 counts idle
+# frames up to 0x8CA0 and then sets 0x40; Bios_BattADCInt sets 0x20 when the battery voltage is too low.
+enum SHUTDOWN flags *.User_Shutdown
+	0x80 SHUTDOWN_REQUEST  # set by Bios_PowerHold on the 31st frame, tested by Bios_VBlankInt and Bios_PowerHold
+	0x40 SHUTDOWN_IDLE  # set by Bios_VBlankInt when IdleFrameCnt reaches 0x8CA0 with no joypad press
+	0x20 SHUTDOWN_BATT_LOW  # set by Bios_BattADCInt when the battery voltage is too low
+
+# User_Answer is only tested in Bios_VBlankInt: 0x20 gates the saving of COMMState and the setting of its
+# RTS bit before the program's handler and the restore after it, and 0x40 lets the idle frame count run.
+# No site in the dossier sets either bit, so what answers them is unclear.
+enum ANSWER flags *.User_Answer
+	0x20 ANSWER_RTS_PROG  # clear in Bios_VBlankInt: the BIOS saves COMMState, sets its RTS bit and restores it; unclear
+	0x40 ANSWER_IDLE_OFF  # tested by Bios_VBlankInt to run the idle frame count that ends in SHUTDOWN_IDLE; unclear
+
+# SysStateFlags: Bios_Z80Int tests 0x40 to jump to the program's Z80 handler instead of starting timer
+# three; Bios_VBlankInt tests 0x08 to restore COMMState and jump to the program's VBlank handler, and
+# SYS_PATCH clears it at start-up when NgpOSMode is 0.
+enum SYSSTATE flags *.SysStateFlags
+	0x08 SYSSTATE_VBLANK_HOOK  # tested by Bios_VBlankInt to jump to the program's handler, cleared by SYS_PATCH in one mode
+	0x40 SYSSTATE_PROG_RUN  # tested by Bios_Z80Int: a program runs, so it jumps to the program's Z80 handler
+
+# SndCmdFlags: Bios_Z80Int sets 0x80 with timer three at the Z80's first interrupt, before a program runs,
+# and returns while it is set; Bios_SendSndCmd returns while 0x80 is clear and while 0x20 is set.
+enum SNDCMDF flags *.SndCmdFlags
+	0x80 SNDCMDF_Z80_READY  # set once by Bios_Z80Int at the Z80's first interrupt; Bios_SendSndCmd sends only while set
+	0x20 SNDCMDF_QUEUE_BUSY  # set while Bios_QueueSound works (names.txt SndCmdFlags); Bios_SendSndCmd sends nothing while it is set
+
+# The palettes the objects and screens ask for (AddObjPalette, AddObjPaletteN, SetPaletteFade, SetPaletteObj take a
+# palette ID, a line of assets/palettes/PalCollection.txt), each by the objects and screens that use it (their functions'
+# comments and sprite sheets)
+enum PAL values AddObjPalette(pal_id) AddObjPaletteN(pal_id) SetPaletteFade(pal_id) SetPaletteObj(pal_id)
+	0x001 PAL_SPECIAL_STAGE_SONIC  # Special Stage Sonic's walking palette at the tube's bottom
+	0x003 PAL_BLACK  # all black (PalCollection line 0003): the message screens set it first (SpcStg_ResPals, LoadMessageBG)
+	0x004 PAL_SIGNPOST  # Signpost object palette
+	0x005 PAL_SIGNPOST_SPIN  # Signpost object palette (second slot)
+	0x007 PAL_SONIC_NORMAL  # Sonic's normal player palette (also Special Stage Sonic and bad ending Sonic)
+	0x008 PAL_RING_COUNTER  # Special Stage ring counter and debug animation object
+	0x01b PAL_RING_SPARKLE  # Ring sparkle and lost ring palette (also Special Stage ring and duel)
+	0x020 PAL_HUD  # HUD palette set at level start and in Chaotic Space
+	0x027 PAL_SPECIAL_STAGE_BG  # Special Stage background palette (also boss emerald down)
+	0x02e PAL_SPECIAL_STAGE_BOMB_ALT  # Special Stage bomb alternate palette (unused)
+	0x034 PAL_CONTINUE_ZONE_SELECT  # Continue level select zone sprite and label palette
+	0x04d PAL_TITLE_CARD_ACT  # Zone title card act sprite palette
+	0x04e PAL_TITLE_CARD_ZONE  # Zone title card zone name palette
+	0x06e PAL_GO_ROOM  # Go-to-room menu palette
+	0x076 PAL_NO_RANK_MARK  # No-rank time marks palette (best times, top five, act select, details)
+	0x077 PAL_TITLE_MENU  # Title menu choices palette
+	0x078 PAL_RANK_MARK  # Platinum/gold/silver rank marks palette (also continue select, cursor, menus, sound test)
+	0x079 PAL_RANK_MARK_ALT  # Rank marks palette (second slot for top five and trial details)
+	0x07a PAL_BRONZE_MARK  # Bronze rank marks palette (best times, top five, act select, details)
+	0x07c PAL_SEGA_SCREEN  # Sega screen fade-in palette
+	0x07d PAL_CHECKPOINT_SIGN  # Special Stage checkpoint sign palette (first slot)
+	0x07e PAL_CHECKPOINT_SIGN_ALT  # Special Stage checkpoint sign palette (second slot)
+	0x081 PAL_NS_ISLAND  # Neo South Island debris and falling platform palette
+	0x085 PAL_SPRING  # Spring object palette (also Grounder in wall)
+	0x089 PAL_BADNIK_EXPLOSION  # Badnik explosion and monitor palette (also arrow launcher, Nebula, puzzle part, pipe debris)
+	0x090 PAL_SS_MESSAGE_LETTER  # Special Stage message letter and clear sign palette
+	0x09b PAL_POWERUP  # Power-up invincibility stars and shield palette (also air bubble)
+	0x09c PAL_SS_OBJECT_BASE  # Special Stage object base palette (ring, bomb, emerald, flower)
+	0x09d PAL_SS_OBJECT_ALT  # Special Stage object alternate palette (ring, bomb, main object, lost ring)
+	0x09e PAL_SS_OBJECT_SECOND  # Special Stage object second palette (ring, bomb, emerald, flower)
+	0x09f PAL_SECRET_PLANT_BLOCK  # the small block of Secret Plant (Obj28_InitBlk)
+	0x0a7 PAL_DUEL_MENU  # the duel menu's sprite, also the puzzle and time trial room menus'
+	0x0a8 PAL_DUEL_MENU_2  # the second palette of the duel menu's sprite and those room menus
+	0x0ab PAL_DUEL_HILITE_1  # a palette faded in when a duel mode is chosen (r03_Duel_HiLite)
+	0x0ac PAL_DUEL_HILITE_2  # a palette faded in when a duel mode is chosen (r03_Duel_HiLite)
+	0x0ad PAL_DUEL_HILITE_3  # a palette faded in twice, once for each duel mode
+	0x0ae PAL_DUEL_HILITE_4  # a palette faded in when a duel mode is chosen (r03_Duel_HiLite)
+	0x0af PAL_DUEL_HILITE_5  # a palette faded in twice, once for each duel mode
+	0x0c0 PAL_SHARED_OBJ_A  # shared palette: Aerobase's booster, 2x2 boxes, propeller platform, corkscrew and crushers, and the Angel boss's bomb
+	0x0c1 PAL_SHARED_OBJ_B  # shared palette: the Asteron and the Balkiry
+	0x0c2 PAL_GA_PLATFORM  # Gigantic Angel's platforms: the collapsing platform's blocks, the switch's platform and the rotating platforms
+	0x0c3 PAL_ENDING_DEBRIS  # a piece of the bad ending's debris (Boss6_DebrisLd)
+	0x0c5 PAL_SLIDER_BLADES  # the Slicer's thrown blades (Slider_Blades)
+	0x0c6 PAL_CORKSCREW_2  # the corkscrew's second palette (Obj61_Load)
+	0x0c7 PAL_SHARED_OBJ_C  # shared palette: the sound test's cursor and the Aerobase 2x2 boxes' second palette
+	0x0db PAL_CONTINUE_CURSOR_2  # the continue menu's run cursor, second palette (ContSel_CurRun)
+	0x0df PAL_CONTINUE_CURSOR  # the continue menu's act cursor (ContSel_ActCur, ContSel_CurRun)
+	0x0ed PAL_KNUX_CHARGE  # Knuckles charging his spin dash (Knux_SpinChrg)
+	0x0fb PAL_GROUNDER  # the Grounder (Obj39_Init), with another palette when asked
+	0x106 PAL_GA_BOMB_2  # the Gigantic Angel boss's bomb, second palette (Boss5_BombLoad)
+	0x109 PAL_GA_BOSS  # the Gigantic Angel boss (Boss5_Init)
+	0x110 PAL_PLAYER_SUPER  # the player's palettes in Chaotic Space and when turning Super
+	0x112 PAL_PLAYER_SUPER_2  # the player's second palette in Chaotic Space and when turning Super
+	0x114 PAL_CHAOS_GUN  # the Chaotic Space boss's gun, its rocket's flying palette and the intro scene's sprite
+	0x115 PAL_CHAOS_ROCKET_FLASH  # the rocket's white flash palette (b7_RktFire)
+	0x116 PAL_CHAOS_ROCKET  # the boss's rocket and its burst
+	0x11a PAL_CHAOS_SHOT  # the boss's aimed shot (b7_ShotInit)
+	0x11c PAL_CHAOS_BOOM  # the rocket's explosion (b7_RktBoom)
+	0x11d PAL_SILVER_SONIC  # Silver Sonic's palette (Boss4_Init)
+	0x11f PAL_SILVER_SONIC_2  # Silver Sonic's palette, faded in after its wait (Boss4_PalFade)
+	0x129 PAL_SECRET_PLANT_BULLET  # the secret plant's vertical and arching bullets
+	0x12a PAL_SECRET_PLANT_DOOR  # the secret plant's timed and one-way doors
+	0x12b PAL_SECRET_PLANT_VANISH_PLAT  # the secret plant's row of vanishing platforms
+	0x12d PAL_NEO_BOSS_HAMMER_ALT  # the Neo Green Hill boss's hammer (second palette)
+	0x12f PAL_BOSS_MAIN  # boss bodies, boss hammers, boss platforms, and the Knuckles cutscene part
+	0x130 PAL_SILVER_SONIC_FX  # the effects drawn over Silver Sonic (active and defeated)
+	0x131 PAL_SILVER_SONIC_PANEL  # Silver Sonic's rising panel
+	0x132 PAL_SILVER_SONIC_3  # Silver Sonic's body (intro and defeated)
+	0x133 PAL_HIDE_TURRET_PART_A  # the hidden turret's opening part (first palette)
+	0x134 PAL_HIDE_TURRET_PART_B  # the hidden turret's opening part (second palette)
+	0x13a PAL_NAMEENTRY_KANA0_KEY  # the name entry's kana page 1 key
+	0x13b PAL_NAMEENTRY_KANA1_KEY  # the name entry's kana page 2 key
+	0x13c PAL_NAMEENTRY_ABC_KEY  # the name entry's letters page key, plus the English end and delete keys
+	0x13d PAL_NAMEENTRY_DEL_KEY  # the name entry's delete key, plus the English end key
+	0x13e PAL_NAMEENTRY_END_KEY  # the name entry's end key
+	0x150 PAL_NAMEENTRY_KANA0_CURSOR  # the name entry's kana page 1 cursor
+	0x151 PAL_NAMEENTRY_KANA1_CURSOR  # the name entry's kana page 2 cursor
+	0x152 PAL_NAMEENTRY_ABC_CURSOR  # the name entry's letters page cursor, plus the English delete key
+	0x153 PAL_NAMEENTRY_DEL_CURSOR  # the name entry's delete key cursor, plus the English end key
+	0x154 PAL_NAMEENTRY_END_CURSOR  # the name entry's end key cursor
+	0x156 PAL_EGGMAN_EXPLODE_A  # Eggman's crash-in explosion (first palette)
+	0x157 PAL_EGGMAN_EXPLODE_B  # Eggman's crash-in explosion (second palette)
+	0x15c PAL_BOSS_EXPLOSION  # boss explosions, the angel bomb blast, the bad-ending explosion, and the special stage object
+	0x15f PAL_CAPSULE_A  # the capsule (first palette)
+	0x160 PAL_KNUCKLES_A  # Knuckles's first palette
+	0x161 PAL_KNUCKLES_B  # Knuckles's second palette, also used for his spin-dash release
+	0x163 PAL_CAPSULE_B  # the capsule (second palette)
+	0x182 PAL_CC_FLIPPER  # the Cosmic Casino flipper
+	0x183 PAL_CC_POINTS  # the Cosmic Casino points object and round bumper
+	0x185 PAL_CC_CHARGE_SPRING  # the Cosmic Casino charge spring
+	0x18a PAL_SECRET_PLANT_BOSS_PLTFM2  # the second swinging platform's palettes in the Secret Plant boss
+	0x18b PAL_SECRET_PLANT_BOSS_PLTFM1  # the first swinging platform's palettes in the Secret Plant boss
+	0x18f PAL_SECRET_PLANT_VANISH_PLTFM  # the row of vanishing platforms in Secret Plant
+	0x1a6 PAL_CHAOS_EMERALD  # the Chaos Emerald in Knuckles's cutscene, knocked out of Knuckles, and the Last Utopia boss
+	0x1bf PAL_BRICK_AND_AQUATIC_PLTFM  # the broken wall's bricks and Aquatic Relix's circling platforms
+	0x1cf PAL_COSMIC_CASINO_BOSS  # the Cosmic Casino boss's palettes at its start
+	0x1d2 PAL_EGGMAN_PRIMARY  # Eggman's first palette across boss triggers, endings, cutscenes and the Last Utopia intro
+	0x1d3 PAL_EGGMAN_SECONDARY  # Eggman's second palette across boss triggers, endings, cutscenes and the Last Utopia intro
+	0x1e7 PAL_LAST_UTOSIA_BOSS_LIMB  # the Last Utopia boss's arm, fist and the part under Eggman, and the Chaotic Space ending's boss part
+	0x1e9 PAL_LAST_UTOSIA_BOSS_LIMB_ALT  # the Last Utopia boss's arm and fist, alternate palette slot
+	0x1ed PAL_LAST_UTOSIA_BOSS_LIMB_SUB  # the Last Utopia boss's limb sub-palette, Eggman's flying-off part, and the craft in the Chaotic Space intro
+	0x207 PAL_CREDITS_PART1  # the first part under Sonic in the credits
+	0x208 PAL_CREDITS_PART2  # the second part under Sonic in the credits
+	0x209 PAL_CREDITS_SPRITE3  # the third sprite over Sonic's end pose in the credits
+	0x20a PAL_CREDITS_PART3  # the third part under Sonic in the credits
+	0x20b PAL_CREDITS_PART3_ALT  # the third part under Sonic in the credits, alternate palette slot
+	0x20c PAL_CREDITS_PART4  # the fourth part under Sonic in the credits
+	0x20d PAL_CREDITS_SPRITE2  # the second sprite over Sonic's end pose in the credits and Tails's plane
+	0x217 PAL_SNDTEST_CHAR_ALT  # the sound test character's alternate palette
+	0x218 PAL_SNDTEST_CHAR  # the sound test character's primary palette
+	0x21f PAL_OPTIONS_SEL_MARKER  # the options screen's selection marker
+	0x220 PAL_MESSAGE_BG  # the background of the debug and message screens
+	0x23a PAL_SNDTEST_RELEASE  # the sound test's pressed button fade on release
+	0x23c PAL_SNDTEST_PRESS  # the sound test's chosen button fade on press, first slot
+	0x23d PAL_SNDTEST_PRESS_ALT  # the sound test's chosen button fade on press, second slot
+	0x24a PAL_BAD_END_FLASH  # the flashing sprite in the bad ending's picture after the explosion
+	0x25b PAL_TITLE_HAND2  # Sonic's wagging hand on the title screen, second layer, and the third sprite in the title animation
+	0x25c PAL_TITLE_HAND1  # Sonic's wagging hand on the title screen, first layer, and the second sprite in the title animation
+	0x25d PAL_TITLE_ANIM_MID  # the sprite in the middle of the title animation
+	0x25f PAL_TITLE_PROMPT_AND_MENU  # the title screen prompt and the title menu choices
+	0x273 PAL_BADEND_BG_SPR_L0  # the bad ending's falling scene background sprite (layer 0)
+	0x274 PAL_BADEND_BG_SPR2_L0  # the bad ending's falling scene second background sprite (layer 0)
+	0x284 PAL_BADEND_CROSS_L0  # the bad ending's falling scene cross sprite (layer 0)
+	0x285 PAL_BADEND_CROSS2_L0  # the bad ending's cross sprite that flashes after the explosion (layer 0)
+	0x286 PAL_BADEND_CROSS2_L1  # the bad ending's cross sprite that flashes after the explosion (layer 1)
+	0x287 PAL_BADEND_CROSS2_L2  # the bad ending's falling scene second cross sprite that flashes after the explosion
+	0x290 PAL_CREDITS_PSPR_L0  # the credits sprite over Sonic's end pose (layer 0)
+	0x291 PAL_CREDITS_PSPR_L1  # the credits sprite over Sonic's end pose (layer 1)
+	0x292 PAL_CREDITS_PSPR2_L0  # the credits second sprite over Sonic's end pose (layer 0)
+	0x296 PAL_BADEND_FLASH_SPR_L0  # the bad ending's flash sprite that alternates palettes after the explosion
+	0x29f PAL_CREDITS_RISE_L0  # the credits sprite that rises from below the screen
+	0x2c7 PAL_SHARED_CURSOR  # the shared cursor palette used by top-five update, name entry, yes/no, data reset and puzzle held sprite
+	0x300 PAL_PUZ_HELD_L0  # the puzzle held part's object (palette 0)
+	0x301 PAL_PUZ_HELD_L1  # the puzzle held part's object (palette 1)
+	0x360 PAL_SONIC_CHAR_L0  # the Sonic character layer 0 palette used by continue screen, link screen, data reset and act menus
+	0x361 PAL_SONIC_CHAR_L1  # the Sonic character layer 1 palette used by continue screen, link screen, data reset and act menus
+	0x362 PAL_SONIC_CHAR_L2  # the Sonic character layer 2 palette used by continue screen, link screen, data reset and act menus
+	0x363 PAL_SONIC_CHAR_L3  # the Sonic character layer 3 palette used by continue screen, link screen, data reset and act menus
+
+# What an object tells its creator in the creator's Signal, obj_from_ref(self->Creator)->Signal = N: 1 when it is done
+# (the fades as they end, FadeOutBlk_Main and the others; the title cards, the messages, the menus as they are left;
+# DoRoomJump as the rooms end); the rooms' screens hand their room manager the next room instead (ROOM, by function)
+enum SIGNAL values Object.Signal/creator
+	0x01 SIGNAL_DONE  # the object is done: its creator waits for it with self->Signal != 1
+
+# Boss0.BossFlags (offset 38h): the Neo Green Hill boss's state byte, which its hammer copies from it.
+# Update/Defeated clear HIT and LAUGH when the invulnerability timer runs out; WaitLaugh sets HARMFUL;
+# HammerAct tests HARMFUL, BEATEN and LAUGH; WaitShake and the hammer's ground hits set LAUGH.
+enum BOSS0F flags Boss0.BossFlags
+	0x01 BOSS0F_HIT  # boss has been hit and is invulnerable (cleared in Update/Defeated when InvulnTmr ends)
+	0x02 BOSS0F_HARMFUL  # boss hurts the player (SET in WaitLaugh, tested in HammerAct)
+	0x04 BOSS0F_FLASHING  # flashing while invulnerable (tested in Update/Defeated, cleared when InvulnTmr ends)
+	0x08 BOSS0F_BEATEN  # last hit taken (tested in HammerAct: the hammer flies off)
+	0x10 BOSS0F_LAUGH  # Eggman's face laughs (SET in WaitShake and on the hammer's hits, cleared by Eggface_Main)
+
+# boss0.BossFlags (the same byte, written by boss0_main): a hit sets HIT, HARMFUL, FLASHING and LAUGH;
+# the last hit clears HARMFUL and sets BEATEN; CHARGE is armed once few hits are left; LAUGH on a hurt player.
+enum EGGF flags boss0.BossFlags
+	0x01 EGGF_HIT  # boss hit by the player, invulnerable (tested at the top of boss0_main)
+	0x02 EGGF_HARMFUL  # boss hurts the player (CLEARED on the last hit)
+	0x04 EGGF_FLASHING  # flashing while invulnerable (SET with InvulnTmr when the player hits it)
+	0x08 EGGF_BEATEN  # the last hit has been taken (SET when HitsLeft reaches 1)
+	0x10 EGGF_LAUGH  # Eggman's face laughs (SET whenever the boss hurts the player)
+	0x80 EGGF_CHARGE  # boss walks faster and swings more (SET when HitsLeft <= 4, tested to pick the swing)
+
+# boss0.BossMode / boss_mode (offset 3Bh): what the boss does. 0Bh/0Ch are the two walk
+# directions, 0Dh/0Eh the two hammer swings; HammerAct picks the hammer animation from the mode.
+enum EGGMODE values boss0.BossMode Boss0_HammerAct:boss_mode
+	0x0b EGGMODE_WALK_A  # walk direction A (SET in boss0_main, tested in HammerAct)
+	0x0c EGGMODE_WALK_B  # walk direction B (SET in boss0_main, tested in HammerAct)
+	0x0d EGGMODE_SWING_A  # hammer swing A (SET in boss0_main, hammer plays Boss0_HmrSmash3)
+	0x0e EGGMODE_SWING_B  # hammer swing B (SET in boss0_main, hammer plays Boss0_HmrSmash3)
+
+# Boss0.AniEvent (offset 41h): event from the hammer's animation script. HammerPos passes 1 to the
+# boss when the swing ends; HammerAct waits for 2, the hammer hitting the ground.
+enum BOSS0EV values Boss0.AniEvent
+	0x01 BOSS0EV_SWING_DONE  # hammer swing finished (SET on the boss in HammerPos)
+	0x02 BOSS0EV_GROUND_HIT  # hammer hit the ground (tested in HammerAct: camera shake and hurt)
+
+# Boss1.BossFlags (offset 38h): the Secret Plant boss's state byte, copied to its platforms. Main sets
+# HIT and FLASHING; StartAtk sets HARMFUL; Defeated clears HARMFUL and sets BEATEN; the platforms test
+# HARMFUL and BEATEN, and WaitLaugh, Main and the platforms set LAUGH.
+enum BOSS1F flags Boss1.BossFlags
+	0x01 BOSS1F_HIT  # boss hit by the player, invulnerable (SET in Main, cleared in Update)
+	0x02 BOSS1F_HARMFUL  # boss hurts the player (SET in StartAtk, cleared in Defeated, tested in the platforms)
+	0x04 BOSS1F_FLASHING  # flashing while invulnerable (SET on a hit, cleared when InvulnTmr ends)
+	0x08 BOSS1F_BEATEN  # last hit taken (SET in Defeated, tested in the platforms: they drop)
+	0x10 BOSS1F_LAUGH  # Eggman's face laughs (SET in WaitLaugh, Main and the platforms)
+
+# Boss2.BossFlags (offset 38h): the Cosmic Casino boss's state byte. Main sets HIT and FLASHING and
+# clears bit 7 on a hit; StartAtk sets HARMFUL; Defeated clears HARMFUL and sets BEATEN; the charge
+# arms CHARGE_ARM and CHARGE, and the 0x7F mask clears CHARGE.
+enum BOSS2F flags Boss2.BossFlags
+	0x01 BOSS2F_HIT  # boss hit by the player, invulnerable (SET in Main, cleared in Update)
+	0x02 BOSS2F_HARMFUL  # boss hurts the player (SET in StartAtk, cleared in Defeated)
+	0x04 BOSS2F_KNOCKED_BACK  # knocked back and slowing down (SET on a hit, cleared when BaseSpeed is back)
+	0x08 BOSS2F_BEATEN  # last hit taken (SET in Defeated)
+	0x10 BOSS2F_LAUGH  # Eggman's face laughs (SET in WaitLaugh and when the charge starts)
+	0x20 BOSS2F_CHARGE_ARM  # charge sequence armed (SET in Main together with StopTmr)
+	0x80 BOSS2F_CHARGE  # boss is charging (SET in Main, cleared by the 0x7F mask)
+
+# BossBase.BossFlags (offset 38h): the flags of the boss an Eggman face sits on, as Eggface_Main clears them once
+# it has played the animation they ask for (the boss's own sets name the same bits: BOSS0F_LAUGH...)
+enum BOSSF flags BossBase.BossFlags
+	0x10 BOSSF_LAUGH  # the boss asks the face to laugh (its EggDef's AnimBit4)
+	0x20 BOSSF_ANIM5  # the boss asks the face for its EggDef's AnimBit5 animation
+
+# Eggface.BossFlags/PrevFlags (offsets 38h/39h): Eggman's face reads the boss's flags to pick its
+# animation and keeps the previous frame's to see what changed: hurt, beaten, laugh, and the two
+# bits that make it follow the boss or skip animating.
+enum FACEF flags Eggface.BossFlags Eggface.PrevFlags
+	0x04 FACEF_HURT  # Eggman looks hurt (tested in BossFlags and PrevFlags)
+	0x08 FACEF_BEATEN  # boss defeated, the face becomes the Eggmobile (tested in BossFlags and PrevFlags)
+	0x10 FACEF_LAUGH  # Eggman laughs, plays AnimBit4 and clears the bit (tested in BossFlags)
+	0x20 FACEF_ANIM5  # plays the EggDef's AnimBit5 animation and clears the bit (tested in BossFlags)
+	0x40 FACEF_NO_ANIM  # the face keeps its position on the boss and skips animating (tested in BossFlags)
+
+# ObjFlag.LoadBits: LoadObjects sets 0x1 when it loads a level object into a slot, SomeObjDestruct sets
+# 0x4 and clears 0x1 so the object never loads again, DeactivateObj clears 0x1 to free the slot;
+# LoadObjects tests both bits together with 5 to skip slots already loaded or destroyed.
+enum LOAD flags ObjFlag.LoadBits
+	0x01 LOAD_ACTIVE  # LoadObjects loads the level object into this slot; DeactivateObj frees it again
+	0x04 LOAD_DESTROYED  # SomeObjDestruct marks the slot destroyed so the object never loads again
+
+# Object.CollPlane: bit 0 is the player's collision path, toggled by PathSwap_Toggle and shown by
+# ShowHUD_Path; the Last Utopia boss reuses the byte for its spin script, bits 5 and 6 set by
+# LoadBoss6sScript and Boss6_SpinDown and tested by DoBoss6sScript (bits 0-2 its body frame, a number).
+enum COLL flags Object.CollPlane
+	0x01 COLL_PATH_1  # collision path 1: PathSwap_Plane1, toggled by PathSwap_Toggle, drawn by ShowHUD_Path
+	0x20 COLL_BOSS6_SPINNING  # spin script running: LoadBoss6sScript sets it, DoBoss6sScript and Boss6_SpinEnd test it
+	0x40 COLL_BOSS6_SPIN_END  # Boss6_SpinDown asks the spin script to end; DoBoss6sScript jumps to its end
+
+# PushPlrOutOfBox's sides and PushBox.Sides name the box faces that push the player: ChkPushHbTop/Bottom/
+# Left/Right test bits 0-3 against the point, and PushPlrOutOfBox mirrors the object's own sides into
+# sides: its H-flip swaps bits 2 and 3, its V-flip bits 0 and 1. The monitor (Obj0C.SolidMask) keeps its sides so
+# and hands them to PushPlrOutOfBox as sides.
+enum SIDE flags PushPlrOutOfBox(sides) PushBox.Sides Obj0C.SolidMask
+	0x01 SIDE_TOP  # solid top face: ChkPushHbTop pushes the player up
+	0x02 SIDE_BOTTOM  # solid bottom face: ChkPushHbBottom pushes the player down
+	0x04 SIDE_LEFT  # solid left face: ChkPushHbLeft pushes the player left
+	0x08 SIDE_RIGHT  # solid right face: ChkPushHbRight pushes the player right
+
+# The name entry's buttons below its grid: the cursor (NameEnt.CursorLtr on the letter pages, 16 cells a row;
+# NameEnt.CursorKana on the kana pages, 15 a row) is on a button from 5Bh on, and NameEnt_Main's A handler compares it
+# with them; the grid's cells are numbers (row * 16 or 15 + column) and stay so
+enum NAMEBTN values NameEnt.CursorLtr NameEnt_Main:cursor_ltr NameEnt_Main:cursor_ltr_2 NameEnt_Main:cursor_ltr_3
+	targets NameEnt.CursorKana NameEnt_Main:cursor_kana NameEnt_Main:cursor_kana_2 NameEnt_Main:cursor_kana_3
+	0x5b NAMEBTN_KANA_1  # the first kana page's button: A turns to page 0 (NameEnt_Pg0Cur marks it)
+	0x5c NAMEBTN_KANA_2  # the second kana page's button: A turns to page 1 (NameEnt_Pg1Cur marks it)
+	0x5d NAMEBTN_LETTERS  # the letters page's button: A turns to page 2 (the ABC key marks it)
+	0x5e NAMEBTN_DELETE  # the delete key
+	0x5f NAMEBTN_END  # the end key
+
+# The name entry's page of characters (NameEnt.Page): NameEnt_DrawPg picks its tile map by it and NameEnt_Main the
+# letter or the kana cursor (2 and over the letters); NameEnt_Init starts on 3 by CheckLanguage
+enum NAMEPAGE values NameEnt.Page
+	0x01 NAMEPAGE_KANA_2  # the second kana page (page 0 the first)
+	0x02 NAMEPAGE_LETTERS  # the letters
+	0x03 NAMEPAGE_ENGLISH  # the letters of the English version (CheckLanguage), with the English tiles
+
+# The levels in the game's order (plbgm_jumptbl's rows and the level files: 0-1 Neo South Island, 2-3 Secret Plant,
+# 4-5 Cosmic Casino, 6-7 Aquatic Relix, 8 Sky Chase, 9 Aerobase, 0Ah-0Bh Gigantic Angel, 0Ch Last Utopia, 0Dh Chaotic
+# Space): the act the act selects and the best times screens are on (ActSel.CurAct, r0C.CurAct, r0F.CurAct; r0F_Top5_Load
+# gives each pair its zone), the continue select's level (ContSel.LevelIdx, bit 0 the act) and the level the player
+# starts in (Plr_InitRout, Game_StartPlay, Plr_MoveScrPosY skip the HUD and the scroll in Sky Chase and Last Utopia)
+enum LEVEL values ActSel.CurAct r0C.CurAct r0F.CurAct ActSel_RankShow:act ActSel_NoRkShow:act ActSel_BrnzShow:act
+	targets r0F_Top5_Main:cur_act ContSel.LevelIdx ContSel_Run:level ContSel_Draw:level_idx Plr_InitRout:current_level
+	targets Game_StartPlay:current_level_2 Plr_MoveScrPosY:level_id
+	0x01 LEVEL_NEO_SOUTH_ISLAND_2  # Neo South Island act 2 (act 1 is 0)
+	0x02 LEVEL_SECRET_PLANT_1  # Secret Plant act 1
+	0x03 LEVEL_SECRET_PLANT_2  # Secret Plant act 2
+	0x04 LEVEL_COSMIC_CASINO_1  # Cosmic Casino act 1
+	0x05 LEVEL_COSMIC_CASINO_2  # Cosmic Casino act 2
+	0x06 LEVEL_AQUATIC_RELIX_1  # Aquatic Relix act 1
+	0x07 LEVEL_AQUATIC_RELIX_2  # Aquatic Relix act 2
+	0x08 LEVEL_SKY_CHASE  # Sky Chase, one act: no HUD and no screen scroll (Plr_MoveScrPosY)
+	0x09 LEVEL_AEROBASE  # Aerobase, one act: the rank shows leave its mark out (ActSel_RankShow, ActSel_NoRkShow)
+	0x0a LEVEL_GIGANTIC_ANGEL_1  # Gigantic Angel act 1
+	0x0b LEVEL_GIGANTIC_ANGEL_2  # Gigantic Angel act 2 (Plr_InitRout loads its opening there)
+	0x0c LEVEL_LAST_UTOPIA  # Last Utopia: no HUD and no screen scroll (Game_StartPlay, Plr_MoveScrPosY)
+	0x0d LEVEL_CHAOTIC_SPACE  # Chaotic Space, the last: ShowContLvlSel caps the continue select at it
+
+# The zone of the act shown on the top five (r0F.ZoneNum, from r0F.CurAct in r0F_Top5_Load: each pair of acts its zone)
+# and on the act details (TimeTr.ZoneNum, r07_Dtl_Load), which draw the zone's number and name by it
+enum ZONE values r0F.ZoneNum TimeTr.ZoneNum
+	0x1 ZONE_NEO_SOUTH_ISLAND  # zone 1, levels 0 and 1
+	0x2 ZONE_SECRET_PLANT  # zone 2, levels 2 and 3
+	0x3 ZONE_COSMIC_CASINO  # zone 3, levels 4 and 5
+	0x4 ZONE_AQUATIC_RELIX  # zone 4, levels 6 and 7
+	0x5 ZONE_SKY_CHASE_AEROBASE  # zone 5, Sky Chase and Aerobase
+	0x6 ZONE_GIGANTIC_ANGEL  # zone 6, levels 0Ah and 0Bh
+
+# The level's state (LvlProgress, SetLvlProgress): Game_StartPlay, DoActClear, SetClearPose and EndActClear set 1 to 4;
+# the pause menu sets 5 or 6 (Pause_SelEntry) and Game_InLevel starts the level again on 5 and ends the game on 6; the
+# duel's states (7 to 0Bh, DoDuelLink and DoActClear) stay numbers
+enum LVLPROG values LvlProgress SetLvlProgress(level_state)
+	0x1 LVLPROG_PLAYING  # Game_StartPlay: the level is playing
+	0x2 LVLPROG_CLEARED  # DoActClear: the act is cleared (Game_InLevel goes to Game_ActClear)
+	0x3 LVLPROG_CLEAR_POSE  # SetClearPose: the player's act clear pose (Game_ClearPose waits for it)
+	0x4 LVLPROG_CLEAR_END  # EndActClear: the act clear is over (Game_ClearWait waits for it)
+	0x5 LVLPROG_RESTART  # the pause menu's retry: Game_InLevel starts the level again
+	0x6 LVLPROG_QUIT  # the pause menu's quit: Game_InLevel ends the game
+
+# The game mode (GetGameMode): SaveActResult saves the story's level in 1 and the trial's time in 2, IsDuelGameMode takes
+# 3 and 4 as the duels, and ChkDuelRings rates the rings in the Rings duel
+enum GAME values ChkDuelRings:game_mode Game_NextStep:game_mode IsDuelGameMode:game_mode SaveActResult(game_mode)
+	0x1 GAME_STORY  # the story (SaveActResult: the next and the cleared level)
+	0x2 GAME_TRIAL  # the time trial (SaveActResult: the best time and the high score)
+	0x3 GAME_DUEL_RUSH  # the Rush duel
+	0x4 GAME_DUEL_RINGS  # the Rings duel (ChkDuelRings)

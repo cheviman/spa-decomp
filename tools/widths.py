@@ -3,9 +3,9 @@ Name:        widths.py
 Description: the last pass of the C's writer (batch 14 of the typed C, docs/notes-typed-c.md): each value at the width
              it carries. Parameters, results, result pointers and locals declared uint32_t or uint16_t that hold 16 or
              8 bits are declared uint16_t or uint8_t
-Version:     0.1.0
+Version:     0.2.0
 Created:     14-12-2026
-Modified:    14-12-2026
+Modified:    16-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -22,6 +22,10 @@ over the C as written:
     with an int is unsigned): where an operation that was in 32 bits is now in 16 and its result can differ in the bits
     that are read, one operand is cast back.
 
+  - (0.2.0, round 8) The members of results.py's structs are storages too, and what is read of a value is counted per
+    lifetime (what one assignment leaves and the reads it reaches), not per variable. A value a function hands back
+    in a member as a parameter came is paid for by each caller, on that call's argument (Flow.through).
+
 A routine the runtime or a table names keeps its signature. Addresses (every X_ADDRESS) are 32 bits here: batches 12
 and 13 are theirs.
 """
@@ -29,7 +33,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from object_pointers import parse_file
+from object_pointers import Webs, parse_file, read_first
 
 COMPARE = frozenset("== != < > <= >=".split())
 CAST_BITS = {"uint8_t": (8, False), "int8_t": (8, True), "uint16_t": (16, False), "int16_t": (16, True),
@@ -79,11 +83,15 @@ def type_words(words):
 
 
 class Storage:
-    __slots__ = ("key", "bits", "signed", "pinned", "v", "d", "parent", "users", "width", "ctype", "classes", "proved")
+    __slots__ = ("key", "bits", "signed", "pinned", "v", "d", "parent", "users", "width", "ctype", "classes", "proved",
+                 "held_out", "joined", "why")
 
     def __init__(self, key, bits, signed):
         self.key, self.bits, self.signed = key, bits, signed
         self.pinned = False
+        self.held_out = False   # pinned for more than its type: what is put in it or read of it is not all here
+        self.joined = False     # one storage with others (a result pointer and the variables lent to it)
+        self.why = None         # (the function, what took its d last): for tools/widths.py --why
         self.v, self.d = 0, 0
         self.parent = self
         self.users = set()      # the functions whose walk reads this
@@ -103,6 +111,7 @@ class Header:
     """program.h and the runtime's headers: the types of what a function names but does not declare"""
 
     def __init__(self, header, runtime, final=False):
+        self.text = header
         self.fields = {}        # a member's name -> (bits, signed), the widest of those of that name
         self.field_kinds = defaultdict(set)     # a member's name -> all the (bits, signed) it is declared with
         self.ref_fields, self.u32_fields = set(), set()     # the members declared RomRef; and uint32_t
@@ -169,6 +178,21 @@ class Unit:
         self.order = []         # its parameters: ("value", Storage) or ("pointer", Storage) or ("other", None)
         self.result = None      # Storage
         self.sinks = {}         # an "ignored" of the emitter, only results go to it: name -> [(call node, place)]
+        self.struct = None      # the struct of results it hands back (results.py), whose members are storages
+        self.structs = {}       # a local of such a struct: its name -> the struct's
+
+
+class WebSource:
+    """what object_pointers.Webs asks of a program"""
+
+    def __init__(self, functions):
+        self.prototypes = {function.name: function for function in functions}
+        self.reads = {}
+
+    def read_by(self, callee):
+        if callee.name not in self.reads:
+            self.reads[callee.name] = read_first(callee)
+        return self.reads[callee.name]
 
 
 class Program:
@@ -176,9 +200,236 @@ class Program:
         self.functions = functions
         self.header = header
         self.final = final      # (the last run, over the C as it is written: more is cut, see apply)
+        # (the structs of results.py, which functions return: each member a storage of its own, written by the
+        # compound literals the function returns and read where a caller takes the member)
+        returned = {function.returns[len("struct "):] for function in functions if function.returns.startswith("struct ")}
+        self.result_structs = {name: members for name, members in result_structs(header.text).items() if name in returned}
+        self.members = {(name, member): Storage(("member", name, member), *kind)
+                        for name, members in self.result_structs.items() for member, kind in members if kind}
         self.units = {}
         for function in functions:
             self.units[function.name] = self.declare(function)
+        # (each variable's lifetimes, the values one assignment leaves and the reads they reach: what is read of a value
+        # is what its lifetime's reads take, not all of the variable's)
+        source = WebSource(functions)
+        for unit in self.units.values():
+            self.lifetimes(unit, source)
+        self.find_origins()
+
+    def lifetimes(self, unit, source):
+        unit.web_of, unit.entry_webs, unit.struct_webs = {}, {}, {}
+        names = {name: "" for name, storage in unit.names.items() if storage is not None}
+        names.update((name, "") for name in unit.structs)
+        if not names:
+            return
+        found = {}
+        for place, key in Webs(unit.function, names, source).keys().items():
+            if key[1] in unit.structs and unit.names.get(key[1]) is None:
+                unit.struct_webs[place] = key
+                continue
+            web = found.get(key)
+            if web is None:
+                variable = unit.names.get(key[1])
+                if variable is None:
+                    continue
+                web = found[key] = Storage(("web",) + key, variable.bits, variable.signed)
+                if len(key) == 2:
+                    unit.entry_webs[key[1]] = web
+            unit.web_of[place] = web
+
+    # ---- what a function hands back as it got it: its callers' values ----
+
+    def find_origins(self):
+        """Each lifetime that only ever holds the value a parameter came in with (copied whole, or handed back whole
+        by a callee that got it as an argument): unit.origin {id(web): the parameter's name}. And each function's ways
+        out (unit.returns), each struct's callers' values (unit.struct_calls), and the structs whose members cannot
+        be followed to the call that gave them (self.unfollowed)"""
+        self.unfollowed = set()
+        for unit in self.units.values():
+            unit.web_defs = defaultdict(list)
+            unit.struct_calls = defaultdict(list)
+            unit.returns = []
+            unit.origin = {}
+            params = {param for how, param in ((how, s.key[2]) for how, s in unit.order if how == "value")}
+            for name, web in unit.entry_webs.items():
+                if name in params:
+                    unit.web_defs[web].append(("entry", name))
+            for what, node in unit.function.body:
+                if what == "declaration":
+                    for _, local, init, _ in node[1]:
+                        if init is None:
+                            continue
+                        if local in unit.structs:
+                            self.unfollowed.add(unit.structs[local])
+                        web = unit.web_of.get(("declared", local))
+                        if web is not None:
+                            unit.web_defs[web].append(init)
+                    tops = [init for _, _, init, _ in node[1] if init is not None]
+                else:
+                    tops = [node]
+                if what == "return" and unit.struct:
+                    inner = node
+                    while inner.kind == "paren":
+                        inner = inner.kids[0]
+                    if inner.kind == "cast" and inner.op == f"struct {unit.struct}" and inner.kids[0].kind == "list":
+                        unit.returns.append(("literal", inner.kids[0].kids))
+                    elif inner.kind == "call" and self.callee(inner) in self.units \
+                            and self.units[self.callee(inner)].struct == unit.struct:
+                        unit.returns.append(("tail", inner))
+                    else:
+                        unit.returns.append(("other", inner))
+                        self.unfollowed.add(unit.struct)
+                for top in tops:
+                    for each in top.walk():
+                        self.definitions(unit, each)
+        # (the functions that end calling one another in a ring, a script's commands that go on to the next one: what
+        # they hand back is taken by their own walks, as any value of their own)
+        tails = {}
+        for unit in self.units.values():
+            found = tails[unit.function.name] = set()
+            for kind, value in unit.returns:
+                if kind == "tail":
+                    found.add(self.callee(value))
+                elif kind == "literal":
+                    for each in (node for element in value for node in element.walk() if node.kind == "member"):
+                        if self.member(each, unit) is not None:
+                            found |= {self.callee(call) for call in self.calls_of(each, unit) if call is not None}
+        self.cyclic = set()
+        for name in tails:
+            seen, todo = set(), list(tails[name])
+            while todo:
+                one = todo.pop()
+                if one == name:
+                    self.cyclic.add(name)
+                    break
+                if one not in seen:
+                    seen.add(one)
+                    todo += tails.get(one, ())
+        rounds = 0
+        while True:
+            rounds += 1
+            self.handed = {}
+            changed = False
+            for unit in self.units.values():
+                for web, defs in unit.web_defs.items():
+                    new = combined(self.origin_of(unit, web, one) for one in defs)
+                    if unit.origin.get(id(web), "?") != new:
+                        unit.origin[id(web)] = new
+                        changed = True
+            if not changed:
+                break
+        for unit in self.units.values():
+            unit.origin = {key: value for key, value in unit.origin.items() if value not in ("?", None)}
+        return rounds
+
+    def definitions(self, unit, node):
+        if node.kind == "assign":
+            target = node.kids[0]
+            if target.kind == "id" and target.op in unit.structs and unit.names.get(target.op) is None:
+                key = unit.struct_webs.get(target.start)
+                source = node.kids[1]
+                if node.op == "=" and source.kind == "call" and self.callee(source) in self.units \
+                        and self.units[self.callee(source)].struct == unit.structs[target.op] and key is not None:
+                    unit.struct_calls[key].append(source)
+                else:
+                    self.unfollowed.add(unit.structs[target.op])
+            elif target.kind == "id" and unit.names.get(target.op) is not None:
+                web = unit.web_of.get(target.start)
+                if web is not None:
+                    unit.web_defs[web].append(node.kids[1] if node.op == "=" else None)
+        elif node.kind == "step" or node.kind == "unary" and node.op in ("++", "--"):
+            target = node.kids[0]
+            if target.kind == "id" and unit.web_of.get(target.start) is not None:
+                unit.web_defs[unit.web_of[target.start]].append(None)
+        elif node.kind == "unary" and node.op == "&" and node.kids[0].kind == "id":
+            name = node.kids[0].op
+            if name in unit.structs and unit.names.get(name) is None:
+                self.unfollowed.add(unit.structs[name])
+            web = unit.web_of.get(node.kids[0].start)
+            if web is not None:
+                unit.web_defs[web].append(None)
+
+    def origin_of(self, unit, web, value):
+        """the parameter whose value 'value', put in 'web', is: a name, "?" (not known yet) or None"""
+        if value is None:
+            return None
+        if isinstance(value, tuple):
+            return value[1]
+        while value.kind == "paren":
+            value = value.kids[0]
+        variable = unit.names[web.key[2]]
+        if value.kind == "id" and unit.names.get(value.op) is not None:
+            other = unit.names[value.op]
+            if (other.bits, other.signed) != (variable.bits, variable.signed):
+                return None
+            found = unit.web_of.get(value.start)
+            return None if found is None else unit.origin.get(id(found), "?")
+        if value.kind == "member":
+            storage = self.member(value, unit)
+            if storage is None or (storage.bits, storage.signed) != (variable.bits, variable.signed):
+                return None
+            return combined(self.call_origin(unit, call, storage.key[2]) for call in self.calls_of(value, unit))
+        return None
+
+    def calls_of(self, node, unit):
+        """the calls whose struct the local of 'node', 'local.member', holds: [call node, or None for one not known]"""
+        head = node.kids[0]
+        while head.kind == "paren":
+            head = head.kids[0]
+        if head.kind != "id" or unit.structs.get(head.op) is None or unit.structs[head.op] in self.unfollowed:
+            return [None]
+        key = unit.struct_webs.get(head.start)
+        calls = unit.struct_calls.get(key) if key is not None else None
+        return calls or [None]
+
+    def call_origin(self, unit, call, member):
+        """the parameter of 'unit' whose value 'call' hands back unchanged in 'member', or None"""
+        if call is None:
+            return None
+        callee = self.units[self.callee(call)]
+        param = self.handed_back(callee, member)
+        if param in ("?", None):
+            return param
+        place = [storage.key[2] if storage is not None else None for _, storage in callee.order].index(param)
+        arg = call.kids[1 + place]
+        while arg.kind == "paren":
+            arg = arg.kids[0]
+        if arg.kind != "id" or unit.names.get(arg.op) is None:
+            return None
+        variable, param_storage = unit.names[arg.op], callee.names[param]
+        if (variable.bits, variable.signed) != (param_storage.bits, param_storage.signed):
+            return None
+        found = unit.web_of.get(arg.start)
+        return None if found is None else unit.origin.get(id(found), "?")
+
+    def handed_back(self, unit, member):
+        """the parameter 'unit' hands back unchanged in 'member' on every way out, or None ("?": not known yet)"""
+        key = (unit.function.name, member)
+        if key in self.handed:
+            return self.handed[key]
+        self.handed[key] = "?"
+        storage = self.members.get((unit.struct, member))
+        found = []
+        if storage is None or unit.struct in self.unfollowed or not unit.returns or unit.function.name in self.cyclic:
+            found = [None]
+        place = [name for name, _ in self.result_structs[unit.struct]].index(member)
+        for kind, value in unit.returns if found == [] else ():
+            if kind == "literal":
+                inner = value[place]
+                while inner.kind == "paren":
+                    inner = inner.kids[0]
+                if inner.kind == "id" and unit.names.get(inner.op) is not None \
+                        and (unit.names[inner.op].bits, unit.names[inner.op].signed) == (storage.bits, storage.signed):
+                    web = unit.web_of.get(inner.start)
+                    found.append(None if web is None else unit.origin.get(id(web), "?"))
+                else:
+                    found.append(None)
+            elif kind == "tail":
+                found.append(self.call_origin(unit, value, member))
+            else:
+                found.append(None)
+        self.handed[key] = result = combined(found)
+        return result
 
     def declare(self, function):
         unit = Unit(function)
@@ -186,6 +437,8 @@ class Program:
         kind = type_words(function.returns)
         if kind:
             unit.result = Storage(("result", name), *kind)
+        elif function.returns[len("struct "):] in self.result_structs:
+            unit.struct = function.returns[len("struct "):]
         for words, stars, param in function.params:
             kind = type_words(words)
             if stars == "*" and kind:
@@ -204,21 +457,43 @@ class Program:
                 kind = type_words(words)
                 for stars, local, init, text in declarators:
                     array = "[" in text.split("=")[0]
+                    if words.startswith("struct ") and words[len("struct "):] in self.result_structs and not stars \
+                            and not array:
+                        unit.structs[local] = words[len("struct "):]
                     unit.names[local] = Storage(("local", name, local), *kind) if kind and not stars and not array \
                         else None
         return unit
 
     # ---- what cannot change, and what is one storage ----
 
-    def pin(self, storage):
+    def pin(self, storage, held_out=True):
         if storage is not None:
             storage.root().pinned = True
+            storage.root().held_out |= held_out
 
     def pin_function(self, name):
+        """(its parameters keep their types; what its body reads of them is still all here)"""
         unit = self.units[name]
         for _, storage in unit.order:
-            self.pin(storage)
+            self.pin(storage, storage is None or storage.key[0] != "param")
         self.pin(unit.result)
+        self.pin_struct(unit.struct)
+
+    def pin_struct(self, name):
+        for member, _ in self.result_structs.get(name, ()):
+            self.pin(self.members.get((name, member)))
+
+    def member(self, node, unit):
+        """the storage of a member of a struct of results a local holds, 'local.member'; None for any other"""
+        head = node.kids[0]
+        while head.kind == "paren":
+            head = head.kids[0]
+        if head.kind == "id" and head.op in unit.structs and self.text_of_dot(node):
+            return self.members.get((unit.structs[head.op], node.op))
+        return None
+
+    def text_of_dot(self, node):
+        return True
 
     def join(self, a, b):
         a, b = a.root(), b.root()
@@ -226,6 +501,8 @@ class Program:
             return
         b.parent = a
         a.pinned = a.pinned or b.pinned or (a.bits, a.signed) != (b.bits, b.signed)
+        a.held_out = a.pinned
+        a.joined = b.joined = True
 
     def read_names(self, node, unit, reads):
         """The locals something reads: all but those only written or passed to a result pointer"""
@@ -319,6 +596,8 @@ class Flow:
         self.program, self.unit, self.changed = program, unit, changed
         self.header = program.header
         self.memo = {}
+        self.deferring = False  # (a value handed back in a member: its parameters' callers pay for what is read of it)
+        self.cause = None       # what the demand being carried comes from (a storage, or what reads it)
 
     # ---- storages ----
 
@@ -350,6 +629,7 @@ class Flow:
         demand = min(demand, storage.bits)
         if demand > storage.d:
             storage.d = demand
+            storage.why = (self.unit.function.name, self.cause)
             self.changed.add(storage)
 
     def held(self, storage):
@@ -363,6 +643,113 @@ class Flow:
         if storage.bits == 1:
             return 32       # (a bool is "not 0": every bit of what is put in it says which)
         return storage.bits if storage.pinned else storage.d
+
+    def demanded_web(self, storage, web):
+        """what the reads of one lifetime of 'storage' take of the value that starts it"""
+        root = storage.root()
+        if web is None or root.bits == 1 or root.held_out or root.joined or root is not storage:
+            return self.demanded(storage)
+        self.use(root)
+        return min(self.use(web).d, root.bits)
+
+    def demanded_at(self, storage, place):
+        return self.demanded_web(storage, self.unit.web_of.get(place))
+
+    def demanded_param(self, unit, storage):
+        """what a callee's body reads of the value a parameter comes in with"""
+        if storage.key[0] != "param":
+            return self.demanded(storage)
+        return self.demanded_web(storage, unit.entry_webs.get(storage.key[2]))
+
+    def why(self, cause, node, bits):
+        """'node' demanded for 'cause' (a storage whose reads take it, or what reads it)"""
+        saved, self.cause = self.cause, cause
+        try:
+            self.demand(node, bits)
+        finally:
+            self.cause = saved
+
+    def text_of(self, node):
+        return self.unit.function.path.name + ":" + str(node.start)
+
+    def take_at(self, place, demand):
+        web = self.unit.web_of.get(place)
+        if web is not None:
+            if self.deferring and id(web) in self.unit.origin:
+                # (the callers pay for the value; its variables here still have to hold it: their types)
+                self.carry(web, demand, set())
+                return
+            self.take(web, demand)
+
+    def carry(self, web, bits, seen):
+        """'bits' of a lifetime handed back as a parameter came, taken of each variable it was copied through"""
+        if id(web) in seen:
+            return
+        seen.add(id(web))
+        unit, program = self.unit, self.program
+        for value in unit.web_defs.get(web, ()):
+            if value is None:
+                continue
+            if isinstance(value, tuple):
+                self.take(unit.names.get(value[1]), bits)
+                continue
+            while value.kind == "paren":
+                value = value.kids[0]
+            if value.kind == "id" and unit.names.get(value.op) is not None:
+                self.take(unit.names[value.op], bits)
+                found = unit.web_of.get(value.start)
+                if found is not None:
+                    self.carry(found, bits, seen)
+            elif value.kind == "member":
+                storage = program.member(value, unit)
+                if storage is None:
+                    continue
+                self.take(storage, bits)
+                for call in program.calls_of(value, unit):
+                    if call is None:
+                        continue
+                    callee = program.units[program.callee(call)]
+                    param = program.handed.get((callee.function.name, storage.key[2]))
+                    names = [each.key[2] if each is not None else None for _, each in callee.order]
+                    if param in names:
+                        arg = call.kids[1 + names.index(param)]
+                        while arg.kind == "paren":
+                            arg = arg.kids[0]
+                        if arg.kind == "id" and unit.names.get(arg.op) is not None:
+                            self.take(unit.names[arg.op], bits)
+                            found = unit.web_of.get(arg.start)
+                            if found is not None:
+                                self.carry(found, bits, seen)
+
+    def through(self, callee, member, bits, sink, depth=0):
+        """what reading 'bits' of 'member' of the struct a call of 'callee' gives takes of the call's arguments: the
+        values it hands back as it got them, by 'sink(the parameter's place, bits)'"""
+        if callee.function.name in self.program.cyclic:
+            return      # (its walk takes what it hands back: see find_origins)
+        if depth > 64:
+            raise SystemExit(f"widths: {callee.function.name} hands back through more than 64 calls")
+        place = [name for name, _ in self.program.result_structs[callee.struct]].index(member)
+        places = {storage.key[2]: at for at, (how, storage) in enumerate(callee.order) if how == "value"}
+        for kind, value in callee.returns:
+            if kind == "literal":
+                Through(self.program, callee, lambda name, b: sink(places[name], b), self, depth).demand(value[place], bits)
+            elif kind == "tail":
+                inner = Through(self.program, callee, lambda name, b: sink(places[name], b), self, depth)
+                args = value.kids[1:]
+                self.through(self.program.units[self.program.callee(value)], member, bits,
+                             lambda at, b, inner=inner, args=args: inner.demand(args[at], b), depth + 1)
+
+    def handed_member(self, node, bits):
+        """'local.member' read: what it takes of the arguments of the calls that gave the struct"""
+        storage = self.program.member(node, self.unit)
+        if storage is None or storage.root().held_out:
+            return
+        for call in self.program.calls_of(node, self.unit):
+            if call is None:
+                return
+            args = call.kids[1:]
+            self.through(self.program.units[self.program.callee(call)], storage.key[2], bits,
+                         lambda at, b, args=args: self.demand(args[at], b))
 
     # ---- forward: (bits, may be negative) ----
 
@@ -436,6 +823,9 @@ class Flow:
                 return 16, False
             return 32, False
         if kind == "member":
+            storage = self.program.member(node, self.unit)
+            if storage is not None:
+                return self.held(storage)
             return self.header.fields.get(node.op, (32, False))
         if kind == "index":
             return self.pointed(node.kids[0])
@@ -511,6 +901,7 @@ class Flow:
         if kind == "id":
             if node.op in self.unit.names:
                 self.take(self.unit.names[node.op], bits)
+                self.take_at(node.start, bits)
             return
         if kind == "paren":
             self.demand(node.kids[0], bits)
@@ -518,7 +909,7 @@ class Flow:
         if kind == "cast":
             found = type_words(node.op)
             if found is None or found[0] == 1:
-                self.demand(node.kids[0], 32)
+                self.why("cast", node.kids[0], 32)
             else:
                 self.demand(node.kids[0], min(bits, found[0]))
             return
@@ -527,23 +918,23 @@ class Flow:
             if op in ("-", "~", "+"):
                 self.demand(kid, bits)
             elif op in ("++", "--"):
-                self.step_of(kid, bits)
+                self.step_of(kid, bits, node)
             elif op == "*" and kid.kind == "id" and kid.op in self.unit.pointees:
                 self.take(self.unit.pointees[kid.op], bits)
             elif op == "&":
                 if kid.kind != "id":
-                    self.demand(kid, 32)
+                    self.why("address", kid, 32)
             else:
-                self.demand(kid, 32)
+                self.why("unary " + op, kid, 32)
             return
         if kind == "step":
-            self.step_of(node.kids[0], bits)
+            self.step_of(node.kids[0], bits, node)
             return
         if kind == "binary":
             self.demand_of(node.op, node.kids[0], node.kids[1], bits)
             return
         if kind == "choose":
-            self.demand(node.kids[0], 32)
+            self.why("choose", node.kids[0], 32)
             self.demand(node.kids[1], bits)
             self.demand(node.kids[2], bits)
             return
@@ -553,17 +944,40 @@ class Flow:
         if kind == "call":
             self.call(node, bits)
             return
+        if kind == "member":
+            storage = self.program.member(node, self.unit)
+            if storage is not None:
+                self.take(storage, bits)
+                if bits:
+                    self.handed_member(node, bits)
+                return
         for kid in node.kids:
-            self.demand(kid, 32)
+            self.why("kind " + kind, kid, 32)
 
-    def step_of(self, target, bits):
+    def returned(self, node):
+        """[(member's storage or None, its value)] of a compound literal of the function's struct; None for another"""
+        while node.kind == "paren":
+            node = node.kids[0]
+        name = self.unit.struct
+        if node.kind != "cast" or node.op != f"struct {name}" or node.kids[0].kind != "list":
+            return None
+        members = self.program.result_structs[name]
+        values = node.kids[0].kids
+        if len(values) != len(members):
+            raise SystemExit(f"widths: {self.unit.function.name} returns {len(values)} of {name}'s {len(members)}")
+        return [(self.program.members.get((name, member)), value) for (member, _), value in zip(members, values)]
+
+    def step_of(self, target, bits, node):
         if target.kind == "id" and target.op in self.unit.names:
             storage = self.unit.names[target.op]
             if storage is not None:
                 self.take(storage, bits)
+                self.take_at(target.start, bits)
+                # (the value it had: as many bits as the new one's reads take)
+                self.take_at(node.end, max(bits, self.demanded_at(storage, target.start)))
                 self.put(storage, (storage.bits, False))
         else:
-            self.demand(target, 32)
+            self.why("step", target, 32)
 
     def demand_of(self, op, left, right, bits):
         if op in ("+", "-", "*", "|", "^"):
@@ -581,7 +995,7 @@ class Flow:
             return
         if op in ("<<", ">>"):
             amount = self.constant(right)
-            self.demand(right, 32)
+            self.why("shift by", right, 32)
             if amount is None:
                 self.demand(left, bits if op == "<<" else (32 if bits else 0))
             elif op == "<<":
@@ -589,8 +1003,8 @@ class Flow:
             else:
                 self.demand(left, min(32, bits + amount) if bits else 0)
             return
-        self.demand(left, 32)
-        self.demand(right, 32)
+        self.why("op " + op, left, 32)
+        self.why("op " + op, right, 32)
 
     def assign(self, node, bits):
         target, source, op = node.kids[0], node.kids[1], node.op[:-1]
@@ -606,17 +1020,32 @@ class Flow:
         if storage is not None:
             if bits:
                 self.take(storage, bits)
-            wanted = self.demanded(storage)
+                if inner.kind == "id":
+                    self.take_at(inner.start, bits)
+            wanted = self.demanded_at(storage, inner.start) if inner.kind == "id" else self.demanded(storage)
             self.put(storage, self.operate(op, inner, source) if op else self.value(source))
+            if op and inner.kind == "id":
+                # (the value it had, read at the assignment's end)
+                amount = self.constant(source)
+                if op in ("+", "-", "*", "|", "^", "&"):
+                    before = wanted
+                elif op == "<<":
+                    before = wanted if amount is None else max(0, wanted - amount)
+                elif op == ">>":
+                    before = (32 if amount is None else wanted + amount) if wanted else 0
+                else:
+                    before = 32
+                self.take_at(node.end, min(32, before))
         else:
             wanted = self.value(inner)[0]       # (a field, a variable of the RAM, an element: its own width)
             wanted = 32 if wanted == 1 else wanted
             if inner.kind != "id":
-                self.demand(inner, 32)
+                self.why("store target", inner, 32)
         if not op or op in ("+", "-", "*", "|", "^", "&"):
-            self.demand(source, wanted)
+            self.why(((self.unit.web_of.get(inner.start) if inner.kind == "id" else None) or storage) if storage is not None
+                     else "store " + self.text_of(inner), source, wanted)
             return
-        self.demand(source, 32)
+        self.why("assign " + op, source, 32)
         if storage is None:
             return
         amount = self.constant(source)
@@ -635,21 +1064,21 @@ class Flow:
             for arg, (how, storage) in zip(args, unit.order):
                 if how == "value":
                     self.put(storage, self.value(arg))
-                    self.demand(arg, self.demanded(storage))
+                    self.why(unit.entry_webs.get(storage.key[2]) or storage, arg, self.demanded_param(unit, storage))
                 elif how == "other":
-                    self.demand(arg, 32)
+                    self.why("other param", arg, 32)
                 elif not (arg.kind == "unary" and arg.op == "&" or arg.kind == "id"):
-                    self.demand(arg, 32)
+                    self.why("pointer arg", arg, 32)
             return
         if name is None:
             if is_ref_cast(node):
-                self.demand(args[0], min(bits, 16))
+                self.why("ObjRef", args[0], min(bits, 16))
                 return
-            self.demand(node.kids[0], 32)
+            self.why("call through", node.kids[0], 32)
         kinds = self.header.calls.get(name, (None, []))[1]
         for place, arg in enumerate(args):
             kind = kinds[place] if place < len(kinds) else None
-            self.demand(arg, kind[0] if kind and kind[0] > 1 else 32)
+            self.why("runtime " + str(name), arg, kind[0] if kind and kind[0] > 1 else 32)
 
     # ---- a whole function ----
 
@@ -661,21 +1090,95 @@ class Flow:
                         continue
                     storage = self.unit.names.get(local)
                     if storage is None:
-                        self.demand(init, 32)
+                        self.why("declared", init, 32)
                     else:
                         self.put(storage, self.value(init))
-                        self.demand(init, self.demanded(storage))
+                        self.why(self.unit.web_of.get(("declared", local)) or storage, init, self.demanded_at(storage, ("declared", local)))
             elif what == "return":
                 result = self.unit.result
-                if result is None:
-                    self.demand(node, 32)
+                members = self.returned(node) if self.unit.struct else None
+                if members is not None:
+                    for storage, value in members:
+                        if storage is None:
+                            self.why("member", value, 32)
+                        else:
+                            self.put(storage, self.value(value))
+                            self.deferring = not storage.root().held_out \
+                                and self.unit.struct not in self.program.unfollowed \
+                                and self.unit.function.name not in self.program.cyclic
+                            self.why(storage, value, self.demanded(storage))
+                            self.deferring = False
+                elif result is None:
+                    # (a struct handed on whole, as another function returns it: the same storages)
+                    self.why("tail", node, 0 if self.unit.struct and self.unit.struct not in self.program.unfollowed
+                                else 32)
                 else:
                     self.put(result, self.value(node))
-                    self.demand(node, self.demanded(result))
+                    self.why(result, node, self.demanded(result))
             elif what == "test":
-                self.demand(node, 32)
+                self.why("test", node, 32)
             elif what == "expression":
-                self.demand(node, 0)
+                self.why("statement", node, 0)
+
+
+def combined(values):
+    """one parameter's name for all of 'values', "?" if none is known yet, or None"""
+    found = "?"
+    for value in values:
+        if value is None:
+            return None
+        if value != "?":
+            if found not in ("?", value):
+                return None
+            found = value
+    return found
+
+
+def result_structs(text):
+    """{a struct of program.h: [(member, (bits, signed) or None)]}"""
+    found = {}
+    for match in re.finditer(r"^struct (\w+)\n\{\n((?:\t[^\n]*\n)*?)\};", text, re.M):
+        members = []
+        for line in match.group(2).splitlines():
+            words = re.match(r"\t(.*?)\s*(\**)(\w+)(\[[^\]]*\])?;", line)
+            if not words:
+                break
+            members.append((words.group(3), None if words.group(2) or words.group(4) else type_words(words.group(1))))
+        else:
+            found[match.group(1)] = members
+    return found
+
+
+class Through(Flow):
+    """A value a function hands back, read by a caller: only what it takes of the parameters it was given, which the
+    caller's arguments are (sink(the parameter's name, bits)); the rest is the function's own, its walk has it"""
+
+    def __init__(self, program, unit, sink, caller, depth):
+        super().__init__(program, unit, caller.changed)
+        self.sink, self.caller, self.depth = sink, caller, depth
+        self.cause = ("through", unit.function.name, caller.cause)
+
+    def take_at(self, place, demand):
+        web = self.unit.web_of.get(place)
+        if web is not None and id(web) in self.unit.origin:
+            if demand:
+                self.sink(self.unit.origin[id(web)], demand)
+            return
+        super().take_at(place, demand)
+
+    def put(self, storage, value):
+        pass
+
+    def handed_member(self, node, bits):
+        storage = self.program.member(node, self.unit)
+        if storage is None or storage.root().held_out:
+            return
+        for call in self.program.calls_of(node, self.unit):
+            if call is None:
+                return
+            args = call.kids[1:]
+            self.caller.through(self.program.units[self.program.callee(call)], storage.key[2], bits,
+                                lambda at, b, args=args: self.demand(args[at], b), self.depth + 1)
 
 
 def name_is_sink(storage, unit):
@@ -939,9 +1442,9 @@ def all_storages(unit):
 
 
 def choose(program, counts):
-    for unit in program.units.values():
-        for storage in all_storages(unit):
-            if name_is_sink(storage, unit):
+    for unit in [None] + list(program.units.values()):
+        for storage in all_storages(unit) if unit is not None else program.members.values():
+            if unit is not None and name_is_sink(storage, unit):
                 continue
             root = storage.root()
             storage.width = root.bits
@@ -1069,6 +1572,10 @@ class Writer:
                 if result is None:
                     return U32, U32
                 return mode_of(result.bits, result.signed), mode_of(result.width, result.signed)
+        if kind == "member":
+            storage = self.program.member(node, self.unit)
+            if storage is not None:
+                return mode_of(storage.bits, storage.signed), mode_of(storage.width, storage.signed)
         return self.both(self.flow.value(node) if kind in ("call", "member", "index") else (32, False))
 
     def cast(self, node, mode):
@@ -1165,6 +1672,9 @@ class Writer:
         if kind == "unary" and node.op == "*" and node.kids[0].kind == "id" and node.kids[0].op in self.unit.pointees:
             return self.pointee_kind(node.kids[0].op, True)
         if kind == "member":
+            storage = self.program.member(node, self.unit)
+            if storage is not None:
+                return storage.width, storage.signed
             found = self.header.field_kinds.get(node.op)
             return next(iter(found)) if found and len(found) == 1 else None
         if kind == "cast":
@@ -1207,6 +1717,9 @@ class Writer:
             node = node.kids[0]
         if node.kind == "id" and self.unit.names.get(node.op) is not None:
             old, new = self.width_of(node.op, False), self.width_of(node.op, True)
+        elif node.kind == "member" and self.program.member(node, self.unit) is not None:
+            storage = self.program.member(node, self.unit)
+            old, new = (storage.bits, storage.signed), (storage.width, storage.signed)
         elif node.kind == "unary" and node.op == "*" and node.kids[0].kind == "id" and node.kids[0].op in self.unit.pointees:
             old, new = self.pointee_kind(node.kids[0].op, False), self.pointee_kind(node.kids[0].op, True)
         else:
@@ -1221,11 +1734,15 @@ class Writer:
             amount = self.flow.constant(right)
             if amount is not None:
                 bits, negative = self.flow.value(left)
+                narrowed = None
                 if left.kind == "id" and self.unit.names.get(left.op) is not None:
                     # (a variable narrowed to the width or less: nothing reads the bits it cut, or it would not be)
                     narrowed = self.width_of(left.op, True)
-                    if narrowed[0] <= amount and not narrowed[1]:
-                        bits, negative = min(bits, narrowed[0]), False
+                elif left.kind == "member" and self.program.member(left, self.unit) is not None:
+                    storage = self.program.member(left, self.unit)
+                    narrowed = storage.width, storage.signed
+                if narrowed and narrowed[0] <= amount and not narrowed[1]:
+                    bits, negative = min(bits, narrowed[0]), False
                 if not negative and bits <= amount and self.pure(left):
                     self.edits.append((node.start, node.end, "0u"))
                     self.zeros.add(id(node))
@@ -1260,7 +1777,8 @@ class Writer:
             old, new = a
             amount = self.flow.constant(right)
             # (a shift by 16 or more of a 16-bit int is no C; >> of an int brings its sign in)
-            wide = new < S32 and old >= S32 and (amount is None or amount >= 16) and demand
+            # (and a shift by a number past the operand's own type is no C either, read or not)
+            wide = new < S32 and old >= S32 and (amount is None or amount >= 16) and (demand or amount is not None)
             if op == "<<":
                 need = demand > 16 and not self.exact(node, new)
             else:
@@ -1295,7 +1813,7 @@ class Writer:
         elif inner.kind == "unary" and inner.op == "*" and inner.kids[0].kind == "id":
             storage = self.unit.pointees.get(inner.kids[0].op)
         if storage is not None:
-            wanted = self.flow.demanded(storage)
+            wanted = self.flow.demanded_at(storage, inner.start) if inner.kind == "id" else self.flow.demanded(storage)
         else:
             self.visit(inner, 32)
             wanted = self.flow.value(inner)[0]
@@ -1310,7 +1828,7 @@ class Writer:
         if name in self.program.units:
             for arg, (how, storage) in zip(args, self.program.units[name].order):
                 if how == "value":
-                    self.visit(arg, self.flow.demanded(storage), True)
+                    self.visit(arg, self.flow.demanded_param(self.program.units[name], storage), True)
                 elif how == "pointer":
                     renamed = getattr(self.unit, "renamed", {}).get(id(arg))
                     if renamed is not None and self.text[arg.start:arg.end] != f"&{renamed}":
@@ -1334,10 +1852,16 @@ class Writer:
                 for _, local, init, _ in node[1]:
                     if init is not None:
                         storage = self.unit.names.get(local)
-                        self.visit(init, self.flow.demanded(storage) if storage is not None else 32, storage is not None)
+                        self.visit(init, self.flow.demanded_at(storage, ("declared", local)) if storage is not None
+                                   else 32, storage is not None)
             elif what == "return":
                 result = self.unit.result
-                self.visit(node, 32 if result is None else self.flow.demanded(result), result is not None)
+                members = self.flow.returned(node) if self.unit.struct else None
+                if members is not None:
+                    for storage, value in members:
+                        self.visit(value, 32 if storage is None else self.flow.demanded(storage), storage is not None)
+                else:
+                    self.visit(node, 32 if result is None else self.flow.demanded(result), result is not None)
             elif what == "test":
                 self.visit(node, 32)
             elif what == "expression":
@@ -1461,6 +1985,23 @@ def header_types(text, unit):
     return text
 
 
+def struct_types(text, program):
+    """program.h's structs of results with their members' widths"""
+    def members(match):
+        name = match.group(1)
+        if name not in program.result_structs:
+            return match.group(0)
+        lines = []
+        for line in match.group(2).splitlines(keepends=True):
+            found = re.match(r"\tuint(\d+)_t (\w+);", line)
+            storage = program.members.get((name, found.group(2))) if found else None
+            if storage is not None and storage.width != storage.bits:
+                line = f"\tuint{storage.width}_t {found.group(2)};\n"
+            lines.append(line)
+        return f"struct {name}\n{{\n{''.join(lines)}}};"
+    return re.sub(r"^struct (\w+)\n\{\n((?:\t[^\n]*\n)*?)\};", members, text, flags=re.M)
+
+
 def edited(text, edits):
     """'text' with the edits, applied from the end; those at one place in the order they were made"""
     pieces, last = [], 0
@@ -1516,6 +2057,9 @@ def apply(out, root, final=False):
         # reaches has no data flow to prove a width of its parameters by)
         if name in outside or name not in called or unit.function.path.name.startswith("ram"):
             program.pin_function(name)
+    for name in program.result_structs:
+        if name in outside:
+            program.pin_struct(name)
     for unit in program.units.values():
         program.link(unit)
     solve(program)
@@ -1555,6 +2099,7 @@ def apply(out, root, final=False):
         return header_types(match.group(0), unit) if unit else match.group(0)
 
     new = re.sub(r"^(?!#|static inline|extern)[A-Za-z_][^\n(=]*?\b(\w+)\([^\n]*\);", prototype, header_text, flags=re.M)
+    new = struct_types(new, program)
     if final and any(each.ctype == ROUTINE for unit in program.units.values() for each in all_storages(unit)) \
             and "typedef uint32_t RoutineRef;" not in new:
         # (what a variable keeps of a routine: the number in the Game Gear's build, the Pocket's address on the PC)

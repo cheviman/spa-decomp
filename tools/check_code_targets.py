@@ -3,9 +3,9 @@ Name:        check_code_targets.py
 Description: checks that the decompiled C has every target its own text and the game's tables give: the objects'
              routines and callbacks its numbers name, and every entry of the tables its switches jump through; and
              that what it finds missing or cannot follow is what was read and accepted, no more and no less
-Version:     0.3.0
+Version:     0.3.1
 Created:     29-11-2026
-Modified:    10-12-2026
+Modified:    16-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -122,6 +122,7 @@ def field_kind(match):
 
 
 DEFINITION = re.compile(r"^(?:static )?\w[\w *]*?\b(\w+)\((.*)\)$")
+BLOCK_COMMENT = re.compile(r"^\t+/\*.*\*/$")
 PLACES = re.compile(r"\b(?:ngp_unknown_call|ngp_swi|ngp_invalid_jump|ngp_trace_function)\(.*")
 CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\(")
 NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ref_step", "ref_link", "ref_at", "ref_read8", "ref_read16",
@@ -142,8 +143,10 @@ def functions(folder):
     # of its routines, neither)
     for path in sorted(path for path in Path(folder).glob("*.c")
                        if path.name not in ("table.c", "table_calls.c", "ram.c", "ram_image.c")):
-        lines = routine_names.numbers(routine_refs.restore(path.read_text(encoding="utf-8"), numbered),
-                                      routines).splitlines()
+        # (the one-line comments inside the functions, tools/block_comments.py's, are not code: a switch's default
+        # with one before its ngp_invalid_jump is still the default's)
+        lines = [line for line in routine_names.numbers(routine_refs.restore(path.read_text(encoding="utf-8"), numbered),
+                                                        routines).splitlines() if not BLOCK_COMMENT.match(line)]
         at = 0
         while at < len(lines):
             match = DEFINITION.match(lines[at])

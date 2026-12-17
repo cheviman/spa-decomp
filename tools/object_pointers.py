@@ -49,7 +49,7 @@ TOKEN = re.compile(r"""(?P<ws>\s+)|(?P<comment>/\*.*?\*/|//[^\n]*)|(?P<pp>^\#(?:
 |(?P<op><<=|>>=|\.\.\.|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\+=|-=|\*=|/=|%=|&=|\^=|\|=|[{}()\[\];,.?:~!%^&*+\-=|<>/])
 """, re.S | re.M | re.X)
 TYPES = frozenset("uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t bool void char int unsigned "
-                  "signed struct const static float double size_t RomRef RoutineRef".split())
+                  "signed struct const static float double size_t RomRef RoutineRef word16 word32".split())
 BINARY = {"||": 1, "&&": 2, "|": 3, "^": 4, "&": 5, "==": 6, "!=": 6, "<": 7, ">": 7, "<=": 7, ">=": 7,
           "<<": 8, ">>": 8, "+": 9, "-": 9, "*": 10, "/": 10, "%": 10}
 ASSIGN = frozenset("= += -= *= /= %= &= |= ^= <<= >>=".split())
@@ -299,8 +299,15 @@ class Parser:
 			init = None
 			if self.peek() == "=":
 				self.take()
-				init = self.expression()
-				last = init.end
+				if self.peek() == "{":
+					# (a union's '= { 0 }': tools/halves.py's)
+					opening = self.take()
+					inner = self.expression()
+					last = self.take("}").end
+					init = Node("brace", opening.start, last, None, [inner])
+				else:
+					init = self.expression()
+					last = init.end
 			declarators.append((stars, name.text, init, self.text[first:last]))
 			token = self.take()
 			if token.text == ";":

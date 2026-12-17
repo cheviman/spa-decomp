@@ -1505,6 +1505,439 @@ re-keyed, code targets 173 of 173, the MSVC build with no errors (the 3 C4305 of
 same in state, picture and sound; the meter saved.
 `build/decompiled` is this C now (round 6's in `build/decompiled_prev`); spa-gg's list is in the merge's report.
 
+### Round 8: the magic numbers by name (16-12-2026)
+
+A new key of the meter, `magic_numbers` (`tools/magic_numbers.py`, its rule in the docstring): a number other than 0
+that is the whole right side of `NAME = N`, `== N`, `!= N`, a `case` of a switch over NAME, a mask into NAME
+(`& | ^ &= |= ^=`, `& ~N`) or a whole argument of a call, where NAME holds codes. A name holds codes when the numbers
+tested against it (==, !=, case, masks of up to three bits set or clear) are two or more different ones and those
+tests outnumber the arithmetic done on it (+ - * / % << >> ++ --, ordered comparisons; a shift by 8, 16 or 24 only
+moves a byte); a parameter never tested in its function counts when its callers hand it two or more numbers, it takes
+no arithmetic and its name says it is an identity (id, mode, type, flags, sound, pal, act, level...). A switch over
+0, s, 2s... is a table's offsets. Loop bounds, sizes, shifts, offsets, 0 and the low runs a mask cuts with (0xFF,
+0xFFFF, 0xFF00) are not counted. Each site keeps whose member its name is: `self`, the creator
+(`obj_from_ref(self->Creator)->`) or another.
+
+The names live in `tools/enums.txt`: 52 sets of values or of flags, each with a comment saying where its values come
+from (the K2GE's sprite and tile map bits and the pad's port in `tools/console/ngp/docs/hardware.md`, the sounds and
+groups from `asset_names.txt` and `assets/data/sound.txt`, the rooms from `RoomJumpTbl`, the player's actions from
+`assets/scripts/player.txt`, the palettes from the objects and screens that ask for them, the rest from the code
+that sets and tests each value, read site by site). A set goes to its targets: a key of the meter, narrowed to a
+function or an object family (`KEY@NAME`) and to whose member it is (`/self`, `/creator`, `/other`), the most
+particular first; `not` leaves a function out where the same field holds something else (Silver Sonic's panel
+counts down in `Boss4.StatFlags`). The local worker drafted the palettes, the special stage's, the bosses', the
+menus', the objects', the name entry's, the levels' and the BIOS's sets from dossiers of every site with its code
+around it; every name was read against the code before it went in (the drafts named bits no code sets or tests, took
+0xEF as three flags, counted loop ends and wraps as values, and swapped the shield and the invincibility: those were
+dropped or fixed).
+
+`tools/enums.py` is the last pass of `decompile_program.py` (after the casts; `--no-enums` leaves it out, and
+`gen_nonames.py` skips it): it writes `enums.h`, which `program.h` includes after its first `#include`, as
+`#define NAME 0x80u`, the number as the C printed it, unsigned, so a site keeps its value and its type on both
+compilers (an `enum` constant is a signed int, of 16 bits on SDCC: the comparisons and the masks would change type).
+A set of values writes the name where the number is one of its values whole; a set of flags writes the names whose
+bits make the number (a name of several bits first, the one marked `mask` in `&`), a field's number as its macro
+(`TILE_PAL(n)`), and a mask that clears flags as `~` them, only where the target's type is unsigned and no wider than
+the byte or word the mask is (`self->SprFlags &= ~SPR_HFLIP` for `&= 0x7Fu`). The pass works each replacement out
+again from the defines and stops if one is not the number it replaced; `check_casts.py` (0.2.0) writes the names out
+as their numbers on both sides before it compares, and found 0 differences over the statements that changed.
+
+What is left (699): `Object.Param` (132) and `Object.Signal` (131) are messages whose values each pair of objects
+agrees on (a boss's parts, the cutscenes' steps, a fade's speed in its Signal), one or two sites a family; the name
+entry's cursor cells (row * 16 or 15 + column) and the act select's link choices are grid positions; the duel's level
+states (7 to 0Bh), `PlaySound`'s first argument, the palette slots of `SetPaletteObj`, `SetPaletteList` and
+`InitLvlPalAni`, and the timers masked by `GlobalTimerLo` were left as numbers where the code does not say what they
+mean.
+
+Measured on the C of 8d1f33e: 3,277 magic numbers under 172 names, out of 10,669 sites the rule looks at; with the
+52 sets, 2,675 numbers are written by name (573 names in `enums.h`) and 699 are left under 169 names (-78.7%). The
+full check on the regenerated C: check_structure 0 problems and every fault found, apply_rekeyed 0 lines re-keyed,
+173 of 173 code targets, MSVC with no errors (the 3 C4305 warnings of `zone_aerobase.c` are the round-7 C's), 66 of
+66 scenarios the same in state, picture and sound, and every other key of the meter the same.
+### Round 8: the references the RAM keeps, and the page links (16-12-2026)
+
+Round 8's piece on `rom_ref_reads` (466) and `page_links` (94). A census of the 466 (`build/r8-refs/census0.tsv`)
+found them already at one conversion per record per function: 318 distinct pairs of function and expression, and
+holding one pointer for the whole function would have saved 8. What they convert:
+
+| where the reference comes from | reads |
+|---|---:|
+| a RAM field loaded into a local (`level_obj = self->LvlData; LEVELOBJ(level_obj)->Arg1`), alone or then stepped | 178 |
+| a local stepped through a stream or a table (`src += 2u`), set from a table, a copy or a parameter | 242 |
+| an expression in place (a join, a sum) | 46 |
+
+and 173 of them are not records: a register that walks a table of bytes or words is typed in symbols.txt as a
+pointer to a record whose one member is `Value` (`RomWord`, `RomByte`, `ScriptByte`...), so the C read each
+element as `ROMWORD(src)->Value`.
+
+**Why the references are not typed where they are stored.** A C pointer cannot sit in a 4-byte RAM field: the PC is
+64-bit, and the RAM is compared byte for byte with the original's (the scenarios). A port that keeps the Pocket's
+4 bytes there needs a conversion where the reference is read, on the PC (`data_at` finds the asset piece that holds
+the address, and a pointer reaches only that piece: round 7's trap) and on spa-gg's Game Gear (a ROM struct is a
+copy in one of 4 buffers taken in turn, `layer.c`'s `data_copy`, so no pointer may be held across a call or past
+3 other reads). Typed parameters (`const struct LevelObj *lvl_data`, the caller converting) were measured: 14
+parameters qualify (every use a view of one struct, no call before the last); each is converted once where it is
+and has 1 to 10 callers, so moving the conversion to the callers would make 30 of 14, and the pointer would be
+held across the call, which is what spa-gg's 4 buffers forbid. Not done.
+
+**The values read as values** (`tools/ref_values.py`, after the walks and the names):
+
+- `VIEW(ref)->Value`, where VIEW's record has the one member `Value`, is `ref_u16(ref)` (ref.h:
+  `((uint16_t)ref_read16(ref))`, and `ref_u8`, `ref_s8`, `ref_s16`, `ref_u32`, `ref_s32`): the member's own type,
+  so every expression around it keeps its type. 182.
+- A walk's pointer to such a record (`const struct RomWord *rom_word = 0; rom_word = ROMWORD(src); ...
+  rom_word->Value`) is a local of the member's type that holds the value (`uint16_t rom_word = 0; rom_word =
+  ref_u16(src); ... rom_word`): the data is the cartridge's, which nothing writes, so reading it where the pointer
+  was taken is the same value. 8 pointers, 16 reads. A pointer used any other way is left (2, `ROM_ROW` rows).
+- The records of one member with a name of their own (`PalSpec`'s `PalNum`, `RankTime`'s `Time`, `TileRows`) stay
+  records.
+- On the PC `ref_read16` is the bus's read by address (ram.c's `spa_read16`), which also reads across two pieces
+  where `data_at`'s pointer read past the end of one. The meter counts them as `ref_value_reads`.
+
+**The page links** (`tools/page_links.py`, after the values). `LINKED(base, low)`, `PAGE_ADD(base, offset)` and
+`ref_step(ref, offset)` keep the high 16 bits of their base (the TLCS-900 writing a register's low half). With
+`tools/value_ranges.py`'s new `pages` rules (obj_addr, obj_ref and rec_addr are addresses of the work RAM in every
+port by their definition; a move's value is its base's page plus the low part's range; a fact that grows 25 times is
+its type's whole range, so the C at its end settles), each move is written as the value it is where:
+
+- the base is proved under 10000h (page 0): `LINKED(base, low)` is `low` (or `(uint16_t)(low)`), `PAGE_ADD(base,
+  offset)` is `(uint16_t)(base + offset)`. Only where the value goes straight into an assignment, a function's
+  argument, a return or a declaration: inside arithmetic a 16-bit value is an int, which on SDCC is 16 bits wide,
+  and a sum would wrap there where the 32-bit move did not.
+- the value goes straight into a cast to 16 bits or fewer: the page is cut away whatever it is.
+- the base is a join `((uint32_t)hi << 16 | lo)` with `lo` 16 bits wide: the move is that join with the new low half,
+  `((uint32_t)hi << 16 | (uint16_t)(low))`.
+- `ref_step(ROM_REF(T), offset)`: the offset's range keeps T's Pocket address inside its 64 KB page, so it is
+  `ROM_REF(T) + offset` (a port's `ref_step` is the plain sum already).
+
+55 of the 94 moves: 28 by their base (one of them a `PAGE_ADD`), 11 joins, 1 cast, 15 `ref_step`.
+
+What is left: 8 `ref_link` (the sprites' 2-byte links, the data's own: the base is a reference of the cartridge), and
+the moves whose base the analysis cannot bound: a register half of another value passed on (CopySprites,
+AddSpriteObject, the u32 piece's pass-through halves), a product of two RAM values (DrawLvlBlock's
+`LvlDrawTileY * FGGoneRowLen`), and pointers stepped in a loop whose count the intervals do not relate to the
+pointer (ApplyPalettes, CopyScr1Buf).
+
+**Not done: the interpreters by command.** The animation, special stage and boss scripts' handlers each end with the
+machine's jump through the command table, which the structurer copies into every handler: the next command's opcode
+read (through the handler's own view: `ANIWAIT(ani_script)->Cmd` after `ani_script += 4u`) and a switch calling the
+next handler. A loop in the dispatcher that reads each command once would take ~16 of those reads and the copies of
+the switch, but it is the structurer's (a shared tail of a jump through a table, as a function of its own, with the
+handlers handing back the script's place) and changes the functions' bounds `check_structure.py` checks; it is left
+for the flow piece's shared tails. The next command's read is through the wrong view; a symbols.txt `pointer` line
+per site would type it `AniCmd`.
+
+Meter, 8d1f33e -> this: `rom_ref_reads` 466 -> 293, `rom_offset_reads` 32 -> 15 (17 were `ROMWORD(x + 2u)`), new
+`ref_value_reads` 190 (so `rom_ref_reads` + `ref_value_reads` 483, of which 17 came from the offset reads:
+`rom_struct_reads` + `ref_value_reads` stays 498), `page_links` 94 -> 39 (8 of them `ref_link`), casts 3714 -> 3712,
+`u32_values` 2073 -> 2073; no prototype changes. `plain_casts.py` knows the readers' types (`ref_u8` is a `uint8_t`):
+without it a function whose result came from a `ROMBYTE(x)->Value` (`KeyMask2Dir`) was no longer narrowed to 8 bits.
+The names table loses nothing (both passes run after the names; `gen_nonames.py` skips them).
+
+Checked on a full generation: structure 0 problems over 3116 functions and every fault found, 0 re-keyed, 173 of 173
+code targets, MSVC 0 errors, 66 of 66 scenarios the same in state, picture and sound. `check_casts.py` differs on the
+268 statements the passes rewrote (a macro against a plain read or sum is another call to it), with every store of
+the same width and sign.
+### Round 8: the numbers' sign and the values read by halves (16-12-2026)
+
+Two passes at the end of `write_c`, both after the names (no line of the names table changes): `tools/plain_casts.py`
+grows, and a new one, `tools/halves.py`, runs after it. `--no-plain-casts` leaves out both (the C `check_casts.py`
+compares with).
+
+- **Subtractions from 0.** `0u - e` is written `-e` where only the low bits of the result are used and the operand is
+  a primary, a cast or a unary operation (`0u - x` and `-x` have the same low bits on both compilers).
+- **The Z80's signed overflow.** SDCC 4.5 (`-mz80 --std-c11`) computes `g + 1 > g` for an `int16_t g` instead of
+  folding it, and `-g` compiles as `0u - u` does: a signed overflow wraps there (`Z80_WRAPS`). The pass takes that as
+  given on the Z80's side, and `check_casts` too; on the PC's side the old rule stays (no overflow).
+- **Signed where read signed.** A local, a parameter, a result or a member of a `*_Result` struct may now take a
+  narrower type by the bits its reads take (`LOW_READS`), not only by its values: each read walked up uses only the
+  low bits of the new type, and every write keeps them (both compilers convert modulo 2^n). Signed only where a read
+  casts it to `int<bits>_t` (`SIGNS`), so a counter stays unsigned. A value handed on to other storage tried at the
+  same time counts as read by the bits that storage keeps (`LOW_CHAINS`). A comparison with a small constant
+  (`x == 2u`) reads only the low bits too.
+- **The fields' sign** (`FIELD_SIGNS`). A field of the program's structs whose every read that depends on the sign
+  casts it to `int<bits>_t` is declared signed, at the same width: `Object.NameEnt.Page`, `Object.PathMove.PathSpeed`,
+  24 of them. A field the C by hand names keeps its type, as does one of a struct the C's data is written in.
+- **Joins cut to their low half.** `(uint32_t)hi << 16 | lo` where only the low half of the value is used is `lo`;
+  `(x & ~0xFF00u) | e` where only the kept bits are read is `e`.
+- **`OUT/read_bits.txt`** lists what was narrowed by the bits its reads take: `check_casts` compares what is put there
+  on the bits it keeps.
+
+`tools/halves.py` holds in a union what the C reads joined or writes in part:
+
+```c
+typedef union word32 { uint32_t whole; struct { uint16_t lo; uint16_t hi; }; struct { uint8_t b0, b1, b2, b3; }; } word32;
+typedef union word16 { uint16_t whole; struct { uint8_t lo; uint8_t hi; }; } word16;
+```
+
+(in `program.h`, after `ngp/game.h`). A union lays its members out from its first byte and both the PC and the Z80
+are little endian, so `.lo` is the low half on both compilers; SDCC writes `v.lo = e` as a store of two bytes, where
+the mask form `(v & ~0xFFFFul) | e` takes more code. Anonymous structs are already used in `program.h`.
+
+- **Parts joined.** A set of locals or parameters that are only ever read joined, each a part of one register
+  (`qwa0` the high half, `wa0` the low), is one union: the joins are `v.whole`, the parts `v.hi` and `v.lo`. A
+  parameter that is a part is copied in first (`v.hi = qwa0;`): before the first statement, or right after the
+  unions' declarations where an initialiser of the other locals reads the union (`uint32_t box = box_lo.whole;`; the
+  first generation put the copies after it, the initialiser read 0, and four scenarios went off: the 66 caught it,
+  `check_casts` now does too).
+- **Written in part.** A variable written `(x & ~0xFFFFu) | e` is a union and the write is `x.lo = e`; `(x & 0xFF00u) |
+  e` is `x.lo = e` of a `word16`, `(x & ~0xFF00u) | e << 8` is `x.b1 = e`. A parameter written in part is renamed
+  `x_in` in the function's header and copied into the union at its declaration (`word16 x = { x_in };`): its
+  prototype in `program.h` follows the new name. A local with an initial value keeps it in the union's declaration
+  only where it reads parameters no union has taken (the union is declared before the other locals).
+- **Cut to a part.** A cast that keeps one part of a union is written as that part: `(uint8_t)x.whole` is `x.lo` of
+  a `word16`, `(uint16_t)(x.whole >> 16)` is `x.hi` of a `word32`.
+- **Names.** The union takes the parts' name without its `_lo`/`_hi`/`_b0`, unless a local, a parameter or a global
+  of the program has it; then the low part's own.
+- **`OUT/halves.txt`** lists each union, line by line: function, union, type, and each part as
+  `variable:first bit:bits:how it starts` (`zero`, `init`, `param`, `entry`). `check_casts` reads it: a member is read
+  from the old program's variables it holds, a store to a member is the stores of the variables it overlaps, and
+  before the copies of the parameters into it, a part that is a parameter reads 0.
+
+`check_casts.py` grew with it: a call's result is drawn by the function and its place in the statement (not its text),
+an array's element by its array and the index's value, a place behind a macro (`OBJECT(...)`, `ROMWORD(...)`) by the
+address's value, so a join and the union member that holds the same address read the same place. Where the old C
+gives the Z80 another value than the PC's and the new gives both the PC's (`(x & ~0xFFFFu)`: `~0xFFFFu` is 0 in a 16-bit
+`int`), it is counted apart, not as a difference.
+
+What is left, and why:
+
+- The joins that are left (176 joins of 32 bits, from 673) are mostly a whole register handed to a call or back from
+  one, of which one half is a parameter passed through unchanged (round 8's `u32` piece drops those), or halves of
+  different widths (a `uint8_t` and a `uint16_t`), or a high half shared by several low ones.
+- 16.16 numbers have no type of their own beyond `word32`: in this game the positions are 16.8 (`PosXfct8` and `PosX`)
+  and the speeds 8.8; a census by the local worker of round 7's 505 joins called 80 of them 16.16 (unchecked), most
+  of them now unions.
+### Round 8: the values a register carries whole (16-12-2026)
+
+The piece named "u32" (`build/r8-u32/report.md` has the numbers): the 32-bit values that are there only because a
+whole register is carried along, and the high halves that only pass through.
+
+- **What is read of a value, per lifetime** (`tools/widths.py` 0.2.0).
+  - A variable named after a register (`qbc0`) holds many values one after another. Before, one of them read whole
+    made all of them 32 bits.
+  - The demand (the low bits read) is now taken per lifetime. `object_pointers.Webs` gives the definitions that
+    reach each read, and each web is a storage of its own (`Program.lifetimes`).
+  - The variable is declared as wide as its widest web. A parameter's web from the entry is the parameter's.
+- **Result structs' members as storages.**
+  - Before widths 2, a function that hands back several values returns `(struct X_Result){...}`. Its callers read
+    `local.member`.
+  - Each member is now a storage. It is written by the literal of each way out and read where a caller takes it,
+    so a member is as wide as some caller reads it (`Program.members`).
+  - `struct_types` rewrites the member's type in program.h. The structs the hand-written C names keep their
+    members' types.
+- **What a callee hands back as it came is paid for by the call.**
+  - Take a member that is a parameter handed back whole: copied, or handed back whole by a callee that got it as an
+    argument. Its demand goes on that call's argument only, not on every caller's (`Flow.through`,
+    `class Through`, the origins of `find_origins`).
+  - The callee's own variables along the copy still take those bits for their types (`Flow.carry`).
+  - Functions in a ring of tail calls or of member reads (the script commands) are left as they were (`cyclic`).
+- **Pointers that no way writes are no results** (`tools/pointer_flow.py` 0.2.0, `compute_may`).
+  - Take a pointer the callee never writes, and never hands to a callee that may write it. It gives the caller's
+    value back as it came, so it is no result: no member, no copy back. The caller keeps its own value.
+  - The liveness no longer counts such a pointer as read at the way out. So a pointer the body does not read
+    either goes from the prototype and from every call. Examples are PlaySound's `p_qwa0` and `p_qde0`, in 379
+    calls.
+  - A routine reached by address, the runtime's routines, and those with a flow the pass cannot follow still may
+    write everything.
+- **Parameters by value that the callee never reads go** (`tools/results.py` 0.4.0, `unread_values`).
+  - They go from the prototype and from every call, where every call gives a plain value.
+  - A function the hand-written C names, one reached by address and one unfollowed keep their parameters.
+- **A shift past the operand's type keeps its cast** even where nothing reads the value. `(uint32_t)ROM_AT8(t, i)
+  >> 16` is 0 either way, but a shift of a `uint8_t` by 16 is no C: MSVC's C4333, and SDCC warns too.
+- **The names table** (3181 -> 3324 lines, 0 left out).
+  - The values whose lines changed were named again on a generation without the names (`gen_nonames.py`,
+    `local_names.py dump`/`merge`). They were shown the names they had.
+  - Then the functions whose parameters lost a name they took from a callee were named the same way (the Boss5
+    bombs' `bomb_pos_x`).
+  - `local_names.py check` now refuses `result_out`, the pointer `results.finish` adds: a parameter named so does
+    not build.
+
+**The high halves** (`qwa0`, `qbc0`, `qde0`, `qhl0` and their `_N` forms) went from 913 to 669 declared, counted
+one per function and name. That is 27 parameters and 217 locals fewer, and their uses went from 6881 to 5346. What
+is left is read:
+- `LoadSoundGroup` reads its `qwa0` as part of a group's id.
+- `PlaySound`'s `qbc0` and `AddObjPalette`'s `qbc0` come back as the high half of their `ret`.
+
+**What is left in `uint32_t` is read whole.** That means:
+- pointers stored in 32-bit fields (`AniScript`, `State`);
+- the cartridge's references, moved or read (`LINKED`, `ref_read*`);
+- jump targets;
+- comparisons of the whole value;
+- RAM addresses written through;
+- 16.16 positions.
+
+Narrowing those is not faithful. They go when they are typed: `RomRef` and pointers, and a 16.16 type. Those are
+r8-refs' and r8-fixed's pieces. That is why the target of under 1000 `u32_values` is not reached.
+
+The address sums as pointer or index arithmetic (the third item) were not done. The 8 copy-backs and 3 result
+pointers are round 7's, explained there.
+
+**Checked** on a full generation of this tree (`build/r8u32/g8`):
+- structure: 0 problems over 3116 functions, and every planted fault found (condition 2319/2319, statement
+  3811/3811, cases 131/131, end 3946/3946);
+- 0 lines re-keyed;
+- code targets: 173 of 173;
+- the MSVC build: no errors (the 3 C4305 of before);
+- 66 of 66 scenarios the same in state, picture and sound;
+- `check_casts`: 0 differences.
+
+**The meter**, 8d1f33e -> this:
+
+| | 8d1f33e | this |
+|---|---|---|
+| `u32_values` | 2073 | 1898 |
+| casts | 3714 | 3617 |
+| register names | 61 | 41 |
+| lines | 65338 | 64588 |
+| clean functions | 925 | 929 |
+| strict functions | 920 | 923 |
+
+Up: nothing. spa-gg must take the new program.h. 200 prototypes and 36 result structs change in type; the list is
+in the report's `spa_gg_changes.md`.
+### Round 8: the shape of the control flow (16-12-2026)
+
+The meter learned four keys (`tools/noise_report.py`, its block "the shape of the control flow"): it reads each
+function back into statements, ifs, loops and switches (the generator's layout) and counts what a person would not
+write. `duplicate_tails`: a run of two statements or more that ends a list the same way (the same return, break or
+continue, or the same place where an if's sides meet) written again at another such end of the function; the results
+stored through `result_out` just before a return are part of that return (two returns of different results are two
+ends). `if_chains`: three tests or more of one value against constants as else-ifs, as `!=` ifs nested in each
+other's then side, or as ifs one after another that all leave. `loop_forms`: a `for (;;)` whose first or last
+statement is `if (c) { ...; break; }`, and a counted loop written as while or do-while. `nested_depth`: functions
+with a statement more than five levels deep.
+
+The structurer (`tools/core/decompiler/structure.py`) runs passes over the tree once it is made (`flatter`):
+
+- `join_guards`: two ifs in a row without else whose sides leave and write the same code are one,
+  `if (a || b)` (only in a tree with no labels left).
+- `share_tails`: where an if's two sides end with the same statements, or one side ends with what comes after the
+  if, the common part is written once after it (inverting the if or moving the rest into its else). Two pieces of
+  the tree are the same when they are the same objects, or when the writer says they print the same: `structured`
+  takes a callback, `ends`, that the writer (`emit.FunctionWriter.end_lines`) answers with the lines a return, a
+  tail call or a block of plain statements prints as (none for what holds an inlined value or a call). `If` keeps
+  the block its test came from (`source`, not compared) so two copies of one if are known as such.
+- `guard_clauses`: an if whose one side is a bare way out (`return;`, `break;`, `continue;`) and whose other side
+  holds the rest goes first, the rest after it, where that takes a level away (deeper than `GUARD_DEPTH`).
+- `join_nested`: `if (a) { if (b) { x } }` is `if (a && b) { x }`.
+- `else_ifs`: an if whose then side is one if and whose else is not goes the other way round, so the inner if is
+  written `else if`, without a level of its own.
+- `reshape_loops`: `loop_shape` again on the forever loops (a body that now ends `if (c) break;` is a do-while).
+- `join_loops`: `do { do { x } while (a); } while (b);` with no break in x is `do { x } while (a || b);`
+  (NameEnt_Main had twelve of them inside each other).
+- `logical` (also in `gotos.py`): a chain of `||` or `&&` does not test a control variable it has already tested
+  (`L || L || x` is `L || x`).
+
+All are rewrites of the tree that keep the same tests in the same order: the structure check runs on what they
+give, with no change to its keys. `structured` still picks among its ways of making the tree (the larger copies and
+the rest) by the trees as made, before these passes (`flat=False`): measured after them, the usual way looks smaller
+than it is beside the others.
+
+The writer (`emit.py`) prints four shapes from the tree: a chain of `==` tests of one value against constants (as
+else-ifs, `!=` ifs nested in their then sides, or ifs in a row whose sides leave) as a `switch` (`chain_cases`, three
+cases or more, the value not a call and read from RAM or ROM only); `v = K; do/while (...v...) { ...; v step; }` as
+`for (v = K; test; step)` when nothing else writes v (`counted_for`; a do-while only when the test holds for K);
+`while (f())` for a loop whose body starts by leaving when a tested call fails (`tested_head`); and an if whose then
+side writes nothing (what share_tails can leave) with its test turned round and the else as its side. These are text
+the check does not see: each keeps the order of the tests, and the scenarios run them.
+
+`tools/code_targets_accepted.txt`: five counts are lower, the copies the shared tails no longer write (the same 2450
+function and routine pairs in the C; InitializeObj's two switches over GenericObjPrgs are one), and
+Bios_PowerInt's stop at FF1980h is written once. `tools/local_names.txt` was made again where the code changed
+(`gen_nonames.py`, `local_names.py dump`/`merge` on the 64 functions that lost lines, then the 13 and the 3 whose
+values the first answers left with a register's name, then Boss2_Main): 3179 -> 3120 lines, 0 left out, the values of
+the copies that are gone gone with them. by_part cuts some registers otherwise now that fewer copies use them: 11
+prototypes take one 32-bit parameter where they took two halves (or the other way), listed in
+`build/r8-flow/report.md` for spa-gg.
+
+8d1f33e -> this: `duplicate_tails` 252 -> 83, `if_chains` 23 -> 0, `loop_forms` 7 -> 1, `nested_depth` 16 -> 10,
+lines 65338 -> 62952, casts 3714 -> 3664, register names 61 -> 54, strict functions 920 -> 920, control variables
+read in the C 208 -> 154. Left: `nested_depth` 10, functions whose depth comes from control variables (CopyFontTile,
+r0C_Best_Main, NameEnt_Main, ActSel_MoveCur), from `!=` chains broken by a statement or a loop that never ends for a
+value out of range (Obj69_Main), or from game logic tested level by level (r0F_Top5_Main, LoadObjects, CopySprites,
+Obj5D_Load); no pass that keeps the tests in order takes those levels away. `loop_forms` 1: KillChildObjs, whose loop
+tests a call folded into the test the writer does not move to the head. DoDuelLink took a control variable (its ways
+back, written once, make the writer of the function's joined ways take another tree); it is the one function with
+more of them than before.
+### Round 8: the names and the block comments (16-12-2026)
+
+Round 7's meter counted a name as a register's only when it was one whole (`xwa0`, `bc0_2`), so `saved_xwa0`,
+`passed_qwa0`, `xbc3_in` or `palette_c0` passed as named, and a name that only said which half or copy of a value
+it was (`pos_x_lo`, `saved_camera_x_2`, `map_addr_hi`) counted as a game's name. `build/r8-names/report.md` has the
+whole account.
+
+- **The meter (0.1.9).** `register_names` counts a name when any of its words is a register whole or in part, of any
+  bank, or one of its bytes (`register_name`: `saved_xwa0`, `qwa0_3`, `comm_main_get_xhl3`; a value's own byte, as in
+  `angle_b0`, is not a register). `bookkeeping_names` counts the names that tell the machine's story instead of the
+  game's: saved, save, backup, bak, tmp, temp, hi, lo, high, low, b0-b3 as a word. `long_uncommented` counts the
+  functions of 80 lines or more with no comment inside. A block comment (`\t/* ... */`, one line) is not code:
+  `function_body_lines`, the temps', flags' and stack slots' counts and the measure by line skip it, and so does
+  `check_code_targets.py` (0.3.1), which read the switch after a `default:` with a comment between them as lost.
+- **What only carries a value.** `tools/pass_through.py` solves the whole program at once for the parameters and
+  locals that only hand a register's value on: every read of one is an argument at a parameter that carries, a copy
+  to a local that carries, a parameter handed back unchanged in the result, or a store to a result member no caller
+  reads but to carry it. A parameter carries until a read says otherwise (the greatest fixpoint). These have no
+  meaning in the game; they are r8-u32's to take out (the parameter and the zeroed half dropped), not to be named.
+- **The names.** `use_names.py` (0.3.0) takes the wider register names as candidates and no longer spreads a
+  bookkeeping name from one value to the next (`empty()`). The table lost 246 bookkeeping lines and 93 that said
+  which half of a register a value is (upper, lower, half, whole); 25 old lines came back where the default would be
+  a temp, a stack slot or a flag (`half_carry`, `t1`-`t4`, `stack`). `local_names.py` (0.2.0) dumps only the values
+  with no line, its rules refuse hi, lo, high, low, upper, lower, half, whole, saved, backup, tmp and b0-b3 as a word
+  and a register's name, and a part the C reads only as a half of a 32-bit value is answered null. Two rounds of the
+  worker: the table went 3179 -> 4017 lines, and the values named after what they hold 5999 -> 8215 (6241 written
+  where they are used, 5290 before: 809 lines of code fewer).
+- **The steps of the long functions.** `tools/block_comments.py` keeps a one-line comment before each step of the
+  150 longest functions, in `tools/block_comments.txt` (`FUNCTION KEY@N TEXT`, 854 lines). KEY is a hash of the words
+  no pass of the names or the casts changes (keywords, CamelCase names, the functions called; a hex literal is a
+  number, not a word) of the statement and of the next two that have any; a statement with none (`qwa0 = 0u;`, which
+  the passes may take away) is never an anchor, and `merge` moves a comment from one to the first of its step that
+  has words. The pass runs last in `typed_stage`; a line it cannot place goes to `block_comments_left_out.txt` and the
+  generation goes on. The worker drafted the comments; 42 functions were read by hand, 101 reviewed by a model of another
+  family (52 fixes: 18 taken as given, 5 written by hand), 7 drafted again and reviewed; and `merge` takes only reviewed answers (`WORK/reviewed.txt`, edits from
+  `WORK/edits.json`).
+
+The meter, round 7's C (r7-merge m4) -> this: register names by the new rule 1516 -> 1439 (719 of them only carry a
+value: r8-u32's; 720 left, 514 of them the upper half of a 32-bit value the C puts together or carries through the
+animation script's results, 122 a register's value on entry read again later, 84 bytes, lower halves, whole and
+index registers and names with a register word as a suffix), bookkeeping names 2225 -> 953 (-57%; 584 of them only carry, so -83% after r8-u32), long functions with no
+comment inside 148 -> 3 (`NameEnt_RunPg0`, `Plr_InitRout`, `CopyTileMap`: 80 lines exactly, outside the 150 chosen),
+lines 65338 -> 64529, casts 3714 -> 3706. Down by the old counts: clean functions 925 -> 912, faithful 948 -> 946,
+strict 920 -> 915 (per thousand), because names that hid a register behind a half or a copy (`game_mode_lo`,
+`pos_x_lo`, `saved_map_addr_lo`) are gone and the register's name shows again: of the 56 functions that left the old
+clean count, 37 have only values that carry. `u32_values` 2073 -> 2082: 32-bit locals named apart by their values.
+Checked on its generation: structure 0 problems over 3116 functions and every planted fault found, 0 lines
+re-keyed, code targets 173 of 173, the MSVC build with no errors (the 3 C4305 of before), 66 of 66 scenarios the same
+in state, picture and sound, `check_casts` 0 differences.
+
+### The eighth round together (17-12-2026)
+
+Six pieces, each checked alone on 8d1f33e in its worktree (`build/r8-{enums,refs,fixed,u32,flow,names}/report.md`),
+merged in that order (flow's `core.diff` in `tools/core`); `build/r8-merge/report.md` has every resolution. The
+conflicts were the pieces' sections here (all six kept, in that order), the rules each piece added to
+`plain_casts.py`, `widths.py` and `results.py` (different rules, all kept), the meter's keys (enums' `magic_numbers`,
+flow's four), and the tables. In `decompile_program.py` the typed stage ends casts -> halves -> enums -> block
+comments; `gen_nonames.py` skips enums and the comments too.
+
+The names table was made again on the merged C (118 functions named again by the worker, 4397 -> 4109 lines, then
+4180 after the fix below, 0 left out). The merge found a fault of the names piece: `use_names` 0.3.0 drops a caller
+whose variable has a bookkeeping name (`angle_lo`) from the callers' vote, and the one caller left gave its name
+alone (`PlaySound`'s sound became `speed_y`, 92 parameters with a game's name changed). In 0.3.1 such a caller votes
+against the others without giving a name. enums.txt's targets follow the names (`PlaySound(word)`,
+`PushPlrOutOfBox(sides)`, the PAD set's `buttons`...). The block comments keyed on statements flow changed were
+re-keyed where the statement kept its kind and its comparisons (79 of 111); an inverted test or an if-chain made a
+switch leaves its comment out: 822 placed, 32 out.
+
+8d1f33e -> this: magic numbers 3277 -> 683, casts 3714 -> 2287, register names 1516 -> 731 (418 of them carry a
+value through), bookkeeping names 2225 -> 795, `page_links` 94 -> 39, `u32_values` 2073 -> 1846, `partial_writes`
+152 -> 59, `rom_struct_reads` 498 -> 306 (held references 466 -> 291, the rest now `ref_value_reads`, a new key, 188),
+`duplicate_tails` 252 -> 78, `if_chains` 23 -> 0, `loop_forms` 7 -> 1, `nested_depth` 16 -> 10, long functions with no
+comment inside 148 -> 2, lines 65337 -> 62456; strict functions 92.0% -> 92.1%, clean lines 99.3% -> 99.4%.
+`clean_functions` (the older count) 925 -> 920: the halves and the registers only handed on keep a register's name on
+purpose. Checked on the final generation (`build/r8-merge/m5`): structure 0 problems over 3116 functions and every
+planted fault found, 0 lines re-keyed, code targets 173 of 173, the MSVC build with no errors (the 3 C4305 of
+before), 66 of 66 scenarios the same in state, picture and sound, check_casts 0 differences; the meter saved.
+`build/decompiled` is this C now (round 7's in `build/decompiled_r7`); spa-gg's list is in the merge's report.
+
 ## Appendix: the 47 entries that read what the routine before them left
 
 From `build/typed/base3.consumed.json` (the least fixed point, kept apart by entry). The last column is the local

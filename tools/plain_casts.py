@@ -51,6 +51,25 @@ BITWISE = frozenset("& | ^".split())
 COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "&=": "&", "|=": "|", "^=": "^"}
 PRIMARY = frozenset(("id", "num", "call", "member", "index", "paren"))
 TYPE_WORDS = r"u?int(?:8|16|32)_t|ObjRef|RomRef|RoutineRef|bool"
+# a join of a register's halves of which only the low 16 bits are read is written as its low half alone
+JOINS_DROPPED = True
+# SDCC on the Z80 works out a signed operation (+ - * unary minus, <<) with the instructions of the unsigned one and
+# does not reason from an overflow (C leaves it undefined): measured on SDCC 4.5, 'g + 1 > g' of an int16_t is worked
+# out, not folded, and '-g' is the code of '0u - u'. So there an overflow wraps, as the conversion to a narrower type
+# does on both compilers; on the PC (an int of 32 bits) it stays something no change may bring in
+Z80_WRAPS = True
+# a value read as signed ((int16_t)x) is declared signed, at its width, where every read and write gives the same
+SIGNS = True
+# a value of which every read takes only the low bits of a narrower type is declared at that type, whatever its writes
+# put in it (each is cut to those bits, as before by the reads)
+LOW_READS = True
+# and, after those, the storage of which only the low bits are read once what it goes on into keeps only them too
+LOW_CHAINS = True
+# the fields of the program's structs at the sign they are read with: a field every sign-sensitive read of which casts it
+# to int<bits>_t is declared so, at the same width (the bytes it holds are the same; a write needs no check). Not a
+# field the C by hand names, nor one of a struct the C's data tables are written in
+FIELD_SIGNS = True
+SIGNED_OF = {"uint8_t": "int8_t", "uint16_t": "int16_t", "uint32_t": "int32_t"}
 
 
 def named(word, plat):
@@ -128,6 +147,50 @@ def shifted_out(node, parents, bits):
     return count.kind == "num" and literal(count.op, 32) is not None and literal(count.op, 32)[0] >= bits
 
 
+def kept_part(node):
+    """(kept, new, bits) of a partial write's value '(x & ~0xFFu) | e' (x's bits above the low 'bits' kept, e in
+    those), else None"""
+    if node.kind != "binary" or node.op != "|":
+        return None
+    left = node.kids[0]
+    while left.kind == "paren":
+        left = left.kids[0]
+    if left.kind != "binary" or left.op != "&":
+        return None
+    mask = left.kids[1]
+    while mask.kind == "paren":
+        mask = mask.kids[0]
+    if mask.kind == "unary" and mask.op == "~" and mask.kids[0].kind == "num" and literal(mask.kids[0].op, 32):
+        value = ~literal(mask.kids[0].op, 32)[0] & 0xFFFFFFFF
+    elif mask.kind == "num" and literal(mask.op, 32) is not None:
+        value = literal(mask.op, 32)[0]
+    else:
+        return None
+    # (the mask's low bits are 0: the value's low bits are e's)
+    for bits in (16, 8):
+        if value and value & ((1 << bits) - 1) == 0:
+            return left.kids[0], node.kids[1], bits
+    return None
+
+
+def join_halves(node):
+    """(hi, lo) of a join '(uint32_t)hi << 16 | lo' (by_part's of a register's halves), else None"""
+    if node.kind != "binary" or node.op != "|":
+        return None
+    left = node.kids[0]
+    while left.kind == "paren":
+        left = left.kids[0]
+    if left.kind != "binary" or left.op != "<<":
+        return None
+    amount = left.kids[1]
+    if amount.kind != "num" or literal(amount.op, 32) is None or literal(amount.op, 32)[0] != 16:
+        return None
+    hi = left.kids[0]
+    if hi.kind != "cast" or hi.op != "uint32_t":
+        return None
+    return hi, node.kids[1]
+
+
 def partial_part(cast, parent):
     """True if 'cast' is the new part of a partial write, the right side of '(x & ~0xFFFFu) | (T)(x + d)': the cast
     says which part it is (the core's meter reads the write as one in place by it), so it stays."""
@@ -194,6 +257,9 @@ class Header:
             for name in ("ROM_AT", "ref_read", "rom_at", "RAM", "DATA", "TABLE", "AT", "data", "ngp_read"):
                 self.macros.setdefault(f"{name}{bits}", f"uint{bits}_t")
                 self.macros.setdefault(f"{name}{bits}S", f"int{bits}_t")
+            # (ref.h's values of the data at a reference, at their width: tools/ref_values.py)
+            self.macros.setdefault(f"ref_u{bits}", f"uint{bits}_t")
+            self.macros.setdefault(f"ref_s{bits}", f"int{bits}_t")
         self.struct_macros.update({"OBJECT": "Object", "obj_from_ref": "Object"})
 
     def read(self, text):
@@ -506,6 +572,9 @@ class Pass:
         # converted to the type it had, is the new one's converted to that type)
         self.params_original = {name: list(each) for name, each in params.items()}
         self.results_original = dict(results)
+        # (Global's second round: the storage being tried by the bits their reads take, each with the type it is tried
+        # at, and the storage each place written by an assignment is; a value going there needs only those bits)
+        self.chain, self.dest_key = {}, {}
 
     def original_word(self, node, typer, unit):
         """the type a place was declared with in the C before this pass"""
@@ -537,6 +606,19 @@ class Pass:
 
     def visit(self, node, parent, unit, context, parents, edits, counts, text):
         parents[id(node)] = parent
+        if JOINS_DROPPED and join_halves(node) is not None:
+            replaced = self.try_join(node, unit, context, parents, edits, counts)
+            if replaced is not None:
+                node = replaced
+        if JOINS_DROPPED and kept_part(node) is not None:
+            replaced = self.try_join(node, unit, context, parents, edits, counts, kept_part(node))
+            if replaced is not None:
+                node = replaced
+        if SIGNS and node.kind == "binary" and node.op == "-" and node.kids[0].kind == "num" \
+                and literal(node.kids[0].op, 32) is not None and literal(node.kids[0].op, 32)[0] == 0:
+            replaced = self.try_negate(node, unit, context, parents, edits, counts)
+            if replaced is not None:
+                node = replaced
         while node.kind == "cast" and node.op in WIDTHS:
             replaced = self.try_drop(node, unit, context, parents, edits, counts, text)
             if replaced is None:
@@ -583,6 +665,64 @@ class Pass:
                 edits.append((parent[0].end - 1, parent[0].end, ""))
             return placed
         self.replace(placed, cast, parent, parents)
+        return None
+
+    def try_join(self, join, unit, context, parents, edits, counts, partial=None):
+        """'(uint32_t)hi << 16 | lo' where only its low 16 bits are read (a 16-bit place, a cut, a compound write of
+        16 bits): lo alone, whose low 16 bits are the join's. So too a partial write's value '(x & ~0xFFu) | e' where
+        only the low 8 bits are read, of an e of 8 bits: e"""
+        if partial is not None:
+            hi, lo, bits = partial
+        else:
+            (hi, lo), bits = join_halves(join), 16
+        if any(each.kind in ("assign", "step", "call") for each in hi.walk()):
+            return None
+        for typer in unit.typers:
+            kind_of = typer.type(lo)
+            value = typer.value(lo)
+            if kind_of is None or kind_of[0] > bits and not fits(value, (bits, False)):
+                return None
+        parent = parents.get(id(join))
+        loose = parent is None or parent[0].kind in ("paren", "call") and parent[1] >= (1 if parent[0].kind == "call" else 0) \
+            or parent[0].kind == "assign" and parent[1] == 1
+        strip = lo.kind == "paren" and (loose or lo.kids[0].kind in PRIMARY)
+        placed = lo.kids[0] if strip else lo
+        self.replace(join, placed, parent, parents)
+        if all(typer.type(placed) is not None and any(each.kind in ("id", "call") for each in placed.walk())
+               and self.walk(placed, parent, typer.type(join) if partial else (32, False), ("low", bits), typer,
+                             unit, context, parents)
+               for typer in unit.typers):
+            edits.append((join.start, lo.start, ""))
+            edits.append((lo.end, join.end, ""))
+            if strip:
+                edits.append((lo.start, lo.start + 1, ""))
+                edits.append((lo.end - 1, lo.end, ""))
+            if parent is not None and parent[0].kind == "paren" and placed.kind in PRIMARY:
+                edits.append((parent[0].start, parent[0].start + 1, ""))
+                edits.append((parent[0].end - 1, parent[0].end, ""))
+            counts["partial writes of what only those bits are read of" if partial else "joins cut to their low half"] += 1
+            return placed
+        self.replace(placed, join, parent, parents)
+        return None
+
+    def try_negate(self, node, unit, context, parents, edits, counts):
+        """'0u - e' as '-e' where the bits read of it are the same: C's unsigned subtraction from 0 is the negation"""
+        operand = node.kids[1]
+        if not (operand.kind in PRIMARY or operand.kind == "cast" or operand.kind == "unary" and operand.op in ("*", "~")):
+            return None
+        old_types = [typer.type(node) for typer in unit.typers]
+        placed = Node("unary", node.start, node.end, "-", [operand])
+        parent = parents.get(id(node))
+        self.replace(node, placed, parent, parents)
+        parents[id(operand)] = (placed, 0)
+        if all(old is not None and typer.type(placed) is not None and self.no_overflow(placed, typer)
+               and self.walk(placed, parent, old, ("low", 32), typer, unit, context, parents)
+               for typer, old in zip(unit.typers, old_types)):
+            edits.append((node.start, operand.start, "-"))
+            counts["subtractions from 0 written as negations"] += 1
+            return placed
+        self.replace(placed, node, parent, parents)
+        parents[id(operand)] = (node, 1)
         return None
 
     def replace(self, old, new, parent, parents):
@@ -657,11 +797,11 @@ class Pass:
         return amount is not None and kind_of is not None and amount < kind_of[0]
 
     def no_overflow(self, node, typer):
-        """an arithmetic 'node' cannot overflow a signed type as it is now"""
+        """an arithmetic 'node' cannot overflow a signed type as it is now (on the Z80 an overflow wraps: Z80_WRAPS)"""
         kind_of = typer.type(node)
         if kind_of is None:
             return False
-        if not kind_of[1]:
+        if not kind_of[1] or Z80_WRAPS and typer.plat == 16:
             return True
         if node.kind == "binary" and node.op == "<<":
             left = typer.value(node.kids[0])
@@ -775,6 +915,8 @@ class Pass:
             op = node.op
             if op in BITWISE:
                 return state
+            if op in ("==", "!=") and self.equal_low(node, place, child, old_child, bits, typer):
+                return ("value", None)
             if op == "<<" and place == 0 and not self.shift_fits(node, typer):
                 return None
             if op in ("+", "-", "*") or op == "<<" and place == 0:
@@ -792,12 +934,25 @@ class Pass:
             return self.assigned(node, place, state, typer, old_child, unit)
         return None
 
+    def equal_low(self, node, place, child, old_child, bits, typer):
+        """'child == c' (or !=) of a number c from 0 to 2**(bits-1) - 1, where only the low 'bits' of child are the same
+        and child is a value of 'bits' bits in both programs (signed or not): each side equals c just when its low bits
+        do, a negative value never does"""
+        other = typer.constant(node.kids[1 - place])
+        if other is None or not 0 <= other < 1 << (bits - 1) or old_child is None or old_child[0] > bits:
+            return False
+        value = typer.value(child)
+        return value is not None and (fits(value, (bits, True)) or fits(value, (bits, False)))
+
     def argument(self, node, place, bits, typer):
         """an argument of the program's own function, which converts it to its parameter's type (that type's bits no
         more than 'bits', where only those are the same)"""
         callee = node.kids[0]
         if place == 0 or callee.kind != "id" or callee.op not in self.params:
             return False
+        chained = self.chain.get(("param", callee.op, place - 1))
+        if chained is not None and bits is not None and NAMED[chained][0] <= bits:
+            return True
         params = self.params[callee.op]
         if place - 1 >= len(params):
             return False
@@ -810,6 +965,9 @@ class Pass:
     def assigned(self, node, place, state, typer, old_child, unit):
         if place != 1:
             return None
+        chained = self.chain.get(self.dest_key.get(id(node.kids[0])))
+        if chained is not None and node.op == "=" and state[0] == "low" and NAMED[chained][0] <= state[1]:
+            return "done"
         word = self.original_word(node.kids[0], typer, unit)
         if word not in DESTINATIONS or typer.word_of(node.kids[0]) not in DESTINATIONS:
             return None
@@ -845,6 +1003,9 @@ class Pass:
         if where == "test":
             return what == "value"
         if where == "return":
+            chained = self.chain.get(("result", unit.function.name))
+            if chained is not None and what == "low" and NAMED[chained][0] <= bits:
+                return True
             word = self.results_original.get(unit.function.name)
         if where in ("return", "init"):
             if word not in DESTINATIONS:
@@ -853,7 +1014,8 @@ class Pass:
         return False
 
 
-NARROWER = {"uint32_t": ("int8_t", "uint8_t", "int16_t", "uint16_t"), "int32_t": ("int8_t", "uint8_t", "int16_t", "uint16_t"),
+NARROWER = {"uint32_t": ("int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t"),
+            "int32_t": ("int8_t", "uint8_t", "int16_t", "uint16_t"),
             "uint16_t": ("int8_t", "uint8_t", "int16_t"), "uint8_t": ("int8_t",)}
 
 
@@ -972,7 +1134,7 @@ class Narrow(Pass):
 
 
 DEBUG = None
-NARROW_ORDER = ["int8_t", "uint8_t", "int16_t", "uint16_t"]
+NARROW_ORDER = ["int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t"]
 
 
 def old_word(statement):
@@ -984,9 +1146,13 @@ class Global(Narrow):
     program's functions, at the width and sign of what is put in them, where every read of them gives the same program:
     the locals' rule over all the functions at once"""
 
-    def __init__(self, header, results, params, outside):
+    def __init__(self, header, results, params, outside, tables=frozenset()):
         super().__init__(header, results, params)
         self.outside = outside
+        self.rule = {}      # storage -> "value" or "reads": which rule let it take the type it was last tried at
+        self.chained = False
+        self.fields = set()     # the members of the program's structs (FIELD_SIGNS): a change of sign only, by the reads
+        self.tables = tables
 
     def run(self, parsed):
         """{path: [(first, past, text)]} of the edits, program.h's text, the counts"""
@@ -1000,7 +1166,9 @@ class Global(Narrow):
                     self.index(root, None, parents)
                     for node in root.walk():
                         contexts[id(node)] = context
-        sites = defaultdict(lambda: ([], [], [False]))     # storage -> (writes, reads, [bad]): each (unit, node)
+        # storage -> (writes, reads, [bad], updates): each (unit, node); an update is a compound write or a step
+        # (x += e, x++), which only a change of sign at the same width may take
+        sites = defaultdict(lambda: ([], [], [False], []))
         for unit in units.values():
             names = {name: place for place, (_, stars, name) in enumerate(unit.function.params) if not stars}
             locals_ = {}
@@ -1025,6 +1193,10 @@ class Global(Narrow):
                         struct = typer.struct_of(node.kids[0])
                         if struct is not None and struct.endswith("_Result"):
                             key = ("member", struct, node.op)
+                        elif FIELD_SIGNS and struct is not None and node.op not in self.outside \
+                                and struct.split(".")[0] not in self.tables:
+                            key = ("member", struct, node.op)
+                            self.fields.add(key)
                     elif node.kind == "id" and node.op in locals_:
                         key = ("local", unit.function.name, node.op)
                     elif node.kind == "id" and node.op in names:
@@ -1038,12 +1210,17 @@ class Global(Narrow):
                     if key is None:
                         continue
                     if parent is not None and parent[0].kind == "assign" and parent[1] == 0:
+                        self.dest_key[id(node)] = key
                         if parent[0].op == "=":
                             sites[key][0].append((unit, parent[0].kids[1]))
+                        elif parent[0].op in COMPOUND:
+                            sites[key][3].append((unit, parent[0]))
                         else:
                             sites[key][2][0] = True
                     elif parent is not None and (parent[0].kind == "step" or parent[0].kind == "unary"
-                                                 and parent[0].op in ("&", "++", "--")):
+                                                 and parent[0].op in ("++", "--")):
+                        sites[key][3].append((unit, parent[0]))
+                    elif parent is not None and parent[0].kind == "unary" and parent[0].op == "&":
                         sites[key][2][0] = True
                     else:
                         sites[key][1].append((unit, node))
@@ -1051,9 +1228,9 @@ class Global(Narrow):
         # whose writes or reads do not hold with the others as they are go back, until none does)
         olds, candidates = {}, []
         for key in sorted(sites, key=str):
-            writes, reads, bad = sites[key]
+            writes, reads, bad, _ = sites[key]
             old = self.declared_word(key, units)
-            if bad[0] or old not in NARROWER or not writes:
+            if bad[0] or old not in NARROWER or not writes and key not in self.fields:
                 continue
             if key[0] in ("param", "result") and (key[1] in self.outside or key[1] not in units):
                 continue
@@ -1064,11 +1241,12 @@ class Global(Narrow):
         chosen, counts = {}, Counter()
         with ThreadPoolExecutor(16) as pool:
             for word in NARROW_ORDER:
-                trying = [key for key in candidates if key not in chosen and word in NARROWER[olds[key]]]
+                trying = [key for key in candidates if key not in chosen and word in NARROWER[olds[key]]
+                          and (key not in self.fields or word == SIGNED_OF.get(olds[key]))]
                 for key in trying:
                     self.set_word(key, word, units)
                 while trying:
-                    holds = list(pool.map(lambda key: self.fits_sites(key, olds[key], word, *sites[key][:2], parents, contexts),
+                    holds = list(pool.map(lambda key: self.fits_sites(key, olds[key], word, *sites[key][:2], parents, contexts, sites[key][3]),
                                           trying))
                     failed = [key for key, ok in zip(trying, holds) if not ok]
                     for key in failed:
@@ -1079,13 +1257,38 @@ class Global(Narrow):
                 for key in trying:
                     chosen[key] = (olds[key], word)
                     counts[f"{key[0]} {olds[key]}->{word}"] += 1
+            if LOW_CHAINS:
+                # (a second round, by the bits read only: a value that goes on into storage tried at the same time
+                # needs only the bits that storage keeps, so a register handed from call to call and back, of which
+                # nothing reads more than its low half, is narrowed all along)
+                self.chained = True
+                for word in NARROW_ORDER:
+                    trying = [key for key in candidates if key not in chosen and word in NARROWER[olds[key]]
+                          and (key not in self.fields or word == SIGNED_OF.get(olds[key]))]
+                    for key in trying:
+                        self.set_word(key, word, units)
+                        self.chain[key] = word
+                    while trying:
+                        holds = list(pool.map(lambda key: self.fits_sites(key, olds[key], word, *sites[key][:2], parents,
+                                                                          contexts, sites[key][3]), trying))
+                        failed = [key for key, ok in zip(trying, holds) if not ok]
+                        for key in failed:
+                            self.set_word(key, olds[key], units)
+                            del self.chain[key]
+                        trying = [key for key, ok in zip(trying, holds) if ok]
+                        if not failed:
+                            break
+                    for key in trying:
+                        chosen[key] = (olds[key], word)
+                        counts[f"{key[0]} {olds[key]}->{word} (chained)"] += 1
+                self.chained = False
         return chosen, units, counts
 
     def declared_word(self, key, units):
         if key[0] == "local":
             return units[key[1]].declared[key[2]][0]
         if key[0] == "member":
-            kinds = self.header.structs.get(key[1], {}).get(key[2])
+            kinds = (self.header.structs.get(key[1]) or self.header.nested.get(key[1]) or {}).get(key[2])
             return next(iter(kinds)) if kinds and len(kinds) == 1 else None
         if key[0] == "param":
             params = self.params.get(key[1])
@@ -1104,7 +1307,36 @@ class Global(Narrow):
         else:
             self.results[key[1]] = word
 
-    def fits_sites(self, key, old, word, writes, reads, parents, contexts):
+    def fits_sites(self, key, old, word, writes, reads, parents, contexts, updates=()):
+        """the storage 'key' may be declared 'word' instead of 'old': by its values (every write fits it), or by the bits
+        its reads take (each read uses only the low bits of 'word', which every write leaves the same: both compilers
+        convert a value to a narrower type modulo 2**bits)"""
+        if not updates and not self.chained and key not in self.fields \
+                and self.by_value(old, word, writes, reads, parents, contexts):
+            self.rule[key] = "value"
+            return True
+        self.rule[key] = "reads"
+        if not LOW_READS:
+            return False
+        bits, signed = NAMED[word]
+        if signed and not NAMED[old][1] and not (SIGNS and any(signed_use(node, parents, bits) for _, node in reads)):
+            return False        # (signed only for a value read as signed: (int16_t)x; else a counter stays unsigned)
+        if not reads:
+            return False
+        for plat in range(len(PLATFORMS)):
+            for unit, node in updates:
+                if not self.update_holds(node, unit.typers[plat]):
+                    return False
+            for unit, node in reads:
+                typer = unit.typers[plat]
+                if shifted_out(node, parents, typer.declared(word)[0]):
+                    return False
+                if not self.walk(node, parents.get(id(node)), typer.declared(old), ("low", bits), typer, unit,
+                                 contexts[id(node)], parents):
+                    return False
+        return True
+
+    def by_value(self, old, word, writes, reads, parents, contexts):
         for plat in range(len(PLATFORMS)):
             values = []
             for unit, node in writes:
@@ -1126,6 +1358,35 @@ class Global(Narrow):
                     return False
         return True
 
+    def update_holds(self, node, typer):
+        """x op= e or x++ of an x whose sign changes: the same low bits where the operation keeps only its operands'
+        low bits and cannot overflow"""
+        if node.kind == "assign":
+            if COMPOUND.get(node.op) not in LOW_OPS:
+                return False
+            operation = Node("binary", node.start, node.end, COMPOUND[node.op], node.kids)
+            return self.no_overflow(operation, typer)
+        one = Node("num", node.start, node.start, "1")
+        return self.no_overflow(Node("binary", node.start, node.end, "+", [node.kids[0], one]), typer)
+
+
+def signed_use(node, parents, bits):
+    """'node' is read as a signed value of 'bits': it is the operand of a cast to int<bits>_t"""
+    parent = parents.get(id(node))
+    while parent is not None and parent[0].kind == "paren":
+        parent = parents.get(id(parent[0]))
+    return parent is not None and parent[0].kind == "cast" and parent[0].op == f"int{bits}_t"
+
+
+def write_read_bits(out, chosen, rule):
+    """OUT/read_bits.txt: the storage declared narrower by the bits its reads take (LOW_READS), whose writes may put
+    more in it than it holds: tools/check_casts.py compares what goes there on the bits it keeps"""
+    lines = []
+    for key, (old, word) in sorted(chosen.items(), key=str):
+        if rule.get(key) == "reads":
+            lines.append(" ".join(str(each) for each in key) + f" {old} {word}")
+    (out / "read_bits.txt").write_text("".join(line + "\n" for line in lines), encoding="ascii", newline="\n")
+
 
 def global_edits(out, parsed, chosen, units):
     """the declarations of what Global chose: the structs' members in program.h, the parameters and results in the
@@ -1133,20 +1394,35 @@ def global_edits(out, parsed, chosen, units):
     header_path = out / "program.h"
     header = header_path.read_text(encoding="ascii")
     lines = header.splitlines(keepends=True)
-    struct = None
+    struct, levels, written = None, [], set()
     for number, line in enumerate(lines):
-        found = re.match(r"struct (\w+)$", line.strip())
-        if found:
-            struct = found.group(1)
-        elif line.startswith("};"):
-            struct = None
+        found = re.match(r"(?:struct|union) (\w+)$", line.strip())
+        if found and not line.startswith("\t"):
+            struct, levels = found.group(1), [[]]
+        elif struct is not None and line.startswith("};"):
+            for member_line, names, member in levels[0]:
+                path = ".".join([struct] + names[::-1])
+                if ("member", path, member) in chosen:
+                    old, word = chosen["member", path, member]
+                    field = re.match(r"(\t+)(\w+) (\w+);$", lines[member_line])
+                    if field.group(2) != old:
+                        raise SystemExit(f"plain_casts: {path}.{member} is {field.group(2)}, not {old}")
+                    lines[member_line] = f"{field.group(1)}{word} {member};\n"
+                    written.add(("member", path, member))
+            struct, levels = None, []
+        elif struct is not None and line.strip() == "{" and line.startswith("\t"):
+            levels.append([])
+        elif struct is not None and re.match(r"\t+\}\s*(\w*);$", line):
+            name = re.match(r"\t+\}\s*(\w*);$", line).group(1)
+            inner = levels.pop()
+            levels[-1].extend((each[0], each[1] + [name] if name else each[1], each[2]) for each in inner)
         elif struct is not None:
-            member = re.match(r"\t(\w+) (\w+);$", line)
-            if member and ("member", struct, member.group(2)) in chosen:
-                old, word = chosen["member", struct, member.group(2)]
-                if member.group(1) != old:
-                    raise SystemExit(f"plain_casts: {struct}.{member.group(2)} is {member.group(1)}, not {old}")
-                lines[number] = f"\t{word} {member.group(2)};\n"
+            member = re.match(r"\t+(\w+) (\w+);$", line)
+            if member:
+                levels[-1].append((number, [], member.group(2)))
+    missing = [key for key in chosen if key[0] == "member" and key not in written]
+    if missing:
+        raise SystemExit(f"plain_casts: members not found in program.h: {missing[:5]}")
     header = "".join(lines)
     texts = {}
     for path, (text, _) in parsed.items():
@@ -1285,6 +1561,15 @@ def outside_names(out, root, functions):
     return found
 
 
+def table_structs(out):
+    """the structs the C's data is written in (const struct X name[] = {...}): their fields keep their sign, the
+    numbers of the data being written for it"""
+    found = set()
+    for path in sorted(out.glob("*.c")) + [out / "program.h"]:
+        found |= set(re.findall(r"\bstruct (\w+) \w+(?:\[[^\]]*\])*\s*=", path.read_text(encoding="ascii")))
+    return found
+
+
 def apply(out, root=None):
     out = Path(out)
     root = Path(root) if root else Path(__file__).resolve().parent.parent
@@ -1295,9 +1580,10 @@ def apply(out, root=None):
     for phase in (Pass, Global, Pass):
         if phase is Global:
             parsed = {path: parse_file(path) for path in paths}
-            work = Global(Header(out, root), results, params, outside_names(out, root, results))
+            work = Global(Header(out, root), results, params, outside_names(out, root, results), table_structs(out))
             chosen, units, counts = work.run(parsed)
             global_edits(out, parsed, chosen, units)
+            write_read_bits(out, chosen, work.rule)
             total.update(counts)
             for key, (old, word) in sorted(chosen.items(), key=str):
                 if key[0] != "member":

@@ -80,10 +80,15 @@ import rom_arrays  # noqa: E402
 import rom_refs  # noqa: E402
 import rom_structs  # noqa: E402
 import rom_walks  # noqa: E402
+import page_links  # noqa: E402
+import ref_values  # noqa: E402
 import results  # noqa: E402
 import use_names  # noqa: E402
+import block_comments  # noqa: E402
 import widths  # noqa: E402
 import plain_casts  # noqa: E402
+import enums  # noqa: E402
+import halves  # noqa: E402
 import wide_reads  # noqa: E402
 import routine_names  # noqa: E402
 import routine_refs  # noqa: E402
@@ -2651,6 +2656,8 @@ def main():
 	                    help="leave a tail call's value out of the global variable it is (to see handed_back find it)")
 	parser.add_argument("--no-plain-casts", action="store_true",
 	                    help="leave the casts tools/plain_casts.py drops (the C tools/check_casts.py compares with)")
+	parser.add_argument("--no-enums", action="store_true",
+	                    help="leave the numbers tools/enums.py writes by name (the C tools/check_casts.py compares with)")
 	parser.add_argument("--no-cache", action="store_true",
 	                    help="work the analysis out again, and do not keep it in build/cache/")
 	parser.add_argument("--data-set", type=int, choices=(1, 2, 3, 4),
@@ -2675,9 +2682,10 @@ def main():
 	REKEY = args.rekey
 	if args.data_set and not args.facts:
 		parser.error("--data-set needs --facts")
-	global PLANT, RAM_RECORDS, PLAIN_CASTS
+	global PLANT, RAM_RECORDS, PLAIN_CASTS, ENUMS
 	PLANT = args.plant
 	PLAIN_CASTS = PLAIN_CASTS and not args.no_plain_casts
+	ENUMS = ENUMS and not args.no_enums
 	RAM_RECORDS = args.ram_records
 	if args.from_snapshot:
 		out = Path(args.out)
@@ -3011,6 +3019,12 @@ def typed_stage(out, rom=None):
 	# tools/local_names.txt's fingerprints see the C as before)
 	if RAM_FIELDS:
 		print(f"fields:     {ram_fields.apply(out)}")
+	# (round 8: a table's element the C read as the one member of a record, ROMWORD(src)->Value, as the value it is)
+	print(f"values:     {ref_values.apply(out)}")
+	# (round 8: the moves within a 64 KB page whose page the value ranges prove is 0, or that never leave it, as the
+	# plain values they are; after the names and the walks, which see the C as before)
+	if PIECES.is_dir():
+		print(f"pages:      {page_links.apply(out, PIECES)}", flush=True)
 	# (last of all, the form both compilers take, the PC's and a banked port's SDCC: the structs handed back with no
 	# compound literal, through a pointer (results.STRUCT_RESULTS); the code table's calls in a file of their own; the
 	# arrays of a struct after the struct)
@@ -3019,6 +3033,16 @@ def typed_stage(out, rom=None):
 	print(f"form:       {records_after_structs(out)}")
 	if PLAIN_CASTS:
 		print(f"casts:      {plain_casts.apply(out, ROOT)}", flush=True)
+		# (then the values the C reads or writes by halves, held in unions of their parts: tools/halves.py)
+		print(f"halves:     {halves.apply(out, ROOT)}", flush=True)
+	# (round 8, last of all: the numbers a field, a variable or a parameter takes by the names of tools/enums.txt, in
+	# enums.h; each the same number, unsigned as it was)
+	if ENUMS:
+		print(f"enums:      {enums.apply(out)}", flush=True)
+	# (round 8, last of all: the comments inside the long functions, one before each step, tools/block_comments.txt;
+	# no pass after it reads a comment inside a function)
+	if BLOCK_COMMENTS:
+		print(f"comments:   {block_comments.apply(out)}", flush=True)
 
 
 def write_c(program, args, out):
@@ -3463,6 +3487,9 @@ NAMES = True
 # the casts C's own conversions make say nothing, and the variables at the width and sign of their values, on both
 # compilers (tools/plain_casts.py; tools/check_casts.py checks it against a generation with --no-plain-casts)
 PLAIN_CASTS = True
+# the numbers by name: tools/enums.txt's sets, written by tools/enums.py into enums.h and the C (--no-enums: the C
+# tools/check_casts.py compares with)
+ENUMS = True
 # the cartridge's data as the game's runtime loads it (tools/data_assets.py), for the arrays (tools/rom_arrays.py)
 PIECES = ROOT / "assets" / "pieces"
 # tools/ram_records.py: "on", "skip" (only the regions' names left to it) or "off" (--ram-records)
@@ -3473,6 +3500,8 @@ RAM_ADDRESSES = True
 RAM_FIELDS = True
 # tools/pointer_names.py: a pointer to a record still named after a register named after the record
 POINTER_NAMES = True
+# (round 8) the comments inside the long functions (tools/block_comments.py), after every other pass
+BLOCK_COMMENTS = True
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"
