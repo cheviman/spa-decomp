@@ -4,9 +4,9 @@
     Name:        local_names.py
     Description: makes the tasks the local worker names the remaining values from (dump), checks each answer (check),
                  and writes the table tools/local_names.txt from the checked answers (merge)
-    Version:     0.2.0
+    Version:     0.3.1
     Created:     15-12-2026
-    Modified:    16-12-2026
+    Modified:    17-12-2026
     Author:      Sebastian Toyos
 
 The table has a line for each value named: `FUNCTION VARIABLE@K NAME FINGERPRINT`. K is which of the variable's values it
@@ -16,6 +16,10 @@ parameter's entry first), and the fingerprint is a hash of what the value's line
 function, variable or lines are no longer the ones it was named from is left out (local_names_left_out.txt in the
 output), and the generation goes on with the register's name, so a change of the passes before it, or a variable they
 join or split, costs names and never a wrong one.
+
+Round 9: a fingerprint that starts with `!` is a line read by hand: use_names.py applies it before
+its rules, and its name `-` keeps the value unnamed; dump asks nothing of those values, and merge keeps them. A value
+only carried through (handed on, never read) gets no name from the worker either: the rules say so.
 
     py -I tools/local_names.py dump OUT WORK         the tasks (WORK/tasks.jsonl) the worker names the values by
     py -I tools/local_names.py check ANSWER SPEC     the answer's names are fit (exit 0) or the reasons (exit 1)
@@ -63,10 +67,11 @@ Rules:
   name asks (`is_off_screen` for a function that checks if it is off the screen).
 
 The values left for this list are the hard ones (round 7): most are only handed on, or come in as flags. For them:
-- A value only handed on (to a parameter of a function it calls, into a field of what it returns, back to its caller
-  unchanged) is named after what that parameter or field is called, or after what its callers hand in (the callers'
-  lines are given): `ani_cond`, `jump_table`, `level_number`. One that is kept and given back unchanged is named for
-  what it is: `caller_level`, `kept_angle`.
+- (round 9) A value only handed on, that this function never reads (only passed to a parameter of a function it
+  calls, put into a field of what it returns, or given back to its caller unchanged), has no name of the game: answer
+  null for it. The register is the machine's, not the game's, and a name taken from a callee or a caller was wrong
+  as often as right (round 8: a sprite attribute became `ani_timer`). A value this function reads (compares,
+  computes with, stores in a field or a global, uses as a pointer) is named as always.
 - A flag a caller hands in from a comparison it made (zero, negative, overflow, carry, as parameters) is named for
   what it tells of that comparison, with a word of the function: `cond_equal` (zero), `cond_minus` (negative),
   `cond_overflow` (overflow), `cond_below` (carry); a flag a called function returns, for what it answers.
@@ -76,7 +81,7 @@ The values left for this list are the hard ones (round 7): most are only handed 
 Round 8 adds two kinds of value to the list:
 - A register's parts: qwa0, qbc0, qde0, qhl0, qix, qiy are the upper 16 bits of a 32-bit register (xwa0 ...), wa0, bc0,
   ix, iy its lower 16 bits, and a0, w0, c0, b0, e0, d0, l0, h0 (and qa0 ...) its bytes. Name the part for what it holds
-  in the game, never for which part it is. A part only handed on is named after the parameter or field it goes to.
+  in the game, never for which part it is. A part only handed on has no name: answer null.
 - A name that tells the machine's bookkeeping instead of the game: a value's half or byte (angle_lo, pos_y_hi,
   map_size_b0), what the code saved or backed up around a call (saved_pos_x, accel_high_backup_left), a temporary.
   Give it the name of what it is in the game: `angle_lo` that holds the angle is `angle` (or `obj_angle` when `angle`
@@ -197,7 +202,8 @@ def dump(out, work):
         if webs is None:
             continue
         unnamed = [(variable, k, key) for variable, k, key in names.web_list(function)
-                   if key not in names.by_function[function.name] and (function.name, *key) not in names.inlined]
+                   if key not in names.by_function[function.name] and (function.name, *key) not in names.inlined
+                   and (function.name, *key) not in names.blocked]
         if not unnamed:
             continue
         marks = {key: f"{variable}_AT_{k}" for variable, k, key in unnamed}
@@ -262,7 +268,9 @@ def problems(answer, spec, taboo):
         if not 3 <= len(name) <= 24:
             found.append(f"{mark}: '{name}' is {len(name)} characters; 3 to 24")
         elif use_names.EMPTY_NAME.match(name) or use_names.REGISTER_NAME.match(name) or use_names.FLAG_NAME.match(name) \
-                or re.match(r"^(?:x?(?:wa|bc|de|hl|ix|iy|iz)\d?|[abcdehlw]\d)(?:_|$)", name):
+                or re.match(r"^(?:x?(?:wa|bc|de|hl|ix|iy|iz)\d?|[abcdehlw]\d)(?:_|$)", name) \
+                or re.search(r"(?:^|_)(?:[xq]?(?:wa|bc|de|hl)\d|[xq]i[xyz]|q[abcdehlw]\d)(?:_|$)", name):
+            # (0.3.1: a register anywhere in the name, as round 9's merge found: taken_qbc0, cond_taken_palette_bc0)
             found.append(f"{mark}: '{name}' is named after a register or a flag")
         elif use_names.BOOKKEEPING_NAME.match(name):
             found.append(f"{mark}: '{name}' tells the machine's bookkeeping (hi, lo, high, low, saved, backup, b0..b3): "
@@ -383,7 +391,7 @@ def merge(out, work):
         if target is None:
             continue
         keyed = {f"{variable}@{k}": key for variable, k, key in names.web_list(target)}
-        if mark in keyed and names.fingerprint(target, keyed[mark]) == fingerprint:
+        if mark in keyed and names.fingerprint(target, keyed[mark]) == fingerprint.lstrip("!"):
             kept[function, mark] = (name, fingerprint)
     # an answer names only a value the table has no line for: a name already given stays (round 7's second merge, whose
     # tasks showed the worker values named before, put new names on 333 of them)

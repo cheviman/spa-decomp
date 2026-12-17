@@ -2,24 +2,29 @@
 # as build/decompiled/enums.h and puts them in the C wherever a number goes to one of the targets).
 #
 # Format:
-#   # the comment: where the values come from (required, the lines right above the enum)
+#   # the comment: where the values come from (required, the lines right above the enum or the keep)
 #   enum NAME values|flags TARGET...
 #   	VALUE NAME [mask]    # what it means (where the code says so)
 #   	field MASK SHIFT NAME  # a number in the bits of MASK, written NAME(n)
 #   	targets TARGET...      # more targets
 #   	not TARGET...          # targets left out (KEY@FUNCTION where the name means something else)
+#   	keep VALUE...  # why   # values of the set's targets that stay numbers: the code does not say what they mean
+#   keep NAME TARGET...      # targets whose numbers all stay numbers, for the reason in the comment above
 # TARGET is a key of tools/magic_numbers.py: Struct.Member (Object's top members, SprEntry.SprFlags), Family.Member
 # (a family's member of Object: Plr.Action), a global (JoypadPress), Function(parameter) (the parameter and its
 # callers' arguments), Function:local; KEY@FUNCTION or KEY@FAMILY only in that function or object family's functions,
-# KEY/self or KEY/other only where NAME is the running object's own member (self->Member) or another's. A value of a set of values is written by its name only where it is that
-# value whole; a set of flags writes a number as the names of its bits joined by |, a name of several bits first
-# (the one marked mask where the number is a mask), and a mask that clears flags as ~ them.
+# KEY/self or KEY/other only where NAME is the running object's own member (self->Member) or another's, KEY& only
+# where the number masks NAME (& | ^ and their assignments; tried before KEY there). A value of a set of values is
+# written by its name only where it is that value whole; a set of flags writes a number as the names of its bits
+# joined by |, a name of several bits first (the one marked mask where the number is a mask; a mask of more than
+# three bits only where an entry has it whole), and a mask that clears flags as ~ them. The kept numbers are counted
+# apart (noise_report.py's magic_kept), so the meter keeps their total in sight.
 
 # The sprite attributes' high byte (K2GE sprite word bits 8-15: tools/console/ngp/docs/hardware.md "Sprite Chain",
 # "Tile Data & Flipping", the priority check (spr_data & 0x1800) == priority << 11): the objects keep it in SprFlags
 # and AddSprObjFromIZ hands it to the sprite table (names.txt Object 14 SprFlags: bit 7 faces left)
 enum SPR flags Object.SprFlags *.SprFlags GetHitBoxCoords(flip_flags)
-	targets AllClear_EmrRun:ani_timer Obj3F_Crumble:sprite_flags_and_count
+	targets AllClear_EmrRun:spr_attr Obj3F_Crumble:sprite_flags_and_count
 	0x80 SPR_HFLIP          # bit 15 of the sprite word: flipped left-right (the object faces left)
 	0x40 SPR_VFLIP          # bit 14: flipped upside down
 	0x20 SPR_MONO_PAL       # bit 13: the mono console's second palette
@@ -30,6 +35,8 @@ enum SPR flags Object.SprFlags *.SprFlags GetHitBoxCoords(flip_flags)
 	0x04 SPR_HCHAIN         # bit 10: placed from the sprite before it, in X
 	0x02 SPR_VCHAIN         # bit 9: placed from the sprite before it, in Y
 	0x01 SPR_TILE_HIGH      # bit 8: the tile number's ninth bit
+	targets Boss6_EmrGetPos:spr_flags Boss6_ArmPos:sprite_flags
+	keep 0x900  # Obj3F_Crumble's word holds the pieces' count (9) in its high byte beside the sprite flags in its low
 
 # The pad's buttons (the console's port B0: tools/console/ngp/docs/hardware.md "Joypad & Power"), as the pad records
 # keep them (names.txt struct Joypad: Hold the buttons now, Press the ones pressed this frame, PressRep with the
@@ -45,12 +52,14 @@ enum PAD flags JoypadPress JoypadHold JoypadPressRep
 	0x10 PAD_A
 	0x20 PAD_B
 	0x40 PAD_OPTION
+	0x1f PAD_DIRS_OR_A mask  # the four directions and A: any of them pressed leaves the title's wait (TitleScr_Wait)
+	targets SSSonic_Slip:buttons SSSonic_SlipSet:buttons
 
 # The sounds' numbers PlaySound takes (CalcZ80SndCmdID: 7Fh stops the music, under 20h a command to the driver, 20h-7Eh
 # a song, 80h on an effect): each song and effect by the name of its file in assets/music and assets/effects
 # (asset_names.txt: sound/bgmNN.bin and sound/seNN.bin, NN the number); the two commands the code sends as the
 # Speed Shoes start and run out (ExecMonitorItem, SpeedUpTimeout, RestoreBGM)
-enum SND values PlaySound(word)
+enum SND values PlaySound(sound_number)
 	0x01 SND_TEMPO_FAST      # the music faster: the Speed Shoes (ExecMonitorItem, RestoreBGM)
 	0x02 SND_TEMPO_NORMAL    # the music at its tempo again: the Speed Shoes ran out (SpeedUpTimeout)
 	0x20 BGM_CREDITS
@@ -183,7 +192,7 @@ enum SND values PlaySound(word)
 
 # The sound groups LoadSoundGroup loads into the Z80 (assets/data/sound.txt's SoundGroupList, SndGrp_NN at its
 # place NN), each by the first song it holds (asset_names.txt); the two with no song by what their effects are
-enum SNDGRP values LoadSoundGroup(wa0_in)
+enum SNDGRP values LoadSoundGroup(requested_sound_group_in)
 	0x00 SNDGRP_CREDITS
 	0x01 SNDGRP_TITLE_MUSIC
 	0x02 SNDGRP_EXTRA_LIFE
@@ -219,6 +228,7 @@ enum SNDGRP values LoadSoundGroup(wa0_in)
 	0x20 SNDGRP_GOOD_ENDING
 	0x21 SNDGRP_PLAYER_EFFECTS  # the player's effects only: jump, lamp post, death, skidding ...
 	0x22 SNDGRP_GAZ_EGGMAN  # Gigantic Angel's Eggman: its explosion, escape and bombs
+	targets Object.Signal@ShowGoToRoom/other Object.Signal@ShowContLvlSel/other
 
 # A tile map's entry above its tile number (K2GE: tools/console/ngp/docs/hardware.md "Tile Data & Flipping",
 # "Palette Selection": bit 15 H-flip, 14 V-flip, 13 the mono palette, the colour palette (map_data & 0x1E00) >> 9),
@@ -229,6 +239,8 @@ enum TILE flags PrintText(tile_flags) WriteFontTile(tile_flags) DrawLargeNumber(
 	0x8000 TILE_HFLIP        # bit 15: flipped left-right
 	0x4000 TILE_VFLIP        # bit 14: flipped upside down
 	0x2000 TILE_MONO_PAL     # bit 13: the mono console's second palette
+	targets PrintBCDNum(tile_flags_in) r0C.CurAct& r0C_Best_Load:act_row& r0F.CurAct&@r0F_Top5_Load
+	targets r0F_Top5_Main:cur_act&
 
 # The player's action (Plr.Action, the RAM's PlayerAction at +49h): what its animation is doing, each value written by
 # the player's animation scripts (assets/scripts/player.txt: asWriteByte 0x49 N at the start of the scripts named
@@ -269,7 +281,7 @@ enum ITEM values ExecMonitorItem(item_type)
 # creator, the room to go to next in its Signal, and StartScreenSig and the debug screens take the same numbers
 enum ROOM values Object.Signal@DoRoomJump/self
 	targets Object.Signal@r07_Dtl_Main/other Object.Signal@r07_Dtl_Back/other Object.Signal@r07_Dtl_GoAct/other
-	targets Object.Signal@r12_Menu_GoAct/other Object.Signal@r12_Menu_GoBack/other Object.Signal@r12_Menu_Leave/other
+	targets Object.Signal@r12_Menu_Retry/other Object.Signal@r12_Menu_GoBack/other Object.Signal@r12_Menu_Leave/other
 	targets Object.Signal@r18_Menu_Retry/other Object.Signal@r18_Menu_ActSel/other Object.Signal@r18_Menu_DuelRm/other
 	targets Object.Signal@r18_Menu_Discon/other Object.Signal@r19_Res_Leave/other Object.Signal@r0C_Best_Leave/other
 	targets Object.Signal@r0C_Best_Exit/other Object.Signal@r0F_Top5_Exit/other Object.Signal@r0F_Top5_Leave/other
@@ -327,6 +339,8 @@ enum ROOM values Object.Signal@DoRoomJump/self
 	0x2c ROOM_LINK_DISCONNECT  # r2C_LinkDisconnect
 	0x2d ROOM_CONTINUE_SCREEN  # not a room: StartScreenSig starts the continue screen for it
 	0xff ROOM_EXIT  # DoRoomJump ends the rooms and tells its creator 1
+	targets Object.Signal@NameEnt_Leave/creator Object.Signal@NameEnt_Leave2/creator Object.Signal@NameEnt_Done/creator
+	targets Object.Param@r08_Trial_StartAct/other Object.Param@r17_Duel_StartAct/other
 
 # An object's Flags (Object +0Bh; names.txt's PlayerFlags, the player's copy at 6713h): bit 0 for every object, the
 # rest the player's, each by the code that sets and tests it
@@ -408,6 +422,7 @@ enum SSOBJ values ssobj.Kind
 	0x1 SSOBJ_BOMB  # set by ssc04_Bomb and ssc05_BombWait
 	0x2 SSOBJ_CHAOS_EMERALD  # set by SpcStg_ClrSpawn, stops at depth E0h and draws only in ssobj_Main
 	0x3 SSOBJ_CONTINUE_FLOWER  # set by ssc06_Flower and ssc07_FlowerWait, blinks its palette in ssobj_Draw
+	targets SpcStg_Object:kind
 
 # Silver Sonic's status byte (+38). Bit 0 is set with bit 2 in Boss4_ChkHit and gates the palette
 # flash in Boss4_Update; bit 2 keeps InvulnTmr counting down in the beaten and fleeing states;
@@ -415,8 +430,6 @@ enum SSOBJ values ssobj.Kind
 # The panel and burst children use the byte as a countdown (PanelInit/Wait/Rise/Hold 1Eh, 18h, Fh and 14h, the
 # explosion and debris children 5 and 3): those functions are left out.
 enum BOSS4F flags Boss4.StatFlags
-	not Boss4.StatFlags@Boss4_PanelInit Boss4.StatFlags@Boss4_PanelWait Boss4.StatFlags@Boss4_PanelRise
-	not Boss4.StatFlags@Boss4_PanelHold Boss4.StatFlags@Boss4_PanelDone Boss4.StatFlags@Boss4_FleeBurst
 	0x1 BOSS4F_HIT_FLASH  # set in Boss4_ChkHit; Boss4_Update flashes its palette while set, cleared when InvulnTmr ends
 	0x2 BOSS4F_FIGHTING  # set in Boss4_StartAtk, cleared in Boss4_Defeated: the boss is in the fight
 	0x4 BOSS4F_HURT_FLASH  # set in Boss4_ChkHit with 0x1; the beaten and fleeing states count InvulnTmr down while set
@@ -511,6 +524,8 @@ enum DBGCUR values DbgOpt.Cursor
 	0x03 DBGCUR_INVINCIBILITY  # row 3 toggles OptionBits bit 6, invincibility (debug.c:697)
 	0x04 DBGCUR_ALL_CLEAR  # row 4 toggles OptionBits bit 7, all clear (debug.c:699, 710)
 	0x05 DBGCUR_EXIT  # DbgOpt_Main leaves the menu with signal 1 on this row (debug.c:685)
+	0x06 DBGCUR_PAST_LAST  # one past the exit: the cursor wraps to the first row
+	0xff DBGCUR_BEFORE_FIRST  # one before the first row: the cursor wraps to the exit
 
 # The debug menu's row, 0..5, set at LoadDebugMenu and moved by the pad in DebugMenu, which wraps it
 # with DEC and INC and opens the chosen screen with A.
@@ -519,6 +534,8 @@ enum DBGLINE values DbgMenu.CursorLine
 	0x02 DBGLINE_GO_TO_ROOM  # DebugMenu opens ShowGoToRoom and waits for it (debug.c:77)
 	0x03 DBGLINE_DIRECTION  # DebugMenu opens ShowDirectMenu and waits for it (debug.c:86)
 	0x04 DBGLINE_DEBUG_OPTION  # DebugMenu opens ShowDebugOption and waits for it (debug.c:94)
+	0x05 DBGLINE_SOUND_TEST  # the last row: DebugMenu's switch leaves it to its default, ShowSoundTest
+	0x06 DBGLINE_PAST_LAST  # one past the last row: the cursor wraps to the first
 
 # The act select's mode (ActSel.Mode, from its Signal): the room that starts it hands it 1 to 4 (r21_ActSel_TrialTime,
 # r22_ActSel_TrialAdv, r23_ActSel_DuelRush, r24_ActSel_DuelRings, each object->Signal = N); ActSel_Load and
@@ -707,12 +724,39 @@ enum PAL values AddObjPalette(pal_id) AddObjPaletteN(pal_id) SetPaletteFade(pal_
 	0x361 PAL_SONIC_CHAR_L1  # the Sonic character layer 1 palette used by continue screen, link screen, data reset and act menus
 	0x362 PAL_SONIC_CHAR_L2  # the Sonic character layer 2 palette used by continue screen, link screen, data reset and act menus
 	0x363 PAL_SONIC_CHAR_L3  # the Sonic character layer 3 palette used by continue screen, link screen, data reset and act menus
+	targets InitLvlPalAni(pal_id_1) InitLvlPalAni(pal_id_2)
+	0x035 PAL_NSI_CYCLED_1  # the background palette PalCyc_NSI1 animates (LvlInit_NSI)
+	0x051 PAL_NSI_CYCLED_2  # the background palette PalCyc_NSI2 animates (LvlInit_NSI)
+	0x124 PAL_SP_CYCLED_1  # the background palette PalCyc_SP1 animates (LvlInit_SP1, LvlInit_SP2)
+	0x146 PAL_AB_CYCLED  # the background palette PalCyc_AB animates (LvlInit_AB)
+	0x171 PAL_CC_CYCLED_1  # the background palette PalCyc_CC1 animates (LvlInit_CC)
+	0x17d PAL_CC_CYCLED_2  # the background palette PalCyc_CC2 animates (LvlInit_CC)
+	0x19a PAL_AR_PLATFORM_WATER  # the circling platforms' palette under water (Obj3D_Child: IsPosInWater)
+	0x19d PAL_AR_CYCLED  # the background palette PalCyc_AR animates (LvlInit_AR)
+	0x1aa PAL_CC_CYCLED_3  # the background palette PalCyc_CC3 animates (LvlInit_CCPal)
+	0x1ac PAL_CC_CYCLED_4  # the background palette PalCyc_CC4 animates (LvlInit_CCPal)
+	0x1c4 PAL_SP_CYCLED_2  # the background palette PalCyc_SP2 animates (LvlInit_SP2)
+	0x1d4 PAL_GA_CYCLED_3  # the background palette PalCyc_GA3 animates (LvlInit_GAPal)
+	0x1f7 PAL_GA_CYCLED_1  # the background palette PalCyc_GA1 animates (LvlInit_GA)
+	0x1fa PAL_GA_CYCLED_2  # the background palette PalCyc_GA2 animates (LvlInit_GA)
+	0x23b PAL_SNDTEST_BTN_DOWN  # the sound test's button while pressed: SndTest_Press fades the chosen button's slot to it
+	0xffff PAL_NONE  # no palette: the levels with one animated palette hand it as the second (GetBGPalIDs finds no slot)
 
 # What an object tells its creator in the creator's Signal, obj_from_ref(self->Creator)->Signal = N: 1 when it is done
 # (the fades as they end, FadeOutBlk_Main and the others; the title cards, the messages, the menus as they are left;
 # DoRoomJump as the rooms end); the rooms' screens hand their room manager the next room instead (ROOM, by function)
 enum SIGNAL values Object.Signal/creator
 	0x01 SIGNAL_DONE  # the object is done: its creator waits for it with self->Signal != 1
+	targets Object.Signal@r12_Menu_Main/self Object.Signal@r12_Menu_GoAct/self Object.Signal@r12_Menu_GoBack/self
+	targets Object.Signal@r12_Menu_Leave/self Object.Signal@r18_Menu_Run/self Object.Signal@r18_Menu_Retry/self
+	targets Object.Signal@r18_Menu_ActSel/self Object.Signal@r18_Menu_DuelRm/self Object.Signal@r03_Duel_Loop/self
+	targets Object.Signal@r19_Res_Scroll/self Object.Signal@r19_Res_Linking/self Object.Signal@r19_Res_Leave/self
+	targets Object.Signal@ContSel_WaitIn/self Object.Signal@ContSel_Cancel/self Object.Signal@ContSel_Leave/self
+	targets Object.Signal@NameEnt_Main/self Object.Signal@r07_Dtl_Main/self Object.Signal@TitleCard_Gone/self
+	targets Object.Signal@Game_InitObjs/self Object.Signal@LvlCS_StartPlay/self Object.Signal@Obj5A_WaitPlat/self
+	targets Object.Signal@TitleAnim_Wait/self Object.Signal@TCard_TallyEnd/self
+	targets Object.Param@ts_StartGame/other Object.Param@LoadDemoPlay/other
+	keep 0x2  # TitleAnim_Wait's 2 (it then loads the title animation again): no code found that sets it
 
 # Boss0.BossFlags (offset 38h): the Neo Green Hill boss's state byte, which its hammer copies from it.
 # Update/Defeated clear HIT and LAUGH when the invulnerability timer runs out; WaitLaugh sets HARMFUL;
@@ -821,6 +865,24 @@ enum NAMEBTN values NameEnt.CursorLtr NameEnt_Main:cursor_ltr NameEnt_Main:curso
 	0x5d NAMEBTN_LETTERS  # the letters page's button: A turns to page 2 (the ABC key marks it)
 	0x5e NAMEBTN_DELETE  # the delete key
 	0x5f NAMEBTN_END  # the end key
+	0x5a NAMEBTN_ROW  # one before the first button: going down to the buttons, NameEnt_Main sets it and adds the button under the column
+	0x0a NAMELTR_K  # the letters' K (row 0, column 10: NameEnt_Alpha): column 10 has no other cell up or down, so down from K goes to the buttons and up from them comes back to K
+	0x1b NAMELTR_GAP_1  # the letters' row 1, column 11 (after Z and the space): empty, up and down skip it
+	0x1c NAMELTR_GAP_2  # row 1, column 12: empty, skipped
+	0x1d NAMELTR_GAP_3  # row 1, column 13: empty, skipped
+	0x1e NAMELTR_GAP_4  # row 1, column 14: empty, skipped
+	0x1f NAMELTR_GAP_5  # row 1, column 15: empty, skipped
+	0x20 NAMELTR_LAST_ROW  # the letters' last row's first cell (row 2: 0-9 and the marks): up from the buttons lands there plus the column
+	0x2a NAMELTR_GAP_6  # the letters' row 2, column 10 (after 9): empty, left and right skip it
+	0x17 NAMEKANA_GAP_1  # the kana's row 1, column 8: empty (NameEnt_Kana1), the cursor skips it
+	0x18 NAMEKANA_GAP_2  # row 1, column 9: empty, skipped
+	0x35 NAMEKANA_GAP_3  # row 3, column 8: empty, skipped
+	0x36 NAMEKANA_GAP_4  # row 3, column 9: empty, skipped
+	0x4b NAMEKANA_LAST_ROW  # the kana's last row's first cell (row 5): up from the buttons lands there plus the column
+	0x01 NAMEROW_LTR_1  # row 1 of the letters (a cell divided by 16, the row's length, tl_lifted_div8: the row in the low byte)
+	0x02 NAMEROW_LTR_LAST  # row 2, the letters' last: down from it goes to the buttons
+	0x04 NAMEROW_KANA_4  # row 4 of the kana (a cell divided by 15)
+	0x05 NAMEROW_KANA_LAST  # row 5, the kana's last: down from it goes to the buttons
 
 # The name entry's page of characters (NameEnt.Page): NameEnt_DrawPg picks its tile map by it and NameEnt_Main the
 # letter or the kana cursor (2 and over the letters); NameEnt_Init starts on 3 by CheckLanguage
@@ -835,7 +897,7 @@ enum NAMEPAGE values NameEnt.Page
 # gives each pair its zone), the continue select's level (ContSel.LevelIdx, bit 0 the act) and the level the player
 # starts in (Plr_InitRout, Game_StartPlay, Plr_MoveScrPosY skip the HUD and the scroll in Sky Chase and Last Utopia)
 enum LEVEL values ActSel.CurAct r0C.CurAct r0F.CurAct ActSel_RankShow:act ActSel_NoRkShow:act ActSel_BrnzShow:act
-	targets r0F_Top5_Main:cur_act ContSel.LevelIdx ContSel_Run:level ContSel_Draw:level_idx Plr_InitRout:current_level
+	targets r0F_Top5_Main:cur_act ContSel.LevelIdx ContSel_Run:level ContSel_Draw:level_idx Plr_InitRout:xwa0_2
 	targets Game_StartPlay:current_level_2 Plr_MoveScrPosY:level_id
 	0x01 LEVEL_NEO_SOUTH_ISLAND_2  # Neo South Island act 2 (act 1 is 0)
 	0x02 LEVEL_SECRET_PLANT_1  # Secret Plant act 1
@@ -850,6 +912,14 @@ enum LEVEL values ActSel.CurAct r0C.CurAct r0F.CurAct ActSel_RankShow:act ActSel
 	0x0b LEVEL_GIGANTIC_ANGEL_2  # Gigantic Angel act 2 (Plr_InitRout loads its opening there)
 	0x0c LEVEL_LAST_UTOPIA  # Last Utopia: no HUD and no screen scroll (Game_StartPlay, Plr_MoveScrPosY)
 	0x0d LEVEL_CHAOTIC_SPACE  # Chaotic Space, the last: ShowContLvlSel caps the continue select at it
+	targets DoActClear:level_id
+	targets r0C.GoalRow r0C_Best_Load:act_row ContSel_Run:level_idx ActSel_RushMove:act_column
+	targets ActSel_RushMove:other_act_column
+	0x0e LEVEL_END  # one past Chaotic Space: the loops over the acts stop and the cursor wraps there
+	0xff LEVEL_BEFORE_FIRST  # one before the first act: the best times' cursor moved up wraps from there
+	keep 0x27  # Plr_InitRout's local (xwa0_2) then holds the palette it hands AddObjPaletteN (27h, PAL_SPECIAL_STAGE_BG)
+	targets Object.Signal@r07_Dtl_Load/self Object.Param@r0F_Top5_Main/self Object.Param@r0F_Top5_ToExt/self
+	targets Object.Param@r09_some_r07/self Object.Param@r0A_some_r07/self
 
 # The zone of the act shown on the top five (r0F.ZoneNum, from r0F.CurAct in r0F_Top5_Load: each pair of acts its zone)
 # and on the act details (TimeTr.ZoneNum, r07_Dtl_Load), which draw the zone's number and name by it
@@ -871,11 +941,589 @@ enum LVLPROG values LvlProgress SetLvlProgress(level_state)
 	0x4 LVLPROG_CLEAR_END  # EndActClear: the act clear is over (Game_ClearWait waits for it)
 	0x5 LVLPROG_RESTART  # the pause menu's retry: Game_InLevel starts the level again
 	0x6 LVLPROG_QUIT  # the pause menu's quit: Game_InLevel ends the game
+	0x7 LVLPROG_DUEL_OTHER_GOAL  # the other console's end came over the link with kind 90h, its goal: this player lost (DoDuelLink, DuelResult 1)
+	0x8 LVLPROG_DUEL_OTHER_END  # the other console's end came with another kind (B0h, its rings short): this player won (DuelResult 0)
+	0x9 LVLPROG_DUEL_GOAL  # this player reached the ring goal (DUELRINGS_GOAL): its end kind 90h goes over the link
+	0xa LVLPROG_DUEL_SHORT  # the level has not enough rings left for this player (DUELRINGS_SHORT): its end kind B0h
+	0xb LVLPROG_GAME_CLEAR  # Chaotic Space cleared (DoActClear): the game is over
 
 # The game mode (GetGameMode): SaveActResult saves the story's level in 1 and the trial's time in 2, IsDuelGameMode takes
 # 3 and 4 as the duels, and ChkDuelRings rates the rings in the Rings duel
-enum GAME values ChkDuelRings:game_mode Game_NextStep:game_mode IsDuelGameMode:game_mode SaveActResult(game_mode)
+enum GAME values ChkDuelRings:xwa0 Game_NextStep:game_mode IsDuelGameMode:game_mode SaveActResult(game_mode)
 	0x1 GAME_STORY  # the story (SaveActResult: the next and the cleared level)
 	0x2 GAME_TRIAL  # the time trial (SaveActResult: the best time and the high score)
 	0x3 GAME_DUEL_RUSH  # the Rush duel
 	0x4 GAME_DUEL_RINGS  # the Rings duel (ChkDuelRings)
+
+# The BIOS's calls: SWI 1 with RW3 = n runs the routine at the BIOS's table FFFE00 + 4n (tools/decompile_program.py),
+# which SYSTEM_CALL takes as its number; each by its name in the system's documentation, as names.txt's Bios_*
+# lines give them (Bios_IntLvSet VECT_INTLVSET (4), Bios_ComInit VECT_COMINIT (10h) ... Bios_ComMakeBuf (19h))
+enum VECT values SYSTEM_CALL(bios_call_number)
+	0x04 VECT_INTLVSET  # Bios_IntLvSet: sets an interrupt's level (SetTmr0Callback, for timer 0)
+	0x10 VECT_COMINIT  # Bios_ComInit: sets the link port up (SerialCommInit)
+	0x11 VECT_COMSENDSTART  # Bios_ComTxStart: starts sending (Comm_Init, Comm_SendData)
+	0x12 VECT_COMRECEIVESTART  # Bios_ComRxStart: starts receiving (Comm_RecvStart)
+	0x13 VECT_COMCREATEDATA  # Bios_ComMakeDat: puts a byte in the send buffer (Comm_SendData)
+	0x14 VECT_COMGETDATA  # Bios_ComGetDat: takes a received byte (Comm_GetData)
+	0x15 VECT_COMONRTS  # Bios_ComOnRTS: lets the other console send (Comm_EnableRTS)
+	0x16 VECT_COMOFFRTS  # Bios_ComOffRTS: stops the other console sending (Comm_DisableRTS)
+	0x17 VECT_COMSENDSTATUS  # Bios_ComTxStat: how many bytes are left to send (Comm_Init, Comm_SendData)
+	0x18 VECT_COMRECEIVESTATUS  # Bios_ComRxStat: how many bytes came (Comm_RecvWait, Comm_Receive)
+	0x19 VECT_COMCREATEBUFDATA  # Bios_ComMakeBuf: puts a block in the send buffer (Comm_Init)
+
+# The frame counter's bits (GlobalTimerLo, the low byte of the counter EntryPoint clears and every frame adds one
+# to): a bit n turns over every 2^n frames, so a test of it is on for 2^n frames and off for as many, and bits
+# kept together and shifted are a step of a short animation, each its own number of frames (the functions that
+# test them: hud.c's blinking numbers, the walking marker, the ring icon, Tails's tails, the skid dust)
+enum TIMER flags GlobalTimerLo
+	0x01 TIMER_TOGGLE_1F  # bit 0: odd and even frames (b7_PalCycTick, b7_ShowRktBurst, Plr_CSFrame's palette)
+	0x02 TIMER_TOGGLE_2F  # bit 1: two frames on, two off (Plr_AddSkidDust adds dust on two of every four)
+	0x10 TIMER_TOGGLE_16F  # bit 4: sixteen frames on, sixteen off (the HUD's blinking time and rings)
+	0x07 TIMER_EVERY_8F mask  # bits 0-2: all clear once in every 8 frames (KnuxCutscn_DbAd's debris, Obj61_Ride)
+	0x0f TIMER_EVERY_16F mask  # bits 0-3: all clear once in every 16 frames (SpeedUpTimeout counts the Speed Shoes down)
+	0x06 TIMER_STEP_2F_OF_4 mask  # bits 1-2: an even offset 0-6, the next of 4 two-byte entries every 2 frames (ShowTailsTails)
+	0x0c TIMER_STEP_4F_OF_4 mask  # bits 2-3: the next of 4 entries every 4 frames, shifted down to a two-byte offset (ShowHUDRingIcon)
+	0x1c TIMER_STEP_4F_OF_8 mask  # bits 2-4: the next of 8 entries every 4 frames, shifted down to a two-byte offset (ShowPlr2Shadow)
+
+# A level's number (zone * 2 + act: names.txt ContSel LevelIdx "bit 0 the act") tested or changed by its bit 0, the
+# act of its zone: the act select, the continue select and the best times pages move the cursor from act to act
+# with it (^= the other act, & ~ the zone's first act, | its second) and put each act's mark in the column of its
+# act (ActSel_MarkX[act & 1]); Sky Chase (8) and Aerobase (9) have one act each, and the code that tests the bit
+# leaves them out by their number
+enum LVLACT flags ContSel.LevelIdx& ContSel_Run:level& ActSel.CurAct& r0F.CurAct& ActSel_RankShow:act&
+	targets ActSel_NoRkShow:act& ActSel_BrnzShow:act& ContSel_Run:highest_cleared_level&
+	0x01 LEVEL_ACT_2  # bit 0: the zone's second act (clear: its first)
+	targets Object.Signal&@r07_Dtl_Load/self
+	0xfe LEVEL_FIRST_ACT mask  # the act bit cleared: the level's first act
+
+# The ranks of a time trial (RankList's names, in its order: PLATINUM, GOLD, SILVER, BRONZE, NO RANK: assets/pieces/
+# data.txt [RankList], ShowRankText), as CompareRankTime gives them and the best times keep them per act
+enum RANK values r0C.ActRank[]
+	0x01 RANK_GOLD  # gold (RankList[1])
+	0x02 RANK_SILVER  # silver (RankList[2])
+	0x03 RANK_BRONZE  # bronze (RankList[3]): BestMarkB_Main draws the bronze mark on the rows with it
+	0x04 RANK_NONE  # no rank (RankList[4]): BestMarkN_Main draws the no-rank mark on the rows with it
+
+# The places of the palette slots SetPaletteObj takes (PalObj_Sprite + slot * 8, names.txt struct PalSlot): 16 of the
+# sprites' (PalObj_Sprite), 16 of plane 1 (PalObj_Plane1, 10h), 16 of plane 2 (PalObj_Plane2, 20h) and the back's
+# (PalObj_Back, 30h), each a line of 4 colours; RefreshPalettes rebuilds the first 32h; GetBGPalIDs gives a plane's
+# slot as 10h or 20h + its line
+enum PALSLOT flags SetPaletteObj(pal_slot)
+	field 0x0f 0 PALSLOT_LINE  # the line in its group, 0-15
+	0x10 PALSLOT_PLANE1  # plane 1's slots (PalObj_Plane1)
+	0x20 PALSLOT_PLANE2  # plane 2's slots (PalObj_Plane2)
+	0x30 PALSLOT_BACK  # the back's slots (PalObj_Back): LoadMessageBG and the special stage put black and their back colour there
+
+# A first argument PlaySound does not read as a sound: it is what the caller's register held, which PlaySound hands
+# to CalcZ80SndCmdID as its volume and gets back unchanged in its result (the sound is PlaySound's word, SND); the
+# numbers are whatever the caller had left there (1, 9004h, 9112h, F00h)
+keep PLAYSOUND_REG_KEEP PlaySound(bc0)
+
+# SetPaletteList's first argument is the register it returns: each entry of the list sets it before it is used
+# (pal_slot = the entry's top 6 bits), so the numbers the callers leave in it (FFFCh, 900Ch, 9C48h ...) mean nothing
+keep SETPALLIST_REG_KEEP SetPaletteList(pal_slot)
+
+# DrawLargeNumber's letter is the font tile its block of tiles starts at (1B5h, 130h, 13Ch: a tile's number in the
+# font's tiles, which no table names)
+keep LARGENUM_TILE_KEEP DrawLargeNumber(letter)
+
+# CheckGameReset ORs A, B and Option (PAD_A | PAD_B | PAD_OPTION, 70h) into the high byte of the held buttons, then
+# keeps the low byte's bits under it: the three held together restart the game
+enum RESETPAD flags JoypadHold&@CheckGameReset
+	0x7000 RESETPAD_A_B_OPTION mask  # PAD_A | PAD_B | PAD_OPTION in the high byte: the buttons that restart the game
+
+# A text's codes the name entry writes and tests in the name it builds (NameEntryBuf): 3 and 2 the codes for the first
+# and the second kana page (assets/tables/records.txt NameEnt_KanaCtl, written before a kana), DEh and DFh the
+# voicing marks after a kana (PrintTextChars joins DEh and DFh to the kana before them)
+enum TEXTCODE values NameChar.Value *.Value@NameEnt_Main
+	0x02 TEXTCODE_KANA_PAGE_2  # the second kana page's characters follow (NameEnt_KanaCtl[1])
+	0x03 TEXTCODE_KANA_PAGE_1  # the first kana page's characters follow (NameEnt_KanaCtl[0])
+	0xde TEXTCODE_VOICED  # the voicing mark (dakuten) after a kana: PrintTextChars joins it to the kana
+	0xdf TEXTCODE_SEMI_VOICED  # the half-voicing mark (handakuten) after a kana: PrintTextChars joins it
+
+# An object's palette places (Object +27h, PalSlot[2]: names.txt "FFh none (AddToGlobalList)"), as AddObjPalette,
+# AddObjPaletteN and RemoveObjPal read and write them through their address
+enum OBJPAL values *.Value@AddObjPalette *.Value@AddObjPaletteN *.Value@RemoveObjPal
+	0xff OBJPAL_NONE  # the place holds no palette: AddObjPalette takes it, RemoveObjPal leaves it so
+
+# A puzzle part's byte in PuzzleMemory (60h parts): SetPuzzlePart marks a part not found before (FFh: CheckPuzzlePart
+# tests it + 1 == 0) as picked up in this act (FEh), and KeepGotPuzParts puts those in the stock or marks them not
+# found again
+enum PUZPART values *.Value@KeepGotPuzParts PuzzSlot.PartNo@SetPuzzlePart
+	0xfe PUZPART_PICKED  # picked up in this act, not yet kept (SetPuzzlePart)
+	0xff PUZPART_NOT_FOUND  # not found: KeepGotPuzParts sets it back when the parts are not kept
+
+# The animation command asJ8_SprFrame's frames are made of: its byte 3 is the number of the command (asJ0-asJE, by
+# number) whose records follow; asJE_SpriteFlg's (0Eh) are added with as_AddSpriteFlg, any other's (asJ4_SprFlgPos)
+# with as_AddSprFlgPos
+enum ANICMD values *.Value@asJ8_SprFrame
+	0x0e ANICMD_SPRITE_FLG  # asJE_SpriteFlg: the frames are sprite flags only (as_AddSpriteFlg)
+
+# The tube's background command (stc00_BGData, the special stage's tube script): its byte says whether the tiles and
+# tile maps it loads are mirrored ("mirrored when the script asks")
+enum TUBEBG values *.Value@stc00_BGData
+	0x01 TUBEBG_MIRRORED  # load the background mirrored
+
+# The codes of a character list (LoadFontTiles: one word a character, the negative ones codes): FFF0h ends it, FFF1h-
+# FFF5h copy a run of the font's characters (FFF1h the digits from 30h, FFF2h the capitals from 41h, FFF3h the
+# small letters from 61h, FFF4h and FFF5h a kana run of 3Ah from 86h or C6h and 19h more from 150h or 170h; any
+# other negative code the digits too), FFF8h and FFF9h the routine that copies the digits from then on
+enum FONTLIST values LoadFontTiles:char_list_ptr
+	0xfff0 FONTLIST_END  # the list's end
+	0xfff1 FONTLIST_DIGITS  # the ten digits, from 0
+	0xfff2 FONTLIST_CAPITALS  # the 26 capitals, from A
+	0xfff3 FONTLIST_SMALL  # the 26 small letters, from a
+	0xfff4 FONTLIST_KANA_1  # a run of 3Ah kana from 86h, then 19h from 150h
+	0xfff5 FONTLIST_KANA_2  # a run of 3Ah kana from C6h, then 19h from 170h
+	0xfff8 FONTLIST_NUM_NORMAL  # the digits copied by CopyNumTiles from then on
+	0xfff9 FONTLIST_NUM_INVERTED  # the digits copied by CopyNumTilesInv (inverted) from then on
+	0x30 FONTCHR_0  # the character 0, the first of a run of digits
+	0x41 FONTCHR_A  # the character A, the first of the capitals
+	0x61 FONTCHR_SMALL_A  # the character a, the first of the small letters
+	keep 0x150 0x170  # the font characters a kana run's second part starts at: the font's numbering, no table names them
+
+# The propeller platform's frame of its 256-frame turn (Obj69_Main's local, which holds GlobalTimer's low byte and is
+# misnamed speed_y): 3Ch-3Fh, 7Ch-7Fh, BCh-BFh and FCh-FFh are the four frames before each quarter, where it calls
+# ABPropPlfrm_D for the diagonal frame; times, not codes
+keep PROPPLAT_FRAME_KEEP Obj69_Main:timer_phase
+
+# The propeller platform's cycle (Obj69.PropMode, from the act's layout): bit 0 picks the tile set and the quarter its
+# diagonal frames fall at, and 1, 2 and 3 each shift the flat and edge-on halves of the 256 frames; the layout's
+# kinds have no name in the code
+keep PROPPLAT_MODE_KEEP Obj69.PropMode
+
+# The Last Utopia boss's body script (DoBoss6Script reads Boss6.ScriptPtr a byte at a time): a byte under 80h is a
+# pose's time, and the codes F4h-FDh run before it: F6h sets the grab frame from the next byte, F5h tells the boss to
+# throw (its Signal F6h, which Boss6_GrabThrow waits for), FDh and FCh hand the arm a command (ArmCmd), F4h plays the
+# sound in the next word; any other code ends the script
+enum B6SCR values DoBoss6Script:byte
+	0xf4 B6SCR_SOUND  # play the sound in the next word (PlaySound)
+	0xf5 B6SCR_THROW  # the boss throws: its own Signal B6SIG_THROW
+	0xf6 B6SCR_GRAB_FRAME  # the next byte is the grab's frame (Boss6.GrabFrame)
+	0xfc B6SCR_ARM_HARMFUL  # the arm and fist hurt the player (ArmCmd ARMCMD_HARMFUL)
+	0xfd B6SCR_ARM_HARMLESS  # the arm and fist do not hurt (ArmCmd ARMCMD_HARMLESS)
+
+# The Last Utopia boss's spin script (DoBoss6sScript, Boss6.AniScript): FEh jumps to the address in the next three
+# bytes (or goes on when the spin is to end), F6h sets the attack box from the next three bytes, F5h plays the sound
+# in the next word; any other code ends the spin
+enum B6SPIN values DoBoss6sScript:byte
+	0xf5 B6SPIN_SOUND  # play the sound in the next word
+	0xf6 B6SPIN_ATK_BOX  # the next three bytes are the attack box (AtkBox)
+	0xfe B6SPIN_JUMP  # go on at the address in the next three bytes, unless COLL_BOSS6_SPIN_END
+
+# The Last Utopia boss's word to its signal byte: its body script's throw (B6SCR_THROW) sets F6h in its own Signal,
+# and Boss6_GrabThrow waits for it to throw the player
+enum B6SIG values Object.Signal@DoBoss6Script/self Object.Signal@Boss6_GrabThrow/self
+	0xf6 B6SIG_THROW  # throw the caught player now
+	targets Object.Signal@Boss6_PartWait/self Object.Signal@Boss6_EmrSet/creator Object.Signal@Boss6_EggHit/creator
+	targets Object.Signal@Boss6_WaitTold/self Object.Signal@Boss6_EggFly/creator
+	0x02 B6SIG_EMERALD_SET  # Boss6_EmrSet: the emerald the boss dropped (Boss6_EmrLoad) is in place; Boss6_PartWait waits for it
+	0x0a B6SIG_EGG_HIT  # Boss6_EggHit: the player touched Eggman; Boss6_WaitTold waits for it
+	keep 0x5  # Boss6_EggFly's 5 as Eggman flies past: no code found that tests it
+
+# The command the Last Utopia boss gives its arm and fist (Boss6.ArmCmd: names.txt "FCh harmful, FDh harmless, FEh
+# rest pose, FFh hide, 2 grab, 3, 0Ah"): the arm takes it (Boss6_Arm) and clears it; the fist hands 0Ah back to the
+# boss when its move is over (Boss6_FistBack, Boss6_FistHold), which the boss waits for
+enum ARMCMD values Boss6.ArmCmd Boss6_Arm:arm_cmd
+	0x02 ARMCMD_GRAB  # reach out and grab the player (Boss6_GrabTry)
+	0x03 ARMCMD_THROW  # throw the caught player (Boss6_GrabThrow; the fist throws with Boss6_ThrowPlr)
+	0x0a ARMCMD_DONE  # the fist's move is over: the fist tells the boss (Boss6_FistBack, Boss6_FistHold), which waits for it (Boss6_Recoil)
+	0xfc ARMCMD_HARMFUL  # the arm and fist hurt the player
+	0xfd ARMCMD_HARMLESS  # the arm and fist do not hurt
+	0xfe ARMCMD_REST  # the rest pose: arm angle 6, fist 3
+	0xff ARMCMD_HIDE  # hidden: the angles FFh
+	keep 0x1  # set by the boss as its shake ends before the fist flies (Boss6_Shake); what the arm does with it the code does not say apart
+
+# The Last Utopia boss's body tile map byte (Boss6.TileMapSt, names.txt: "its facing and 20h, low 3 bits the body
+# frame"): Boss6_LoadTiles puts the frame in bits 0-2, Boss6_DrawBody picks the tile area by bits 3-4 and mirrors the
+# map by bit 7, which Boss6_SpinSpr copies as its sprite's SPR_HFLIP
+enum BOSS6TM flags Boss6.TileMapSt@Boss6_LoadTiles Boss6.TileMapSt@Boss6_DrawBody Boss6.TileMapSt@Boss6_SpinSpr
+	0x80 BOSS6TM_MIRROR  # bit 7: the body faces the other way (the map mirrored)
+	0x18 BOSS6TM_AREA mask  # bits 3-4: which tile area the body's map is drawn from
+	0x07 BOSS6TM_FRAME mask  # bits 0-2: the body's frame
+
+# The same byte on the boss's fist (names.txt "arm and fist: 0 or 1 flying"): Boss6_Fist sets 1 as it flies, and the
+# fist's update and drawing follow the arm while it is not 1
+enum BOSS6FIST values Boss6.TileMapSt@Boss6_Fist Boss6.TileMapSt@Boss6_FistUpd Boss6.TileMapSt@Boss6_FistShow
+	0x01 BOSS6FIST_FLYING  # the fist flies on its own
+
+# The same byte on Super Sonic in the Last Utopia boss's ending (Boss6_SupRise, Boss6_SupHover, Boss6_SupFlash): a
+# count of frames (2Dh, 5), whose bit 0 picks the flashing palettes; times, not codes
+keep BOSS6SUP_TIMER_KEEP Boss6.TileMapSt@Boss6_SupRise Boss6.TileMapSt@Boss6_SupHover Boss6.TileMapSt@Boss6_SupFlash
+
+# Silver Sonic's intro panel and its flight keep a count of frames in StatFlags (Boss4_PanelInit 1Eh ... counted down
+# by each state: "after fifteen frames", "twenty-four frames"), and Boss4_FleeBurst gives its explosions their count;
+# counts, not the boss's flags
+keep BOSS4_PANEL_TIMER_KEEP Boss4.StatFlags@Boss4_PanelInit Boss4.StatFlags@Boss4_PanelWait
+	targets Boss4.StatFlags@Boss4_PanelRise Boss4.StatFlags@Boss4_PanelHold Boss4.StatFlags@Boss4_PanelDone
+	targets Boss4.StatFlags@Boss4_FleeBurst
+
+# A sprite's word with its flags in the high byte (K2GE: bit 15 H-flip, bit 14 V-flip, the SPR set's bits 8 places
+# up): the corkscrew's frame gets both flips (Plr_CScrewLLoop), Tails's tails clear them from the frame's word they
+# build with SprFlags << 8 (ShowTailsTails)
+enum SPRWORD flags Plr_CScrewLLoop:spr_frame ShowTailsTails:tail_spr_flags
+	0x8000 SPRWORD_HFLIP  # bit 15: SPR_HFLIP in the word's high byte
+	0x4000 SPRWORD_VFLIP  # bit 14: SPR_VFLIP in the word's high byte
+
+# DoPlrMainActSpr's frame word: its top two bits (C000h) are the flips the caller put there, which it moves to
+# SprFlags and clears, and then it sets 8000h, the frame address's own bit: one name would be wrong at one of them
+keep PLRSPR_WORD_KEEP DoPlrMainActSpr:sprite_id
+
+# Coll_TouchPlr's wa0 is a register it hands back untouched (result pos_x_lo): the callers' 1 and 10h are
+# what they had left in it
+keep COLLTOUCH_REG_KEEP Coll_TouchPlr(wa0)
+
+# The sound test's buttons (SndTest.Button, names.txt: "the chosen button 0-4 (prev, next, play, stop, exit): 2 at the
+# load"), which left and right move over and SndTest_Press runs; B jumps to the exit
+enum SNDBTN values SndTest.Button
+	0x01 SNDBTN_NEXT  # the next song (SndTest_Press)
+	0x02 SNDBTN_PLAY  # play the song with its group (the cursor starts here, SndTest_Load)
+	0x03 SNDBTN_STOP  # stop the music
+	0x04 SNDBTN_EXIT  # back to the options (SndTest_Release); B moves the cursor here
+
+# The debug sound test's rows (SoundTest.Row, names.txt: "0 BGM, 1 SE, 2 BANK"), which up and down move over
+enum SNDROW values SoundTest.Row
+	0x01 SNDROW_SE  # the sound effect's number: A plays it
+	0x02 SNDROW_BANK  # the sound bank: left and right change it
+
+# The songs of the sound test the character's dance tests (SndTest.PlaySong, an index of SndTestTitles: assets/pieces/
+# data.txt and assets/texts/sound_test.txt, "24: WARNING" and "28: END")
+enum SNDSONG values SndTest.PlaySong
+	0x17 SNDSONG_WARNING  # 24: WARNING: the character does not dance to it (SndTest_CharRun)
+	0x1b SNDSONG_END  # 28: END: the character dances to its own count (SndTest_CharRun)
+
+# The pause's mode (CurPauseMode, names.txt "FFh while the game runs"): SetPauseFadeOut sets 3, the fade out at the end
+# of a duel or a level, which CheckPauseBtn runs; LockPauseMenu and UnpauseGame set FFh again, and the vertical blank
+# draws the window and the sprites only then
+enum PAUSEMODE values CurPauseMode
+	0x03 PAUSEMODE_FADE_OUT  # the screen fades out over fifty frames, then the pause ends (SetPauseFadeOut)
+	0xff PAUSEMODE_NONE  # the game runs: no pause mode
+
+# The options screen's extra lines (OptScr.ExtraOpts, names.txt: "1 shows the sound test, 2 also the special stage"):
+# GetPuzzleOpts gives 0, 1 or 2 by the puzzles done, and OptScr_Load makes it 1 when the emeralds do not open the
+# special stage
+enum EXTRA values OptScr.ExtraOpts
+	0x01 EXTRA_SOUND_TEST  # one extra line: the sound test
+	0x02 EXTRA_SPECIAL_STAGE  # two: the sound test and the special stage
+	keep 0x3  # OptScr_Main tests it beside 2, but nothing gives 3 (GetPuzzleOpts gives 0-2)
+
+# DbgOpt_Main tests its cursor doubled (DbgOpt.Cursor << 1, two bytes a row): each row of DBGCUR at twice its number
+enum DBGCUR2 values DbgOpt_Main:cursor_option_bit DbgOpt_Main:cursor_bit_mask
+	0x02 DBGCUR2_ATTACK_BOX  # DBGCUR_ATTACK_BOX doubled: right and left toggle the attack box
+	0x04 DBGCUR2_BODY_BOX  # DBGCUR_BODY_BOX doubled: the body box
+	0x06 DBGCUR2_INVINCIBILITY  # DBGCUR_INVINCIBILITY doubled
+	0x08 DBGCUR2_ALL_CLEAR  # DBGCUR_ALL_CLEAR doubled
+
+# The duel's rings as ChkDuelRings rates them (its comment: "one when the player has reached the goal, two when the
+# level no longer has enough"), which DoDuelLink ends the duel by
+enum DUELRINGS values DoDuelLink:duel_ring_state
+	0x01 DUELRINGS_GOAL  # the player has the rings the duel asks for
+	0x02 DUELRINGS_SHORT  # the level has not enough rings left for the goal
+
+# ChkDuelRings's local holds the game mode (GetGameMode, GAME_DUEL_RINGS) and then the level (GetCurrentLevel: 4 and
+# 5 are Cosmic Casino's acts, its comment "not in Cosmic Casino"): one name would be wrong at the other's sites
+keep DUELRINGS_LOCAL_KEEP ChkDuelRings:xwa0@ChkDuelRings
+
+# How trading the high scores over the link cable ended (r10_LinkEnd's signal, which it hands its parent in Signal):
+# r10_LinkMerge ends with 1, r10_LinkFail with 2
+enum LINKEND values r10_LinkEnd(signal)
+	0x01 LINKEND_DONE  # the high scores were merged and the save written
+	0x02 LINKEND_FAILED  # the trade failed, or the save could not be written
+	targets Object.Signal@Top5Upd_Wait/self
+
+# The trial act menu's choice (r12.Choice, names.txt: "0 retry the act, 1 back to the room by how the trial began, 2
+# the trial room")
+enum R12CHOICE values r12.Choice
+	0x01 R12CHOICE_BACK  # back to the act select, the best times or the top five, by how the trial began
+	0x02 R12CHOICE_TRIAL_ROOM  # the trial room
+
+# The duel act menu's choice (r18.Choice, names.txt: "0 retry the act, then the act select, the duel menu,
+# disconnect"; r18_Menu_ChkAct, ChkRm, ChkDc)
+enum R18CHOICE values r18.Choice
+	0x01 R18CHOICE_ACT_SELECT  # the act select (r18_Menu_ActSel)
+	0x02 R18CHOICE_DUEL_MENU  # the duel menu (r18_Menu_DuelRm)
+	0x03 R18CHOICE_DISCONNECT  # fade out and disconnect the link (r18_Menu_Discon)
+
+# The puzzle screen's view (Puzzle.View, names.txt: "0 the stock of parts, 1 the boards, 2 leaving after a finished
+# board")
+enum PUZVIEW values Puzzle.View
+	0x01 PUZVIEW_BOARDS  # the boards (Puzzle_BoardIni)
+	0x02 PUZVIEW_LEAVING  # leaving after a finished board (Puzzle_Buttons)
+
+# KeyMask2Dir's direction (its comment: "none, up, right, down or left"), by which the gallery steps through its
+# pictures; the step it hands PuzzView_Step is -1 or +1 in its high byte
+enum DIR values PuzzView_Pick:dir_step
+	0x01 DIR_UP  # up: the picture before
+	0x03 DIR_DOWN  # down: the picture after
+	keep 0xff00 0x100  # the step, -1 and +1 in the high byte (PuzzView_Step adds step >> 8)
+
+# The gallery's picture (PuzzView.Picture, six of them): PuzzView_Step wraps it at both ends
+enum PUZPIC values PuzzView_Step:picture
+	0x05 PUZPIC_LAST  # the sixth picture, where stepping back from the first lands
+	0x06 PUZPIC_PAST_LAST  # one past the sixth: wraps to the first
+	0xff PUZPIC_BEFORE_FIRST  # one before the first: wraps to the sixth
+
+# The zone title card as it leaves (TitleCard.OutFlags, names.txt: "bit 0 its sprite is off the screen, bit 1 the name
+# is cleared; 3 means both and it ends")
+enum CARDOUT flags TitleCard.OutFlags TitleCard_Out:out_flags
+	0x01 CARDOUT_SPRITE_OFF  # its sprite is off the screen
+	0x02 CARDOUT_NAME_CLEARED  # the zone's name is cleared
+
+# Which plane cameras keep to their limits (CamLimitEnable): bits 0-1 the first camera's X and Y (Plane1_PosX_rec[0]),
+# bits 2-3 the second's (SetCameraLimits by its plane, ResetCameras all four); RefreshPlaneCam takes a camera's two
+# bits (CamLimitEnable, or >> 2), 1 its X limits and 2 its Y
+enum CAMLIM flags CamLimitEnable
+	0x01 CAMLIM_CAM1_X  # the first plane camera keeps to its X limits
+	0x02 CAMLIM_CAM1_Y  # the first plane camera keeps to its Y limits
+	0x04 CAMLIM_CAM2_X  # the second plane camera keeps to its X limits
+	0x08 CAMLIM_CAM2_Y  # the second plane camera keeps to its Y limits
+
+# The two bits of one plane camera RefreshPlaneCam is handed (CamLimitEnable for the first, >> 2 for the second)
+enum CAMREF flags RefreshPlaneCam(limit_flags)
+	0x01 CAMREF_X  # the camera keeps to its X limits (CAMLIM_CAM1_X or, shifted, CAMLIM_CAM2_X)
+	0x02 CAMREF_Y  # the camera keeps to its Y limits
+
+# The flash chip's maker, as it answers the ID command (tools/console/ngp/docs/hardware.md: "Manufacturer IDs: 0x98,
+# 0xEC, 0xB0", MAME's ngp.cpp), which Bios_GetFlashID reads at the chip's base (its local maker_id holds it)
+enum FLASHMAKER values Bios_GetFlashID:maker_id
+	0x98 FLASHMAKER_TOSHIBA  # Toshiba
+	0xb0 FLASHMAKER_SHARP  # Sharp
+	0xec FLASHMAKER_SAMSUNG  # Samsung
+
+# The flash chip's size, its device ID at base + 1 (hardware.md: "Device IDs: 0xAB (4Mbit), 0x2C (8Mbit), 0x2F
+# (16Mbit)"), which Bios_GetFlashID turns into 1, 2 or 3
+enum FLASHDEV values Bios_GetFlashID:device_id
+	0x2c FLASHDEV_8MBIT  # 8 Mbit (1 MB): 2
+	0x2f FLASHDEV_16MBIT  # 16 Mbit (2 MB): 3
+	0xab FLASHDEV_4MBIT  # 4 Mbit (512 KB): 1
+
+# The path swapper's mode (Obj03.SwapMode, names.txt: "0 toggle the plane, 1 plane 0, 2 plane 1, 3 and 4 plane by the
+# direction crossed"), from the act's layout
+enum PATHSWAP values Obj03_Main:swap_mode
+	0x01 PATHSWAP_PLANE0  # the player goes to plane 0 (PathSwap_Plane0)
+	0x03 PATHSWAP_BY_DIR  # by the direction crossed: plane 0 one way and plane 1 the other (4 the other way round)
+
+# Cosmic Casino's triangle bumper (Obj32.Variant, from the layout; names.txt: "bit 0 flips the sprite, bit 1 picks the
+# second hit boxes and the vertical way"), which Obj32_Load reads as its options
+enum TRIBUMP flags Obj32.Variant Obj32_Load:options
+	0x01 TRIBUMP_FLIPPED  # the sprite flipped (H and V flips: OR 0C0h)
+	0x02 TRIBUMP_UPRIGHT  # upright: the second pair of hit boxes, the vertical way
+
+# A special stage message's letter (SSLtrDef.Flags, SSMsg_AddLtrs): FFh ends the list; bit 7 picks how it flies in
+# (SSLtr_InitA at 800h after 1Eh frames, else SSLtr_InitB at 600h after 2Dh), bits 0-1 its flips (<< 6 into SprFlags)
+enum SSLTR flags SSMsg_AddLtrs:kind
+	0xff SSLTR_END  # the end of the message's letters
+	0x80 SSLTR_FAST  # flies in fast and sooner (SSLtr_InitA)
+
+# An angle's quadrant (256 steps a turn: 40h a quarter): BGCollChkAng10 rounds the angle to its quadrant (+ 20h,
+# & C0h) and checks the wall that way, Plr_GroundColl picks its sensor by it
+enum ANGLE flags BGCollChkAng10:dir_angle Plr_GroundColl:angle_quadrant
+	0xc0 ANGLE_QUADRANT mask  # the two bits of the quadrant
+	0x40 ANGLE_90  # a quarter turn
+	0x80 ANGLE_180  # half a turn: upside down
+	0xc0 ANGLE_270  # three quarters of a turn
+
+# A choice traded over the link cable (Comm_SyncChoice keeps the lower of both systems' choices): the duel act selects
+# send FFh while nothing is chosen and FEh when B goes back, else the act
+enum LINKCHOICE values ActSel_RushRun:cur_act ActSel_RngsRun:cur_act
+	0xfe LINKCHOICE_BACK  # B: back to the duel menu
+	0xff LINKCHOICE_NONE  # nothing chosen yet
+
+# The title animation's step (TitleAnim.TileStep, names.txt "which of the six tile maps is drawn next ... 6 means all
+# drawn")
+enum TITLESTEP values TitleAnim.TileStep
+	0x02 TITLESTEP_SPRITE  # the third frame: TitleAnim_Frame adds the sprite in the middle (TitleAnim_M3Ld)
+	0x05 TITLESTEP_LAST  # the sixth and last tile map
+	0x06 TITLESTEP_DONE  # all six drawn: the title comes
+	keep 0x1  # the step's parity: odd steps put their tiles at 32h, even ones at 0, two areas in turn
+
+# The coconut monkey's throws (Obj1D.ThrowMode, names.txt: "layout byte +6: 0, 1 or 2 selects which climb steps pause to
+# throw a coconut"): the kinds of the act's layout, which the code does not tell apart by more than their steps
+keep MONKEY_THROW_KEEP Obj1D.ThrowMode
+
+# A slot machine reel's phase (Obj4E_TurnReel, SlotReel.Phase: 0, 1, 2 in turn): each draws another part of the reel
+# (2 the strip, 1 counts a step); the code gives them no meaning beyond the order
+keep SLOTREEL_PHASE_KEEP Obj4E_TurnReel:phase Obj4E_TurnReel:phase_2
+
+# r07_Dtl_Load's local holds the rank (RankList's order: case 1-3, != 4) and then the place AddObjPalette takes (= 1):
+# one name would be wrong at the other's sites
+keep TRIALDTL_LOCAL_KEEP r07_Dtl_Load:xbc0
+
+# A shot, a piston or a blade that hurts the player tells the object that made it with 80h in its Signal
+# (ShotMove, Obj4F_Main, Obj63_BladeFrm, after Coll_AtkPlrHurt): the Death Egg and Gigantic Angel bosses, which fire
+# ShotInitAngle shots, clear it and laugh (BOSS1F_LAUGH, BOSS5F_LAUGH)
+enum SHOTSIG values Object.Signal@ShotMove/creator Object.Signal@Obj4F_Main/creator Object.Signal@Obj63_BladeFrm/creator
+	targets Object.Signal@Boss1_Main/self Object.Signal@Boss5_Main/self
+	0x80 SHOTSIG_HIT_PLAYER  # the shot hurt the player: the boss that fired it laughs
+
+# The player's Signal (PLAYER_OBJECT->Signal): 0 until the player is in play, 1 from then on. Game_StartPlay sets it
+# after the title card, the scenes that bring the player in set it as they end (Plr_GA2Fall, Plr_LUSlowDown,
+# Plr_CSFlyIn, Knux_LockCam, the Tails plane's TlsPln_FlyIn); DoHUD_Main, b7_WaitStart and CSRingCntdown wait for it
+enum PLRSIG values Object.Signal@Game_StartPlay/other Object.Signal@Knux_LockCam/other Object.Signal@TlsPln_FlyIn/other
+	targets Object.Signal@Plr_GA2Fall/self Object.Signal@Plr_LUSlowDown/self Object.Signal@Plr_CSFlyIn/self
+	0x01 PLRSIG_IN_PLAY  # the player is in play: the HUD draws and the act's waits go on
+
+# The level's title card and the game object (Game_InitRout): the card tells the game 1 (SIGNAL_DONE) when it is
+# shown and 2 when it has gone (TitleCard_Gone); Game_InitCam waits for 2 to start the camera and the objects
+enum GAMESIG values Object.Signal@TitleCard_Gone/creator Object.Signal@Game_InitCam/self
+	0x02 GAMESIG_TITLE_CARD_GONE  # TitleCard_Gone: the title card has left the screen
+
+# The title card's word to its parts: TitleCard_Hold2 sets 2 in its own Signal when it starts to go out, and its act
+# number and its other parts (TCardAct_Hold, TCardAct_None) leave when their creator's Signal is 2
+enum TCARDSIG values Object.Signal@TitleCard_Hold2/self Object.Signal@TCardAct_Hold/creator
+	targets Object.Signal@TCardAct_None/creator
+	0x02 TCARDSIG_GO_OUT  # the title card goes out: its parts leave too
+	0x01 TCARDSIG_PART_DONE  # TCardAct_None tells the card it is done (SIGNAL_DONE's value, in a function whose creator's Signal this set names)
+
+# The end-of-act card's options (Param of the object StartActClear returns; TCard_Finish tests the bits): the bosses
+# and the last act's clear (Knux_KOLand 1, Boss4_ActClear and Boss6_StartClr 3, LvlCS_GameClear 1) set them
+enum TCARDPRM flags Object.Param@TCard_Finish/self Object.Param@Knux_KOLand/other Object.Param@Boss4_ActClear/other
+	targets Object.Param@Boss6_StartClr/other Object.Param@LvlCS_GameClear/other
+	0x01 TCARDPRM_KEEP_ACT  # TCard_Finish does not call EndActClear: the act does not end there
+	0x02 TCARDPRM_LEAVE  # TCard_Finish removes the card (KillObjectTree) instead of keeping it on the screen (TCard_Idle)
+
+# A boss explosion's sound (BossExplodeLd's Param: 0 none, 1 the explosion sound always, any other now and then, by
+# AdvanceRNG & 22h): the bosses' defeats hand it 4, Chaotic Space's boss 1 the first time and 4 after (b7_Expl)
+enum BOSSEXPL values Object.Param@Boss0_Defeated/other Object.Param@Boss1_DefUpdate/other
+	targets Object.Param@Boss2_DefWait/other Object.Param@Boss5_DefUpdate/other Object.Param@Boss6_DefUpdate/other
+	targets Object.Param@b7_ExplInit/self Object.Param@b7_Expl/self
+	0x01 BOSSEXPL_SOUND  # the explosion sound (SE_EGGMAN_EXPLODE) every time
+	0x04 BOSSEXPL_SOUND_AT_TIMES  # the explosion sound now and then
+
+# How the special stage ended (SpcStg_Return: (EnoughSSRings & 1) * 2 - 1 into its creator's Signal): the game after
+# the stage (Game_AfterSS) and the options' special stage test (OptScr_SSNext) look at it
+enum SSRESULT values Object.Signal@Game_AfterSS/self Object.Signal@OptScr_SSNext/self
+	0x01 SSRESULT_CLEARED  # enough rings: the stage was cleared (Game_AfterSS then saves, SaveConfigData)
+	0xff SSRESULT_FAILED  # not enough rings
+
+# A special stage started from the options (OptScr_SSNext hands LoadSpcStage 1 in its Param): LoadSpcStage sets
+# SpcStg.NoEmerald from it, so no emerald is given
+enum SSPRM values Object.Param@LoadSpcStage/self Object.Param@OptScr_SSNext/other
+	0x01 SSPRM_NO_EMERALD  # the stage gives no emerald
+
+# The title screen's object (TitleScr_Init, ts_RoomWait, ts_ContResult): FFh in its own Signal while it waits; its
+# press button prompt tells it 2 when A is pressed (TitlePromptMain), and TitleScr_Wait then starts the go to room
+# screen; the continue's level select tells it 63h when it is left with B (ContSel_Cancel), and ts_ContResult loads
+# the title screen again
+enum TITLESIG values Object.Signal@TitleScr_Init/self Object.Signal@TitleScr_Wait/self Object.Signal@ts_ContResult/self
+	targets Object.Signal@TitlePromptMain/creator Object.Signal@ContSel_Cancel/creator ts_ContResult:signal
+	0x02 TITLESIG_PRESSED  # TitlePromptMain: A was pressed on the title screen
+	0x63 TITLESIG_CONT_CANCELLED  # ContSel_Cancel: the continue's level select was left: back to the title screen
+	0xff TITLESIG_WAITING  # nothing told yet
+
+# How the title menu is entered (TitleScr_Init's argument into SwitchToTitle's Signal): LoadTitleScr 1, directly;
+# LoadTitleScrAni 0, through the title animation
+enum TITLEMENU values Object.Signal@TitleMenu_Load/self
+	0x01 TITLEMENU_DIRECT  # entered directly: TitleMenu_Load starts the title music
+
+# The link's result in r13_Conn_Result's Signal: FFh while it waits (r13_Conn_Start), then what r13_LinkEnd hands
+# back, the act to play or 7Fh when the time ran out (r13_LinkWait)
+enum LINKRES values Object.Signal@r13_Conn_Start/self Object.Signal@r13_Conn_Result/self
+	0x7f LINKRES_TIMED_OUT  # r13_LinkWait: the other system did not answer in time
+	0xff LINKRES_WAITING  # nothing back yet
+
+# The data reset screen's mode (DataRst.DataMode, from its Signal: r25_Puzzle_Init hands it 1): 0 resets the time
+# trial's data (ClearTrialData), 1 the puzzle's (InitPuzzleMem)
+enum DATARST values DataRst.DataMode Object.Signal@r25_Puzzle_Init/other
+	0x01 DATARST_PUZZLE  # the puzzle's data
+
+# The puzzle screen's start (ShowPuzzleGame tests its Signal != 0): r20_Puzzle_Build2 hands it 1 to come back to the
+# boards, r04_Puzzle_Build 0 for the stock of parts
+enum PUZSTART values Object.Signal@r20_Puzzle_Build2/other
+	0x01 PUZSTART_BOARDS  # on the boards, at the board and part it left
+
+# The Last Utopia boss's parts follow their creator (Boss6_PartMain) unless its Param or theirs is FFh: the boss sets
+# it on itself as it dashes, waits and is beaten (Boss6_Dash, Boss6_PartWait, Boss6_Defeated), the arm and fist on
+# themselves (Boss6_Arm, Boss6_FistUpd, Boss6_FistWait's other)
+enum B6PRM values Object.Param@Boss6_PartMain/self Object.Param@Boss6_PartMain/other Object.Param@Boss6_PartWait/self
+	targets Object.Param@Boss6_Dash/self Object.Param@Boss6_Defeated/self Object.Param@Boss6_Arm/self
+	targets Object.Param@Boss6_FistUpd/self Object.Param@Boss6_FistWait/other
+	0xff B6PRM_PARTS_FREE  # the parts stop following
+	targets Object.Param@Boss6_EggUp/self Object.Param@Boss6_EggLead/self
+	keep 0x1  # Eggman's Param 1 picks where he stops and whether he leaves (Boss6_EggUp, Boss6_EggLead); no code found that sets it
+
+# Silver Sonic's effects (Boss4_FxMain, Boss4_Fx2Main) end when their creator's Param is FFh: the boss sets it as it
+# brakes from a dash and as it is beaten (Boss4_DashBrake, Boss4_DashBrak2, Boss4_Defeated)
+enum B4PRM values Object.Param@Boss4_FxMain/other Object.Param@Boss4_Fx2Main/other Object.Param@Boss4_DashBrake/self
+	targets Object.Param@Boss4_DashBrak2/self Object.Param@Boss4_Defeated/self
+	0xff B4PRM_FX_OFF  # the effects go away
+
+# The Grounder's facing (Obj39): Obj39_Load puts FFh in its Signal, from its level data; Obj39_Init takes the facing
+# from the Signal otherwise (Obj39.FaceRight = Signal)
+enum OBJ39SIG values Object.Signal@Obj39_Load/self Object.Signal@Obj39_Init/self
+	0xff OBJ39SIG_FROM_LAYOUT  # the facing comes from the level data
+
+# The Cosmic Casino bumpers (Obj36_Flat, Obj36_Slant, Obj36_Slant2) set 1 in their Signal as a hit spawns the points
+# sprite, and only while it is 0 do they spawn one
+enum OBJ36SIG values Object.Signal@Obj36_Flat/self Object.Signal@Obj36_Slant/self Object.Signal@Obj36_Slant2/self
+	0x01 OBJ36SIG_SCORED  # this hit gave its points
+
+# Gigantic Angel's switch (Obj5A): pressed, it puts FFh in its Signal (Obj5A_WaitPlr), and its platform starts to
+# move on it (Obj5A_PlatWait); the platform tells it 1 (SIGNAL_DONE) when it is back
+enum OBJ5ASIG values Object.Signal@Obj5A_WaitPlr/self Object.Signal@Obj5A_PlatWait/creator
+	0xff OBJ5ASIG_PRESSED  # the switch was pressed
+
+# The fades (FadeInFromBlack, FadeOutToBlack, FadeInFromWhite, FadeOutToWhite) take the frames between their steps
+# in their Signal (self->PosYfct8 = self->Signal): a delay, not a code. ContScr_FadeOut writes its 3 into its own Signal
+# (its fade is `ignored`), and the next line clears it: the original's own.
+keep FADE_DELAY_KEEP Object.Signal@Top5Upd_Answer/other Object.Signal@Boss3_WaitEnd/other
+	targets Object.Signal@Boss3_FadeOut/other Object.Signal@Boss3_SCFadeIn/other Object.Signal@RngDuel_Circle/other
+	targets Object.Signal@EndPic_FadeIn/other Object.Signal@EndPic_Wait/other Object.Signal@BadEnd_ExplFade/other
+	targets Object.Signal@BadEnd_Flash/other Object.Signal@DataRst_ShowMsg/other Object.Signal@Puzzle_ExitWait/other
+	targets Object.Signal@Puzzle_BtnWait/other Object.Signal@PuzzView_Exit/other Object.Signal@PuzzView_FadeIn/other
+	targets Object.Signal@SpcStg_FadeIn/other Object.Signal@SSRes_Wait/other Object.Signal@LvlCS_ToWhite/other
+	targets Object.Signal@ContScr_FadeOut/self
+
+# Frames counted down in Param or Signal (a timer, compared with nothing but 0 or 1): the Gigantic Angel 2 opening's
+# waits (Plr_GA2Wait, Plr_GA2Skid, Plr_GA2Stand), the emeralds' spread (CSEmld_Spread), Obj4A's charge, Obj7A, the
+# platform pieces (PlfmPiece_Go; PlfmPiece_Blink blinks on the count's low bit), Obj1C's debris, the drowning jingle's
+# check, r13_LinkInit's two seconds, the level music's delay (Game_LoadLvl's Game_DelayBGM), the Sega screen's
+# wait (LoadSegaScreen)
+keep TIMER_COUNT_KEEP Object.Param@Plr_GA2Wait/self Object.Param@Plr_GA2Skid/self Object.Param@Plr_GA2Stand/self
+	targets Object.Param@CSEmld_Spread/self Object.Param@Obj4A_Charge/self Object.Param@Obj7A_Main/self
+	targets Object.Param@PlfmPiece_Go/self Object.Param@PlfmPiece_Blink/self Object.Param@Obj1C_DebrInit/self
+	targets Object.Param@DrownJingle_Chk/self Object.Param@r13_LinkInit/self Object.Param@Game_LoadLvl/other
+	targets Object.Signal@LoadSegaScreen/self
+
+# Knuckles' cutscenes count their steps in the player's Param (PLAYER_OBJECT->Param, cleared by Boss3_StartCut): the
+# player's scene states set the next step (Plr_ARWalking 3, Plr_ARPunched 8, Plr_SCFallToPln 9, the cutscene's
+# KnuxCutscn_EgLd 4, EgUp 5, EgQk 6) and each cutscene state waits for its own (KnuxCutscn_Up 1 ... Boss3_SCWaitEnd
+# 0Ah): an ordinal of the scene, not a code
+keep KNUX_SCENE_STEP_KEEP Object.Param@KnuxCutscn_Up/other Object.Param@KnuxCutscn_Lie/other
+	targets Object.Param@KnuxCutscn_Wt3/other Object.Param@KnuxCutscn_Wt4/other Object.Param@KnuxCutscn_Dmnd/other
+	targets Object.Param@KnuxCutscn_Cry/other Object.Param@KnuxCutscn_Pnch/other Object.Param@KnuxCutscn_EmHl/other
+	targets Object.Param@KnuxCutscn_EmWt/other Object.Param@KnuxCutscn_EgIn/other Object.Param@KnuxCutscn_EgLd/other
+	targets Object.Param@KnuxCutscn_EgUp/other Object.Param@KnuxCutscn_EgQk/other Object.Param@Boss3_SCWaitEnd/other
+	targets Object.Param@Plr_ARWalking/self Object.Param@Plr_ARLying/self Object.Param@Plr_ARStandUp/self
+	targets Object.Param@Plr_ARLookUp/self Object.Param@Plr_ARPunched/self Object.Param@Plr_SCFallToPln/self
+
+# The duel's result screen hands each Sonic it shows (r19_ResSonic) its pose, 1 to 5 by the duel's result
+# (GetDuelValues, r19_Res_Load): an index, r19_ResSonic picks its animation from DuelRes_SonAnis by it
+keep DUEL_RESULT_POSE_KEEP Object.Signal@r19_Res_Load/other
+
+# The room manager's Param, which a screen sets with the next room (ActSel_GoBack, ActSel_RngsRun, DataRst_No,
+# DataRst_MsgEnd, Puzzle_BtnLeave, PuzzView_Leave): the choice the next room's menu starts on (r02_TrialRoom takes it
+# as r02.MenuChoice), a cursor position
+keep ROOM_ROW_KEEP Object.Param@ActSel_GoBack/other Object.Param@ActSel_RngsRun/other Object.Param@DataRst_No/other
+	targets Object.Param@DataRst_MsgEnd/other Object.Param@Puzzle_BtnLeave/other Object.Param@PuzzView_Leave/other
+
+# The best times screen hands its rank marks (BestMark*, GoalMark*) and the act select its marks (ActSel_NoRkInit,
+# ActSel_RankInit, ActSel_BrnzInit) 1 in Param, which the marks that read it (GoalMarkN_Main, ActSel_NoRkShow...)
+# hand GetRankGoalTime as its trial_mode: a mode of save_data.c's, which the code gives no names
+keep TRIAL_MARK_MODE_KEEP Object.Param@r0C_Best_Load/other Object.Param@ActSel_Load/other
+
+# The path mover's Param (o14_StartPath puts in it the path's direction in bit 7 and the path's kind in its low bits,
+# which PathMove_Starts and PathMove_Movers are read by): bit 7 has the player go along the path backward (GetPathData
+# reads its points from the end, PathMove_Roll swaps the d-pad), PathMove_RevDir flips it; bit 6 has PathMove_Fixed
+# send the player off at 800h at the path's end
+enum PATHPRM flags Object.Param@PathMove_Roll/self Object.Param@GetPathData/self Object.Param@PathMove_NextPt/self
+	targets Object.Param@PathMove_RevDir/self Object.Param@PathMove_Fixed/self
+	0x80 PATHPRM_BACKWARD  # along the path backward
+	0x40 PATHPRM_LEAVE_FAST  # PathMove_Fixed: off the path's end at 800h (else the player stops there)
+
+# The continue screen's answer (ContScr.Result, into its creator's Signal at ContScr_End): 1 when A takes a continue
+# (ContScr_Count), 2 when the countdown runs out (ContScr_TimeOut); Game_ContAnswer ends the game on 2
+enum CONTRES values ContScr.Result Object.Signal@Game_ContAnswer/self
+	0x01 CONTRES_CONTINUE  # A was pressed: a continue is taken
+	0x02 CONTRES_TIME_OUT  # the countdown ran out: the game ends
+

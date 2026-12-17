@@ -2,9 +2,9 @@
 Name:        enums.py
 Description: the values a field, a variable or a parameter takes written by name: tools/enums.txt's sets of values
              and of flags, as enums.h's defines, put in the C wherever a number goes to a name that has a set
-Version:     0.1.0
+Version:     0.2.0
 Created:     16-12-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -15,13 +15,21 @@ of tools/enums.txt gets the set's name for its number (a target KEY@FUNCTION onl
 in the functions of that object family, families.txt's or their name's up to the first _; KEY/self only where the
 name is a member of the object the function runs on, self->Member, KEY/creator where it is its creator's,
 obj_from_ref(self->Creator)->Member, and KEY/other where it is another's (the creator's too, after /creator); the most
-particular target goes first: KEY@FUNCTION/receiver, KEY@FUNCTION, KEY@FAMILY/receiver, KEY@FAMILY, KEY/receiver, KEY):
+particular target goes first: KEY@FUNCTION/receiver, KEY@FUNCTION, KEY@FAMILY/receiver, KEY@FAMILY, KEY/receiver, KEY;
+where the number masks NAME, each of them as KEY& first, so a local that holds a level and an act in its low bit can
+take the act's flags at its masks and the levels' names elsewhere):
 
 - a set of values: the name of the number, when the set has one;
 - a set of flags: the names whose bits make the number (a name of several bits first, a field's number as its
   macro, FIELD(n)), joined by |; a mask that clears flags (& or &= with a number that is a byte or a word with a few
   bits clear) as ~ the flags it clears, only on a value whose type is unsigned and no wider than that byte or word,
-  where both give the same bits. A number some bit of which has no name stays a number.
+  where both give the same bits. A mask of more than three bits takes a name only where an entry is that mask whole
+  (TIMER_EVERY_8F, never TIMER_TOGGLE_1F | TIMER_STEP_2F_OF_4). A number some bit of which has no name stays a number.
+
+A number the code does not explain stays a number, and enums.txt says why: a set's `keep VALUE...` line (those values
+of its targets) or a `keep NAME TARGET...` set (every number of those targets: a register handed on, a local that
+holds two things, a layout's kind no code tells apart). split() parts the magic numbers into the ones still to name
+and the kept ones, which noise_report.py counts apart (magic_numbers and magic_kept: their sum is the raw count).
 
 A set's `not` targets are left out (a function where the same field holds something else, such as a countdown): no
 set's names go there, whatever the less particular targets say.
@@ -31,6 +39,7 @@ keeps its value and its type on both compilers (int of 32 bits and SDCC's of 16)
 out again from the defines and stops if one is not the number it took the place of.
 
 Usage (from decompile_program.py): enums.apply(out) -> summary line
+       (from noise_report.py): enums.split(src) -> (sites to name, kept sites)
        py tools/enums.py OUT   (the pass on a folder the generator wrote)
 """
 import re
@@ -60,6 +69,7 @@ class Set:
 		self.entries = []
 		self.fields = []
 		self.excluded = []        # the targets where the set's names do not go (another meaning of the same name)
+		self.kept = {}            # value: why it stays a number (keep lines; a keep set: every value, None)
 
 
 def c_number(value):
@@ -85,6 +95,21 @@ def load(path=TABLE):
 		text, _, note = line.partition("#")
 		parts = text.split()
 		note = note.strip()
+		if not parts:
+			problems.append(f"{path.name}:{number}: a comment inside an enum (the comments go above it)")
+			continue
+		if parts[0] == "keep" and not raw.startswith(("\t", " ")):
+			# keep NAME TARGET...: the numbers at the targets stay numbers, for the reason the comment above gives
+			if len(parts) < 2:
+				problems.append(f"{path.name}:{number}: keep NAME TARGET...")
+				continue
+			if not comment:
+				problems.append(f"{path.name}:{number}: keep {parts[1]} has no comment saying why the numbers stay")
+			current = Set(parts[1], "keep", parts[2:], " ".join(comment), number)
+			current.kept = None
+			sets.append(current)
+			comment = []
+			continue
 		if parts[0] == "enum":
 			if len(parts) < 4 or parts[2] not in ("values", "flags"):
 				problems.append(f"{path.name}:{number}: enum NAME values|flags TARGET...")
@@ -103,6 +128,17 @@ def load(path=TABLE):
 			continue
 		if parts[0] == "not":
 			current.excluded += parts[1:]
+			continue
+		if current.kind == "keep":
+			problems.append(f"{path.name}:{number}: a keep set has only targets")
+			continue
+		if parts[0] == "keep":
+			# keep VALUE...: values of the set's targets left as numbers, for the reason the line's comment gives
+			if len(parts) < 2 or not note:
+				problems.append(f"{path.name}:{number}: keep VALUE...  # why it stays a number")
+				continue
+			for v in parts[1:]:
+				current.kept[int(v, 0)] = note
 			continue
 		if parts[0] == "field":
 			if len(parts) != 4:
@@ -125,6 +161,13 @@ def load(path=TABLE):
 		names[name] = number
 	targets = {}
 	for s in sets:
+		if not s.targets:
+			problems.append(f"{path.name}:{s.line}: {s.name} has no targets")
+		if s.kind != "keep":
+			taken = {e.value for e in s.entries}
+			for v in s.kept or {}:
+				if v in taken:
+					problems.append(f"{path.name}:{s.line}: {s.name} keeps {v:#x}, which has a name")
 		for t in s.targets + s.excluded:
 			if t in targets:
 				problems.append(f"{path.name}:{s.line}: {t} is a target of {targets[t]} too")
@@ -140,6 +183,8 @@ def header_text(sets):
 	       "   tools/enums.py). Each define is the number the C wrote, unsigned as that number was. */",
 	       "#ifndef SPA_ENUMS_H", "#define SPA_ENUMS_H", ""]
 	for s in sets:
+		if s.kind == "keep":
+			continue
 		width = max([len(e.name) for e in s.entries] + [len(f.name) + 3 for f in s.fields] + [8])
 		out.append("/* " + wrap(f"{s.name} ({s.kind} of {', '.join(s.targets)}): {s.comment}", 112, "   ") + " */")
 		for f in s.fields:
@@ -277,6 +322,10 @@ class Types:
 			return self.family_members[key]
 		if "." in key:
 			struct, member = key.split(".", 1)
+			if struct == "*":
+				# a record's member through an address: its type where every struct that has it agrees
+				found = {m[member] for m in self.members.values() if member in m}
+				return found.pop() if len(found) == 1 else None
 			return self.members.get(struct, {}).get(member)
 		if "(" in key or ":" in key:
 			name = re.split(r"[(:]", key)[1].rstrip(")")
@@ -312,6 +361,8 @@ def local_declarations(lines):
 def replacement(s, site, ctype):
 	"""The text for a site of a set, or None (the number stays)"""
 	value = site.value
+	if s.kind == "keep":
+		return None
 	if s.kind == "values":
 		if site.how in ("mask", "notmask"):
 			return None
@@ -320,7 +371,9 @@ def replacement(s, site, ctype):
 				return e.name
 		return None
 	mask_context = site.how == "notmask" or site.op in ("&", "&=")
-	names = flag_names(s, value, mask_context) if bits(value) <= 3 or site.how != "mask" else None
+	# a mask of more than three bits is a set of flags only where the set names it whole (a mask entry)
+	exact = bits(value) > 3 and site.how == "mask" and any(e.value == value for e in s.entries)
+	names = flag_names(s, value, mask_context) if bits(value) <= 3 or site.how != "mask" or exact else None
 	if names is None and site.how == "mask" and site.op in ("&", "&="):
 		# a mask that clears flags: ~ the flags it clears, on an unsigned value no wider than its byte or word
 		tw = type_width(ctype)
@@ -372,6 +425,22 @@ def family_of(function, overrides):
 	return overrides.get(function, function.split("_")[0])
 
 
+def set_of(site, sets_by_target, overrides):
+	"""The set a site's number goes to, by its most particular target, or None (no set, or a target left out)"""
+	family = family_of(site.function, overrides)
+	# whose member: self, the creator (which is another too) or another
+	receivers = ("creator", "other") if site.own == "creator" else (site.own,)
+	# a mask into the name goes first to the targets of its masks, KEY& (bits kept beside a value: a palette's)
+	keys = (f"{site.key}&", site.key) if site.how in ("mask", "notmask") else (site.key,)
+	for key in keys:
+		for target in ([f"{key}@{site.function}/{r}" for r in receivers] + [f"{key}@{site.function}"]
+				+ [f"{key}@{family}/{r}" for r in receivers] + [f"{key}@{family}"]
+				+ [f"{key}/{r}" for r in receivers] + [key]):
+			if target in sets_by_target:
+				return sets_by_target[target]  # None: a target left out
+	return None
+
+
 def apply_file(path, names, sets_by_target, types, defines, fields, overrides):
 	"""One file's sites by name; returns (count by set, sites left by key)"""
 	lines = path.read_text(encoding="utf-8").split("\n")
@@ -380,16 +449,7 @@ def apply_file(path, names, sets_by_target, types, defines, fields, overrides):
 	done = Counter()
 	edits = defaultdict(list)
 	for site in sites:
-		family = family_of(site.function, overrides)
-		# whose member: self, the creator (which is another too) or another
-		receivers = ("creator", "other") if site.own == "creator" else (site.own,)
-		s = None
-		for target in ([f"{site.key}@{site.function}/{r}" for r in receivers] + [f"{site.key}@{site.function}"]
-				+ [f"{site.key}@{family}/{r}" for r in receivers] + [f"{site.key}@{family}"]
-				+ [f"{site.key}/{r}" for r in receivers] + [site.key]):
-			if target in sets_by_target:
-				s = sets_by_target[target]  # None: a target left out
-				break
+		s = set_of(site, sets_by_target, overrides)
 		if s is None or isinstance(site.value, str):
 			continue
 		ctype = types.of(site.key, decls.get(site.function, {}))
@@ -445,6 +505,24 @@ def apply(out, table=TABLE):
 		total.update(r)
 	return (f"{sum(total.values())} numbers by name, {len(sets)} sets, {len(defines) + len(fields)} names "
 	        f"({HEADER})")
+
+
+def split(src, table=TABLE):
+	"""(to name, kept): src's magic numbers (tools/magic_numbers.py) that a name would say, and those that
+	tools/enums.txt keeps as numbers with a reason (a keep set's targets, a set's keep values)"""
+	src = Path(src)
+	sets = load(table)
+	sets_by_target = {t: s for s in sets for t in s.targets}
+	sets_by_target.update({t: None for s in sets for t in s.excluded})
+	overrides = families(src)
+	to_name, kept = [], []
+	for site in magic_numbers.magic_sites(str(src))[0]:
+		s = set_of(site, sets_by_target, overrides)
+		if s is not None and (s.kept is None or site.value in s.kept):
+			kept.append(site)
+		else:
+			to_name.append(site)
+	return to_name, kept
 
 
 if __name__ == "__main__":

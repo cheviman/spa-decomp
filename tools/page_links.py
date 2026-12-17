@@ -64,6 +64,10 @@ def sink(node, parents, top):
 		if parent.kind == "call":
 			callee = parent.kids[0]
 			return callee is not node and callee.kind == "id" and not re.fullmatch(r"[A-Z][A-Z0-9_]*", callee.op)
+		if parent.kind == "binary" and parent.op in ("+", "-") and parent.kids[0] is node:
+			# (a sum with a datum's reference, 32 bits on every compiler: the value is converted to it)
+			return any(inner.kind == "call" and inner.kids[0].kind == "id" and inner.kids[0].op == "ROM_REF"
+			           for inner in parent.kids[1].walk())
 		return False
 
 
@@ -87,6 +91,35 @@ def joined(base, text, function):
 	if not re.search(r"\buint16_t\b[^;(){}]*\b" + found.group(2) + r"\b", own):
 		return None
 	return f"(uint32_t){found.group(1)}"
+
+
+def same_base(args, text, ranges):
+	"""(the value, why) where LINKED(base, low) changes only bits of the base's own low half: low is the base masked
+	by a number of 16 bits, LINKED(b, b & M) -> b & (FFFF0000h | M), or the base or'ed with a value of 0-FFFFh,
+	LINKED(b, (uint16_t)(b | v)) -> b | v; the base a variable or a field (read twice, the same value). Else None"""
+	base = text[args[0].start:args[0].end].strip()
+	if not re.fullmatch(r"\w+(?:(?:\.|->)\w+)*", base):
+		return None
+	low = value_ranges.unparen(args[1])
+	if low.kind == "cast" and low.op == "uint16_t":
+		low = value_ranges.unparen(low.kids[0])
+	if low.kind != "binary" or low.op not in ("&", "|"):
+		return None
+	sides = [value_ranges.unparen(kid) for kid in low.kids]
+	own = [at for at, side in enumerate(sides) if text[side.start:side.end].strip() == base]
+	if len(own) != 1:
+		return None
+	other = sides[1 - own[0]]
+	if low.op == "&":
+		mask = number_of(other)
+		if mask is None or not 0 <= mask <= 0xFFFF:
+			return None
+		return f"{base} & 0x{0xFFFF0000 | mask:X}u", f"the low half is the base masked by {mask:X}h"
+	found = ranges.range_of(other)
+	if found is None or found[0] < 0 or found[1] > 0xFFFF:
+		return None
+	shown = text[other.start:other.end].strip()
+	return f"{base} | {held(shown)}", f"the low half is the base or'ed with a value of {found[0]:X}h-{found[1]:X}h"
 
 
 def held(text):
@@ -149,7 +182,7 @@ def apply(out, pieces_folder):
 				for node in top.walk():
 					if node.kind == "call" and node.kids[0].kind == "id" and node.kids[0].op in MOVES:
 						sites.append((function, node, top, parents))
-						wanted.update(id(kid) for kid in node.kids[1:])
+						wanted.update(id(inner) for kid in node.kids[1:] for inner in kid.walk())
 	ranges = value_ranges.analyse(functions, header, routines, rom_arrays.table_values(pieces), wanted, pages=True)
 	counts, edits, rows = Counter(), defaultdict(list), []
 	for function, node, top, parents in sites:
@@ -160,6 +193,12 @@ def apply(out, pieces_folder):
 		new, why = None, ""
 		if len(args) != 2:
 			why = "not two arguments"
+		elif name == "LINKED" and (same := same_base(args, text, ranges)):
+			# (the low half made of the base's own low half and a mask or a 16-bit value: the move is that mask or
+			# that value on the whole base, whatever its page)
+			new, why = same
+			if parents.get(id(node)) is not None and parents[id(node)].kind not in ("paren", "assign", "call"):
+				new = f"({new})"
 		elif name == "LINKED" and (cut := narrowed(node, parents)):
 			# (a cast to 16 bits or fewer keeps only the low part: the page goes, whatever it is)
 			low = text[args[1].start:args[1].end]
@@ -215,8 +254,21 @@ def apply(out, pieces_folder):
 				if parents.get(id(node)) is not None and parents[id(node)].kind not in ("paren", "assign", "call"):
 					new = f"({new})"
 				why = f"the offset is {offset[0]:X}h-{offset[1]:X}h: inside {table}'s page"
+		elif name == "ref_link" and (base := ranges.range_of(args[0])) is not None and 0 <= base[0] \
+				and base[1] <= 0xFFFF and sink(node, parents, top):
+			# (a register the original used as a reference's page with nothing of a page in it: the base a number
+			# under 10000h, the move its low half)
+			low = text[args[1].start:args[1].end]
+			found = ranges.range_of(args[1])
+			new = low if is_cast16(low) or found is not None and 0 <= found[0] and found[1] <= 0xFFFF \
+				else f"(uint16_t)({low})"
+			why = f"the base is {base[0]:X}h-{base[1]:X}h: page 0"
 		else:
-			why = "a link of the data's own (its base is a reference)" if name == "ref_link" else "a low byte"
+			why = "a low byte"
+			if name == "ref_link":
+				found = ranges.range_of(args[0])
+				why = "a link of the data's own (its base is a reference: " + \
+				      ("of no known range)" if found is None else f"{found[0]:X}h-{found[1]:X}h)")
 		if new is not None:
 			counts[f"{name} written as a value"] += 1
 			edits[function.path].append((node.start, node.end, new))

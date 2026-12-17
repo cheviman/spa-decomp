@@ -56,6 +56,7 @@ special_stage_messages.c 500E  value   # a range's limit in the ring count
 special_stage_objects.c 4000   value   # a quarter turn in the 16-bit angles
 text.c                  6000   value   # the offset the video memory's tile area has from the font's tile number
 time_trial.c            6500   value   # a menu's number
+pocket_video.c          4000   value   # ClearSprites' count: 40h in the register's high byte, the loop's 64 turns (the Pocket's side: only the passes that look for addresses read it)
 
 # --- RAM addresses ---
 level.c                 509A   => SRAMWorkData_ADDRESS    # the level's bitmap of the cells gone, at the work area's start

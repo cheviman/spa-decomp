@@ -2636,6 +2636,7 @@ field  BObj 0C Parent    u16 BObj             # XIZ at Bios_AddObject
 3D514E  func  Puzzle_ShowCur   -
 3D5159  func  Puzzle_Main      -
 3D5213  func  Puzzle_Buttons   -
+3D52F3  func  Puzzle_OptSwap   -
 3D5319  func  Puzzle_SwapView  -
 3D533B  func  Puzzle_ExitBtnB  -
 3D5354  func  Puzzle_ExitBtnS  -
@@ -2680,7 +2681,7 @@ field  BObj 0C Parent    u16 BObj             # XIZ at Bios_AddObject
 3D6310  func  r12_Menu_Main    -
 3D634E  func  r12_Menu_Retry   -
 3D6365  func  r12_Menu_Cursor  -
-3D6376  func  r12_Menu_GoAct   -
+3D6376  code  r12_Menu_GoAct   -  # the end of r12_Menu_Retry, which alone reaches it (its JR at 3D6354 and its code running on): no function
 3D6385  func  r12_Menu_Back    -
 3D63AD  func  r12_Menu_GoBack  -
 3D6465  func  r12_Menu_End     -
@@ -3039,6 +3040,7 @@ field  BObj 0C Parent    u16 BObj             # XIZ at Bios_AddObject
 3DFFE9  func  r13_SonDown1     -
 3E0031  func  r13_SonDown2     -
 3E03AB  func  Obj41_WaitPlr    -
+3E0430  func  Obj41_OffScrn    -
 3E043F  func  Obj41_BrickInit  -
 3E0469  func  Obj41_Bricks     -
 3E050B  func  Obj40_Main       -
@@ -3066,6 +3068,7 @@ field  BObj 0C Parent    u16 BObj             # XIZ at Bios_AddObject
 3E0D22  func  Obj62_ClawHold   -
 3E0D4E  func  Obj62_DrawClaw   -
 3E0D7E  func  Obj62_Frame      -
+3E0E00  func  Obj62_FrameHit   -
 3E0EB9  func  Obj63_WaitPlr    -
 3E0ED8  func  Obj63_Throw      -
 3E0EF1  func  Obj63_Done       -
@@ -5506,6 +5509,7 @@ comment  Puzzle_Wait  Waits the puzzle screen's frames before the cursor shows.
 comment  Puzzle_ShowCur  Shows the puzzle screen's cursor and goes to its main state.
 comment  Puzzle_Main  The puzzle screen's main state: moves the cursor by the joypad with a repeat delay, turning pages on the tabs and sliding between a board and its tabs.
 comment  Puzzle_Buttons  The puzzle screen's buttons: A grabs or puts a part and checks for a finished board, B switches between the stock and the boards, Option leaves.
+comment  Puzzle_OptSwap  The puzzle screen's Option and B buttons: Option puts the held part back and leaves the puzzle, B switches between the stock and the boards.
 comment  Puzzle_SwapView  After a few frames, switches the puzzle screen between the stock of parts and the boards.
 comment  Puzzle_ExitBtnB  Draws the pressed exit button on the boards' screen, then leaves the puzzle screen.
 comment  Puzzle_ExitBtnS  Draws the pressed exit button on the stock's screen, then leaves the puzzle screen.
@@ -5556,9 +5560,8 @@ comment  PuzPartByLang  Turns a puzzle part into the one to draw for the game's 
 comment  r12_Menu_Init  The time trial's act menu: clears its choice and blink counter, adds its palette and hides the screen behind an empty window.
 comment  r12_Menu_Load  Loads the trial act menu's tiles, palettes and tile maps, its text for the language, its sprites and cameras, and fades in from black.
 comment  r12_Menu_Main  The trial act menu: up and down pick retry, back or the trial room, and A selects with the select sound and a sprite running off.
-comment  r12_Menu_Retry  After retry is chosen, blinks the cursor until the running sprite has left the screen.
+comment  r12_Menu_Retry  After retry is chosen, blinks the cursor until the running sprite has left the screen, then sends the room to start the act again and ends the menu.
 comment  r12_Menu_Cursor  Draws the trial act menu's cursor at the choice's row, at the X for the language's text.
-comment  r12_Menu_GoAct  Once the running sprite has left the screen, sends the room to start the act again and ends the menu.
 comment  r12_Menu_Back  With back chosen, adds the running sprite; then the cursor blinks until it leaves the screen.
 comment  r12_Menu_GoBack  Blinks the cursor until the sprite has left, then goes back to the act select, the best times or the advanced mode's top five, by how the trial began.
 comment  r12_Menu_End  Ends the trial act menu with its objects; the menu's cursor moving up and down follows it.
@@ -6038,6 +6041,7 @@ comment  r13_SonDown1  When the link fails, Sonic lying down on the link connect
 comment  r13_SonDown2  When the link fails, Sonic lying down on the link connection screen, its second layer: its palettes, then draws its sprite in place each frame.
 comment  Obj41_Load  The Grounder hidden in a wall's first state: sets its flags and goes on to waiting for the player.
 comment  Obj41_WaitPlr  The Grounder in a wall waits on screen for the player within 80 pixels, then throws its wall's bricks and comes out as a Grounder facing the player.
+comment  Obj41_OffScrn  The Grounder in a wall gone off the screen is killed; on the screen it goes on with its sprite's animation.
 comment  Obj41_BrickInit  A pair of the broken wall's bricks: plays its sound, sets its palette, its gravity and a fifteen-frame life.
 comment  Obj41_Bricks  The pair of bricks spread apart sideways two pixels more each frame and fall, then go away when their life runs out.
 comment  Obj40_Load  The arrow launcher's first state: clears its wake state and shot timer.
@@ -6072,6 +6076,7 @@ comment  Obj62_ClawExt  Moves the Shellcracker's claw six pixels a frame, out or
 comment  Obj62_ClawHold  Holds the Shellcracker's claw out for five frames, then pulls it back.
 comment  Obj62_DrawClaw  Draws the Shellcracker's claw at its place and hurts the player when the claw touches it.
 comment  Obj62_Frame  The Shellcracker's frame: destroyed when the player attacks it, throwing its claw if it was out; hurts the player on touch, gone off the screen.
+comment  Obj62_FrameHit  The Shellcracker's frame hurts the player on touching its body box, and is killed off the screen.
 comment  Obj63_Load  The Slicer's first state: its sprite base and its facing from the level data.
 comment  Obj63_WaitPlr  The Slicer waits as a badnik until the player is in front of it within 80 pixels, then starts its attack animation.
 comment  Obj63_Throw  Once its attack animation gives the sign, the Slicer throws its blades.
@@ -14117,8 +14122,8 @@ FF2B5F  func   Bios_SubBattOk   -
 3E24A2  data   RngDuel_Digits   -
 3E28EE  func   RngDuel_Nop      -
 006716  var    PlayerSprKey     -
-006766  var    PowerUpPosX      -
-00676E  var    PowerUpSpeedX    -
+006766  var    PowerUpPosX      s16              # +12 of PowerUpObject: its PosX, read by the scenes as the player's
+00676E  var    PowerUpSpeedX    s16              # +1A of PowerUpObject: its SpeedX
 39876C  data   PlrAni_SCFall    -
 398909  data   PlrAni_ScnWalk   -
 398946  data   PlrAni_GA2Hurt   -

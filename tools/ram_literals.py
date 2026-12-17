@@ -3,9 +3,9 @@ Name:        ram_literals.py
 Description: the hex numbers 4000-6FFF of the game's C, each one what it is (the rest of batch 10 of the typed C,
              docs/notes-typed-c.md): tools/ram_literals.txt says, for each number of each file, whether it is a value or a
              RAM address
-Version:     0.1.0
+Version:     0.1.1
 Created:     15-12-2026
-Modified:    15-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -127,7 +127,7 @@ def check(out):
 				missing.append((path.name, number))
 	for key, (kind, _) in table.items():
 		# (an address that is written as a name, and the numbers of a loop that is gone, are not in the C any more)
-		if kind == "value" and key not in seen:
+		if kind == "value" and key not in seen and is_game(Path(key[0])):
 			absent.append(key)
 	return missing, absent
 

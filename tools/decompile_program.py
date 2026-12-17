@@ -73,6 +73,7 @@ import program_files  # noqa: E402
 import ram_addresses  # noqa: E402
 import ram_literals  # noqa: E402
 import ram_records  # noqa: E402
+import ram_pointers  # noqa: E402
 import ram_fields  # noqa: E402
 import pointer_names  # noqa: E402
 import ram_variables  # noqa: E402
@@ -82,6 +83,7 @@ import rom_structs  # noqa: E402
 import rom_walks  # noqa: E402
 import page_links  # noqa: E402
 import ref_values  # noqa: E402
+import rom_indexes  # noqa: E402
 import results  # noqa: E402
 import use_names  # noqa: E402
 import block_comments  # noqa: E402
@@ -2732,7 +2734,8 @@ def main():
 	# the BIOS, whose tables the assets hold: BiosCallTable, BiosIntLvRegs)
 	memory.TABLE_OFFSETS = ((0x200000, SAVE_AREA[0]), (0xFF0000, 0x1000000))
 	import decompile
-	decompile.CONTROLS_FOR_COPIES = True    # (one control variable for several results copied back)
+	decompile.CONTROLS_FOR_COPIES = False    # (no control variable for results copied back: results.py hands them back
+	                                        # as a struct, where the stores before a return are what it returns)
 	cprint.LANE_OPS = True    # (a part of a value written with an operation on it: the same of all of it)
 	cprint.LANE_PACKS = True    # (a byte put back at its place: a mask of what holds it)
 	core_emit.BOUNDS_THROUGH_DEFINITIONS = True    # (way = way & 3u, a statement before the table's read)
@@ -3025,6 +3028,10 @@ def typed_stage(out, rom=None):
 	# plain values they are; after the names and the walks, which see the C as before)
 	if PIECES.is_dir():
 		print(f"pages:      {page_links.apply(out, PIECES)}", flush=True)
+	# (round 9: a local reference that only walks one table of the cartridge as the index of the table's element, and
+	# a read at a table's reference plus an offset in place, read by the table's name; after the values, which it reads
+	# as ref_u8..., and the page links, which write a step within a table's page as the sum it is)
+	print(f"indexes:    {rom_indexes.apply(out)}")
 	# (last of all, the form both compilers take, the PC's and a banked port's SDCC: the structs handed back with no
 	# compound literal, through a pointer (results.STRUCT_RESULTS); the code table's calls in a file of their own; the
 	# arrays of a struct after the struct)
@@ -3039,10 +3046,18 @@ def typed_stage(out, rom=None):
 	# enums.h; each the same number, unsigned as it was)
 	if ENUMS:
 		print(f"enums:      {enums.apply(out)}", flush=True)
+	# (round 9: program.h's macros over the RAM of the names no code names left out: the BIOS's object list and the
+	# like, which only the Pocket's side reaches by a computed address; after every pass that writes a name)
+	if RAM_VARIABLES:
+		print(f"ram names:  {ram_variables.unused(out)}", flush=True)
 	# (round 8, last of all: the comments inside the long functions, one before each step, tools/block_comments.txt;
 	# no pass after it reads a comment inside a function)
 	if BLOCK_COMMENTS:
 		print(f"comments:   {block_comments.apply(out)}", flush=True)
+	# (round 9, after every other pass: the RAM addresses the program works out from an object or a record and reads back
+	# as one, as the typed pointer, an object's or a record's: tools/ram_pointers.py)
+	if RAM_POINTERS:
+		print(f"pointers:   {ram_pointers.apply(out)}", flush=True)
 
 
 def write_c(program, args, out):
@@ -3500,8 +3515,10 @@ RAM_ADDRESSES = True
 RAM_FIELDS = True
 # tools/pointer_names.py: a pointer to a record still named after a register named after the record
 POINTER_NAMES = True
-# (round 8) the comments inside the long functions (tools/block_comments.py), after every other pass
+# (round 8) the comments inside the long functions (tools/block_comments.py), after every other pass but round 9's
 BLOCK_COMMENTS = True
+# (round 9) the RAM addresses of objects and records as typed pointers (tools/ram_pointers.py), last of all
+RAM_POINTERS = True
 
 # beside table.c: what the generation takes from the data, and the hashes of the C it goes with
 FACTS = "facts.txt"

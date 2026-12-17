@@ -3,9 +3,9 @@ Name:        check_code_targets.py
 Description: checks that the decompiled C has every target its own text and the game's tables give: the objects'
              routines and callbacks its numbers name, and every entry of the tables its switches jump through; and
              that what it finds missing or cannot follow is what was read and accepted, no more and no less
-Version:     0.3.1
+Version:     0.3.2
 Created:     29-11-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -126,7 +126,7 @@ BLOCK_COMMENT = re.compile(r"^\t+/\*.*\*/$")
 PLACES = re.compile(r"\b(?:ngp_unknown_call|ngp_swi|ngp_invalid_jump|ngp_trace_function)\(.*")
 CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\(")
 NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "LINKED", "IN_PAGE", "PAGE_ADD", "ref_step", "ref_link", "ref_at", "ref_read8", "ref_read16",
-             "ref_read32", "ROM_AT8", "ROM_AT16", "ROM_AT32", "ROM_REF", "ROM_PAST8", "ROM_PAST16", "ROM_PAST32", "object_def", "ngp_read8",
+             "ref_read32", "ROM_AT8", "ROM_AT16", "ROM_AT32", "ROM_ROW", "ROM_REF", "ROM_PAST8", "ROM_PAST16", "ROM_PAST32", "object_def", "ngp_read8",
              "obj_from_ref", "obj_ref", "obj_addr",
              "ngp_read16", "ngp_read32", "DATA8", "DATA16", "DATA32", "RAM8", "RAM16", "RAM32",
              # the types' records and accesses (types-1): OBJECT(xiz)->Signal is no call
@@ -258,7 +258,8 @@ def table_base(text, names):
     if paged:
         return int(paged.group(1), 16) << 16 | int(paged.group(2), 16)
     # (the first of these that names a datum: a pointer's row, script_byte[1], is no table's name)
-    for pattern in (r"\bROM_REF\((\w+)\)", r"\b(\w+)_ADDRESS\b", r"\b(\w+)\[", r"\b(?:TABLE32|ROM_AT32)\((\w+),"):
+    for pattern in (r"\bROM_REF\((\w+)\)", r"\b(\w+)_ADDRESS\b", r"\b(\w+)\[", r"\b(?:TABLE32|ROM_AT32)\((\w+),",
+                    r"\bROM_ROW\(\w+, (\w+),"):
         named = next((found for found in re.finditer(pattern, text) if found.group(1) in names), None)
         if named:
             return names[named.group(1)]
@@ -414,7 +415,7 @@ def main():
                     kinds[kind][address].append(f"{name}: {text}"
                                                 + (" (a case of a switch)" if address in cases else ""))
             stored = re.fullmatch(rf"(?:ngp_write32\((.*?), |(?:{'|'.join(map(re.escape, OBJECTS))}) = )(.*?)\)?;", text)
-            put = re.fullmatch(r"(\w+) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32)\(.*);", text)
+            put = re.fullmatch(r"(\w+) = (.*(?:ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32|ROM_ROW)\(.*);", text)
             if stored and not re.search(r" \+ (?:0x[0-9A-F]+|\d+)u\)?$", stored.group(1) or ""):
                 value = stored.group(2)
             elif put and use_of_variable(lines, at, put.group(1)) == "new object":
@@ -422,7 +423,7 @@ def main():
             else:
                 continue
             base = followed(lines, at, value, names) if re.fullmatch(r"\*?\w+", value) else \
-                table_base(value, names) if re.search(r"ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32|\w\[", value) else None
+                table_base(value, names) if re.search(r"ngp_read32|ref_read32|DATA32|TABLE32|ROM_AT32|ROM_ROW|\w\[", value) else None
             if base is None or base in game.code:
                 continue
             found = game.entries(base)[1]

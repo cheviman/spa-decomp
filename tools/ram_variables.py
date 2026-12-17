@@ -3,9 +3,9 @@ Name:        ram_variables.py
 Description: batches 9 and 10 of the typed C (docs/notes-typed-c.md, "Past the registers"): the work RAM's variables
              that nothing reaches by address become C variables, and the Pocket's RAM image that writes them back for
              the check's state hash
-Version:     0.1.0
+Version:     0.1.1
 Created:     14-12-2026
-Modified:    14-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -586,6 +586,38 @@ def rewrite(out, symbols_path=ROOT / "symbols.txt", reached_path=ROOT / "tools" 
 		                         else "".join(lines.values()), encoding="utf-8", newline="\n")
 	return (f"ram:        {names} of {total} variables of the work RAM are C's ({sum(s.size for s in moved)} bytes, "
 	        f"{len(blocks)} blocks); {len(fills)} fills clear them" + (" (the second run)" if again else ""))
+
+
+def unused(out):
+	"""(round 9) program.h's macros over the RAM of the names no code names (the BIOS's object list at 6400h, its
+	transfer counters at 665Bh, PalColEntries in its work area: what only the Pocket's side reaches, by a computed
+	address), left out: the C declares what it uses. Their NAME_ADDRESS lines stay, the RAM's map; the bytes stay in
+	the RAM. Returns a line of what was left out."""
+	out = Path(out)
+	path = out / "program.h"
+	header = path.read_text(encoding="ascii")
+	code = "\n".join(source.read_text(encoding="utf-8") for source in sorted(out.glob("*.c")))
+	macro = re.compile(r"^#define (\w+) (?:RAM(?:8|16|32)S?\(\1_ADDRESS\)|\(\((?:const )?[\w ]+\*\)ram_at\(\w+_ADDRESS\)\))\n",
+	                   re.M)
+	dropped = []
+
+	def drop(found):
+		name = found.group(1)
+		named = re.compile(rf"\b{name}\b")
+		if named.search(code) or len(named.findall(header)) > 1:
+			return found.group(0)
+		dropped.append(name)
+		return ""
+
+	header = macro.sub(drop, header)
+	path.write_text(header, encoding="ascii", newline="\n")
+	listing = out / "ram_variables.txt"
+	if listing.exists() and dropped:
+		names = set(dropped)
+		lines = [line.rstrip("\n") + ("; no code names it: no macro" if line.split()[1:2] and line.split()[1] in names else "")
+		         + "\n" for line in listing.read_text(encoding="utf-8").splitlines()]
+		listing.write_text("".join(lines), encoding="utf-8", newline="\n")
+	return f"{len(dropped)} macros of the RAM's names no code names left out of program.h ({' '.join(dropped)})"
 
 
 def main():

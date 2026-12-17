@@ -3,9 +3,9 @@ Name:        pass_through.py
 Description: finds the parameters and locals of the decompiled C that only carry a register's value through
              (a parameter handed back unchanged, a local only passed to such parameters) and splits the names
              noise_report.py counts as a register's into those, and the rest
-Version:     0.1.1
+Version:     0.1.2
 Created:     16-12-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -18,7 +18,7 @@ meaning in the game: they should go, not be named. A value carries only when eve
   - for a parameter never written, handed back in the function's result (`return (struct F_Result){..., p, ...}`,
     `return (uint32_t)p << 16 | x;`, `return p;`), or
   - stored in the result a caller passed (`result_out->qbc0 = v;`) when no caller reads that member but to carry it.
-Writes of any kind (`v = 0u;`, `v = r.qbc0;`) do not make a value read. The rest of the register names are what is
+A piece of a value handed on (`(uint16_t)v`, `(v >> 16)`) is handed on like the whole (0.1.2). Writes of any kind (`v = 0u;`, `v = r.qbc0;`) do not make a value read. The rest of the register names are what is
 left: the halves the C really reads (a 32-bit value put together, a comparison), the bytes, the index registers.
 
 Usage: py tools/pass_through.py [--src DIR] [--list FILE]
@@ -77,9 +77,17 @@ def bare_arguments(line):
 		inner = line[open_at + 1:close_at]
 		for position, (start, part) in enumerate(top_level_split(inner)):
 			name = part.strip()
+			# (0.1.2) a piece of the value is handed on as well as the whole: `(uint16_t)v`, `(v >> 16)`,
+			# `(uint8_t)(v >> 8)`; a value split between two parameters carries when both of them do
+			piece = PIECE_RE.fullmatch(name)
+			if piece:
+				name = piece.group(1) or piece.group(2)
 			if re.fullmatch(r"\w+", name):
 				found.append((call.group(1), position, name, open_at + 1 + start + part.index(name)))
 	return found
+
+
+PIECE_RE = re.compile(r"\(u?int(?:8|16)_t\)(\w+)|(?:\(u?int(?:8|16)_t\))?\(?(\w+) >> (?:8|16|24)\)?")
 
 
 def handed_back(line):
@@ -122,13 +130,36 @@ class Function:
 		self.declared = declared
 
 
+# (0.1.2) a line that declares, of any type (RomRef, a pointer to a struct), with or without initialisers
+DECLARATION_RE = re.compile(r"^\t+(?!return\b)(?:const )?(?:struct )?\w+ \**\w+(?:\[[^\]]*\])?(?: = .+?)?(?:, .*)?;$")
+
+
+def initialisers(header):
+	"""The declarations' initialisers that are not a number, as the writes they are: `\tpos_y_2 = pos_y_in;`."""
+	found = []
+	for line in header:
+		decl = re.match(r"^\t+(?:const )?(?:struct )?\w+ (.*);$", line)
+		for part in noise.top_level(decl.group(1), ", "):
+			if re.match(r"\s*\**\s*\w+(?:\[[^\]]*\])? = (?!(?:0x[0-9A-Fa-f]+|\d+)u?$)", part):
+				found.append(f"\t{part.strip().lstrip('*').strip()};")
+	return found
+
+
 def load(src):
 	functions = {}
 	for path in noise.game_files(src):
 		lines = path.read_text(encoding="utf-8").splitlines()
 		for name, start, end, params in noise.parse_functions(lines):
-			header = noise.function_header_lines(lines, start, end)
-			body = noise.function_body_lines(lines, start, end)[len(header):]
+			# (0.1.2) the declarations are the lines at the head of the body that declare (noise.DECLARATION_RE), not
+			# every line up to the first that does not end in ';': in a function with no if or loop that took the
+			# whole body, and every value of it carried. An initialiser that is not a number is a write like any
+			# other (`uint16_t pos_y_2 = pos_y_in;` copies pos_y_in).
+			body = noise.function_body_lines(lines, start, end)
+			count = 0
+			while count < len(body) and DECLARATION_RE.match(body[count]):
+				count += 1
+			header, body = body[:count], body[count:]
+			body = initialisers(header) + body
 			functions[name] = Function(name, params, header, body, noise.declared_names(params, header), path.name)
 	return functions
 

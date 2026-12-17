@@ -1997,6 +1997,7 @@
 3D514E  func  Puzzle_ShowCur  # Valley Bell's loc_3D514E
 3D5159  func  Puzzle_Main  # Valley Bell's loc_3D5159
 3D5213  func  Puzzle_Buttons  # Valley Bell's loc_3D5213
+3D52F3  func  Puzzle_OptSwap  # Valley Bell's loc_3D52F3
 3D5319  func  Puzzle_SwapView  # Valley Bell's loc_3D5319
 3D533B  func  Puzzle_ExitBtnB  # Valley Bell's loc_3D533B
 3D5354  func  Puzzle_ExitBtnS  # Valley Bell's loc_3D5354
@@ -2055,7 +2056,6 @@
 3D6310  func  r12_Menu_Main  # Valley Bell's loc_3D6310
 3D634E  func  r12_Menu_Retry  # Valley Bell's loc_3D634E
 3D6365  func  r12_Menu_Cursor  # Valley Bell's sub_3D6365
-3D6376  func  r12_Menu_GoAct  # Valley Bell's loc_3D6376
 3D6385  func  r12_Menu_Back  # Valley Bell's loc_3D6385
 3D63AD  func  r12_Menu_GoBack  # Valley Bell's loc_3D63AD
 3D6425  func  r12_Menu_Leave  # Valley Bell's loc_3D6425
@@ -2588,6 +2588,7 @@
 3E004A  func  r13_SonDn2Draw  # Valley Bell's loc_3E004A
 3E03A0  func  Obj41_Load
 3E03AB  func  Obj41_WaitPlr  # Valley Bell's loc_3E03AB
+3E0430  func  Obj41_OffScrn  # Valley Bell's loc_3E0430
 3E043F  func  Obj41_BrickInit  # Valley Bell's loc_3E043F
 3E0469  func  Obj41_Bricks  # Valley Bell's loc_3E0469
 3E04FC  func  Obj40_Load
@@ -2622,6 +2623,7 @@
 3E0D22  func  Obj62_ClawHold  # Valley Bell's loc_3E0D22
 3E0D4E  func  Obj62_DrawClaw  # Valley Bell's loc_3E0D4E
 3E0D7E  func  Obj62_Frame  # Valley Bell's loc_3E0D7E
+3E0E00  func  Obj62_FrameHit  # Valley Bell's loc_3E0E00
 3E0E94  func  Obj63_Load
 3E0EB9  func  Obj63_WaitPlr  # Valley Bell's loc_3E0EB9
 3E0ED8  func  Obj63_Throw  # Valley Bell's loc_3E0ED8
@@ -5290,6 +5292,7 @@ FF95F5  func  Bios_FillPlane2
 3D6347  code  loc_3D6347
 3D6370  code  loc_3D6370
 3D6373  code  loc_3D6373
+3D6376  code  r12_Menu_GoAct  # Valley Bell's loc_3D6376
 3D63B5  code  loc_3D63B5
 3D63CF  code  loc_3D63CF
 3D63D2  code  loc_3D63D2
@@ -12207,9 +12210,9 @@ FFFFFF  data  BiosLastByte  u8
 006750  var  PlrCtrlLock  u8  # Valley Bell's byte_6750
 006751  var  PlayerAction  u8  # Valley Bell's byte_6751
 006754  var  PowerUpObject  Object  # Valley Bell's unk_6754
-006766  var  PowerUpPosX  # Valley Bell's word_6766
+006766  var  PowerUpPosX  s16  # Valley Bell's word_6766
 00676A  var  PowerUpPosY  s16
-00676E  var  PowerUpSpeedX  # Valley Bell's word_676E
+00676E  var  PowerUpSpeedX  s16  # Valley Bell's word_676E
 006792  var  CSBossHits  # Valley Bell's byte_6792
 006796  var  CSBossFlashTmr  # Valley Bell's byte_6796
 006797  var  CSBossHitFlag  # Valley Bell's byte_6797
@@ -15848,7 +15851,7 @@ comment  Boss5_BombLet  The boss lets its bomb go with a random gravity.
 comment  Boss5_BombDrop  The let-go bomb falls along with the boss, with the bomb falling sound.
 comment  Boss5_BombFall  The boss's bomb falls freely until it reaches the boss's floor height, then blows up.
 comment  Boss5_BombHold  Places the boss's bomb at its holding point under the boss plus how far it has dropped.
-comment  Boss5_BombUpd  The boss's bomb animates and hurts the player; on the floor, it blows up with the explosion sound and starts its blast.
+comment  Boss5_BombUpd  The boss's bomb animates and, while the boss is fighting, hurts the player; a hit makes the boss laugh.
 comment  Boss5_Blast  The bomb's blast: spreads bursts out to both sides every six frames, hurts and blocks the player, and goes when its animation ends.
 comment  Boss5_BombAnchr  Works out the bomb's holding point beside the Gigantic Angel boss by its facing.
 comment  Boss5_BurstLoad  A burst of the bomb's blast: its animation and palette, then its state that hurts the player.
@@ -15891,7 +15894,7 @@ comment  Boss6_GrabGo  The Last Utopia boss lunges at six pixels a frame with it
 comment  Boss6_GrabLnge  The Last Utopia boss's grab: lunges for five frames before it can catch the player.
 comment  Boss6_GrabTry  The Last Utopia boss's grab: lunges on until it catches the player or nears the camera's edge, where it stops and waits two seconds.
 comment  Boss6_GrabMiss  The Last Utopia boss's grab: after a miss and its wait, dashes on; on a catch, holds still with the Grab Sonic sound and its grab script.
-comment  Boss6_GrabHold  The Last Utopia boss holding the player: after a second, holds the camera where it is and starts its grab script.
+comment  Boss6_GrabHold  The Last Utopia boss holding the player: after half a second, holds the camera where it is and starts its grab script.
 comment  Boss6_GrabThrow  The Last Utopia boss holding the player: when told, puts the camera's X range back, becomes harmful, makes Eggman's face laugh and dashes at six pixels a frame.
 comment  Boss6_GrabDash  The Last Utopia boss dashes far past the camera's edge, then turns round and comes back slowly.
 comment  Boss6_GrabBack  The Last Utopia boss comes back until it is inside the camera's edges, then waits for its next attack.
@@ -15946,7 +15949,7 @@ comment  Boss6_EmrSet  After a short pause, the boss's Chaos Emerald takes its h
 comment  Boss6_EmrHold  The Chaos Emerald stays on Gigantic Angel through the boss's entrance, then becomes open to the player's attacks.
 comment  Boss6_EmrHit  The Chaos Emerald on Gigantic Angel: hit by the player while the boss is not spinning, it flashes, bounces the player off and loses a hit, breaking loose at the last.
 comment  Boss6_EmrFollow  Keeps the Chaos Emerald at its place on Gigantic Angel for the boss's body frame and facing.
-comment  Boss6_EmrMain  The Chaos Emerald each frame: flashes after a hit, animates and goes with the boss; knocked loose, it pops out and bounces until the player collects it.
+comment  Boss6_EmrMain  The Chaos Emerald each frame: flashes after a hit, animates and draws its body box; when the boss is beaten it starts going away.
 comment  Boss6_EmrGetPos  Gets the Chaos Emerald's place on Gigantic Angel for the boss's body frame, mirrored by the boss's facing, which it takes too.
 comment  Boss6_LoadTiles  Copies the tiles of Gigantic Angel's new body frame into whichever of its two tile areas is not in use, switching between them.
 comment  Boss6_DrawBody  Draws Gigantic Angel's body frame on the first scroll plane, mirrored by its facing, and only one half when the boss is past a screen edge.
@@ -16031,7 +16034,7 @@ comment  ssobj_ChkSonic  Returns with carry when a special stage object is at So
 comment  ssobj_GetSize  Gets a special stage object's sprite size for how near it is; the code after it draws it with its shadow and handles Sonic touching it.
 comment  ssobj_Sparkle  A special stage ring Sonic collected: plays its sparkle, then goes.
 comment  ssobj_Remove  Removes a special stage object; the code after it blows up a bomb that hits Sonic and has a collected continue flower give a continue.
-comment  SpcStgSonic  Special Stage Sonic: starts him at the tube's bottom with his walking animation, palettes and depth, and adds his shadow.
+comment  SpcStgSonic  Special Stage Sonic: starts him at the tube's bottom with his running animation, palettes and depth, and adds his shadow.
 comment  SSSonic_Idle  Special Stage Sonic stops running: starts the short wait before he slides down from high on the tube.
 comment  SSSonic_Stand  Special Stage Sonic standing: his speed round the tube dies down, and after a while he slides down when not near the tube's bottom.
 comment  SSSonic_Run  Special Stage Sonic runs round the tube with left and right up to a top speed, falling off near the top when too slow; his jump and slide follow.
@@ -16234,7 +16237,7 @@ comment  InitSlotReels  Sets the slot machine reels' shown symbols to the first 
 comment  Obj4E_ChkGrab  Returns carry when the player touches the points object within 15 pixels of its middle; touching it elsewhere bounces the player off with the bumper sound.
 comment  Obj4E_DrawReels  Colours the slot machine's three reel windows in the tile map with the palettes of the symbols they show, those that are on the screen.
 comment  Obj4E_ReelPal  Colours a slot reel's three-by-three tile window with the palette of the given symbol.
-comment  Obj4E_Load  The Cosmic Casino points object's start: its hitbox, animation and palette, then its main state.
+comment  Obj4E_Load  The Cosmic Casino points object's start: its reel counters, animation and palette, then its main state.
 comment  Obj4E_Main  The points object's state: grabs the player touching its middle with the points sound, then counts out points or, on a slot machine, spawns the reels.
 comment  Obj4E_GivePts  Holds the player and gives 100 points every 16 frames, as many times as the points object's count, then releases the player into the air.
 comment  Obj4E_AniSnd  Animates the points object, with the points sound every eight frames.
@@ -16352,7 +16355,7 @@ comment  Knux_PunchNext  When his punch ends, Knuckles mostly jumps at a player 
 comment  Knux_FacePlr  Turns Knuckles to face the player.
 comment  Knux_Punch  Knuckles turns to the player and punches, at his tall collision size.
 comment  Knux_PunchEnd  Knuckles punches until the animation ends, then goes on to his next move.
-comment  Knux_Fall  Knuckles falls with gravity and his frame's work, returning nonzero when he lands.
+comment  Knux_Fall  Knuckles falls with gravity and his frame's work, returning nonzero while he is still in the air.
 comment  Knux_SetKOSpd  Sets Knuckles's X speed to the given speed toward the middle of the screen.
 comment  Knux_KOFall  Knocked out, Knuckles falls to the ground, then drops the emerald with its sound and bounces up.
 comment  Knux_KOLand  When the knocked out Knuckles lands again: a thousand points, the Act Clear music and screen, and the player's clear pose.
@@ -16415,7 +16418,7 @@ comment  b7_RktInit  A rocket from the boss's gun: the shot sound, the gun's pos
 comment  b7_RktLaunch  The rocket plays its launch animation until it ends.
 comment  b7_RktFire  The launched rocket gets its flying palettes and burst and flies off at its angle from the gun's mouth, faster when the boss is weak.
 comment  b7_RktFly  The rocket flies until off screen: knocked back when Super Sonic dashes into it, exploding when it touches the player.
-comment  b7_RktKill  Removes the rocket with its burst; knocked by the dash, the rocket bounces off at the player's angle with the bounce sound.
+comment  b7_RktKill  Removes the rocket and its children.
 comment  b7_RktBack  The knocked rocket spins as it flies, exploding when it hits the boss, and goes away off screen.
 comment  b7_RktHitBoss  Returns carry when the knocked rocket hits the boss while the player has rings: the hit sound, its flashing and a hit off, clearing the act at the last.
 comment  b7_RktBoom  The rocket explodes: its burst removed, the big explosion sound, the explosion's palette and animation.
@@ -16480,7 +16483,7 @@ comment  SSRes_TallyGo  After sixty frames, starts the tally's counting sound.
 comment  SSRes_Tally  Counts the ring bonus and the clear bonus into the score, all at once when a button is held, then waits forty-five frames.
 comment  SSRes_Continue  After forty-five frames, shows the extra continue message with the Continue sound when a continue was earned, and waits.
 comment  SSRes_Wait  Blinks the continue text through its wait, then fades the screen out to black.
-comment  SSRes_Exit  Once faded out, tells the stage and clears the screen, going away with its children; a skipped tally is added here at once.
+comment  SSRes_Exit  Once faded out, tells the stage and clears the screen, going away with its children.
 comment  SSRes_DrawNums  Prints the results' clear bonus, score and ring bonus.
 comment  SSRes_DrawRings  Prints the results' ring bonus points.
 comment  SSRes_DrawClear  Prints the results' clear bonus points.
@@ -16513,7 +16516,7 @@ comment  dbm_SSSelNop1  Unused: returns at once.
 comment  dbm_SSSelNop2  Unused: returns at once.
 comment  DrawSSSelMenu  Redraws the debug special stage select: resets both cameras, prints the stage list and EXIT, and puts the cursor, its look picked with Option, at the chosen row.
 comment  r06_Rank_Init  The time trial ranking screen's first state: hides the screen behind an empty window and clears the background.
-comment  r06_Rank_Load  Loads the ranking screen's palettes, tiles and tile maps and runs it as a room menu with DoRoomSelection, from the choice it was given.
+comment  r06_Rank_Load  Loads the ranking screen's palettes, tiles and tile maps and runs it as a room menu with RoomMenu_Init, from the choice it was given.
 comment  r03_Duel_Init  The duel menu's first state: hides the screen behind an empty window and clears the menu choice shared over the link cable.
 comment  r03_Duel_Load  Sets up the duel menu: its choice, blink and confirm timers, clears both planes, loads its palettes and tiles, fades in from black and adds its sprites.
 comment  r03_Duel_Select  The duel menu: left and right pick Sonic Rush or the ring duel, A confirms, the choice is traded over the link cable, then it blinks and fades out.
@@ -16537,6 +16540,7 @@ comment  Puzzle_Wait  Waits the puzzle screen's frames before the cursor shows.
 comment  Puzzle_ShowCur  Shows the puzzle screen's cursor and goes to its main state.
 comment  Puzzle_Main  The puzzle screen's main state: moves the cursor by the joypad with a repeat delay, turning pages on the tabs and sliding between a board and its tabs.
 comment  Puzzle_Buttons  The puzzle screen's buttons: A grabs or puts a part and checks for a finished board, B switches between the stock and the boards, Option leaves.
+comment  Puzzle_OptSwap  The puzzle screen's Option and B buttons: Option puts the held part back and leaves the puzzle, B switches between the stock and the boards.
 comment  Puzzle_SwapView  After a few frames, switches the puzzle screen between the stock of parts and the boards.
 comment  Puzzle_ExitBtnB  Draws the pressed exit button on the boards' screen, then leaves the puzzle screen.
 comment  Puzzle_ExitBtnS  Draws the pressed exit button on the stock's screen, then leaves the puzzle screen.
@@ -16587,9 +16591,8 @@ comment  PuzPartByLang  Turns a puzzle part into the one to draw for the game's 
 comment  r12_Menu_Init  The time trial's act menu: clears its choice and blink counter, adds its palette and hides the screen behind an empty window.
 comment  r12_Menu_Load  Loads the trial act menu's tiles, palettes and tile maps, its text for the language, its sprites and cameras, and fades in from black.
 comment  r12_Menu_Main  The trial act menu: up and down pick retry, back or the trial room, and A selects with the select sound and a sprite running off.
-comment  r12_Menu_Retry  After retry is chosen, blinks the cursor until the running sprite has left the screen.
+comment  r12_Menu_Retry  After retry is chosen, blinks the cursor until the running sprite has left the screen, then sends the room to start the act again and ends the menu.
 comment  r12_Menu_Cursor  Draws the trial act menu's cursor at the choice's row, at the X for the language's text.
-comment  r12_Menu_GoAct  Once the running sprite has left the screen, sends the room to start the act again and ends the menu.
 comment  r12_Menu_Back  With back chosen, adds the running sprite; then the cursor blinks until it leaves the screen.
 comment  r12_Menu_GoBack  Blinks the cursor until the sprite has left, then goes back to the act select, the best times or the advanced mode's top five, by how the trial began.
 comment  r12_Menu_End  Ends the trial act menu with its objects; the menu's cursor moving up and down follows it.
@@ -17069,6 +17072,7 @@ comment  r13_SonDown1  When the link fails, Sonic lying down on the link connect
 comment  r13_SonDown2  When the link fails, Sonic lying down on the link connection screen, its second layer: its palettes, then draws its sprite in place each frame.
 comment  Obj41_Load  The Grounder hidden in a wall's first state: sets its flags and goes on to waiting for the player.
 comment  Obj41_WaitPlr  The Grounder in a wall waits on screen for the player within 80 pixels, then throws its wall's bricks and comes out as a Grounder facing the player.
+comment  Obj41_OffScrn  The Grounder in a wall gone off the screen is killed; on the screen it goes on with its sprite's animation.
 comment  Obj41_BrickInit  A pair of the broken wall's bricks: plays its sound, sets its palette, its gravity and a fifteen-frame life.
 comment  Obj41_Bricks  The pair of bricks spread apart sideways two pixels more each frame and fall, then go away when their life runs out.
 comment  Obj40_Load  The arrow launcher's first state: clears its wake state and shot timer.
@@ -17103,6 +17107,7 @@ comment  Obj62_ClawExt  Moves the Shellcracker's claw six pixels a frame, out or
 comment  Obj62_ClawHold  Holds the Shellcracker's claw out for five frames, then pulls it back.
 comment  Obj62_DrawClaw  Draws the Shellcracker's claw at its place and hurts the player when the claw touches it.
 comment  Obj62_Frame  The Shellcracker's frame: destroyed when the player attacks it, throwing its claw if it was out; hurts the player on touch, gone off the screen.
+comment  Obj62_FrameHit  The Shellcracker's frame hurts the player on touching its body box, and is killed off the screen.
 comment  Obj63_Load  The Slicer's first state: its sprite base and its facing from the level data.
 comment  Obj63_WaitPlr  The Slicer waits as a badnik until the player is in front of it within 80 pixels, then starts its attack animation.
 comment  Obj63_Throw  Once its attack animation gives the sign, the Slicer throws its blades.
@@ -17865,7 +17870,7 @@ comment  ActSel_DuelLoad  The duel's act select: in mode 3 draws its map and cha
 comment  ActSel_RushRun  Duel Rush act select each frame: scrolls the background, moves the cursor, and picks an open act with A or goes back with B, over the link.
 comment  ActSel_RngsLoad  The Duel Rings act select: prints the zones and changes the ones past DuelLastAct.
 comment  ActSel_RngsRun  Duel Rings act select each frame: scrolls the background, moves the cursor, and picks an open act with A or goes back with B, over the link.
-comment  ActSel_DuelWait  Keeps the mode's cursor drawn until a signal, then sets its parent's signal to 17h and gives it the act and the mode, and goes away.
+comment  ActSel_DuelWait  Keeps the mode's cursor drawn until a signal, then sets its parent's signal to ROOM_DUEL_START_ACT and gives it the act and the mode, and goes away.
 comment  DbgOpt_RunAnim  Runs its animation script each frame.
 comment  TitleCard_Gone  Waits until its signal is 1, gives its parent the signal 2 and goes away with its children.
 comment  Obj4A_SetStill  Sets the object's animation to the still frame and transitions to Obj4A_WaitPlr, where it waits for the player.
@@ -17884,7 +17889,7 @@ comment  r03_Duel_Loop  The duel menu each frame once its signal is 1: blinks th
 comment  r03_Duel_SprRun  The duel menu's sprite object draws its two sprites each frame.
 comment  r03_Duel_Leave  Waits for a signal, sets its parent's signal to the choice's value in DuelRoom_Rooms, and goes away with its children.
 comment  Puzzle_ExitWait  Leaving the puzzle: counts down with the screen still animated, then starts the fade to black.
-comment  Puzzle_ExitFade  Leaving the puzzle: animates the screen until a signal, then sets its parent's signal to 1Dh and saves the puzzle.
+comment  Puzzle_ExitFade  Leaving the puzzle: animates the screen until a signal, then sets its parent's signal to ROOM_PUZZLE and saves the puzzle.
 comment  Puzzle_BtnWait  Counts down, then starts a fade to white.
 comment  Puzzle_BtnFade  Waits for a signal, then waits six more frames.
 comment  Puzzle_BtnLeave  Counts down, then sets its parent's signal to 1Eh and saves the puzzle.
@@ -17897,9 +17902,9 @@ comment  r18_Menu_DuelRm  Blinks the cursor until its signal is 1, then sets its
 comment  r18_Menu_Discon  Blinks the cursor until a signal, then sets its parent's signal to 2Ch (r2C_LinkDisconnect) and goes away with its children.
 comment  RunScreens_Wait  Waits for a signal: for FFh sets its parent's signal to FFh and goes away with its children, for any other goes on to DbgScr_Start.
 comment  OptScr_SSNext  Waits for a signal: for FFh, or when the next special stage needs an emerald not held, sets its parent's signal to 1 and goes away; else starts that stage, or after six goes on to AllClear_Load.
-comment  r0C_Best_Leave  Waits for its own signal each frame, then sets its creator's signal to 0Dh and gives it the current act, and removes itself and its children.
+comment  r0C_Best_Leave  Waits for its own signal each frame, then sets its creator's signal to ROOM_TRIAL_BEST_SHORTCUT and gives it the current act, and removes itself and its children.
 comment  Obj0E_Turn  The lamp post's lamp turns and blinks until its angle is 40h, then the post is passed.
-comment  r0F_Top5_Leave  When signalled, sets its parent's signal to 2Ah and gives it the current act number, then removes itself and its children.
+comment  r0F_Top5_Leave  When signalled, sets its parent's signal to ROOM_ADVENTURE_TOP5_SHORTCUT and gives it the current act number, then removes itself and its children.
 comment  Obj11_Flicker  The ring shown: each frame it doubles its flicker bits, drawing it with sprite flags 10h, or with 0 when the bits wrap around; its countdown timer ends it, and DoSSRingWarp's signal ends it with the ring's sparkles.
 comment  ContScr_Running  The continue screen's character moves until its X is past C8h, then the screen fades out.
 comment  NameEnt_Leave  Waits for a signal, sets its parent's signal to 2, stops the scroll bands, saves the configuration and goes away with its children.
@@ -17913,13 +17918,13 @@ comment  TrlShct_Answer  Waits each frame until the object's signal is set, keep
 comment  TrlShct_Leave  Waits for a signal, then sets its parent's signal to room 8 if the trial's answer is 1 and to room 40 otherwise, hands its own Param to the parent, and removes itself with its children.
 comment  YesNo_NoWait  Runs the cursor's animation and counts down, then goes on to YesNo_Choose.
 comment  DataRst_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
-comment  DataRst_MsgEnd  Each frame, returns while its signal is 0; otherwise sets its parent's signal to 1Dh and its parameter to 2 when the data mode is set, or to 1 otherwise, and goes away with its children.
+comment  DataRst_MsgEnd  Each frame, returns while its signal is 0; otherwise sets its parent's signal to ROOM_PUZZLE and its parameter to 2 when the data mode is set, or its signal to ROOM_GO_TO_ROOM otherwise, and goes away with its children.
 comment  Obj31_Restart  The elevator: sets how far it goes and its hit box, and goes on to Obj31_Wait.
 comment  Need50_SlideIn  The banner each frame: moves it with its tile map and the camera, until the low byte of its X is below 70h.
 comment  Need50_MsgWait  Counts down, then sets its parent's signal to 1, ends the act clear and stays.
 comment  Need50_Idle  Does nothing each frame.
 comment  Top5Upd_Answer  Waits for its signal: 2 starts the fade to black, any other goes to Top5Upd_Link.
-comment  Top5Upd_Leave  Waits for a signal, sets its parent's signal to 6 and goes away with its children.
+comment  Top5Upd_Leave  Waits for a signal, sets its parent's signal to ROOM_TRIAL_RANKING and goes away with its children.
 comment  Top5Upd_Wait  The top-five update's wait routine: counts up its wait timer, and moves on to Top5Upd_Done when the signal is 1 or to Top5Upd_Fail when the signal is 2.
 comment  Top5Upd_DoneA  Waits for A, then shows the end's message.
 comment  Top5Upd_FailA  Waits for A, then shows the retry's message.
@@ -17930,7 +17935,7 @@ comment  Obj3B_FlyOn  Keeps moving by its speeds, with the badnik's frame.
 comment  Obj3C_PopAnim  Runs the pop's animation and counts down, then goes away with its children.
 comment  Obj3F_PiecesRun  Each frame, advances the broken pillar's nine piece values by the pillar's Y speed plus 60h more for each piece, adding a piece's speed only while it stays at most 200h. Then takes 80h off the pillar's Y speed.
 comment  r13_Conn_Idle  Does nothing each frame.
-comment  r13_Conn_Leave  Counts down, then sets its parent's signal to 3 and goes away with its children.
+comment  r13_Conn_Leave  Counts down, then sets its parent's signal to ROOM_DUEL and goes away with its children.
 comment  r2C_Disc_Idle  Does nothing each frame, so the link disconnection screen stays.
 comment  r13_SonHop1Anim  Runs its animation script each frame.
 comment  r13_SonHop2Anim  Runs its animation script each frame.
@@ -17952,10 +17957,10 @@ comment  Boss6_DebrisFly  Moves with its animation, and goes away when the anima
 comment  TitleHand1Draw  Draws the first layer of Sonic's hand each frame.
 comment  TitleHand2Draw  Draws the second layer of Sonic's hand each frame.
 comment  PuzzView_Pick  The gallery each frame: the d-pad steps through the pictures, and Option or B leaves.
-comment  PuzzView_Leave  Waits for its signal, then sets the puzzle view's parent object's signal to 1Dh and its parameter to 1, and removes itself and its children.
+comment  PuzzView_Leave  Waits for its signal, then sets the puzzle view's parent object's signal to ROOM_PUZZLE and its parameter to 1, and removes itself and its children.
 comment  PuzzView_FadeWt  Waits for a signal, then goes on to PuzzView_Keys.
 comment  PuzzView_Keys  Option leaves the view; B or the d-pad's direction 4 empties the window and waits four frames.
-comment  PuzzView_ToBld  Counts down, then sets its parent's signal to 20h (r20_Puzzle_Build2) and goes away with its children.
+comment  PuzzView_ToBld  Counts down, then sets its parent's signal to ROOM_PUZZLE_BUILD_2 and goes away with its children.
 comment  PuzzView_ShowWt  Counts down, then shows the default window and goes to PuzzView_Keys.
 comment  PuzzView_SprRun  Draws its sprite each frame.
 comment  ContSel_WaitIn  Waits until its signal is 1, then goes on to ContSel_Run.

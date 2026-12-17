@@ -3,9 +3,9 @@ Name:        rom_walks.py
 Description: the record a function reads at one place as the reference it steps goes past it read as one pointer:
              DACSETUP(dac_setup)->Reg ... dac_setup += 2u; DACSETUP(dac_setup - 0x2u)->TrdcAnd becomes dac_setup_2->Reg
              ... dac_setup_2->TrdcAnd; and a table's row by its index
-Version:     0.1.0
+Version:     0.1.1
 Created:     16-12-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -188,8 +188,9 @@ def rom_structs_undone(out, macros, counts):
 # rom_data.h's row of a table of structs, by its index
 ROW = """/* the row 'index' of a table of structs, read through the struct's macro (tools/rom_walks.py): its reference is the
    table's and the index times the struct's size, in 32 bits, as the original's address was made (a row past the
-   table's end is what follows it, as the game read it) */
-#define ROM_ROW(view, table, index) view(ROM_REF(table) + (uint32_t)(index) * (uint32_t)sizeof(*view(0)))
+   table's end is what follows it, as the game read it; the table's name is pasted as it is written, not expanded
+   first: a table that is a part of another is a macro, (&Font_Tiles[0x1900u]), and has a reference of its own) */
+#define ROM_ROW(view, table, index) view(table##_ADDRESS + (uint32_t)(index) * (uint32_t)sizeof(*view(0)))
 
 """
 

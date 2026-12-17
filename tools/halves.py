@@ -2,9 +2,9 @@
 Name:        halves.py
 Description: the values the C writes by parts and reads whole held in a union (word32, word16): a part written as
              the part (v.lo = e), the whole read as the whole (v.whole), with no join of halves and no mask
-Version:     0.1.0
+Version:     0.1.1
 Created:     16-12-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -543,7 +543,10 @@ def global_names(out, root):
 		found |= set(re.findall(r"^\s*([A-Za-z_]\w*)", block, re.M))
 	for line in re.findall(r"^extern\b.*$", text, re.M):
 		found |= set(re.findall(r"\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*[;,=]", line))
-	headers = [path for path in out.glob("*.h") if path.name != "program.h"]
+	# (not enums.h: enums.py writes it after this pass, so the one in OUT is a past generation's, and its comments name
+	# parameters as that generation printed them, LoadSoundGroup(wa0_in): read, they made a second generation into the
+	# same folder print those parameters whole, round 9's two forms of LoadSoundGroup and DoSomethingVDP, 0.1.1)
+	headers = [path for path in out.glob("*.h") if path.name not in ("program.h", "enums.h")]
 	headers += sorted((root / "tools/console/ngp/runtime/include").rglob("*.h"))
 	for path in headers:
 		found |= set(re.findall(r"\b[A-Za-z_]\w*\b", path.read_text(encoding="utf-8", errors="replace")))

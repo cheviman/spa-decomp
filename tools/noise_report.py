@@ -2,9 +2,9 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.1.9
+Version:     0.2.1
 Created:     29-11-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -18,17 +18,23 @@ program's data read by an address it works out, through the index of the assets'
 address is the data's identity), several fields read at once (AS/AT, or shifted
 together), a part of one read by a shift, stores written as several (split_stores.txt, which decompile_program.py
 writes: the C's text cannot show them), pointers moved within a page (LINKED, PAGE_ADD, IN_PAGE), results copied back, partial writes, the
-registers the whole program shares, the jumps no scenario gave, functions without a comment, the checks' trace,
+registers the whole program shares, the jumps no scenario gave (invalid_jump, the game's; pocket_jumps, the Pocket's side, bios*.c and pocket_*.c, as
+the bus's count has it, 0.2.0), the work RAM reached by an address the game works out, through ram.c's accessors
+(ram_by_address, 0.2.0), functions without a comment, the checks' trace,
 casts, the names made of an address, a routine's address written as a number, and the functions that go on into the
 next one (chained_all), by why the next one is a function of its own: a routine the program reaches by address, an
 object's state the function sets and runs at once (state_runs), one other functions call or jump to too (shared_entries),
-both the original's own and accepted, and the rest (chained_functions); the ROM's records read through a view
+both the original's own and accepted, a helper the function calls before its last line too, or calls
+and returns (helper_tails, 0.2.0: the original's own, accepted), and the rest (chained_functions); the ROM's records read through a view
 (rom_struct_reads), split into a view at a constant offset of a reference, arithmetic inside a record
 (rom_offset_reads), and a held reference converted to the struct it names (rom_ref_reads); a value of the data read at a
-reference, at its width (ref_value_reads, ref_u16(src)); the magic numbers (magic_numbers): a number other than 0
+reference, at its width (ref_value_reads, ref_u16(src)), and the bus's read at a reference, 32 bits whatever its width
+(ref_raw_reads, ref_read16(src)); the magic numbers (magic_numbers): a number other than 0
 assigned to, compared with, masked into or handed as an argument to a name that holds codes (states, ids, flags:
 tools/magic_numbers.py says which, by how the whole C uses the name), where a name of the value would say what it
-means; loop bounds, sizes, shifts, offsets and the low bits a mask cuts a value to are not counted; and the functions
+means; loop bounds, sizes, shifts, offsets and the low bits a mask cuts a value to are not counted; the magic numbers
+tools/enums.txt keeps as numbers with a reason (magic_kept: the code does not say what they mean; magic_numbers plus
+magic_kept is the raw count of before the split); and the functions
 with none of the leftovers, per thousand. A count that went up (clean_functions down)
 fails the run; functions, lines, the trace and the bus's accesses at a register's name are measures, not leftovers.
 
@@ -42,6 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import magic_numbers  # noqa: E402
+import enums  # noqa: E402
 
 # The fixed order of the report keys.
 KEY_ORDER = [
@@ -53,6 +60,7 @@ KEY_ORDER = [
 	"chained_all",
 	"state_runs",
 	"shared_entries",
+	"helper_tails",
 	"unk_names",
 	"unk_fields",
 	"address_names",
@@ -84,23 +92,28 @@ KEY_ORDER = [
 	"address_constants",
 	"ram_variables",
 	"ram_struct_reads",
+	"ram_by_address",
 	"rom_struct_reads",
 	"rom_offset_reads",
 	"rom_ref_reads",
 	"ref_value_reads",
+	"ref_raw_reads",
 	"invalid_jump",
+	"pocket_jumps",
 	"uncommented",
 	"long_uncommented",
 	"trace_calls",
 	"casts",
 	"magic_numbers",
+	"magic_kept",
 	"duplicate_tails",
+	"duplicate_tails_all",
 	"if_chains",
 	"loop_forms",
 	"nested_depth",
 	"clean_functions",
 ]
-FLOW_KEYS = ("duplicate_tails", "if_chains", "loop_forms", "nested_depth")
+FLOW_KEYS = ("duplicate_tails", "duplicate_tails_all", "if_chains", "loop_forms", "nested_depth")
 # the two measures (clean_measure, below), per thousand, better higher: one that goes down fails the run, and so does
 # one that is not known. clean_lines and the faithful ones are by the core's rule, as in the other games; the strict ones
 # are the faithful lines and functions by this meter's own. clean_functions is an older count, by neither: it does not
@@ -169,6 +182,9 @@ PART_RE = re.compile(r"\(uint(?:8|16)_t\)\([A-Za-z_][^;=|&+]*? >> (?:8|16|24)u\)
 # a value of the data read at a reference it keeps, at its width (ref.h's ref_u16(src): a table's element walked, which the
 # C read before round 8 as the one member of a record, ROMWORD(src)->Value; tools/ref_values.py)
 REF_VALUE_RE = re.compile(r"\bref_[us](?:8|16|32)\(")
+# the bus's read at a reference (ref.h's ref_read16(src), uint32_t whatever the width: a datum read by its place, not
+# by a table's name and its type; round 9, tools/rom_indexes.py)
+REF_RAW_RE = re.compile(r"\bref_read(?:8|16|32)\(")
 PAGE_RE = re.compile(r"\b(?:LINKED|PAGE_ADD|IN_PAGE|ref_link|ref_step)\(")
 COPY_BACK_RE = re.compile(r"^\s*\*p_\w+ = ")
 PARTIAL_RE = re.compile(r"& ~0x[0-9A-F]+u\) \|")
@@ -186,6 +202,10 @@ U32_DECL_RE = re.compile(r"^\t(?:static\s+)?uint32_t\s+([^;(]*);")
 # reads of a record of the RAM by its address (OBJECT(x), ram_at's macros) and of the ROM (data_at's macros)
 ADDRESS_CONSTANT_RE = re.compile(r"\b\w+_ADDRESS\b")
 INVALID_RE = re.compile(r"\b(?:ngp_invalid_jump|unreachable|ngp_unknown_call)\(")
+# (0.2.0) the work RAM reached by an address the game works out, through ram.c's accessors (spa_read8(address),
+# spa_write16(...), and the copies' spa_ram_get8/set8): a reference into the RAM, a buffer the game walks. ram.c's own
+# definitions are not counted; its accesses of the bus are bus_access
+RAM_ADDRESS_RE = re.compile(r"\bspa_(?:read|write)(?:8|16|32)\(|\bspa_ram_(?:get|set)(?:8|16|32)\(")
 TRACE_RE = re.compile(r"ngp_trace_function")
 CAST_RE = re.compile(r"\((?:u?int(?:8|16|32)_t)\)")
 # a number of six digits, which is a routine's address when symbols.txt has a function or a code label there
@@ -193,6 +213,15 @@ CODE_NUMBER_RE = re.compile(r"\b0x([0-9A-F]{6})u\b")
 # the numbers that are a code label's address by chance, by function, each with what it is (not counted)
 NOT_CODE = {("TitleAnim_Frame", 0x3E0809): "CopyTileMapBlk's three size arguments in one: 9 wide, 8 high and 3Eh, "
                                            "as its neighbours' 0x3E0B14u and 0x3E1314u"}
+# (0.2.0) the functions whose last statement calls the next one with a CALR and a RET after it: the code does not run
+# on into it, the C's text cannot tell (each read in the listing). With the helpers the function calls before its last
+# line too, which it runs on into for the last call (InitAllJoypads -> InitJoypad twice), they are helper_tails: the
+# original's own helper called, not a function cut in two
+CALLED_LAST = {
+	("UpdBossTileMap", "DrawBossTileMap"): "CALR sub_3A07FA at 3A07D7, then RET at 3A07DA",
+	("Obj4A_DrawHold", "Obj4A_HoldPlr"): "CALR sub_3D0047 at 3D0043, then RET at 3D0046",
+	("r18_Menu_Run", "r18_Menu_Select"): "CALR sub_3D6620 at 3D661C, then RET at 3D661F",
+}
 # a statement that calls a function by its name, with what it hands back kept or returned (the name is put in)
 CALL_STATEMENT = r"^(?:return )?(?:[\w>*().\-\[\]]+ = )?{name}\("
 
@@ -326,7 +355,11 @@ def code_line(line):
 #   the sides of an "else if" chain all meet at its end, as a switch's cases do) and is written again at another
 #   such end of the same function: two statements or more before the end, the same text. Each copy after the first
 #   counts. The results a function stores through result_out just before a return are part of that return (what
-#   it returns), not of the tail: two returns of different results are two different ends.
+#   it returns), not of the tail: two returns of different results are two different ends. A copy counts only where
+#   the run it shares with one written before is longer than FLOW_SHORT_TAIL statements (an if, a loop or a switch
+#   counts with all it holds): a few statements written again before a way out is C as a person writes it, a
+#   long one is code the original keeps once (a function of its own says it). duplicate_tails_all counts every
+#   copy, short ones too (the measure as round 8 made it).
 # - if_chains: three or more tests of one value against constants, as "else if" (or "!=" ifs nested in each other's
 #   then side, the cases in the else sides) or as ifs one after another whose sides all leave (return, break,
 #   continue): a switch would say it.
@@ -336,6 +369,7 @@ def code_line(line):
 #   before it, stepped by its last statement and tested by its condition, set nowhere else in it.
 # - nested_depth: the functions with a statement nested more than five levels deep.
 FLOW_DEPTH = 5
+FLOW_SHORT_TAIL = 4
 FLOW_EXITS = re.compile(r"^(?:return\b.*|break|continue);$")
 FLOW_CONST = r"(?:0x[0-9A-F]+u?|\d+u?|[A-Z][A-Z0-9_]*)"
 FLOW_TEST_RE = re.compile(r"^(.+?) == " + FLOW_CONST + r"$")
@@ -586,20 +620,42 @@ def flow_depth(nodes, depth=0):
 
 
 def flow_counts(lines, start, end):
-	"""duplicate_tails, if_chains, loop_forms and nested (1 or 0) of the function at lines[start:end] (its head, its
-	braces)."""
+	"""duplicate_tails, duplicate_tails_all, if_chains, loop_forms and nested (1 or 0) of the function at
+	lines[start:end] (its head, its braces)."""
 	body = flow_tree(list(lines), start + 2, end, 1)
 	ends = []
 	flow_lists(body, "return;", {}, ends)
-	seen, tails = set(), 0
+	seen, tails, every = {}, 0, 0
 	for nodes, key in ends:
 		if len(nodes) < 2:
 			continue
-		tail = (key, flow_text(nodes[-2]), flow_text(nodes[-1]))
+		texts = [flow_text(node) for node in nodes]
+		tail = (key, texts[-2], texts[-1])
 		if tail in seen:
-			tails += 1
-		seen.add(tail)
-	return tails, len(flow_chains(body)), flow_loops(body), int(flow_depth(body) > FLOW_DEPTH)
+			every += 1
+			shared = 0
+			for other in seen[tail]:
+				run = 0
+				while run < min(len(texts), len(other)) and texts[-1 - run] == other[-1 - run]:
+					run += 1
+				shared = max(shared, sum(flow_size(node) for node in nodes[len(nodes) - run:]))
+			tails += shared > FLOW_SHORT_TAIL
+		seen.setdefault(tail, []).append(texts)
+	return tails, every, len(flow_chains(body)), flow_loops(body), int(flow_depth(body) > FLOW_DEPTH)
+
+
+def flow_size(node):
+	"""How many statements a node writes: an if, a loop or a switch one, and all it holds."""
+	kind, text, parts = node
+	if kind == "stmt":
+		return 1
+	if kind == "if":
+		return 1 + sum(map(flow_size, parts[0])) + sum(map(flow_size, parts[1]))
+	if kind == "loop":
+		return 1 + sum(map(flow_size, parts[1]))
+	if kind == "switch":
+		return 1 + sum(flow_size(node) for _, body in parts for node in body)
+	return 0
 
 
 def count_noise(src_dir, symbols):
@@ -607,6 +663,7 @@ def count_noise(src_dir, symbols):
 	counts = {k: 0 for k in KEY_ORDER}
 	routines = program_routines(symbols)[0]
 	lasts, naming = {}, {}    # {function: its last line of code}; {name: the functions whose code names it}
+	before = {}               # {function: the functions its code calls before its last line}
 	order = [name for _, name in sorted((address, name) for address, name in function_addresses(symbols))]
 	by_address = routines_by_address(src_dir)
 	all_address_names = set()
@@ -648,6 +705,7 @@ def count_noise(src_dir, symbols):
 		counts["part_reads"] += len(PART_RE.findall(file_text))
 		counts["page_links"] += len(PAGE_RE.findall(file_text))
 		counts["ref_value_reads"] += len(REF_VALUE_RE.findall(file_text))
+		counts["ref_raw_reads"] += len(REF_RAW_RE.findall(file_text))
 		counts["partial_writes"] += len(PARTIAL_RE.findall(file_text))
 		counts["context_registers"] += len(CTX_RE.findall(file_text))
 		counts["address_constants"] += len(ADDRESS_CONSTANT_RE.findall(file_text))
@@ -662,7 +720,12 @@ def count_noise(src_dir, symbols):
 				end = closing(file_text, found.end() - 1)
 				offset = end > 0 and at_offset(file_text[found.end():end])
 				counts["rom_offset_reads" if offset else "rom_ref_reads"] += 1
-		counts["invalid_jump"] += len(INVALID_RE.findall(file_text))
+		# (0.2.0: the Pocket's side, bios*.c and pocket_*.c, as the bus's count has it: the BIOS's ways that the C has no
+		# code for and its switches over the vectors the game writes, pocket_jumps; the game's, invalid_jump)
+		counts["pocket_jumps" if c_file.name.startswith(POCKET_SIDE_FILES) else "invalid_jump"] += \
+			len(INVALID_RE.findall(file_text))
+		if c_file.name != "ram.c":
+			counts["ram_by_address"] += len(RAM_ADDRESS_RE.findall(file_text))
 		counts["trace_calls"] += len(TRACE_RE.findall(file_text))
 		counts["casts"] += len(CAST_RE.findall(file_text))
 
@@ -715,6 +778,8 @@ def count_noise(src_dir, symbols):
 			# the original's code goes on into it, one piece of code with a second entry
 			# (the next one among the C's functions: a name of symbols.txt that only labels code is none)
 			lasts[name] = code[-1] if len(code) > 1 else ""
+			# (0.2.0: the names on its other lines of code, for the helpers it calls before it runs on into one)
+			before[name] = set(re.findall(r"\b([A-Za-z_]\w*)\(", "\n".join(code[1:-1])))
 
 			# uncommented: definition line not right after a line ending in '*/'
 			if start == 0 or not lines[start - 1].rstrip().endswith("*/"):
@@ -821,11 +886,16 @@ def count_noise(src_dir, symbols):
 			counts["state_runs"] += 1
 		elif naming.get(next_one, set()) - {name}:
 			counts["shared_entries"] += 1
+		elif next_one in before.get(name, ()) or (name, next_one) in CALLED_LAST:
+			counts["helper_tails"] += 1
 		else:
 			counts["chained_functions"] += 1
 
 	# the numbers a name would say (tools/magic_numbers.py's rule, in its docstring)
-	counts["magic_numbers"] = len(magic_numbers.magic_sites(src_dir)[0])
+	# split by tools/enums.txt: a name would say them (magic_numbers), or kept as numbers with a reason (magic_kept)
+	to_name, kept = enums.split(src_dir)
+	counts["magic_numbers"] = len(to_name)
+	counts["magic_kept"] = len(kept)
 
 	# Set the distinct name counts
 	counts["unk_names"] = len(all_unk_names)

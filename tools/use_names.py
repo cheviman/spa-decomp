@@ -8,7 +8,7 @@
                  function it is returned from or into calls the value, the table it indexes; a register that holds
                  several values along a function is split by value, and what no rule names takes the name of
                  tools/local_names.txt (the local worker's proposals, each one checked by tools/local_names.py)
-    Version:     0.3.1
+    Version:     0.4.1
     Created:     15-12-2026
     Modified:    17-12-2026
     Author:      Sebastian Toyos
@@ -20,6 +20,18 @@ it is read from or stored to (`self->PosX`: `pos_x`), the global it is stored to
 calls its result (`return angle;`), or after the structure whose macro reads it (`ANIWAIT(xix)->Frames`: `ani_wait`).
 Where the evidence of one value names two things, it stays as it is. The pass repeats, so that a name goes on to the
 variables handed it.
+
+The evidence is weighed in tiers (round 9), and the first tier that has any decides: the value's own uses (the fields,
+globals, macros and callee parameters it is read or stored by); then the root of a bookkeeping name (`spr_attr_lo` is
+`spr_attr`, never a callee's name for it); then a callee parameter this pass named, or a result or field; and last the
+callers, and only where at least two of them agree and the name did not come back from this very function (an echo: a
+parameter named from one caller passes the name to the others, which vote it back). A name taken from the callers is
+not handed on to the functions this one calls. Lines of the table read by hand carry a `!` before the fingerprint:
+they are applied before the rules, and a `-` among them keeps the value unnamed (a register only carried through,
+which the game has no name for). A variable that only carries a register's value through (pass_through.py) is
+not named, by a rule or by the table (a line read by hand aside): the names are given, the values the named C would
+only carry through are found (pass_through.py on the functions as this pass writes them), and the names are given
+again without them; their webs keep the register's name (round 9, option C).
 
 A value is a web of the variable: the writes (and the entry, for a parameter) that reach each read, joined where one
 read can take several (the writer's own dataflow: by_part.successors and events). Two values of one register that never
@@ -60,7 +72,8 @@ STACK_NAME = re.compile(r"^(?:stack(?:_[0-9A-F]+)?|pushed\d+)(?:_\d+)?$")
 EMPTY_NAME = re.compile(r"^(?:p_)?(?:saved_)?(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy|iz)|[a-z]\d|q?(?:wa|bc|de|hl)\d?|[abcdehlw]\d?|"
                         r"i[xyz]|q?i[xyz]|unread\d*|ignored\w*|split\d+|stack|stack_[0-9A-F]+|pushed\d+|t\d+|carry|zero|negative|overflow|half_carry|subtract|left_i[xy]|"
                         r"result|value|temp|tmp|field_[0-9A-Fa-f]+|var_\w+|unk_\w+|rom_\w+|(?:byte|word|dword|off)_[0-9A-Fa-f]+|"
-                        r"jump_target|returned)(?:_\d+)?$")
+                        r"jump_target|returned)(?:_in)?(?:_\d+)?$")
+# (round 9: a register's name with the writer's _in, xwa3_in, says nothing either: it went on to 10 parameters as a name)
 
 
 # (round 8) the vote of a caller whose variable has a bookkeeping name: against the others, never a name itself
@@ -71,6 +84,22 @@ def empty(name):
     """A name that does not go on to other values: one that says nothing, or tells the machine's bookkeeping (round 8);
     a field's name is taken as the field says it all the same (nice)."""
     return EMPTY_NAME.match(name) or BOOKKEEPING_NAME.match(name)
+
+
+# (round 9) the words of a bookkeeping name that say which copy of a value it is (its stem is the value's name) and the
+# ones that say it is the upper part of one (no name: option C)
+COPY_WORDS = {"saved", "save", "backup", "bak", "tmp", "temp", "lo", "low", "b0"}
+UPPER_WORDS = {"hi", "high", "b1", "b2", "b3"}
+
+
+def stem(name):
+    """What a bookkeeping name says the value is, without the bookkeeping: spr_attr_lo -> spr_attr, saved_camera_x ->
+    camera_x; None for an upper part (angle_hi), or where nothing is left that says something."""
+    words = re.sub(r"_\d+$", "", name).split("_")
+    if any(word in UPPER_WORDS for word in words):
+        return None
+    left = "_".join(word for word in words if word not in COPY_WORDS)
+    return left if len(left) >= 3 and nice(left) and not empty(left) and not REGISTER_NAME.match(left) else None
 
 
 KEYWORDS = {"auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
@@ -322,8 +351,10 @@ class Names:
             if candidates:
                 self.webs[function.name] = Webs(function, candidates)
         self.given = {}                 # (function, variable, root) -> its new name
+        self.how = {}                   # (function, variable, root) -> (the tier of its name, its sources) (round 9)
         self.by_function = collections.defaultdict(dict)    # function -> {(variable, root): name}
         self.inlined = {}               # (function, variable, root) -> (its line, its node, its expression's text)
+        self.blocked = set()            # (function, variable, root): read by hand, no name of the game (round 9)
         self.inlined_in = collections.defaultdict(dict)     # function -> {(variable, root): the same}
         for name in self.webs:
             self.plan_inline(self.program.functions[name])
@@ -526,23 +557,49 @@ class Names:
                 left_out.append(f"{name} {variable}@{k} {new}: no such value now (the function or the variable changed)")
                 continue
             key = found[0][2]
-            if self.fingerprint(function, key) != fingerprint:
+            if self.fingerprint(function, key) != fingerprint.lstrip("!"):
                 left_out.append(f"{name} {variable}@{k} {new}: the lines of the value are not the ones it was named from")
                 continue
-            if key in self.by_function[name] or (name, *key) in self.inlined:
+            if key in self.by_function[name] or (name, *key) in self.inlined or (name, *key) in self.blocked:
                 continue                # (a rule names it now)
+            if new == "-":
+                # (round 9: a line read by hand that says the value has no name of the game, a register only carried
+                # or the upper half of one: no rule names it either)
+                if fingerprint.startswith("!"):
+                    self.blocked.add((name, *key))
+                    used += 1
+                continue
             full = ("p_" if self.pointer(variable) else "") + new
             full = self.unique(function, full, set(self.by_function[name].values()))
             if full is None or not re.fullmatch(r"[a-z][a-z0-9_]*", full):
                 left_out.append(f"{name} {variable}@{k} {new}: not a name this function can have")
                 continue
-            self.give(name, key, full)
+            self.give(name, key, full, ("t!" if fingerprint.startswith("!") else "t", frozenset()))
             used += 1
         return used
 
-    def give(self, function, key, new):
+    def give(self, function, key, new, how=("t", frozenset())):
         self.given[function, *key] = new
         self.by_function[function][key] = new
+        self.how[function, *key] = how
+
+    def named_how(self, function, key):
+        """Where the name a value of this pass has came from: (tier, sources); the table's are as good as a use's."""
+        return self.how.get((function, *key), ("t", frozenset()))
+
+    def echo(self, function, node, source):
+        """Whether the node is a value this pass named only from the given source: a caller's variable named after the
+        very parameter it is handed to (or a result, or a field of one), which then votes for that parameter (round 9:
+        AddSpriteObject's attribute, named ani_timer by one caller, gave the name to the others and they voted it back)."""
+        node = strip(node)
+        webs = self.webs.get(function.name)
+        if node.kind != "id" or webs is None or id(node) not in webs.web_of:
+            return False
+        key = webs.web_of[id(node)]
+        if key not in self.by_function[function.name]:
+            return False
+        tier, sources = self.named_how(function.name, key)
+        return tier in ("c", "w") and bool(sources) and sources <= {source}
 
     # ---- what a node is called ----
 
@@ -551,7 +608,11 @@ class Names:
         node = strip(node)
         if node.kind == "member":
             field = node.op[1:] if node.op[0] == "." else node.op[2:]
-            return None if UNSAID_FIELD.match(field) else nice(field)
+            if UNSAID_FIELD.match(field):
+                return None
+            # (round 9: a result's member named with the bookkeeping, end_y_lo, split32_lo, says its stem or nothing;
+            # the game's fields, GlobalTimerLo, are names as they are)
+            return stem(field) if field[0].islower() and BOOKKEEPING_NAME.match(field) else nice(field)
         if node.kind == "id":
             if node.op.endswith("_ADDRESS") and len(node.op) > 10:
                 return nice(node.op[:-len("_ADDRESS")])
@@ -562,6 +623,17 @@ class Names:
                 return None if empty(node.op) or node.op in webs_names(self, function) else node.op
             if node.op in self.globals:
                 return nice(node.op)
+        return None
+
+    def given_name(self, callee, webs, item):
+        """The name a value of a callee goes by where it is handed back, or None; a name this pass gave it from what
+        the callers do with the result is no name for the callers (round 9: it is their own, coming back)."""
+        if item.kind == "id" and webs is not None and id(item) in webs.web_of:
+            key = webs.web_of[id(item)]
+            name = self.by_function[callee].get(key)
+            return None if name is None or self.named_how(callee, key)[0] == "w" else name
+        if item.kind in ("id", "member"):
+            return self.label(self.program.functions[callee], item)
         return None
 
     def result_name(self, callee):
@@ -575,12 +647,7 @@ class Names:
             if line.kind != "return":
                 continue
             inner = strip(line.exprs[0])
-            if inner.kind == "id" and webs is not None and id(inner) in webs.web_of:
-                names.add(self.by_function[callee].get(webs.web_of[id(inner)]))
-            elif inner.kind in ("id", "member"):
-                names.add(self.label(target, inner))
-            else:
-                names.add(None)
+            names.add(self.given_name(callee, webs, inner) if inner.kind in ("id", "member") else None)
         names.discard(None)
         if len(names) == 1:
             return names.pop()
@@ -611,27 +678,35 @@ class Names:
             values = self.listed(line)
             if values is None or at >= len(values):
                 continue
-            item = strip(values[at])
-            if item.kind == "id" and webs is not None and id(item) in webs.web_of:
-                names.add(self.by_function[callee].get(webs.web_of[id(item)]))
-            elif item.kind in ("id", "member"):
-                names.add(self.label(target, item))
+            names.add(self.given_name(callee, webs, strip(values[at])))
         names.discard(None)
         name = names.pop() if len(names) == 1 else None
         return name if name and not empty(name) else None
 
+    # (round 9) the evidence by how much it says. A use (a field, a global, a table, a macro, the parameter of a callee
+    # whose name is its own) is "g"; the name a bookkeeping name had, without the bookkeeping, is "s"; the name of a
+    # callee's parameter, or of what a callee hands back, that this pass gave it from its own uses or callees, is "c";
+    # what the callers call the value is "w". The first tier with any says, so a name never travels back to where it
+    # came from: before, a parameter named after one caller handed the name to the other callers, and they voted it back
+    # (AddSpriteObject's attribute: ani_timer; Boss0_HammerWt's palette: speed_y, from 21 callers of Coll_AtkPlrHurt)
+    # The parameter of a callee whose name is its own is "a", apart from the value's own uses (round 9, the merge
+    # with the table): the line of the table read for the value comes before it, as before the rules that guess.
+    TIERS = ("g", "a", "s", "c", "w")
+
     def votes(self, function):
-        """{(variable, root): Counter of the names its evidence gives}; the names given already are in by_function."""
+        """{(variable, root): ({tier: Counter of the names its evidence gives}, {name: its sources})}; the names given
+        already are in by_function."""
         webs = self.webs[function.name]
-        found = {key: collections.Counter() for key in webs.nodes}
+        found = {key: ({tier: collections.Counter() for tier in self.TIERS}, collections.defaultdict(set))
+                 for key in webs.nodes}
         if not found:
             return found
-        weak = {key: collections.Counter() for key in webs.nodes}
 
-        def vote(node, name):
+        def vote(node, name, tier="g", source=("use",), times=1):
             key = webs.web_of.get(id(node))
             if key is not None and name:
-                found[key][name] += 1
+                found[key][0][tier][name] += times
+                found[key][1][name].add(source)
 
         for line in function.lines:
             for expr in line.exprs:
@@ -651,20 +726,29 @@ class Names:
                             if right.kind == "member" and right.op.startswith(".") and right.kids[0].bare().kind == "id":
                                 struct = function.types.get(right.kids[0].bare().op, ("",))[0]
                             if struct in self.structs and UNSAID_FIELD.match(right.op[1:]):
+                                callee = struct[len("struct "):-len("_Result")]
                                 name = self.field_name(struct, right.op[1:])
+                                source = ("field", callee, right.op[1:])
                                 if name is None and right.op == ".ret":
-                                    name = self.result_name(struct[len("struct "):-len("_Result")])
-                                vote(left, name)
+                                    name, source = self.result_name(callee), ("result", callee)
+                                vote(left, name, "c", source)
                             elif right.kind == "id" and STACK_NAME.match(left.op) and self.label(function, right):
                                 # (a place of the stack that takes a named variable keeps it for later: saved_x; one
                                 # a function pushes for the next is pushed_x. As strong as three votes)
                                 label = self.label(function, right)
                                 prefix = "pushed_" if left.op.startswith("pushed") else "saved_"
-                                found[webs.web_of[id(left)]][label if label.startswith(prefix) else prefix + label] += 3
+                                vote(left, label if label.startswith(prefix) else prefix + label, times=3)
                             elif right.kind == "member" or right.kind == "id" and right.op in self.globals:
                                 vote(left, self.label(function, right))
                             elif right.kind == "call" and right.kids[0].kind == "id":
-                                vote(left, self.result_name(right.kids[0].op))
+                                vote(left, self.result_name(right.kids[0].op), "c", ("result", right.kids[0].op))
+        # (round 9) a bookkeeping name says what the value is, less the bookkeeping: spr_attr_lo is a sprite's attribute
+        for key in found:
+            if BOOKKEEPING_NAME.match(key[0]):
+                said = stem(key[0])
+                if said:
+                    found[key][0]["s"][said] += 1
+                    found[key][1][said].add(("stem",))
         # a parameter takes the names its callers' variables have
         for index, (_, depth, name) in enumerate(function.params):
             key = webs.entry.get(name)
@@ -673,11 +757,15 @@ class Names:
             for caller, call in self.callers.get(function.name, ()):
                 arguments = call.kids[1:]
                 if index < len(arguments):
-                    label = self.label(self.program.functions[caller], arguments[index])
-                    if label and not EMPTY_NAME.match(label):
+                    caller_function = self.program.functions[caller]
+                    label = self.label(caller_function, arguments[index])
+                    if label and not EMPTY_NAME.match(label) \
+                            and not self.echo(caller_function, arguments[index], ("arg", function.name, index)):
                         # (a caller's name that tells the bookkeeping, angle_lo, is no name to give, but it is a
                         # caller that does not agree: it counts against the others, as it did when it was a name)
-                        weak[key][UNSAID if empty(label) else label] += 1
+                        name_given = UNSAID if empty(label) else label
+                        found[key][0]["w"][name_given] += 1
+                        found[key][1][name_given].add(("caller", caller))
         # `return x;` is what the callers store the result of this function into
         for line in function.lines:
             if line.kind == "return":
@@ -685,9 +773,11 @@ class Names:
                 if inner.kind == "id" and id(inner) in webs.web_of:
                     for caller, call in self.callers.get(function.name, ()):
                         target = self.stored.get(id(call))
-                        label = self.label(self.program.functions[caller], target) if target is not None else None
-                        if label:
-                            weak[webs.web_of[id(inner)]][label] += 1
+                        caller_function = self.program.functions[caller]
+                        label = self.label(caller_function, target) if target is not None else None
+                        if label and not self.echo(caller_function, target, ("result", function.name)):
+                            found[webs.web_of[id(inner)]][0]["w"][label] += 1
+                            found[webs.web_of[id(inner)]][1][label].add(("caller", caller))
         # a value handed back in a structure takes the names of what the callers put its field in
         struct = "struct " + function.name + "_Result"
         for line in function.lines:
@@ -705,19 +795,19 @@ class Names:
                     result = self.stored.get(id(call))
                     if result is None or result.kind != "id":
                         continue
+                    caller_function = self.program.functions[caller]
                     for target in self.field_reads.get((caller, result.op, field), ()):
-                        label = self.label(self.program.functions[caller], target)
-                        if label:
-                            weak[webs.web_of[id(inner)]][label] += 1
-        # (what the value is called where it is used outranks what the callers call theirs: the second counts only
-        # where the first says nothing)
+                        label = self.label(caller_function, target)
+                        if label and not self.echo(caller_function, target, ("field", function.name, field)):
+                            found[webs.web_of[id(inner)]][0]["w"][label] += 1
+                            found[webs.web_of[id(inner)]][1][label].add(("caller", caller))
         count = len(self.callers.get(function.name, ()))
-        for counter in weak.values():
+        for tiers, _ in found.values():
             # (the callers say what the value is only where more than one agree, or there is no other)
             if count > 1:
-                for name in [name for name, times in counter.items() if times < 2]:
-                    del counter[name]
-        return {key: found[key] if found[key] else weak[key] for key in found}
+                for name in [name for name, times in tiers["w"].items() if times < 2]:
+                    del tiers["w"][name]
+        return found
 
     def vote_use(self, function, node, parents, vote):
         """What the way an occurrence of a candidate is used says about it."""
@@ -765,13 +855,19 @@ class Names:
         if pointer and not depth or not pointer and depth and not self.pointer(node.op):
             return
         webs = self.webs.get(callee)
-        given = parameter
+        given, tier = parameter, "a"
         if webs is not None and parameter in webs.entry:
-            given = self.by_function[callee].get(webs.entry[parameter], parameter)
+            key = webs.entry[parameter]
+            tier = "c"
+            if key in self.by_function[callee]:
+                if self.named_how(callee, key)[0] == "w":
+                    return              # (round 9: the callee's parameter is named after its callers: this one's own name)
+                given = self.by_function[callee][key]
         if given.startswith("p_"):
             given = given[2:]
         if not EMPTY_NAME.match(given):
-            vote(node, UNSAID if empty(given) else given)      # (a bookkeeping name: against, not a name)
+            # (a bookkeeping name: against, not a name)
+            vote(node, UNSAID if empty(given) else given, tier, ("arg", callee, at))
 
     # ---- choosing ----
 
@@ -784,14 +880,88 @@ class Names:
             return None
         return best[0][0] if best[0][0] != UNSAID else None
 
-    def run(self, rounds=6, table=None, left_out=None):
-        self.rounds(rounds)
-        if table:
-            self.seed_table(table, left_out if left_out is not None else [])
-            self.rounds(rounds)
+    def decide(self, tiers, allowed=None):
+        """The name the first tier with evidence gives, and the tier; where the uses disagree, the name the value had
+        says (round 9). Only the tiers allowed count, and a value with evidence of the others waits."""
+        for tier in self.TIERS:
+            if tiers[tier]:
+                if allowed is not None and tier not in allowed:
+                    return None, None
+                new = self.choose(tiers[tier])
+                if new is None and tier == "g" and tiers["s"]:
+                    continue
+                return new, tier
+        return None, None
+
+    def run(self, rounds=6, table=None, left_out=None, carried=None):
+        """Names the values (rounds of the rules, the table's lines); then (round 9, option C) the values the C would
+        only carry through are found on the named C and kept unnamed, and the names are given again without them."""
+        carried = set(carried or ())
+        for _ in range(3):
+            self.name_all(rounds, table, left_out, carried)
+            found = self.carried_keys() - carried
+            if not found:
+                break
+            carried |= found
+            # (the names start again; what was planned from the code alone, the inlining, stays)
+            self.given, self.how, self.blocked = {}, {}, set()
+            self.by_function = collections.defaultdict(dict)
+        self.carried = carried
         return self.given
 
-    def rounds(self, rounds):
+    def name_all(self, rounds, table, left_out, carried):
+        if table:
+            # (round 9) a line read from the code by hand (its fingerprint starts with !) goes first: it says better
+            # than a rule what the value is; then a bookkeeping name's line, which says which copy the value is
+            # (resume_act, left_floor_sensor_angle), which its stem cannot
+            self.seed_table([line for line in table if line[5].startswith("!")], [])
+        self.blocked |= {key for key in carried if key[2:] and (key[1], key[2]) not in self.by_function[key[0]]}
+        if table:
+            self.seed_table([line for line in table if BOOKKEEPING_NAME.match(line[2])], [])
+            # the values' own uses name first; then the table, whose lines were read for the values those leave; then
+            # what the callees' parameters, the bookkeeping names' stems, the callees and the callers say
+            self.rounds(rounds, ("g",))
+            self.seed_table(table, left_out if left_out is not None else [])
+        self.rounds(rounds)
+
+    def carried_keys(self):
+        """(round 9) The named values that only carry a register's value through, found by pass_through.py on the C
+        as this pass writes it: every read of one is an argument at a parameter that carries, a copy to such a
+        local, or the value handed back unchanged. They have no name of the game: a name there was taken from a
+        callee or a caller that carries the value too (`obj_spr_key` for what PlaySound hands back in DE), and was
+        wrong as often as right. A value named by a line read by hand is not among them."""
+        import pass_through
+        import noise_report as noise
+        functions, inverse = {}, {}
+        for name in self.webs:
+            function = self.program.functions[name]
+            renamed = self.by_function.get(name, {})
+            if not renamed:
+                continue
+            body, entry_new = rewrite(self, function, renamed)
+            params = by_part.HEADER.match(self.program.files[function.file][function.start]).group(3)
+            for variable, new in entry_new.items():
+                params = rename_word(params, variable, new)
+            body = [line for line in body if line.strip() and not noise.BLOCK_COMMENT_RE.match(line)]
+            count = 0
+            while count < len(body) and pass_through.DECLARATION_RE.match(body[count]):
+                count += 1
+            header = body[:count]
+            body = pass_through.initialisers(header) + body[count:]
+            functions[name] = pass_through.Function(name, params, header, body, noise.declared_names(params, header),
+                                                    function.file)
+            inverse[name] = {new: key for key, new in renamed.items()}
+        # (the functions with no value named are read from the C as it is: their parameters carry or not the same)
+        for name, function in pass_through.load(self.out).items():
+            functions.setdefault(name, function)
+        found = set()
+        for kind, name, variable in pass_through.solve(functions):
+            key = inverse.get(name, {}).get(variable)
+            if kind in ("p", "l") and key and not self.how.get((name, *key), ("",))[0] == "t!":
+                found.add((name, *key))
+        return found
+
+    def rounds(self, rounds, allowed=None):
         for _ in range(rounds):
             grew = 0
             for name in self.webs:
@@ -800,15 +970,17 @@ class Names:
                 votes = self.votes(function)
                 used = set(self.by_function[name].values())
                 for key in sorted(votes, key=lambda key: (webs.first.get(key, 0), key[0])):
-                    if key in self.by_function[name] or (name, *key) in self.inlined:
+                    if key in self.by_function[name] or (name, *key) in self.inlined or (name, *key) in self.blocked:
                         continue
-                    new = self.choose(votes[key])
+                    tiers, sources = votes[key]
+                    new, tier = self.decide(tiers, allowed)
                     if new is None or not re.fullmatch(r"[A-Za-z_]\w*", new):
                         continue
+                    said = frozenset(sources.get(new, ()))
                     new = self.unique(function, ("p_" if self.pointer(key[0]) else "") + new, used)
                     if new is None:
                         continue
-                    self.give(name, key, new)
+                    self.give(name, key, new, (tier, said))
                     used.add(new)
                     grew += 1
             if not grew:

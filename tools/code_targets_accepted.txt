@@ -175,11 +175,11 @@ no target | ngp_invalid_jump(ngp_read32(0x3FFF00u) & 0xFFFFFFu); | Bios_PowerInt
 no target | ngp_invalid_jump(ngp_read32(0x3FFF20u) & 0xFFFFFFu); | Bios_PowerInt | with 33h at 9FFFF8, in the second flash chip, which this cartridge does not have. The C stops if it gets here
 
 # How much it looked at
-count | 3116 | functions | what s2 has, less 1: r12_Menu_Cursor, which nothing calls and only r12_Menu_Retry's code runs on into (sub_3D6365 in the listing), is that function's code
+count | 3118 | functions | what s2 has, less 2: r12_Menu_Cursor, which nothing calls and only r12_Menu_Retry's code runs on into (sub_3D6365 in the listing), and r12_Menu_GoAct, which only r12_Menu_Retry reaches (its JR Z at 3D6354 and its code running on), are that function's code; plus 3: round 9's shared tails made functions of their own (Puzzle_OptSwap, Obj41_OffScrn, Obj62_FrameHit, func rows of names.txt)
 count | 1672 | addresses in the code table | what s2 has
 count | 227 | cases | what s2 has
 count | 49979 | instructions | what s2 has
-count | 1688 | numbers (routine) | what s2 has less the 76 copies of round 8's shared tails, less 2: Plr_TakeHit puts Plr_CSKnockInit and Plr_CSHurtInit in a register written by parts (by_part.py), and no use is read in a part of one; both are still there by name
+count | 1682 | numbers (routine) | what s2 has less the 76 copies of round 8's shared tails and the 6 of round 9's (Puzzle_SwapView, 5 copies in Puzzle_Buttons, and KilledObjState, 2 in Obj41_WaitPlr and 2 in Obj62_Frame, each written once now in its tail's own function), less 2: Plr_TakeHit puts Plr_CSKnockInit and Plr_CSHurtInit in a register written by parts (by_part.py), and no use is read in a part of one; both are still there by name
 count | 479 | numbers (new object) | what s2 has less the 7 copies of round 8's shared tails, less 1: ScatterRings puts LostRing in a register written by parts (by_part.py)
 count | 19 | numbers (callback) | what s2 has
 count | 4 | numbers (at an offset) | what s2 has
