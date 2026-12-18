@@ -3,9 +3,9 @@ Name:        value_ranges.py
 Description: the ranges of the values the game's C can hold, worked out over the whole program (the ROM's reads of
              batch 13, docs/notes-typed-c.md): what a RAM variable, a field of an object, a parameter, a result or a
              byte of a table can be, from everything the game puts in it
-Version:     0.1.0
+Version:     0.2.0
 Created:     16-12-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -28,6 +28,17 @@ own data keeps the index inside the table. It is an interval analysis of the C a
     parameter's whole type), a result what the function returns, a number a function leaves in a variable its caller
     lends it (&x) what it stores through the pointer
   - a byte of a table is what the cartridge holds in the entries the index can reach
+
+Round 10 (docs/notes-typed-c.md) added:
+
+  - a loop whose test the ranges decide every turn is unrolled turn by turn (up to UNROLL turns in all for one
+    outermost loop), so a counter of N turns that advances a pointer by K gives the pointer's start + N * K, not the
+    type's range; a loop whose test is not decided is iterated as before
+  - a call of a small function (LEAF statements, no loop, no call but pure ones) is followed with the ranges of its
+    arguments, and its result is what it returns for those (GetGameMode's mode byte, not the whole word)
+  - the work RAM ram_image.c copies to and from the Pocket's image (4000h-6BFFh, which the game's entry clears before
+    any read) is not taken as escaped by that copy: its variables keep their facts
+  - &, | and ^ of numbers are exact, x | 0 and x ^ 0 are x, and x & m is at most m and the power of 2 above x
 
 Anything it does not follow is the type's whole range, so a proof here is one where every value that can get to the
 index is accounted for. The same name of a field in two structs (a name two views of an object share) is one field.
@@ -58,6 +69,14 @@ SLOW = 40               # the growths of a fact that widen it to the numbers the
 FAST = 600
 TRACE = set(os.environ.get("VR_TRACE", "").split())
 NONE = (1, 0)            # no value
+# The check's bridge, which copies every RAM variable to and from the Pocket's RAM by its address (at the hand-over, for
+# the state's hash and for a scenario's poke): the game's code has none of it. The game's entry clears the work RAM
+# (EntryPoint's LDIR at 20006E: 4000h-6BFFh) before it reads any of it, so a variable there starts as 0 whatever the
+# BIOS left, and the bridge's address of it is no escape. The BIOS's area past it (6C00h on) is what the BIOS keeps.
+BRIDGE = "ram_image.c"
+WORK_RAM = range(0x4000, 0x6C00)
+LEAF = 12               # the statements of a function followed with each call's own arguments (Program.leaf)
+UNROLL = 4096            # the turns of its loops a function's walk follows one by one (Walk.unrolled)
 INFINITE = 1 << 40
 
 
@@ -148,6 +167,28 @@ def tops_of(what, item):
 	return [init for _, _, init, _ in item[1] if init is not None] if what == "declaration" else [item]
 
 
+def walk_statements(tree):
+	"""Every statement of a tree, the inner ones too"""
+	for statement in tree:
+		yield statement
+		for part in statement[1:]:
+			if isinstance(part, tuple) and part and isinstance(part[0], str):
+				yield from walk_statements([part])
+			elif isinstance(part, list):
+				yield from walk_statements([inner for inner in part if isinstance(inner, tuple)])
+
+
+def bridged(functions):
+	"""{name} of the RAM variables the check's bridge (BRIDGE, ram_variables.py's) copies by their address that the
+	game clears before it runs (WORK_RAM)"""
+	found = set()
+	for path in {function.path for function in functions if function.path.name == BRIDGE}:
+		for name, address in re.findall(r"memcpy\(&(\w+), ram_at\(0x([0-9A-Fa-f]+)u\)", path.read_text(encoding="ascii")):
+			if int(address, 16) in WORK_RAM:
+				found.add(name)
+	return found
+
+
 class Facts:
 	"""What the whole program can put in each place: {key: (low, high)}, grown until nothing changes"""
 
@@ -218,6 +259,7 @@ class Program:
 		numbers = {0, 1, 0x7F, 0x80, 0xFF, 0x100, 0x7FFF, 0x8000, 0xFFFF}
 		self.stored = set()                    # the places the C stores in, ("field" | "global", name)
 		self.escapes = set()                   # and the ones whose address it takes
+		bridge = bridged(functions)
 		for function in functions:
 			for what, item in function.body:
 				for top in tops_of(what, item):
@@ -231,7 +273,8 @@ class Program:
 							target = unparen(node.kids[0])
 						elif node.kind == "unary" and node.op == "&":
 							target = unparen(node.kids[0])
-							self.mark(target, self.escapes)
+							if function.path.name != BRIDGE or not (target.kind == "id" and target.op in bridge):
+								self.mark(target, self.escapes)
 							continue
 						if target is not None:
 							self.mark(target, self.stored)
@@ -244,7 +287,24 @@ class Program:
 			if ("global", name) in self.stored:
 				self.facts.values[("global", name)] = (0, 0)
 		self.sweeps, self.verbose = 0, True
+		self.leaves = {}                       # {name: whether it is followed with each call's arguments}
+		self.not_unrolled = set()              # the loops whose test a turn left undecided: iterated and widened
 		self.pointer_out = {name: self.out_params(function) for name, function in self.by_name.items()}
+
+	def leaf(self, function):
+		"""Whether a function is followed with each call's arguments (Walk.followed): LEAF statements at most, no
+		loop, no call but the pure ones and the macros"""
+		if function.name not in self.leaves:
+			small = len(function.body) <= LEAF and all(statement[0] not in ("while", "for", "do")
+			                                           for statement in walk_statements(function.tree))
+			for what, item in function.body if small else ():
+				for top in tops_of(what, item):
+					for node in top.walk():
+						if node.kind == "call" and not (node.kids[0].kind == "id" and (
+								node.kids[0].op in PURE_CALLS or re.fullmatch(r"[A-Z][A-Z0-9_]*", node.kids[0].op))):
+							small = False
+			self.leaves[function.name] = small
+		return self.leaves[function.name]
 
 	def mark(self, target, into):
 		if target.kind == "index":
@@ -313,6 +373,7 @@ class Walk:
 		self.facts = program.facts
 		self.quiet = 0
 		self.breaks, self.continues = [], []
+		self.turns, self.unrolling = 0, 0
 		self.locals, self.taken = {}, set()
 		count = defaultdict(int)
 		for type_, stars, name in function.params:
@@ -362,6 +423,18 @@ class Walk:
 		kind = kind_of(function.returns) if "*" not in function.returns else None
 		if kind and not empty(self.returned):
 			self.facts.add(("return", function.name), self.returned[0], self.returned[1], kind)
+
+	def followed(self, values):
+		"""(low, high) the function returns given its parameters' 'values', with no effect on the facts; None where it
+		returns nothing"""
+		self.quiet += 1
+		env = {}
+		for (type_, stars, name), value in zip(self.function.params, values):
+			kind = self.locals.get(name)
+			if kind and name not in self.taken:
+				env[name] = span(kind) if value is None or empty(value) else wrap(value[0], value[1], kind)
+		self.block(self.function.tree, env)
+		return None if empty(self.returned) else self.returned
 
 	def publish(self, env):
 		"""What the function leaves in the fields it stored, for the others to read"""
@@ -590,6 +663,20 @@ class Walk:
 			_, test, body = statement
 		else:
 			_, body, test = statement
+		if test is not None and id(statement) not in self.program.not_unrolled:
+			if not self.unrolling:
+				self.turns = 0                # (each outermost loop has UNROLL turns, its inner ones included)
+			self.unrolling += 1
+			try:
+				found = self.unrolled(what, test, step, body, env)
+			finally:
+				self.unrolling -= 1
+			if found is not False and found != "budget":
+				return found
+			if found is False or not self.unrolling:
+				# (a test a turn left undecided; or past the turns, the outermost loop alone: an inner one is
+				# followed a turn at a time where it is reached from elsewhere)
+				self.program.not_unrolled.add(id(statement))
 		entry = env
 		for round in range(12):
 			top = dict(entry)
@@ -623,6 +710,62 @@ class Walk:
 				return result
 			entry = again
 		raise SystemExit(f"value_ranges: a loop in {self.function.name} does not settle")
+
+	def decided(self, test, env):
+		"""True or False where the loop's test comes out so for every value 'env' holds, else None"""
+		found = self.peek(test, env)
+		if found is None or empty(found):
+			return None
+		if found[0] == found[1] == 0:
+			return False
+		return True if found[0] > 0 or found[1] < 0 else None
+
+	def unrolled(self, what, test, step, body, env):
+		"""The loop followed a turn at a time, each turn from the state the one before left, where its test is decided
+		at every turn (a counter that starts at a number and counts to its end): the state after it, which ties a
+		pointer that each turn moves on to the turns the counter gives (base + N * K, not the type's whole range).
+		False where a test is not decided, "budget" past UNROLL turns of the outermost loop's (inner ones included):
+		the loop is then iterated and widened. A turn's state is what that turn can hold, so what it records and
+		publishes is so too."""
+		result, state = None, env
+		while True:
+			self.turns += 1
+			if self.turns > UNROLL:
+				return "budget"
+			top = dict(state)
+			if what != "do":
+				truth = self.decided(test, top)
+				if truth is None:
+					return False
+				self.value(test, top)
+				if not truth:
+					result = self.join(result, self.refine(test, False, top))
+					return result
+				top = self.refine(test, True, top)
+				if top is None:
+					return result
+			self.breaks.append([])
+			self.continues.append([])
+			end = self.block([body], top)
+			for other in self.continues.pop():
+				end = self.join(end, other)
+			for other in self.breaks.pop():
+				result = self.join(result, other)
+			if end is None:
+				return result
+			if step is not None:
+				self.value(step, end)
+			if what == "do":
+				truth = self.decided(test, end)
+				if truth is None:
+					return False
+				self.value(test, end)
+				if not truth:
+					return self.join(result, self.refine(test, False, end))
+				end = self.refine(test, True, end)
+				if end is None:
+					return result
+			state = end
 
 	def switch(self, statement, env):
 		_, value, body = statement
@@ -948,10 +1091,22 @@ class Walk:
 			if blow <= 0:
 				return span(ty) + (ty,)
 			return (0 if alow >= 0 else -(bhigh - 1)), (min(ahigh, bhigh - 1) if ahigh >= 0 else 0), ty
+		if op in ("&", "|", "^") and alow == ahigh and blow == bhigh:
+			number = {"&": alow & blow, "|": alow | blow, "^": alow ^ blow}[op]
+			return wrap(number, number, ty) + (ty,)
 		if op == "&":
 			masks = [high for low, high in ((alow, ahigh), (blow, bhigh)) if low >= 0]
-			return (0, min(masks), ty) if masks else span(ty) + (ty,)
+			if not masks:
+				return span(ty) + (ty,)
+			# (only the bits both sides can have: none, where a number has none of the bits the other can hold)
+			bits = power_above(masks[0]) & power_above(masks[-1]) if len(masks) == 2 else power_above(masks[0])
+			for low, high in ((alow, ahigh), (blow, bhigh)):
+				if low == high and low >= 0:
+					bits &= low
+			return (0, min(min(masks), bits), ty)
 		if op in ("|", "^"):
+			if (alow, ahigh) == (0, 0) or (blow, bhigh) == (0, 0):
+				return (blow, bhigh, ty) if (alow, ahigh) == (0, 0) else (alow, ahigh, ty)
 			if alow >= 0 and blow >= 0:
 				return (max(alow, blow) if op == "|" else 0), power_above(max(ahigh, bhigh)), ty
 			return span(ty) + (ty,)
@@ -1009,6 +1164,13 @@ class Walk:
 		kind = kind_of(function.returns) if "*" not in function.returns else None
 		if kind is None:
 			return None
+		if name not in self.program.unknown_callers and self.program.leaf(function):
+			# (a function of a few statements that calls nothing and has no loop: what it returns for this call's
+			# own arguments, followed as if its statements were here; the facts it stores, the walk of it with
+			# every caller's arguments publishes)
+			found = Walk(self.program, function).followed(values)
+			if found is not None:
+				return found + (kind,)
 		if name in self.program.unknown_callers or returned is None:
 			return (span(kind) if name in self.program.unknown_callers else NONE) + (kind,)
 		return returned[0], returned[1], kind

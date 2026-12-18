@@ -3,7 +3,7 @@ Name:        rom_indexes.py
 Description: a local reference that only walks one table of the cartridge (set to the table's reference plus an
              offset, stepped by constants, and read at) written as the index of an element of that table: the C reads
              T[i] by the table's name, not the data at a reference
-Version:     0.1.1
+Version:     0.1.2
 Created:     17-12-2026
 Modified:    17-12-2026
 Author:      Sebastian Toyos
@@ -27,9 +27,11 @@ multiple, or anything where the size is 1), and the local becomes the element's 
 
 ROM_AT is the array read the table's other readers use (the PC's build notes a read past its end and reads what the
 cartridge has there); ROM_ROW (rom_data.h, tools/rom_walks.py) reads a record by its row where the array is not of
-the element's type. The address read is the same: ROM_REF(T) plus the index times the size, in 32 bits, as the
-original's. A local declared RomRef is declared uint32_t: it is an index now. OUT/rom_indexes.txt lists every local
-set to a table's reference and why it was or was not written as an index.
+the element's type, and where the table has no array: the data the game loads from its assets (tools/rom_arrays.py's
+LOADED, a name of rom_refs.h whose array rom_data.h does not declare), which is read only by its rows. The address
+read is the same: ROM_REF(T) plus the index times the size, in 32 bits, as the original's. A local declared RomRef
+is declared uint32_t: it is an index now. OUT/rom_indexes.txt lists every local set to a table's reference and why
+it was or was not written as an index.
 """
 import re
 import sys
@@ -85,13 +87,22 @@ def closing(text, at):
 	return -1
 
 
+LOADED = "loaded"                   # (the type of a table with no array: no element's type, so read by its rows)
+
+
 def table_types(out):
-	"""{table: the C type of its array's elements} (rom_data.h: the arrays, and the names over another's)"""
+	"""{table: the C type of its array's elements} (rom_data.h: the arrays, and the names over another's), and LOADED
+	for a datum of rom_refs.h whose array rom_data.h does not declare (the game loads it)"""
 	text = (out / "rom_data.h").read_text(encoding="ascii")
 	types = {name: kind for kind, name in re.findall(r"^extern const (\w+) (\w+)\[", text, re.M)}
 	for name, array in re.findall(r"^#define (\w+) \(&(\w+)\[0x[0-9A-F]+\]\)$", text, re.M):
 		if array in types:
 			types[name] = types[array]
+	held = set(types)
+	refs = (out / "rom_refs.h").read_text(encoding="ascii")
+	for name, array in re.findall(r"^#define (\w+)_ADDRESS ROM_DATA\((\w+), ", refs, re.M):
+		if array not in held and name not in held:
+			types[name] = LOADED
 	return {name: "uint32_t" if kind == "RomRef" else kind for name, kind in types.items()}
 
 

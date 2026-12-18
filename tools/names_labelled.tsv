@@ -1,0 +1,661 @@
+# known names for tools/test_local_names.py: LABEL FUNCTION VARIABLE@K FINGERPRINT NAME SOURCE NOTE
+# (build/nc/make_labels.py made it from rounds 8 and 9; bad: found wrong and taken off, good: read and kept)
+# (round 10's merge) strict: a right name the strict check refuses because the only evidence for it was a callee's
+# parameter the strict check blocks there, or a name the rules lent: the price of the strict check, which Sebas chose;
+# the test counts them and does not fail on them
+good	AddPlayerSprObj	sprite_attr_lo@1	e61f29	spr_attr	handgood	
+good	Bios_GetFlashID	xwa0@1	da39a3	maker_id	handgood	
+bad	Bios_GetFlashID	xwa0@1	da39a3	device_id	hand9	read by hand: maker_id
+good	Bios_GetFlashID	xwa0@2	da39a3	device_id	handgood	
+bad	Bios_GetFlashID	xwa0@2	da39a3	manufacturer_byte	hand9	read by hand: device_id
+bad	Boss0_HammerAct	bc0@1	da6fe9	hammer_ref	hand9	read by hand: -
+bad	Boss0_HammerWt	xbc0@1	bc608c	self_ref	hand9	read by hand: -
+bad	Boss4_ChargeDn	xbc0@1	e4ed4a	boss_self_ptr	hand9	read by hand: -
+bad	Boss4_ChargeEnd	xbc0@1	3dd5a3	boss4_routine	hand9	read by hand: -
+bad	Boss4_ChargeSnd	xbc0@1	94de74	boss4_self	hand9	read by hand: -
+bad	Boss4_ChkHit	bc0@2	11a872	sound_id	hand9	read by hand: -
+bad	Boss4_ChkHit	bc0@3	d26fd9	player_pos_x	hand9	read by hand: -
+good	Boss4_ChkHit	bc0@4	2c9c0d	player_y	handgood	
+good	Boss4_ChkHit	bc0@5	1ba873	speed_y	handgood	
+good	Boss4_ChkHit	carry@1	d26fd9	hit	handgood	
+good	Boss4_ChkHit	carry@2	d26fd9	hit_by_player	handgood	
+good	Boss4_ChkHit	carry@3	3f8fa6	player_on_ground	handgood	
+bad	Boss4_ChkHit	qbc0@1	9d0058	boss_hit_carry	hand9	read by hand: -
+good	Boss4_ChkHit	wa0@2	f2c1ed	player_x	handgood	
+good	Boss4_ChkHit	wa0@3	da39a3	knockback_angle	handgood	
+good	Boss4_ChkHit	wa0@4	d3f584	speed_x	handgood	
+bad	Boss4_ChrgDash	xbc0@1	d07caa	boss_self_ptr	hand9	read by hand: -
+bad	Boss4_Dash2	xbc0@1	76371e	hit_check_flags	hand9	read by hand: -
+bad	Boss4_Dash2Run	xbc0@1	577da2	obj_speed_xy	hand9	read by hand: -
+bad	Boss4_DashBrak2	xbc0@1	3b110d	hit_box	hand9	read by hand: -
+bad	Boss4_DashBrake	xbc0@1	5ebc02	boss_id	hand9	read by hand: -
+bad	Boss4_DashEnd	xbc0@1	3dd5a3	boss4_spr_key	hand9	read by hand: -
+bad	Boss4_DashGo	xbc0@1	94de74	boss4_self_ptr	hand9	read by hand: -
+bad	Boss4_DashPrep	xbc0@1	d96a63	boss_object_ptr	hand9	read by hand: -
+bad	Boss4_DashStop2	xbc0@1	627db5	state_data	hand9	read by hand: -
+bad	Boss4_Jump	xbc0@1	e5304a	boss4_move_arg	hand9	read by hand: -
+bad	Boss4_JumpAir	xbc0@1	360672	hit_state	hand9	read by hand: -
+bad	Boss4_JumpDash	xbc0@1	baff5d	boss4_state_ptr	hand9	read by hand: -
+bad	Boss4_JumpDash2	xbc0@1	d0da4c	boss_ptr	hand9	read by hand: -
+bad	Boss4_JumpDown	xbc0@1	8a146e	boss_self	hand9	read by hand: -
+bad	Boss4_JumpUp	xbc0@1	94de74	boss_object	hand9	read by hand: -
+bad	Boss4_NextMove	xbc0@1	7a42b5	boss4_self	hand9	read by hand: -
+bad	Boss4_Pause	xbc0@1	85157e	boss_routine	hand9	read by hand: -
+bad	Boss4_SJumpAir	xbc0@1	ba972f	hit_result	hand9	read by hand: -
+bad	Boss4_SJumpDown	xbc0@1	79f26e	boss4_object	hand9	read by hand: -
+bad	Boss4_SJumpDsh2	xbc0@1	366d77	boss_self	hand9	read by hand: -
+bad	Boss4_SJumpEnd	xbc0@1	3dd5a3	boss_self	hand9	read by hand: -
+bad	Boss4_SJumpSnd	xbc0@1	94de74	boss4_ptr	hand9	read by hand: -
+bad	Boss4_ShotJump	xbc0@1	1b4172	boss_x	hand9	read by hand: -
+bad	Boss4_TurnDash	xbc0@1	ef274e	boss4_ptr	hand9	read by hand: -
+bad	Boss4_TurnGo	xbc0@1	94de74	boss_sprite_ptr	hand9	read by hand: -
+bad	Boss4_TurnRun2	xbc0@1	aeb345	boss4	hand9	read by hand: -
+bad	Boss4_TurnSkid	xbc0@1	42fbee	boss4_object	hand9	read by hand: -
+bad	Boss4_TurnStop	xbc0@1	0090a2	boss4_ptr	hand9	read by hand: -
+bad	Boss4_TurnWait	xbc0@1	94de74	boss4_self	hand9	read by hand: -
+bad	Boss5_Main	de0@1	431c45	pos_x	hand9	read by hand: -
+good	Boss5_Main	de0@10	3ea0ef	fourth_shot	handgood	
+bad	Boss5_Main	de0@2	585c86	hit_pos_x	hand9	read by hand: -
+good	Boss5_Main	de0@3	d5221d	wave_y	handgood	
+good	Boss5_Main	de0@4	8b63ba	bob_y	handgood	
+doubt	Boss5_Main	de0@5	d5221d	boss_pos_y_frac	hand9	read by hand: wave_y_2; round 10: put in the low half of PosY, but made from the sine wave and BaseY: round 9's hand read wave_y_2; which, the C does not settle
+good	Boss5_Main	de0@6	9fe307	shot_arg	handgood	
+bad	Boss5_Main	de0@6	9fe307	pos_y	hand9	read by hand: shot_arg
+good	Boss5_Main	de0@7	3ea0ef	first_shot	handgood	
+good	Boss5_Main	de0@8	3ea0ef	second_shot	handgood	
+good	Boss5_Main	de0@9	3ea0ef	third_shot	handgood	
+bad	Boss5_Main	qde0@1	431c45	boss_start_y	hand9	read by hand: -
+bad	Boss5_Main	qde0@2	585c86	boss_base_y	hand9	read by hand: -
+good	Boss5_Main	wa0_3@1	da39a3	bomb_routine	handgood	
+good	Boss5_Main	xwa0@1	55f3b1	bob_angle	handgood	
+good	Boss5_Main	xwa0_2@1	55f3b1	wave_angle	handgood	
+good	Boss5_Main	xwa0_2@2	7e133c	random	handgood	
+bad	Boss6_ChkHits	bc0@1	fdf692	boss_pos_x	hand9	read by hand: -
+bad	Boss6_DashBack	xbc0@1	bb140d	boss_self_ptr	hand9	read by hand: -
+bad	Boss6_DashGo	xbc0@1	cbe1da	boss_object	hand9	read by hand: -
+bad	Boss6_Fist	xbc0@1	2658b9	object_pos_xy	hand9	read by hand: -
+bad	Boss6_FistFly	xbc0@1	8664b1	boss6_data_ptr	hand9	read by hand: -
+bad	Boss6_FistGrab	xbc0@1	c7087b	boss6_fist_data	hand9	read by hand: -
+bad	Boss6_FistHold	xbc0@1	01a7f9	arm_cmd_params	hand9	read by hand: -
+bad	Boss6_FistWait	xbc0@1	f59b9c	fist_self_ptr	hand9	read by hand: -
+bad	Boss6_GrabBack	xbc0@1	bb140d	boss6_struct_ptr	hand9	read by hand: -
+bad	Boss6_GrabDash	xbc0@1	1477fd	boss_self_ptr	hand9	read by hand: -
+bad	Boss6_GrabThrow	xbc0@1	a99eb3	hit_data	hand9	read by hand: -
+bad	Boss6_GrabTry	bc0@1	23c40f	boss_x_pos	hand9	read by hand: -
+bad	Boss6_GrabWait	xbc0@1	4d9b8a	boss_self_ptr	hand9	read by hand: -
+bad	Boss6_PartOn	xbc0@1	059b8f	signal_value	hand9	read by hand: -
+bad	Boss6_Pause	xbc0@1	2a5599	attack_selector	hand9	read by hand: -
+bad	Boss6_Return	xbc0@1	bb140d	boss6_self	hand9	read by hand: -
+bad	Boss6_Shake	xbc0@1	a32faa	boss_self_ptr	hand9	read by hand: -
+bad	Boss6_ShakePrep	xbc0@1	190fb1	attack_selection	hand9	read by hand: -
+bad	Boss6_Spin	xbc0@1	54b68b	boss6_data	hand9	read by hand: -
+bad	Boss6_SpinDown	xbc0@1	86995b	boss6_state	hand9	read by hand: -
+bad	Boss6_SpinEnd	xbc0@1	bb140d	hit_x	hand9	read by hand: -
+bad	Boss6_SpinMove	xbc0@1	957396	boss_object_ptr	hand9	read by hand: -
+bad	Boss6_SpinPrep	xbc0@1	f73f49	attack_selection	hand9	read by hand: -
+bad	Boss6_SpinUp	xbc0@1	7cf52d	boss_object	hand9	read by hand: -
+good	BreakFGCell	xbc0@1	77d28e	pos_y	handgood	
+bad	CheckPauseBtn	xwa3@1	04dbe2	menu_slot	hand9	read by hand: -
+bad	ChkDuelRings	xwa0@1	f7dc1a	game_mode	hand9	read by hand: -
+good	ChkFloorSens	d0@1	07890b	coll_plane	handgood	
+good	ChkFloorSens	d0@2	da39a3	left_reach	handgood	
+good	ChkFloorSens	d0@3	07890b	left_coll_plane	handgood	
+good	ChkFloorSens	d0@4	da39a3	floor_plane	handgood	
+good	ChkFloorSens	e0@1	278d09	angle	handgood	
+good	ChkFloorSens	e0@2	278d09	right_angle	handgood	
+good	ChkFloorSens	e0@3	da39a3	left_angle	handgood	
+good	ChkFloorSens	saved_angle@1	da39a3	kept_right_angle	handgood	
+good	ChkFloorSens	saved_push@1	da39a3	kept_right_push	handgood	
+good	ChkFloorSens	saved_sensor_x@1	405310	center_x	handgood	
+good	ChkFloorSens	saved_sensor_y@1	da39a3	center_y	handgood	
+good	ChkFloorSens	saved_xhl0@1	da39a3	reach	handgood	
+good	ChkFloorSens	xde0@1	da39a3	start_angle	handgood	
+good	ChkFloorSens	xde0@2	ac2403	floor_angle	handgood	
+good	ChkFloorSens	xhl0@1	278d09	coll_reach	handgood	
+good	ChkFloorSens	xhl0@2	da39a3	right_push	handgood	
+good	ChkFloorSens	xhl0_2@2	ac2403	floor_push	handgood	
+good	Coll_AtkPlrHurt	bc0@1	7e6a0a	spr_flags_pair	handgood	
+bad	Coll_AtkPlrHurt	qwa0@1	1993bf	caller_pos_x	hand9	read by hand: -
+bad	Coll_AtkPlrHurt	wa0@1	1993bf	caller_pos_y	hand9	read by hand: -
+bad	DoAnimScript	xde0@1	425196	cmd_byte	hand9	read by hand: -
+good	ExecMonitorItem	wa0@1	41b3e7	item_type	handgood	
+bad	GoalMarkR_Main	bc0@1	da39a3	init_frame_offset	hand9	read by hand: -
+bad	Knux_StandMain	bc0@2	9104b6	angle_lo	hand9	read by hand: -
+bad	PlaySound	bc0@1	da198e	sound_id	hand9	read by hand: -
+good	PlrSpeedBoost	xwa0@1	da39a3	face_left	handgood	
+good	Plr_CScrewStart	xbc0@1	da39a3	path_data_page	handgood	
+good	Plr_CScrewStart	xwa0@1	da39a3	path_data	handgood	
+good	Plr_ChkBalance	d0@2	da39a3	edge_dx_sign	handgood	
+good	Plr_ChkBalance	e0@2	da39a3	ground_angle	handgood	
+good	Plr_ChkBalance	e0@3	a184d9	edge_dx_byte	handgood	
+good	Plr_ChkBalance	e0@4	da39a3	back_angle	handgood	
+good	Plr_ChkBalance	saved_offset_x@1	da39a3	edge_dx	handgood	
+good	Plr_ChkBalance	saved_pos_x@1	da39a3	start_x	handgood	
+good	Plr_ChkBalance	saved_pos_x@2	da39a3	middle_x	handgood	
+good	Plr_ChkBalance	saved_pos_y@1	da39a3	feet_y	handgood	
+good	Plr_ChkBalance	xde0_2@1	da39a3	edge_offset	handgood	
+good	Plr_ChkBalance	xhl0@1	da39a3	ground_dist	handgood	
+good	Plr_ChkBalance	xhl0@2	da39a3	front_dist	handgood	
+good	Plr_ChkBalance	xhl0@3	da39a3	back_dist	handgood	
+good	Plr_ChkBalance	xwa0@1	12df07	player_chr	handgood	
+bad	Plr_ChkBalance	xwa0@1	12df07	chr_speed	hand9	read by hand: player_chr
+good	Plr_ChkBalance	xwa0@2	611b14	front_x	handgood	
+bad	Plr_ChkBalance	xwa0@2	611b14	chr_speed_center_check	hand9	read by hand: front_x
+good	Plr_ChkBalance	xwa0@3	611b14	back_x	handgood	
+bad	Plr_ChkBalance	xwa0@3	611b14	chr_speed_edge_check	hand9	read by hand: back_x
+good	Plr_ChkStandObj	e0@1	68b2aa	radius_x	handgood	
+good	Plr_GetTileRing	xbc0@1	3c9411	ring_y	handgood	
+bad	Plr_InitRout	xwa0_2@1	90a82f	current_level	hand9	read by hand: -
+good	Plr_LookPan	xwa0@1	a6e0e0	scr_y_delta	handgood	
+good	Plr_MoveScrPosY	xwa0@1	666b8c	scr_y_delta	handgood	
+good	PrintNum_Do8x8	xbc0@1	2d3e8b	tile_map_pos	handgood	
+good	Puzzle_SwapPart	xwa0@1	f8ce84	slot_no	handgood	
+bad	ShowPause_Duel	xwa3@1	40aadc	menu_slot	hand9	read by hand: -
+bad	ShowPause_Spc	xwa3@1	40aadc	timer_irq_priority	hand9	read by hand: -
+bad	ShowPause_Story	xwa3@1	40aadc	comm_channel	hand9	read by hand: -
+good	SndTest_Press	wa0@7	59888f	song	handgood	
+good	StockPuzPart	xwa0@1	9a77e0	part_slot	handgood	
+good	WriteFontTile	xbc0@1	fac85e	tile_map_pos	handgood	
+bad	as9_CondJump	xde0@1	330877	cond_data	hand9	read by hand: -
+good	as9_CondJump	xix@1	be3dc7	ani_cmd	handgood	
+good	as9_CondJump	xiy@1	330877	obj_anim	handgood	
+bad	as9_CondJump	xiy@1	330877	cond_value	hand9	read by hand: obj_anim
+bad	as9_CondSkip	xde0@1	425196	sprite_id	hand9	read by hand: -
+good	as9_CondSkip	xix@1	b29b3e	ani_cmd	handgood	
+good	as9_CondSkip	xiy@1	425196	obj_anim	handgood	
+bad	as9_CondSkip	xiy@1	425196	sprite_ptr	hand9	read by hand: obj_anim
+bad	as9_CondTaken	xde0@1	425196	obj_type	hand9	read by hand: -
+good	as9_CondTaken	xix@1	69fb79	ani_cmd	handgood	
+good	as9_CondTaken	xiy@1	c51aa5	obj_anim	handgood	
+bad	asCond_EQ	xde0@1	7f168b	cond_data	hand9	read by hand: -
+good	asCond_EQ	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_EQ	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_EQ	xiy@1	7f168b	cond_value	hand9	read by hand: obj_anim
+bad	asCond_GE	xde0@1	7f168b	ani_cond_type	hand9	read by hand: -
+good	asCond_GE	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_GE	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_GE	xiy@1	7f168b	ani_compare_value	hand9	read by hand: obj_anim
+bad	asCond_GT	xde0@1	7f168b	cond_data	hand9	read by hand: -
+good	asCond_GT	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_GT	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_GT	xiy@1	7f168b	command_value	hand9	read by hand: obj_anim
+bad	asCond_LE	xde0@1	7f168b	cond_op	hand9	read by hand: -
+good	asCond_LE	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_LE	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_LE	xiy@1	7f168b	ani_value	hand9	read by hand: obj_anim
+bad	asCond_LT	xde0@1	7f168b	obj_type	hand9	read by hand: -
+good	asCond_LT	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_LT	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_NE	xde0@1	7f168b	anim_command	hand9	read by hand: -
+good	asCond_NE	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_NE	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_NE	xiy@1	7f168b	anim_script_arg	hand9	read by hand: obj_anim
+bad	asCond_UGE	xde0@1	7f168b	cond_data	hand9	read by hand: -
+good	asCond_UGE	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_UGE	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_UGE	xiy@1	7f168b	ani_cond_val	hand9	read by hand: obj_anim
+bad	asCond_UGT	xde0@1	7f168b	cond_data	hand9	read by hand: -
+good	asCond_UGT	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_UGT	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_UGT	xiy@1	7f168b	cond_compare_val	hand9	read by hand: obj_anim
+bad	asCond_ULE	xde0@1	7f168b	ani_obj_byte	hand9	read by hand: -
+good	asCond_ULE	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_ULE	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_ULE	xiy@1	7f168b	ani_cond_val	hand9	read by hand: obj_anim
+bad	asCond_ULT	xde0@1	7f168b	obj_type	hand9	read by hand: -
+good	asCond_ULT	xix@1	7f168b	ani_cmd	handgood	
+good	asCond_ULT	xiy@1	7f168b	obj_anim	handgood	
+bad	asCond_ULT	xiy@1	7f168b	script_ptr	hand9	read by hand: obj_anim
+bad	asJ1_SpriteWait	xde0@1	9e646d	script_cmd	hand9	read by hand: -
+good	asJ1_SpriteWait	xix@1	ee8d25	ani_cmd	handgood	
+good	asJ1_SpriteWait	xiy@1	c12052	obj_anim	handgood	
+bad	asJ2_Jump	xde0@1	83f345	sprite_index	hand9	read by hand: -
+good	asJ2_Jump	xix@1	b8242d	ani_cmd	handgood	
+good	asJ2_Jump	xiy@1	354730	obj_anim	handgood	
+bad	asJ3_Wait	xde0@1	05b972	spr_key	hand9	read by hand: -
+good	asJ3_Wait	xix@1	d98c70	ani_cmd	handgood	
+good	asJ3_Wait	xiy@1	2a2f66	obj_anim	handgood	
+bad	asJ4_SprFlgPos	xde0@1	635681	sprite_flags	hand9	read by hand: -
+good	asJ4_SprFlgPos	xix@1	00c3c7	ani_cmd	handgood	
+good	asJ4_SprFlgPos	xiy@1	87e7f0	obj_anim	handgood	
+bad	asJ5_Copy1	xde0@1	29e0a9	object_id	hand9	read by hand: -
+good	asJ5_Copy1	xix@1	1d4259	ani_cmd	handgood	
+good	asJ5_Copy1	xiy@1	66e9ab	obj_anim	handgood	
+bad	asJ6_Copy2	qwa0@1	14c5c7	obj_angle	hand9	read by hand: -
+good	asJ6_Copy2	wa0@2	02d90c	value	handgood	
+bad	asJ6_Copy2	xde0@1	1bdb77	sprite_slot	hand9	read by hand: -
+good	asJ6_Copy2	xix@1	875c46	ani_cmd	handgood	
+good	asJ6_Copy2	xiy@1	ea2399	obj_anim	handgood	
+bad	asJ7_Copy4	xde0@1	1e1433	obj_flags	hand9	read by hand: -
+good	asJ7_Copy4	xix@1	06e9bf	ani_cmd	handgood	
+good	asJ7_Copy4	xiy@1	dff50a	obj_anim	handgood	
+bad	asJ8_SprFrame	xde0@1	9575c8	sprite_flag	hand9	read by hand: -
+good	asJ8_SprFrame	xix@1	acbc9c	ani_cmd	handgood	
+good	asJ8_SprFrame	xiy@1	ac6fca	obj_anim	handgood	
+bad	asJ9_CallCode	xde0@1	9a86cb	obj_type	hand9	read by hand: -
+good	asJ9_CallCode	xix@1	eddfd6	ani_cmd	handgood	
+good	asJ9_CallCode	xiy@1	b0ddff	obj_anim	handgood	
+bad	asJA_CondJump	xde0@1	106c4a	ani_cmd	hand9	read by hand: -
+good	asJA_CondJump	xix@1	106c4a	ani_cmd	handgood	
+good	asJA_CondJump	xiy@1	106c4a	obj_anim	handgood	
+bad	asJB_PlaySound	de0@1	2ec023	anim_object	hand9	read by hand: -
+good	asJB_PlaySound	xix@1	fa6c35	ani_cmd	handgood	
+good	asJB_PlaySound	xiy@1	51b7a6	obj_anim	handgood	
+bad	asJB_PlaySound	xiy@1	51b7a6	ani_cmd	hand9	read by hand: obj_anim
+doubt	asJC_SpritePlr	xde0@1	d35767	spr_key	hand9	read by hand: -; round 10: true (as_AddSpritePlr hands the sprite's key back in DE), but only handed on to the next command, which round 9 kept unnamed (option C)
+good	asJC_SpritePlr	xix@1	d35767	ani_cmd	handgood	
+good	asJC_SpritePlr	xiy@1	6e5e59	obj_anim	handgood	
+bad	asJD_ChgPalette	xde0@1	d81a24	object_type	hand9	read by hand: -
+good	asJD_ChgPalette	xix@1	99e377	ani_cmd	handgood	
+good	asJD_ChgPalette	xiy@1	d81a24	obj_anim	handgood	
+bad	asJE_SpriteFlg	xde0@1	561bd0	sprite_flags	hand9	read by hand: -
+good	asJE_SpriteFlg	xix@1	561bd0	ani_cmd	handgood	
+good	asJE_SpriteFlg	xiy@1	b56b80	obj_anim	handgood	
+bad	as_AddSprFlgPos	xde0@1	da39a3	cmd_spr_key	hand9	read by hand: -
+bad	as_AddSpriteFlg	xde0@1	da39a3	cmd_spr_key	hand9	read by hand: -
+bad	as_AddSpritePlr	xde0@1	da39a3	caller_spr_key	hand9	read by hand: -
+doubt	r07_Dtl_Load	xbc0@10	9968da	rank_for_palette	hand9	read by hand: -; round 10: the goal rank (saved_goal_rank: the switch, MarkIdx = rank + 1), or 1 where there is none, then handed to SetPaletteList as the palette slot: the name says that; round 9's merge read it as two things in one register (the rank, then the flags AddObjPalette takes) and keeps it unnamed with a hand line (-), which the table still has; the check cannot tell the two readings apart. Not counted
+good	r0C_Best_Main	wa0_2@15	31fcce	next_row	handgood	
+good	r0C_Best_Main	wa0_2@2	31fcce	prev_row	handgood	
+good	r0C_Best_Main	wa0_2@24	da39a3	fadeout_routine	handgood	
+good	r0C_Best_Main	wa0_2@3	da39a3	last_act	handgood	
+bad	r0C_Best_Main	wa0_2@5	da39a3	prev_trial_act_lo2	hand9	read by hand: last_act_2
+bad	r0C_Best_Main	wa0_2@7	da39a3	last_trial_act_lo3	hand9	read by hand: last_act_3
+bad	r0C_Best_Main	wa0_2@9	da39a3	fade_out_routine	hand9	read by hand: last_act_4
+good	r0C_Best_Main	xbc0_2@1	b29a18	rank_slot	handgood	
+good	r0C_Best_Main	xwa0_3@1	31fcce	act_row	handgood	
+good	r0C_Best_Main	zero@1	05591e	at_last_act	handgood	
+good	r0C_Best_TimeRw	xwa0@1	da39a3	act_row	handgood	
+bad	AddObjPalette	qbc0@1	9c79db	pal_place_index	dropped9	taken off by round 9's merge
+bad	AddRings	qwa0@2	41b3e7	level_state	dropped9	taken off by round 9's merge
+bad	Boss2_Main	qbc0_2@1	cc89e8	obj_spr_key	dropped9	taken off by round 9's merge
+bad	Boss4_TurnWait	xbc0@2	6c0594	sound_ret	dropped9	taken off by round 9's merge
+bad	Boss6_FistFly	qwa0@2	da39a3	wait_timer	dropped9	taken off by round 9's merge
+bad	Boss6_GrabMiss	qbc0@1	a99eb3	grabbed_x_pos	dropped9	taken off by round 9's merge
+bad	Boss6_GrabTry	qbc0@2	b82b09	grab_check_y_pos	dropped9	taken off by round 9's merge
+bad	Boss6_GrabTry	qbc0@3	e7897b	grab_hold_y_pos	dropped9	taken off by round 9's merge
+bad	CalcBumpSpd	qwa0@1	da39a3	deflect_angle	dropped9	taken off by round 9's merge
+bad	CheckPauseBtn	qwa0@1	da39a3	pause_state	dropped9	taken off by round 9's merge
+bad	Coll_AtkByPlr	qwa0@1	1993bf	object_pos_y	dropped9	taken off by round 9's merge
+bad	DoAnimScript	qhl0@2	81f74b	ani_script_jmp_tbl_page	dropped9	taken off by round 9's merge
+bad	DoSineLookup	cosine_2_hi@1	da39a3	cosine_integer_part	dropped9	taken off by round 9's merge
+bad	DoSineLookup	qbc0_2@1	9dc799	sine_integer_part	dropped9	taken off by round 9's merge
+bad	GenericObjLoop	qde0@1	970fde	spr_flags	dropped9	taken off by round 9's merge
+bad	GetCurrentLevel	qwa0@1	da39a3	level_id	dropped9	taken off by round 9's merge
+bad	GoalMarkB_Main	qwa0@2	da39a3	rank_flag	dropped9	taken off by round 9's merge
+bad	GoalMarkB_Main	qwa0@3	da39a3	mark_drawn	dropped9	taken off by round 9's merge
+bad	GoalMarkB_Main	qwa0@4	da39a3	row_done	dropped9	taken off by round 9's merge
+bad	GoalMarkN_Main	qwa0@1	da39a3	goal_index	dropped9	taken off by round 9's merge
+bad	Knux_LockCam	qbc0@3	69a573	max_camera_y	dropped9	taken off by round 9's merge
+bad	Knux_Stand	qbc0@1	7d8674	knux_stand_main_params	dropped9	taken off by round 9's merge
+bad	Obj0C_Main	ignored_hi@2	94e82c	obj_scrn_pos_y	dropped9	taken off by round 9's merge
+bad	Obj32_Main	qbc0_2@1	8ce0c5	obj_spr_flags	dropped9	taken off by round 9's merge
+bad	Obj32_Main	qwa0_3@1	8ce0c5	obj_pos_x	dropped9	taken off by round 9's merge
+bad	Obj32_Main	qwa0_3@3	93a791	player_pos_x	dropped9	taken off by round 9's merge
+bad	Obj35_Main	qde0@1	090597	coll_plr_arg4	dropped9	taken off by round 9's merge
+bad	Obj35_Main	qde0@2	da39a3	flipper_angle	dropped9	taken off by round 9's merge
+bad	Obj35_Main	qwa0_2@1	090597	coll_plr_arg2	dropped9	taken off by round 9's merge
+bad	Obj38_Main	ignored_hi@1	da39a3	obj_pos_y	dropped9	taken off by round 9's merge
+bad	Obj38_Main	ignored_hi@2	b3f865	coll_pos_y	dropped9	taken off by round 9's merge
+bad	Obj44_Main	qwa0_2@2	da39a3	obj_pos_y	dropped9	taken off by round 9's merge
+bad	Obj50_Main	ignored_2_hi@1	3e7115	self_y	dropped9	taken off by round 9's merge
+bad	Obj62_Frame	qbc0@5	50469e	coll_box_index	dropped9	taken off by round 9's merge
+bad	Obj67_Main	ignored_hi@1	4897a1	screen_pos_x	dropped9	taken off by round 9's merge
+bad	Obj67_Main	qwa0_2@1	8ce0c5	collision_margin_x	dropped9	taken off by round 9's merge
+bad	Obj67_Main	qwa0_2@2	da39a3	draw_body_box_offset	dropped9	taken off by round 9's merge
+bad	Obj74_Main	ignored_2_hi@2	a6ed5e	box_draw_state	dropped9	taken off by round 9's merge
+bad	Obj_HbFloorChk	qbc0@2	da39a3	right_floor_tile_coll	dropped9	taken off by round 9's merge
+bad	Obj_HbFloorChk	qbc0@3	da39a3	left_floor_y	dropped9	taken off by round 9's merge
+bad	Obj_HbFloorChk	qbc0@4	da39a3	left_floor_tile_coll	dropped9	taken off by round 9's merge
+bad	Puzzle_Buttons	qwa0_2@2	da39a3	is_empty_check	dropped9	taken off by round 9's merge
+bad	Puzzle_Buttons	qwa0_2@3	da39a3	is_playable	dropped9	taken off by round 9's merge
+bad	Puzzle_Buttons	qwa0_2@4	da39a3	is_holding_check	dropped9	taken off by round 9's merge
+bad	Puzzle_Buttons	qwa0_2@5	da39a3	board_offset_init	dropped9	taken off by round 9's merge
+bad	Puzzle_Buttons	qwa0_2@6	da39a3	board_offset_val	dropped9	taken off by round 9's merge
+bad	Puzzle_Buttons	qwa0_2@7	da39a3	part_check_init	dropped9	taken off by round 9's merge
+bad	Puzzle_Buttons	qwa0_2@8	da39a3	win_sound_init	dropped9	taken off by round 9's merge
+bad	SSShadow_Main	qwa0_2@1	da39a3	tube_center_offset	dropped9	taken off by round 9's merge
+bad	SSShadow_Main	qwa0_2@2	da39a3	arc_cos_result	dropped9	taken off by round 9's merge
+bad	SSShadow_Main	qwa0_2@4	da39a3	sine_scale	dropped9	taken off by round 9's merge
+bad	SSShadow_Main	qwa0_2@5	da39a3	tube_bend_result	dropped9	taken off by round 9's merge
+bad	SetAniScriptObj	speed_hi@1	da39a3	animation_speed	dropped9	taken off by round 9's merge
+bad	ShowPause_Duel	xbc3@1	40aadc	set_tmr0_input	dropped9	taken off by round 9's merge
+bad	ShowPause_Duel	xbc3@2	77b2a9	set_tmr0_output	dropped9	taken off by round 9's merge
+bad	ShowPause_Spc	xbc3@1	40aadc	callback_context	dropped9	taken off by round 9's merge
+bad	ShowPause_Story	xbc3@1	40aadc	call_arg_byte	dropped9	taken off by round 9's merge
+bad	Top5MarkB_Main	qwa0@1	da39a3	top5_data_arg1	dropped9	taken off by round 9's merge
+bad	Top5MarkB_Main	qwa0@3	da39a3	compare_rank_time_arg1	dropped9	taken off by round 9's merge
+bad	Top5MarkB_Main	qwa0@4	da39a3	compare_rank_time_arg4	dropped9	taken off by round 9's merge
+bad	Top5MarkN_Main	qwa0@1	da39a3	get_top5_data_result_out	dropped9	taken off by round 9's merge
+bad	Top5MarkN_Main	qwa0@3	da39a3	compare_result	dropped9	taken off by round 9's merge
+bad	Top5MarkN_Main	qwa0@4	da39a3	sprite_result	dropped9	taken off by round 9's merge
+bad	Top5MarkN_Main	qwa0@5	da39a3	mark_sprite_attr	dropped9	taken off by round 9's merge
+bad	Top5MarkR_Main	qwa0@1	da39a3	top5_data_result	dropped9	taken off by round 9's merge
+bad	Top5MarkR_Main	qwa0@3	da39a3	compare_result	dropped9	taken off by round 9's merge
+bad	Top5MarkR_Main	qwa0@4	da39a3	spr_result	dropped9	taken off by round 9's merge
+bad	Top5MarkR_Main	qwa0@5	da39a3	plat_spr_attr	dropped9	taken off by round 9's merge
+bad	Top5MarkR_Main	qwa0@6	da39a3	silv_spr_attr	dropped9	taken off by round 9's merge
+bad	Top5MarkR_Main	qwa0@7	da39a3	gold_spr_attr	dropped9	taken off by round 9's merge
+bad	as9_CondJump	qwa0@1	81f74b	cond_below_zero	dropped9	taken off by round 9's merge
+bad	as9_CondSkip	qhl0@1	637495	anim_script_jmp_tbl_page	dropped9	taken off by round 9's merge
+bad	as9_CondSkip	qwa0@1	edd996	anim_state_word	dropped9	taken off by round 9's merge
+bad	as9_CondTaken	qbc0@2	81f74b	sprite_angle	dropped9	taken off by round 9's merge
+bad	as9_CondTaken	qhl0@1	637495	jump_table_page	dropped9	taken off by round 9's merge
+bad	as9_CondTaken	qhl0@2	81f74b	cond_jump_table_page	dropped9	taken off by round 9's merge
+bad	as9_CondTaken	qwa0@2	81f74b	cond_jump_angle	dropped9	taken off by round 9's merge
+bad	asCond_GE	qbc0@2	da39a3	object_angle_taken	dropped9	taken off by round 9's merge
+bad	asCond_GE	qbc0@3	da39a3	result_object_angle_skip	dropped9	taken off by round 9's merge
+bad	asCond_GE	qwa0@1	da39a3	result_ani_speed_taken	dropped9	taken off by round 9's merge
+bad	asCond_GE	qwa0@2	da39a3	result_ani_speed_skip	dropped9	taken off by round 9's merge
+bad	asJ2_Jump	qhl0@2	81f74b	cond_jump_table_routine	dropped9	taken off by round 9's merge
+bad	asJ2_Jump	qwa0@1	265489	ani_timer_in	dropped9	taken off by round 9's merge
+bad	asJ3_Wait	qbc0@2	81f74b	cond_jump_sound_id	dropped9	taken off by round 9's merge
+bad	asJ3_Wait	qhl0@1	870e6e	script_dispatch_routine	dropped9	taken off by round 9's merge
+bad	asJ5_Copy1	qhl0@1	a3a8a5	anim_script_data_page	dropped9	taken off by round 9's merge
+bad	asJ5_Copy1	qhl0@3	81f74b	anim_script_jump_page	dropped9	taken off by round 9's merge
+bad	asJ6_Copy2	qbc0@2	81f74b	ani_state_sound_id	dropped9	taken off by round 9's merge
+bad	asJ6_Copy2	qhl0@1	5fb12f	obj_field_addr_page	dropped9	taken off by round 9's merge
+bad	asJ6_Copy2	qhl0@2	637495	ani_jmp_tbl_addr_page	dropped9	taken off by round 9's merge
+bad	asJ6_Copy2	qhl0@3	81f74b	cond_jump_table_page	dropped9	taken off by round 9's merge
+bad	asJ6_Copy2	qwa0@2	81f74b	ani_state_angle	dropped9	taken off by round 9's merge
+bad	asJ9_CallCode	qbc0@2	81f74b	cond_jump_pal_slot	dropped9	taken off by round 9's merge
+bad	asJA_CondJump	qwa0@1	da39a3	ani_flag	dropped9	taken off by round 9's merge
+bad	asJB_PlaySound	qbc0@2	81f74b	sound_request	dropped9	taken off by round 9's merge
+bad	asJB_PlaySound	qwa0@2	81f74b	ani_timer	dropped9	taken off by round 9's merge
+bad	asJD_ChgPalette	qhl0@2	81f74b	ani_speed_ext	dropped9	taken off by round 9's merge
+bad	asJD_ChgPalette	qwa0@1	a33a87	ani_timer	dropped9	taken off by round 9's merge
+bad	asJD_ChgPalette	qwa0@2	81f74b	ani_timer_ext	dropped9	taken off by round 9's merge
+bad	as_AddSprFlgPos	offset_x_2_hi@2	da39a3	result_pos_x	dropped9	taken off by round 9's merge
+bad	as_AddSprFlgPos	qwa0_2@1	da39a3	spr_priority	dropped9	taken off by round 9's merge
+bad	as_AddSprFlgPos	qwa0_2@2	0578c1	spr_attr_mid	dropped9	taken off by round 9's merge
+bad	as_AddSprFlgPos	qwa0_2@3	da39a3	spr_attr_top	dropped9	taken off by round 9's merge
+bad	as_AddSprFlgPos	wa0@1	da39a3	result_y	dropped9	taken off by round 9's merge
+bad	as_AddSpriteFlg	qwa0_2@1	da39a3	spr_attr_pad1	dropped9	taken off by round 9's merge
+bad	as_AddSpriteFlg	qwa0_2@2	0578c1	spr_attr_pad2	dropped9	taken off by round 9's merge
+bad	as_AddSpriteFlg	qwa0_2@3	da39a3	spr_attr_pad3	dropped9	taken off by round 9's merge
+bad	b7_RktFly	qbc0@1	0b9a1e	obj_hit_box	dropped9	taken off by round 9's merge
+bad	GoalMarkB_Main	qwa0@1	da39a3	act_number	merge9	read by hand: -
+bad	Knux_DoFrame	bc0@1	da158c	speed_y_2_in	merge9	read by hand: -
+bad	DoBadnikFrame	xde0@1	f9488d	speed_y	params8	a caller's or callee's name, round 8/9
+bad	DoBadnikFrame	xde0@1	f9488d	pos_y	params8	a caller's or callee's name, round 8/9
+bad	DoBadnikFrame	xde0@1	f9488d	height_in	params8	a caller's or callee's name, round 8/9
+bad	Obj21_TurnWait	xde0@1	cd95b3	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_TurnWait	xde0@1	cd95b3	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_Fly	xde0@1	7c1c75	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_Fly	xde0@1	7c1c75	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_PreTurn	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_PreTurn	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_Shoot	de0@1	cd0870	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_Shoot	de0@1	cd0870	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_ShotWait	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj21_ShotWait	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3A_TurnWait	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3A_TurnWait	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3A_Pause	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3A_Pause	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3A_Charge	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3A_Charge	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3B_Aim	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3B_Aim	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3B_Rest	xde0@1	890ef0	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3B_Rest	xde0@1	890ef0	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3B_FlyOn	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj3B_FlyOn	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj62_PrepClaw	xde0@1	c4ddc6	height_in	params8	a caller's or callee's name, round 8/9
+bad	Obj62_PrepClaw	xde0@1	c4ddc6	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj62_Frame	xde0@1	f9488d	height_in	params8	a caller's or callee's name, round 8/9
+bad	Obj62_Frame	xde0@1	f9488d	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj63_Throw	xde0@1	f691ac	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj63_Throw	xde0@1	f691ac	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj63_Done	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj63_Done	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	Obj63_BladeFrm	bc0@1	f9488d	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj64_Spike	xde0@1	23b9e2	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Obj64_Spike	xde0@1	23b9e2	pos_y	params8	a caller's or callee's name, round 8/9
+bad	GoalMarkR_Main	bc0@1	da39a3	rank_goal_time	params8	a caller's or callee's name, round 8/9
+bad	Boss6_HoldPlr	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	Boss0_HammerWt	xbc0@1	bc608c	speed_y	params8	a caller's or callee's name, round 8/9
+bad	Boss0_HammerAct	bc0@1	da6fe9	speed_y	params8	a caller's or callee's name, round 8/9
+bad	DoActClear	wa0@1	666b8c	plr_plane2_pos	params8	a caller's or callee's name, round 8/9
+bad	DoActClear	wa0@1	666b8c	pos_x	params8	a caller's or callee's name, round 8/9
+bad	GetPosY_Invert	xbc0@1	da39a3	size_y	params8	a caller's or callee's name, round 8/9
+bad	BreakFGCell	xbc0@1	77d28e	size_y	params8	a caller's or callee's name, round 8/9
+bad	Coll_AtkPlrHurt	wa0@1	1993bf	spr_flags	params8	a caller's or callee's name, round 8/9
+bad	Plr_LookPan	xwa0@1	a6e0e0	death_mode	params8	a caller's or callee's name, round 8/9
+bad	Plr_LookPan	xwa0@1	a6e0e0	current_level	params8	a caller's or callee's name, round 8/9
+bad	Plr_GetTileRing	xbc0@1	3c9411	size_y	params8	a caller's or callee's name, round 8/9
+bad	Plr_CScrewStart	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	Plr_CScrewStart	xwa0@1	da39a3	pos_x	params8	a caller's or callee's name, round 8/9
+bad	o14_MoveChk	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	o14_MoveChkRun	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	PlrSpeedBoost	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	PlrSpeedBoost	xwa0@1	da39a3	arg1	params8	a caller's or callee's name, round 8/9
+bad	DoSpring	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	LockPlayerX	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	SwitchPlrMove	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	WriteSRAMBlock	xwa0@1	da39a3	checksum	params8	a caller's or callee's name, round 8/9
+bad	WriteFontTile	xbc0@1	fac85e	rank	params8	a caller's or callee's name, round 8/9
+bad	PrintHexNum4	xbc0@1	2d3e8b	rank	params8	a caller's or callee's name, round 8/9
+bad	WriteBigDigit	xbc0@1	2d3e8b	rank	params8	a caller's or callee's name, round 8/9
+bad	PrintNum_Do8x8	xbc0@1	2d3e8b	rank	params8	a caller's or callee's name, round 8/9
+bad	stc00_BGData	bc0@1	f948d2	field2	params8	a caller's or callee's name, round 8/9
+bad	TCard_Text	xwa0@1	264697	card_data_addr	params8	a caller's or callee's name, round 8/9
+bad	Obj44_LaunchUp	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	Obj35_LaunchPlr	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	Obj50_LaunchPlr	xwa0@1	da39a3	death_mode	params8	a caller's or callee's name, round 8/9
+bad	PlaySound	bc0@1	da198e	speed_y	params8	a caller's or callee's name, round 8/9
+doubt	ABPropPlfrm_D	ignored_lo@1	7d7d12	screen_pos_y	sample1	read in round 9's sample; round 10: the low half of AddSpriteObject's sprite entry, from ConvertToScrPos's BC: which screen coordinate it is the C does not show
+good	ActSel_NoRkShow	xix@2	aa8c79	mark_x_uncleared	sample1	read in round 9's sample
+good	Boss1_PltfmOpp	xwa0@2	0aa327	swing_offset_x	sample1	read in round 9's sample
+strict	Boss2_Update	ignored_2_lo@2	2fcd2f	angle	sample1	round 10's merge: right, and refused by the strict check: its only evidence was DrawAtkBox's and DrawBodyBox's first parameter, which the strict check blocks there
+doubt	Boss2_Update	ignored_3_hi@1	d58f44	body_box_base	sample1	read in round 9's sample; round 10: DoSpriteAnimat's jump_table_hi handed on as the upper half of DrawBodyBox's HL: a half only
+good	Boss5_Shot	saved_direction@1	da39a3	direction	sample1	read in round 9's sample
+good	Boss6_AfterDef	de0@1	b2dd26	start_y	sample1	read in round 9's sample
+bad	CS_RingMove	qwa0_2@2	d63e09	ring_value	sample1	read in round 9's sample; round 10: the upper half of WA Coll_TouchPlr left, handed to AddRings' qwa0; the rings added are its first argument (1)
+good	CheckCollision	bc0@2	8cdbc6	bottom_left	sample1	read in round 9's sample
+doubt	CopyNumTilesInv	p_qiy@1	da39a3	tile_count	sample1	read in round 9's sample; round 10: read and written back unchanged: nothing says it counts tiles
+good	DoActClear	de0@1	b2dd26	start_y	sample1	read in round 9's sample
+good	DoFlyBadnikFrm	ignored_lo@1	d58f44	jump_table	sample1	read in round 9's sample
+good	DrawHitBoxes	wa0@1	ce8787	spr_attr	sample1	read in round 9's sample
+good	GetAngleToPlr	player_y_lo@1	2c9c0d	pos_y	sample1	read in round 9's sample
+good	GoalMarkR_Main	wa0@3	7d7d12	spr_attr	sample1	read in round 9's sample
+bad	Knux_Jump	xbc0@1	9e9c28	animation_frame	sample1	read in round 9's sample; round 10: PlaySound's BC handed to Knux_JumpRise and on to Knux_DoFrame: the BC round 9 found is no frame (hand_merge: Knux_DoFrame bc0 -)
+bad	Knux_JumpRise	xbc0@1	9658c2	animation_frame	sample1	read in round 9's sample; round 10: the same BC, handed to Knux_DoFrame
+doubt	NameEnt_Init	xwa0@1	9942c3	param	sample1	read in round 9's sample; round 10: a palette id (138h), then CheckLanguage's answer put in Param: several things, and `param` says nothing
+doubt	Obj04_Main	ignored_3_hi@1	d58f44	body_box_base	sample1	read in round 9's sample; round 10: the same half as Boss2_Update's
+good	Obj1E_Main	ignored_lo@1	d58f44	jump_table	sample1	read in round 9's sample
+doubt	Obj2C_Main	passed_qwa0@2	da39a3	box_pos_x	sample1	read in round 9's sample; round 10: DrawBodyBox's QWA joined back into 32 bits: a half only
+bad	Obj32_Main	bc0_2@1	8ce0c5	obj_pos_y	sample1	read in round 9's sample; round 10: handed to Coll_TouchPlr as its sprite flags (obj_spr_flags): no position
+doubt	Obj35_Main	ignored_3_hi@1	d58f44	body_box_base	sample1	read in round 9's sample; round 10: the same half as Boss2_Update's
+good	Obj35_Main	ignored_3_lo@1	d58f44	jump_table	sample1	read in round 9's sample
+doubt	Obj36_Flat	ignored_5_hi@1	d58f44	body_box_base	sample1	read in round 9's sample; round 10: the same half as Boss2_Update's
+good	Obj3B_Wait	bc0@1	9e88ab	pos_y	sample1	read in round 9's sample
+doubt	Obj44_Main	ignored_3_hi@1	d58f44	body_box_base	sample1	read in round 9's sample; round 10: the same half as Boss2_Update's
+doubt	Obj4E_AniSnd	de0@1	f47425	sound_channel	sample1	read in round 9's sample; round 10: the DE PlaySound takes and hands back, on to DoSpriteAnimat: the anim engine's DE, which round 9 read as carried
+doubt	Obj60_Main	xbc0@1	da158c	attack_box_width	sample1	read in round 9's sample; round 10: the BC handed to DrawAtkBox: round 9's doubtful hit box chain
+doubt	Obj62_DrawClaw	qbc0@3	c4ddc6	claw_move_speed	sample1	read in round 9's sample; round 10: the upper half PlrHitboxCheck left, handed to Obj62_Frame's QBC: a half only
+doubt	Obj62_Frame	qwa0@3	da158c	atk_box_flags	sample1	read in round 9's sample; round 10: the upper half DrawBodyBox left, handed to DrawAtkBox's QWA: a half only
+bad	PathMove_InitWk	point_x_hi@1	f2c1ed	pos_x_frac	sample1	read in round 9's sample; round 10: the upper half of PosX (self->PosX = hi << 16 | lo): the whole pixels, not the fraction
+good	Plr_ChkCeilSens	saved_push@1	da39a3	right_sensor_push_dist	sample1	read in round 9's sample
+doubt	PowerUp_Init	de0@1	f47425	obj_spr_key	sample1	read in round 9's sample; round 10: the anim engine's DE through PlaySound to DoSpriteAnimat
+good	RngDuel_RingArc	xwa0@8	f2c1ed	fourth_arc_sine_offset_x	sample1	read in round 9's sample
+strict	SSGetScrPos	xwa0@1	4fefe3	tube_angle	sample1	round 10's merge: right, and refused by the strict check: its only evidence was j_DoSineLookup's first parameter, which the strict check blocks there
+good	SSSonic_ChkLand	offset_y_lo@3	da39a3	offset_y	sample1	read in round 9's sample
+good	SSSonic_SlipSet	qbc0@3	6a7b3b	speed_y	sample1	read in round 9's sample
+good	ShowContLvlSel	xwa0@2	714d15	level_idx	sample1	read in round 9's sample
+good	ShowCorkscrFrame	xhl0@1	1f4f88	corkscrew_sprite	sample1	read in round 9's sample
+good	ShowHUDLifes	a0_2@1	0a80dd	digit	sample1	read in round 9's sample
+good	SndTest_SprRun	wa0@1	7d7d12	spr_attr	sample1	read in round 9's sample
+good	TailsCut_Fly	bc0@1	2c9c0d	pos_y	sample1	read in round 9's sample
+good	Top5Upd_MarkRun	wa0_2@1	7d7d12	spr_attr	sample1	read in round 9's sample
+doubt	asJ2_Jump	qhl0@1	637495	jump_tbl_addr	sample1	read in round 9's sample; round 10: the upper half of AniScriptJmpTbl's address handed on: a half only
+good	asJ3_Wait	hl0@2	81f74b	jump_table	sample1	read in round 9's sample
+good	asJ9_CallCode	hl0@2	81f74b	jump_table	sample1	read in round 9's sample
+good	as_AddSpritePlr	wa0@2	0e11ef	spr_attr	sample1	read in round 9's sample
+good	b7_ShowRocket	xhl0@1	4f4b55	rocket_sprite	sample1	read in round 9's sample
+bad	r0F_Top5_PrRow	xbc0_3@1	6a04d3	get_top5_act	sample1	read in round 9's sample; round 10: handed to GetTop5Data as its rank; and `get_` is a verb
+good	r0F_Top5_Ranks	xwa0@3	218635	compare_act	sample1	read in round 9's sample
+doubt	r13_LinkRecv	xwa0@2	0d4a87	param	sample1	read in round 9's sample; round 10: GetLastTrialAct's act put in the object's Param: `param` says nothing
+good	ActMenu_DrawCur	wa0@1	7d7d12	spr_attr	sample2	read in round 9's sample
+good	ActSel_RankShow	xix@3	aa8c79	gold_mark_x	sample2	read in round 9's sample
+good	BGCollChk4	hl0_2@1	da39a3	wall_map	sample2	read in round 9's sample
+doubt	Boss0_Update	ignored_3_hi@1	d58f44	body_box_base	sample2	read in round 9's sample; round 10: the same half as Boss2_Update's
+strict	Boss2_StartAtk	xbc0@2	3bfd67	spr_flags_pair	sample2	round 10's merge: right, and refused by the strict check: its only evidence was the chain name spr_flags_pair of Boss2_Main's first parameter (tier c), and a name the rules lent is no evidence
+doubt	Boss5_Burst	de0@2	f9488d	spr_key	sample2	read in round 9's sample; round 10: the DE Coll_AtkPlrHurt hands back, on to DoSpriteAnimat: the anim engine's DE
+good	Boss6_EmrBounce	xde0@1	c64b03	bounce_speed_y	sample2	read in round 9's sample
+good	ChkHitBoxList	top_right_lo@1	da39a3	top_right	sample2	read in round 9's sample
+bad	Comm_InitChoice	xbc3@1	927d53	menu_choice_addr	sample2	read in round 9's sample; round 10: a bank 3 register this function never writes, handed to Comm_Init: what the caller left, no menu choice
+good	ContSel_Draw	xhl0@2	085e9b	map_size	sample2	read in round 9's sample
+doubt	DataRst_Init	qiy@1	c8053e	font_char_base	sample2	read in round 9's sample; round 10: AddObjPalette's QIY handed to LoadFontTiles' QIY: a half only (round 9's merge took AddObjPalette's own off)
+good	DoBossCam_X	de0@1	b2dd26	start_y	sample2	read in round 9's sample
+good	DoSpriteAnimat	qwa0@1	af5087	player_pos_x	sample2	read in round 9's sample
+doubt	DrawAtkBox	qwa0@1	78ea23	flip_flags	sample2	read in round 9's sample; round 10: the upper half of WA handed on to DrawHitBoxes and back: round 9's doubtful hit box chain
+doubt	FadePalLine	qix@1	6af68c	pal_line_addr	sample2	read in round 9's sample; round 10: the upper half of the colour's address: a half only
+good	LoadPause_Box	map_addr_lo@1	da39a3	map_addr	sample2	read in round 9's sample
+good	Obj10_Main	xwa0@1	28c319	x	sample2	read in round 9's sample
+strict	Obj11_WaitClear	ignored_3_lo@2	d58f44	body_angle	sample2	round 10's merge: right, and refused by the strict check: its only evidence was DrawBodyBox's first parameter, which the strict check blocks there
+good	Obj26_Blk2Main	hl0@1	d58f44	jump_table	sample2	read in round 9's sample
+good	Obj33_Bounce	bc0@2	7b0123	bump_angle	sample2	read in round 9's sample
+doubt	Obj36_Slant	ignored_5_hi@1	d58f44	body_box_base	sample2	read in round 9's sample; round 10: the same half as Boss2_Update's
+good	Obj4E_ChkGrab	bc0@2	706a39	speed_y	sample2	read in round 9's sample
+good	Obj65_WaitPlr	bc0@2	010ab2	pos_y	sample2	read in round 9's sample
+good	Obj79_Delay	qwa0@1	f9488d	player_pos_x	sample2	read in round 9's sample
+good	PathMove_Delay	wa0@1	7d7d12	spr_attr	sample2	read in round 9's sample
+good	PathMove_InitFx	bc0@1	3a3ad3	point_x	sample2	read in round 9's sample
+good	Plr_GroundColl	d0_3@1	63151b	coll_plane	sample2	read in round 9's sample
+good	Plr_GroundColl	xbc0_2@5	da39a3	left_wall_angle	sample2	read in round 9's sample
+doubt	Plr_GroundColl	xhl0@6	da39a3	ceil_push_y_left	sample2	read in round 9's sample; round 10: BGCollChk3_10's result: that it is the ceiling's push, the C of this function does not say
+good	Plr_GroundColl	xhl0_2@8	da39a3	left_wall_push_x	sample2	read in round 9's sample
+doubt	Plr_StandFloor	stack@2	da39a3	saved_right_head_push	sample2	read in round 9's sample; round 10: the worker's rules forbid `saved`: use_names names the stack's copies so
+good	PowerUp_Init	bc0@1	285e1c	pos_y	sample2	read in round 9's sample
+good	PuzHeld_Main	wa0_2@1	7d7d12	spr_attr	sample2	read in round 9's sample
+good	Puzzle_DrawBtn	xhl0@1	085e9b	map_size	sample2	read in round 9's sample
+good	SSShadow_Main	wa0_2@2	a280d8	pos_x	sample2	read in round 9's sample
+good	ShowPressA_Text	attributes_lo@1	7d7d12	attributes	sample2	read in round 9's sample
+doubt	ShowSoundTest	qiy@1	c8053e	font_palette	sample2	read in round 9's sample; round 10: the same QIY as DataRst_Init's
+good	TitleMenu_ChDrw	wa0_2@1	7d7d12	spr_attr	sample2	read in round 9's sample
+good	Top5Upd_EndMsg	xhl0@1	085e9b	map_size	sample2	read in round 9's sample
+bad	TrClr_Init	xwa0@1	82dc47	act	sample2	read in round 9's sample; round 10: GetGameMode's mode (TrClr.Mode = it - 1), then GetCurrentLevel's level: two values, the first no act
+good	TrClr_Load	xbc0@1	260aa3	dest	sample2	read in round 9's sample
+good	TrlShct_Main	hl0_2@3	085e9b	map_size	sample2	read in round 9's sample
+good	WriteBigDigit	saved_letter@1	da39a3	letter	sample2	read in round 9's sample
+good	asCond_GT	jump_table_lo@1	da39a3	jump_table	sample2	read in round 9's sample
+bad	r07_Dtl_Load	stack@5	da39a3	best_rank_saved2	sample2	read in round 9's sample; round 10: the stack copy of r07_Dtl_Load's xbc0, which round 9's merge read as several things (rank, then palette flags)
+doubt	r0A_some_r07	xwa0@1	0d4a87	param	sample2	read in round 9's sample; round 10: the same as r13_LinkRecv's
+good	ABPropPlfrm_H	ignored_lo@1	7d7d12	scr_pos_x	sample3	read in round 9's sample
+good	AddSprObj_Plane2	bc0@1	2c9c0d	pos_y	sample3	read in round 9's sample
+good	AirCollCeil	xhl0@2	3caeb8	ceil_push_dist	sample3	read in round 9's sample
+good	BGCollChk2_10	e0@2	8d8f8a	angle	sample3	read in round 9's sample
+good	BGCollChk4	angle_b1@1	2fc1c9	coll_cur_plane	sample3	read in round 9's sample
+doubt	Boss4_ShotJump	xde0@1	1b4172	player_ptr	sample3	read in round 9's sample; round 10: the boss state's DE handed on to Boss4_ChrgJump: what the last routine left
+strict	Boss4_Update	ignored_3_lo@2	2fcd2f	body_angle	sample3	round 10's merge: right, and refused by the strict check: its only evidence was DrawAtkBox's and DrawBodyBox's first parameter, which the strict check blocks there
+doubt	Boss5_BombUpd	bc0@2	da158c	angle	sample3	read in round 9's sample; round 10: the BC DoSpriteAnimat leaves, on to DrawAtkBox: round 9's doubtful chain (object_angle, fist_angle...)
+good	Boss5_Burst	passed_bc0@1	8e1f18	spr_flags_pair	sample3	read in round 9's sample
+doubt	Boss6_ChkGrab	bc0@2	d26fd9	post_box_check_x	sample3	read in round 9's sample; round 10: Coll_AtkPlrBox's BC handed back: no use says what it is
+bad	Boss6_DashGo	xbc0@2	dd1c99	sound_return	sample3	read in round 9's sample; round 10: PlaySound's BC handed to the next state: the boss's BC round 9 read as no value (dropped9: Boss4_TurnWait's sound_ret)
+strict	CircPlat_Move	ignored_2_lo@2	d58f44	body_angle	sample3	round 10's merge: right, and refused by the strict check: its only evidence was DrawBodyBox's first parameter, which the strict check blocks there
+good	Comm_GetData	xbc3@2	da39a3	system_call_ret	sample3	read in round 9's sample
+doubt	Comm_Receive	w3@2	da39a3	link_status_byte	sample3	read in round 9's sample; round 10: a byte SystemCall leaves in W3, joined into WA: no use says what
+strict	Comm_Receive	xbc3@1	3146be	comm_command	sample3	round 10's merge: right, and refused by the strict check: its only evidence was SYSTEM_CALL's first parameter, which the strict check blocks there
+good	ContSel_Draw	xde0_2@1	caee8b	act2_palette_offset	sample3	read in round 9's sample
+bad	DoActClear	saved_xwa0@1	da39a3	player_pos_x	sample3	read in round 9's sample; round 10: the copy of DoActClear's wa0, which round 9 read as no position (params8: pos_x)
+strict	DoBadnikFrame	bc0@2	d58f44	object_angle	sample3	round 10's merge: right, and refused by the strict check: its only evidence was DrawBodyBox's first parameter, which the strict check blocks there
+strict	DoFlyBadnikFrm	bc0@2	d58f44	object_angle	sample3	round 10's merge: right, and refused by the strict check: its only evidence was DrawBodyBox's first parameter, which the strict check blocks there
+doubt	DoFlyBadnikFrm	ignored_hi@1	d58f44	body_box_base	sample3	read in round 9's sample; round 10: the same half as Boss2_Update's
+strict	DrawBodyBox	bc0@1	a422ed	object_angle	sample3	round 10's merge: right, and refused by the strict check: its only evidence was DrawHitBoxes' sixth parameter, which the strict check blocks there
+strict	GA2_Cutscene	xwa0@2	ff754b	palette_id	sample3	round 10's merge: right, and refused by the strict check: its only evidence was the chain name pal_id of AddObjPalette's first parameter (tier h), and a name the rules lent is no evidence
+good	Game_StartPlay	xiy@1	6622e9	cam_y_in	sample3	read in round 9's sample
+good	GenericObjLoop	ignored_2_lo@1	d58f44	jump_table	sample3	read in round 9's sample
+bad	Knux_HurtFall	xbc0@1	57d3e4	knuckles_state	sample3	read in round 9's sample; round 10: Knuckles' BC handed to Knux_Fall: the BC round 9 found no value of the game (Knux_DoFrame bc0 -)
+doubt	LoadFontTiles	qiy@1	9ad695	font_palette	sample3	read in round 9's sample; round 10: the upper half of the tile address (dest >> 16, 1A000000h >> 16): no palette the C shows
+strict	Obj10_Main	ignored_4_lo@2	d58f44	object_angle	sample3	round 10's merge: right, and refused by the strict check: its only evidence was DrawBodyBox's first parameter, which the strict check blocks there
+doubt	Obj26_SetPos	pos_2_hi@1	f2c1ed	ofs_x	sample3	read in round 9's sample; round 10: the upper half of a 32-bit sum put into PosX's byte: a half only
+good	Obj36_Flat	bc0@3	d3f584	speed_y	sample3	read in round 9's sample
+good	Obj36_Slant	ignored_5_lo@1	d58f44	jump_table	sample3	read in round 9's sample
+doubt	Obj44_Main	de0@2	f9488d	spr_key_anim	sample3	read in round 9's sample; round 10: the anim engine's DE through Coll_TouchPlr to DoSpriteAnimat
+good	Obj49_DrawPcs	attributes_lo@1	a6c72f	attributes	sample3	read in round 9's sample
+doubt	Obj4E_Main	wa0_2@5	5b2d75	result_sound_number	sample3	read in round 9's sample; round 10: the WA PlaySound hands back, on to GetPlayerChr: no use says it is a sound
+doubt	Obj4F_Main	ignored_2_hi@1	d58f44	body_box_base	sample3	read in round 9's sample; round 10: the same half as Boss2_Update's
+good	Obj62_ClawMove	xwa0@1	ec29bf	claw_routine_type	sample3	read in round 9's sample
+doubt	Obj63_BladeFrm	xde0@1	f9488d	spr_key	sample3	read in round 9's sample; round 10: the anim engine's DE handed to DoSpriteAnimat
+good	Obj75_Load	bc0@1	5fdf59	pos_y	sample3	read in round 9's sample
+good	Obj77_Main	de0@1	f47425	pos_x	sample3	read in round 9's sample
+good	Obj78_Load	xwa0@1	22897f	half_width	sample3	read in round 9's sample
+good	Obj_HbFloorChk	qbc0@1	da39a3	hitbox_top_y	sample3	read in round 9's sample
+good	Obj_PutOnFloor	bc0@1	da39a3	bottom_left	sample3	read in round 9's sample
+good	Plr_ChkCeilSens	d0_2@2	da39a3	ceiling_reach	sample3	read in round 9's sample
+good	Plr_GA2Skid	xwa0@1	ad9346	pos_x	sample3	read in round 9's sample
+doubt	Plr_Jumping	ignored_lo@1	cc89e8	obj_spr_key	sample3	read in round 9's sample; round 10: the DE handed to PlaySound: the anim engine's DE
+good	Plr_ScnLookUp	xwa0@1	12df07	player_char_index	sample3	read in round 9's sample
+doubt	Plr_StandFloor	xiy@1	da39a3	ceiling_push	sample3	read in round 9's sample; round 10: BGCollChk3_10's IY handed back: no use says it is the ceiling's push
+good	PushPlrOutOfBox	bc0_2@1	954daa	bottom_left	sample3	read in round 9's sample
+good	RemoveFGCell	saved_pos_y@1	da39a3	pos_y	sample3	read in round 9's sample
+good	SSShadow_Main	xde0@1	8f796e	depth_in	sample3	read in round 9's sample
+good	ShowPtsSprite	wa0_2@1	7d7d12	spr_attr	sample3	read in round 9's sample
+good	SndTest_CurRun	xix@1	2a43e1	cursor_x	sample3	read in round 9's sample
+good	TitleMenu_Curs	wa0_2@1	7d7d12	spr_attr	sample3	read in round 9's sample
+bad	WriteFontTile	qde0@2	fac85e	font_char_index	sample3	read in round 9's sample; round 10: a constant 0 handed back as the upper half of DE: no index
+doubt	as_AddSprFlgPos	offset_x_2_hi@1	7d7d12	obj_base_addr	sample3	read in round 9's sample; round 10: the upper half of AddSpriteObject's sprite entry: a half only (dropped9 took @2's off)
+good	b7_EndFall	xwa0@2	cae423	radius_y	sample3	read in round 9's sample
+good	b7_ShowRocket	xhl0_2@1	1f4f88	rocket_sprite_second	sample3	read in round 9's sample
+doubt	r0C_Best_GoalRw	stack_2@2	da39a3	saved_goal_time_ptr	sample3	read in round 9's sample; round 10: the worker's rules forbid `saved`: use_names names the stack's copies so
+good	ActSel_BrnzShow	xix@1	aa8c79	mark_x_pos	sample4	read in round 9's sample
+good	ActSel_NoRkInit	xwa0_2@2	a79817	last_act	sample4	read in round 9's sample
+doubt	AddObjPalette	qiy@1	9c79db	font_palette	sample4	read in round 9's sample; round 10: the upper half of pal_place handed back in QIY: a half only (dropped9 took the same function's qbc0 off)
+good	AllClear_SprRun	wa0@1	7d7d12	spr_attr	sample4	read in round 9's sample
+good	BGCollChk1	rom_byte_lo@1	da39a3	horiz_map	sample4	read in round 9's sample
+good	BGCollChk2	rom_byte_lo@4	da39a3	angle	sample4	read in round 9's sample
+good	BadnikFlicky	wa0@1	7d7d12	spr_attr	sample4	read in round 9's sample
+doubt	Boss5_Blast	ignored_4_hi@1	d58f44	body_box_base	sample4	read in round 9's sample; round 10: the same half as Boss2_Update's
+doubt	Boss5_ChkHit	qbc0@3	de0511	knockback_speed_y	sample4	read in round 9's sample; round 10: the upper half of DoSineLookup's 32 bits handed back: a half only
+good	Boss5_Shot	wa0_4@2	7c4db8	offset_x	sample4	read in round 9's sample
+good	Boss5_WaitPlrX	xwa0@2	5c9eb6	plr_plane2_pos	sample4	read in round 9's sample
+good	Boss6_DashPrep	xwa0_2@1	e93ef6	speed_x	sample4	read in round 9's sample
+doubt	Boss6_FistShow	ignored_lo@2	da158c	fist_angle	sample4	read in round 9's sample; round 10: round 9's sample 4 named it doubtful: the BC DoSpriteAnimat leaves for DrawAtkBox
+good	DrawAtkBox	wa0@1	78ea23	spr_attr	sample4	read in round 9's sample
+good	DrawMapColumn	dest_lo@1	3b6963	dest	sample4	read in round 9's sample
+good	DrawPlatChain	xiy@2	7d7d12	pos_y	sample4	read in round 9's sample
+good	GetLevelTileXY	xwa0_2@1	eff9e2	tile_data	sample4	read in round 9's sample
+good	GoalMarkB_Main	wa0@3	7d7d12	spr_attr	sample4	read in round 9's sample
+bad	InitDuel_Recv	xbc3@1	b5c582	received_ring_count	sample4	read in round 9's sample; round 10: a bank 3 register this function never writes, handed to Comm_MainGet: what the caller left
+bad	InitDuel_Rings	xbc3@1	927d53	comm_result	sample4	read in round 9's sample; round 10: a bank 3 register this function never writes, handed to Comm_Init: what the caller left
+doubt	InitLvlPlane1	qbc0_2@1	214b0e	map_addr_top	sample4	read in round 9's sample; round 10: the upper half of LoadLevelPal's 32 bits handed to SomeLvlDraw2's QBC: a half only
+good	Knux_LockCam	qbc0@2	b6510a	end_y	sample4	read in round 9's sample
+good	NameEnt_Main	xwa0_2@1	77896c	name_len	sample4	read in round 9's sample
+good	NameEnt_RunPg1	parent_lo@1	cf11dd	parent	sample4	read in round 9's sample
+strict	Obj0C_Icon	ignored_lo@2	d58f44	body_angle	sample4	round 10's merge: right, and refused by the strict check: its only evidence was DrawBodyBox's first parameter, which the strict check blocks there
+good	Obj37_Main	xwa0_2@1	9a4459	debris_routine	sample4	read in round 9's sample
+doubt	Obj41_Bricks	ignored_lo@1	7d7d12	spr_entry_2_left	sample4	read in round 9's sample; round 10: ConvertToScrPos's BC as the low half of AddSpriteObject's entry: which it is, the C does not show
+bad	Obj44_Main	ignored_2_hi@2	f9488d	anim_pos_y	sample4	read in round 9's sample; round 10: handed to DoSpriteAnimat's player_pos_x: the uses say x, the name y
+good	Obj4E_GetSyms	stop_2_hi@1	85e3ea	strip_offset	sample4	read in round 9's sample
+good	Obj55_PlrAbove	player_y_lo@1	2c9c0d	pos_y	sample4	read in round 9's sample
+strict	Obj76_Vanish	ignored_2_lo@2	d58f44	object_angle	sample4	round 10's merge: right, and refused by the strict check: its only evidence was DrawBodyBox's first parameter, which the strict check blocks there
+good	OptScr_ShowLife	xhl0@1	085e9b	map_size	sample4	read in round 9's sample
+good	PlrHitboxCheck	wa0@1	ed427c	pos_x	sample4	read in round 9's sample
+good	Plr_ChkFloorAt	saved_push@1	da39a3	first_push	sample4	read in round 9's sample
+good	Plr_ProbeGround	e0@2	278d09	angle	sample4	read in round 9's sample
+good	Plr_StandWalls	e0@3	da39a3	angle	sample4	read in round 9's sample
+good	Plr_TakeHit	wa0@8	d63e09	ring_drop_amount	sample4	read in round 9's sample
+good	RngDuel_RingArc	xwa0@2	f2c1ed	sine_offset_x	sample4	read in round 9's sample
+good	SaveActResult	xhl0@1	c46730	block_addr	sample4	read in round 9's sample
+good	TitleAnim_Draw	xhl0@1	085e9b	map_size	sample4	read in round 9's sample
+good	Tmr0_Plane2Spl1	w0_3@2	f77918	plane2_scroll_y_neg	sample4	read in round 9's sample
+good	asCond_GE	jump_table_lo@1	da39a3	jump_table	sample4	read in round 9's sample
+good	asCond_LT	jump_table_lo@1	da39a3	jump_table	sample4	read in round 9's sample
+good	asJ8_SprFrame	hl0@2	81f74b	jump_table	sample4	read in round 9's sample
+good	as_AddSpriteFlg	wa0_2@3	da39a3	spr_attr	sample4	read in round 9's sample
+good	b7_Shot	passed_bc0@1	8e1f18	spr_flags_pair	sample4	read in round 9's sample
+good	r0C_Best_GoalRw	xwa0_2@1	d3f2a9	goal_time_ptr	sample4	read in round 9's sample
+residual	BGCollChk2	angle_b0@1	da39a3	coll_plane_angle_frac	sample10	the plane's low byte; the caller hands CollPlane << 8
+residual	BadEnd_Fall	xde0@1	c684ec	grow_x	sample10	GrowX | GrowY << 8: both
+residual	Boss6_ShowBody	xwa0_4@1	6b68b0	tile_state_no_map	sample10	two bit fields side by side to compare
+residual	Comm_Receive	xbc0@1	e72258	comm_send_byte	sample10	Comm_GetData's received data, whose upper byte must echo CommSendByte
+residual	DoHUD_Main	xbc0@4	7860b2	duel_palette_c0	sample10	a register's part (c0) in the name; AddObjPalette's sprite palette place
+residual	SSSonic_Slip	qbc0@3	6a7b3b	speed_y_frac	sample10	the upper half of SpeedY, not its fraction
+residual	Coll_AtkPlr_Box	de0@3	1993bf	hit_obj_addr	sample10	CheckCollision's pos_y handed back
+residual	LoadMessageBG	xiy@1	b8f399	font_palette	sample10	ClearPlanePals returns a palette slot's address
+residual	Knux_LockCam	qbc0@2	b6510a	end_y	sample10	DoSpriteAnimat's qbc0 carried into GetCameraLimits
+residual	PuzzleRoom_Load	wa0@3	9549ae	obj_pal_tile_data	sample10	SetAniScriptObj's register carried into CopyPalTileSet
+residual	Puzzle_BoardCam	tile_map_2_hi@1	085e9b	cam_x	sample10	Puzzle_SetCamX's upper half carried as map flags
+residual	TCard_SetAni	xwa0@1	d17b00	current_level	sample10	one register for the palette 4Dh and then the level
+residual	GetTop5Addr	xbc0_2@1	da39a3	rank_offset	sample10	the rank, times 14h: no offset

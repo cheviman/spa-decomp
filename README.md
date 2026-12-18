@@ -118,6 +118,11 @@ As of 2026-12-17 (the typed C, its ninth round):
       driver's code (its C runs in its place, since 2-12-2026). The tool takes edits of the same length ("Editing
       the assets"), but a form cannot grow or move yet. A read where the assets have nothing gives 0 (19445 in one
       scenario, the first test stage; 0 in the others)
+- [ ] No datum where the cartridge had it (`docs/notes-typed-c.md`, "Round 10"): the game finds every piece of its
+      assets by the Pocket's address (its identity, which the RAM keeps), and still reads 340 pieces on into the
+      one the cartridge has after them (`follows.txt`), 2359 links within the sprites' 64 KB page, and the data the
+      C reads as arrays from arrays built into the program. The tile sets are out of it (17-12-2026): each one piece,
+      loaded, in no C array
 - [x] The Z80's sound program in C, in place of MAME's core (`tools/decompile_sound_program.py`): the scenarios above
       are run with it. In all 65 scenarios its functions start in the same order and at the same times as the
       reference's Z80's (4-12-2026, with the sound's fix of 30-11-2026; `docs/plan.md`, "Where it was closed")
@@ -345,7 +350,8 @@ addresses. Beside them:
 - `program.h`: the types, the RAM's records and variables, every function's prototype, file by file.
 - `enums.h`: the numbers that mean something, by name (`SPR_MIDDLE`, `PAL_SHARED_OBJ_A`, `SNDGRP_SECRET_PLANT_1`):
   52 sets, written from `tools/enums.txt`. Each name is a `#define` of the number the C had, unsigned as it was.
-- `rom_data.h` and `rom_refs.h`: the cartridge's data as C arrays, from the assets (`tools/rom_arrays.py`).
+- `rom_data.h` and `rom_refs.h`: the cartridge's data as C arrays, from the assets (`tools/rom_arrays.py`), but
+  for the tile sets, which the game loads and the C reads only through their references.
 - `ref.h`: what reads the data through a reference (below).
 - `ram.c`: the work RAM's variables, and what reaches them by an address the game works out; `ram_image.c` loads and
   saves them as the Pocket's RAM for the checks' state hash.
@@ -389,7 +395,8 @@ addresses. Beside them:
 - **The RAM** is C variables by name (`uint16_t GlobalTimer;`, `curPlayerChr`), its records structs (`struct
   BiosWork`, the objects). Where the game reaches the RAM by an address it works out, `ram.c`'s `spa_read8()` and
   `spa_write8()` find the variable that is there.
-- **The cartridge's data** is C arrays by name, read from the assets. A place in the data the game keeps in its RAM
+- **The cartridge's data** is C arrays by name, read from the assets (the tile sets are loaded from them, and are no
+  arrays). A place in the data the game keeps in its RAM
   or in a table is a `RomRef` (`ref.h`): `ROM_REF(Obj71_Body)`, the Pocket's address on the PC and the place in its
   array in a port (`NGP_REF_PORT`). What it points at is read by its width, `ref_u16(src)`, or as the record it is
   (`LEVELHDR(level_hdr)->SizeY`, a view of a record of the data).

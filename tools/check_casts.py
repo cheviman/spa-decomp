@@ -3,9 +3,9 @@ Name:        check_casts.py
 Description: the C before tools/plain_casts.py and after it, statement by statement, worked out with random values by
              C's own rules on both compilers (int of 32 bits, the PC's; of 16, a Z80's SDCC): every value a statement
              hands on must be the same
-Version:     0.2.0
+Version:     0.3.0
 Created:     16-12-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -25,6 +25,15 @@ shift by the width or more in the new where the old had none is a difference too
 The names of enums.h (tools/enums.py) are worked out as the numbers they stand for: where a folder has one, its .c
 files are read with each name written out as its define (a field's macro too), so a number the pass wrote by name is
 checked like any other change (BEFORE from decompile_program.py --no-enums, AFTER with it, for that pass).
+
+The values tools/pairs.py splits (AFTER's pairs.txt; --no-plain-casts leaves them whole) are worked out as the old
+storage's bits: a half read is the old value's low or high 16 bits, the two statements that write a storage's halves
+are one, worked out in order (the second sees what the first wrote), their stores the old storage's store; a split
+parameter's two arguments are its old argument, a split member's halves the old member of that struct. A temporary
+whose lifetime pairs.py took apart has no statement of its own in AFTER: its write is left out of BEFORE's
+statements, and BEFORE's reads of it are the value it was written (that nothing in between writes what that value
+reads is pairs.py's own rule, not checked here). The statements of a function are paired in order after that; a
+function whose statements do not pair, or whose temporaries' writes are not pairs.txt's lifetimes, is a difference.
 
 Exit 0 and a line of what was checked; else each difference (file, line, both texts, the values) and exit 1.
 """
@@ -77,8 +86,17 @@ class World:
     def __init__(self, rng):
         self.rng = rng
         self.values = {}
+        # (what the statements of a group of the new program wrote, for the next ones of the group: pairs.py's two
+        # halves of one write are two statements, the second seeing the first)
+        self.overlay = None
 
     def raw(self, key):
+        if self.overlay is not None and key in self.overlay:
+            return self.overlay[key]
+        return self.base(key)
+
+    def base(self, key):
+        """the value before the statement"""
         if key not in self.values:
             if self.rng.random() < 0.35:
                 self.values[key] = self.rng.choice(EDGES) + self.rng.choice((0, 0, 0, -1, 1))
@@ -91,8 +109,13 @@ class Evaluator:
     """one program's statement worked out on one compiler"""
 
     def __init__(self, typer, text, world, params, outputs, first, loose=None, unions=None, narrowed=None,
-                 uncopied=frozenset()):
+                 uncopied=frozenset(), pairs=None, aliases=None):
         self.typer, self.text, self.world, self.params, self.outputs = typer, text, world, params, outputs
+        # (the new program's halves of pairs.py: a half is read as its bits of the old storage, a write of it is a
+        # "part" of the old storage's store, two arguments of a split parameter are the old one)
+        self.pairs = pairs
+        # (the old program's temporaries whose lifetime pairs.py took apart: id of a read -> the value it was written)
+        self.aliases = aliases or {}
         self.loose = loose if loose is not None else Loose()
         self.unions = unions or {}      # (the new program's unions of halves.py: name -> (word, {var: (first, bits)}))
         # (the old program's variables the new one declares narrower by their values: the old reads what the new holds,
@@ -165,6 +188,9 @@ class Evaluator:
         kind = self.kind_of(node)
         if key is None:
             key = self.key_of(node)
+        half = self.pairs.half(key) if self.pairs is not None and kind[0] == 16 else None
+        if half is not None:
+            return conv(self.world.raw(half[0]) >> half[1], kind), kind
         raw = self.world.raw(key)
         if not self.first and node.kind == "id" and node.op in self.narrowed:
             raw = conv(raw, self.narrowed[node.op])
@@ -194,6 +220,10 @@ class Evaluator:
             return self.value(node.kids[0], narrow_of)
         if kind == "member" and self.member_of(node) is not None:
             return self.union_read(*self.member_of(node))
+        if kind == "id" and id(node) in self.aliases:
+            # (a temporary pairs.py took apart: the value its write gave it, which the new program reads in its place)
+            value, _ = self.value(self.aliases[id(node)], narrow_of)
+            return conv(value, (32, False)), (32, False)
         if kind in ("id", "member") or kind == "unary" and node.op == "*":
             return self.place(node, narrow_of(node))
         if kind == "index":
@@ -205,6 +235,9 @@ class Evaluator:
         if kind == "call":
             callee = node.kids[0].op if node.kids[0].kind == "id" else None
             params = self.params.get(callee)
+            # (a parameter pairs.py split: new place -> (old place, first bit), the two halves one argument)
+            places = self.pairs.params.get(callee) if self.pairs is not None else None
+            halves_of = {}
             for place, arg in enumerate(node.kids[1:]):
                 if arg.kind == "unary" and arg.op == "&":
                     self.outputs.append(("address", strip(self.text[arg.start:arg.end])))
@@ -216,6 +249,15 @@ class Evaluator:
                     continue
                 word = params[place] if params and place < len(params) else None
                 target = self.typer.declared(word) if isinstance(word, str) else None
+                if places is not None and place < len(places):
+                    old_place, first = places[place]
+                    if first is not None:
+                        got = halves_of.setdefault(old_place, {})
+                        got[first] = conv(value, (16, False))
+                        if len(got) < 2:
+                            continue
+                        value, target = got[0] | got[16] << 16, (32, False)
+                    place = old_place
                 if target is not None:
                     tag = "argument~" if (callee, place) in self.loose.params else "argument"
                     self.outputs.append((tag, callee, place, conv(value, target), target))
@@ -343,7 +385,12 @@ class Evaluator:
                     self.outputs.append((tag, var, whole >> var_first & (1 << var_bits) - 1, (var_bits, False)))
             return stored, dest
         tag = "store~" if self.loose.place(target, self.typer) else "store"
-        self.outputs.append((tag, strip(self.text[target.start:target.end]), stored, dest))
+        key = strip(self.text[target.start:target.end])
+        half = self.pairs.half(key) if self.pairs is not None and dest[0] == 16 else None
+        if half is not None:
+            self.outputs.append(("part", tag, half[0], half[1], conv(stored, (16, False))))
+            return stored, dest
+        self.outputs.append((tag, key, stored, dest))
         return stored, dest
 
 
@@ -417,6 +464,153 @@ def read_halves(path):
     return found
 
 
+class Pairs:
+    """a function's halves of tools/pairs.py, for the new program's Evaluator"""
+
+    def __init__(self, own, members, params, structs):
+        self.own = own              # {a variable's or a parameter's half: (the old one, its first bit)}
+        self.members = members      # {(struct, a member's half): (the old member, its first bit)}
+        self.params = params        # {function: [(old place, first bit or None)] by the new places}
+        self.structs = structs      # {the function's variable or parameter: the struct it is or points at}
+
+    def half(self, key):
+        """(the old storage's key, first bit) when 'key' is a half of one, else None"""
+        if key in self.own:
+            return self.own[key]
+        found = re.match(r"^(\w+)(\.|->)(\w+)$", key)
+        if found and (self.structs.get(found.group(1)), found.group(3)) in self.members:
+            member, first = self.members[(self.structs[found.group(1)], found.group(3))]
+            return found.group(1) + found.group(2) + member, first
+        return None
+
+
+def read_pairs(path):
+    """pairs.py's list (OUT/pairs.txt): ({function: {half: (old variable, first bit)}}, {member's half: (old member,
+    first bit)}, {(function, temporary): [(start, taken apart)] by start})"""
+    own, members, temps = {}, {}, {}
+    if not path.exists():
+        return own, members, temps
+    for line in path.read_text(encoding="ascii").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        fields = line.split("\t")
+        if fields[0] == "v" and fields[3] == "split":
+            halves_ = own.setdefault(fields[1], {})
+            halves_[fields[4]], halves_[fields[5]] = (fields[2], 0), (fields[2], 16)
+        elif fields[0] == "m" and fields[3] == "split":
+            for half, first in ((fields[4], 0), (fields[5], 16)):
+                members[(fields[1], half)] = (fields[2], first)
+        elif fields[0] == "t" and int(fields[3]) >= 0:
+            temps.setdefault((fields[1], fields[2]), []).append((int(fields[3]), fields[4] == "split"))
+    for each in temps.values():
+        each.sort()
+    return own, members, temps
+
+
+def pair_params(functions, own):
+    """{function: [(old place, first bit or None)] by its new places}, for the functions with a split parameter"""
+    found = {}
+    for function in functions:
+        halves_ = own.get(function.name, {})
+        if not any(name in halves_ for _, _, name in function.params):
+            continue
+        places, old = [], 0
+        for _, _, name in function.params:
+            if name in halves_:
+                first = halves_[name][1]
+                places.append((old, first))
+                old += first == 16
+            else:
+                places.append((old, None))
+                old += 1
+        found[function.name] = places
+    return found
+
+
+def temp_reads(function, temps):
+    """the old function's temporaries pairs.py took apart: ({id of a read: the value written}, {start of a write
+    statement taken out}, [the temporaries whose writes do not match pairs.txt's])"""
+    order = []
+    for root, _ in roots(function.tree):
+        parents = {}
+        for node in root.walk():
+            for place, kid in enumerate(node.kids):
+                parents[id(kid)] = (node, place)
+        for node in root.walk():
+            if node.kind == "id" and (function.name, node.op) in temps:
+                parent = parents.get(id(node))
+                writes = parent is not None and parent[0].kind == "assign" and parent[1] == 0
+                order.append((node.start, node, writes, root, parent[0] if writes else None))
+    order.sort(key=lambda each: each[0])
+    writes = {}
+    for _, node, is_write, root, assign in order:
+        if is_write:
+            starts = writes.setdefault(node.op, [])
+            if not starts or starts[-1][0] is not root:
+                starts.append((root, assign))
+    aliases, gone, mismatched = {}, set(), []
+    current = {}
+    lives = {name: dict((id(root), (index, assign)) for index, (root, assign) in enumerate(found))
+             for name, found in writes.items()}
+    for name, found in writes.items():
+        listed = temps[(function.name, name)]
+        if len(listed) != len(found):
+            mismatched.append(name)
+    for _, node, is_write, root, assign in order:
+        if node.op in mismatched:
+            continue
+        if is_write:
+            index, assign = lives[node.op][id(root)]
+            current[node.op] = (index, assign)
+            if temps[(function.name, node.op)][index][1]:
+                gone.add(root.start)
+        elif node.op in current:
+            index, assign = current[node.op]
+            if temps[(function.name, node.op)][index][1]:
+                aliases[id(node)] = assign.kids[1]
+    return aliases, gone, mismatched
+
+
+def target_of(root):
+    """what an assignment statement writes, or None"""
+    while root.kind == "paren":
+        root = root.kids[0]
+    return root.kids[0] if root.kind == "assign" else None
+
+
+def fold(outputs, world, groups):
+    """the new program's outputs as the old one's: a storage's halves as its store (the half not written as it was), a
+    union's stores of the same old variable as the last; 'groups': several statements of pairs.py's split write"""
+    result, at = [], {}
+    for out in outputs:
+        if out[0] == "part":
+            _, tag, key, first, value = out
+            if key not in at:
+                at[key] = len(result)
+                result.append([tag, key, world.base(key) & 0xFFFFFFFF, (32, False)])
+            entry = result[at[key]]
+            entry[2] = entry[2] & ~(0xFFFF << first) | value << first
+        elif groups and out[0] in ("store", "store~") and out[1] in at:
+            result[at[out[1]]] = list(out)
+        else:
+            if out[0] in ("store", "store~"):
+                at[out[1]] = len(result)
+            result.append(out)
+    return [tuple(each) for each in result]
+
+
+def overlay_of(outputs, world):
+    """the new statement's stores, for the next statement of its group"""
+    if world.overlay is None:
+        world.overlay = {}
+    for out in outputs:
+        if out[0] == "part":
+            _, _, key, first, value = out
+            world.overlay[key] = world.raw(key) & ~(0xFFFF << first) | value << first
+        elif out[0] in ("store", "store~"):
+            world.overlay[out[1]] = out[2]
+
+
 def observe(evaluator, root, context, narrow_of, result_word, loose_init=False):
     """what the statement hands on"""
     value, kind = evaluator.value(root, narrow_of)
@@ -434,10 +628,11 @@ def observe(evaluator, root, context, narrow_of, result_word, loose_init=False):
     return evaluator.outputs
 
 
-def pc_agrees(typer, text, world, params, loose, narrowed, root, context, function, key, new_out):
+def pc_agrees(typer, text, world, params, loose, narrowed, root, context, function, key, new_out, aliases=None):
     """the old statement on the PC's int, on the same values, gives what the new one gives on the Z80's"""
     try:
-        pc_out = observe(Evaluator(typer, text, world, params, [], False, loose, None, narrowed), root, context,
+        pc_out = observe(Evaluator(typer, text, world, params, [], False, loose, None, narrowed, aliases=aliases), root,
+                         context,
                          lambda node: None, function.returns.split()[-1], key[0] == "init" and key[1] in loose.names)
     except (LookupError, ZeroDivisionError, UB):
         return False
@@ -537,6 +732,8 @@ def main():
     (old_header, old_results, old_params, old_files), (new_header, new_results, new_params, new_files) = sides
     loose_all = read_loose(after / "read_bits.txt")
     halves_all = read_halves(after / "halves.txt")
+    own_all, members_all, temps_all = read_pairs(after / "pairs.txt")
+    params_all = pair_params([function for _, functions in new_files.values() for function in functions], own_all)
 
     def check_file(name):
         problems, checked, skipped, fixed = [], 0, 0, []
@@ -554,80 +751,183 @@ def main():
             for plat_index in range(len(PLATFORMS)):
                 old_typer, new_typer = old_unit.typers[plat_index], new_unit.typers[plat_index]
                 found = {}
-                for name, word in new_typer.env.items():
-                    old_word = old_typer.env.get(name)
-                    if name in loose.names or not isinstance(word, str) or not isinstance(old_word, str):
+                for var_name, word in new_typer.env.items():
+                    old_word = old_typer.env.get(var_name)
+                    if var_name in own_all.get(new_function.name, {}) or var_name in loose.names \
+                            or not isinstance(word, str) or not isinstance(old_word, str):
                         continue
                     kind, old_kind = new_typer.declared(word), old_typer.declared(old_word)
                     if is_int(kind) and is_int(old_kind) and kind[0] < old_kind[0]:
-                        found[name] = kind
+                        found[var_name] = kind
                 narrowed.append(found)
             # (the copies of the parameters into their unions, first of the new function's statements, are not the old
-            # program's: the old reads the parameter where the new reads its member)
+            # program's: the old reads the parameter where the new reads its member; pairs.py writes a split
+            # parameter's copy as two, its halves)
             entries = sum(len(each[2]) for each in halves_all.get(new_function.name, {}).values())
             copied_vars = {var for each in halves_all.get(new_function.name, {}).values() for var in each[2]}
             copies_at = None        # (where the copies into the unions are)
-            new_statements, count = {}, 0
-            for key, root, context in statements(new_function):
-                if key[0] == "statement":
-                    if entries:
-                        entries -= 1
-                        copies_at = root.start if copies_at is None else min(copies_at, root.start)
-                        continue
-                    key = ("statement", count)
-                    count += 1
-                new_statements[key] = (root, context)
+            own_function = own_all.get(new_function.name, {})
+            function_text = new_text[new_function.header[0]:new_function.tree_end] \
+                if hasattr(new_function, "tree_end") else new_text[new_function.header[0]:]
+            structs = {}
+            for struct, var in re.findall(r"\bstruct (\w+) \*?(\w+)", function_text.split("\n}\n")[0]):
+                structs.setdefault(var, struct)
+            pairs_here = Pairs(own_function, members_all, params_all, structs)
+            new_list, new_inits = [], {}
+            new_found = statements(new_function)
+            index = 0
+            while index < len(new_found):
+                key, root, context = new_found[index]
+                index += 1
+                if key[0] == "init":
+                    new_inits[key[1]] = (root, context)
+                    continue
+                if entries:
+                    entries -= 1
+                    copies_at = root.start if copies_at is None else min(copies_at, root.start)
+                    target = target_of(root)
+                    if target is not None and target.kind == "member" and target.op == "lo" \
+                            and index < len(new_found) and new_found[index][0][0] == "statement":
+                        after_target = target_of(new_found[index][1])
+                        after_value = new_found[index][1].kids[1] if after_target is not None else None
+                        if after_target is not None and after_target.kind == "member" and after_target.op == "hi" \
+                                and strip(new_text[after_target.kids[0].start:after_target.kids[0].end]) \
+                                == strip(new_text[target.kids[0].start:target.kids[0].end]) \
+                                and (pairs_here.half(strip(new_text[after_value.start:after_value.end])) or (0, 0))[1] \
+                                == 16:
+                            index += 1
+                    continue
+                new_list.append((root, context))
+            aliases, gone, mismatched = temp_reads(old_function, temps_all)
+            for name_ in mismatched:
+                problems.append((name, old_function.name, name_, "", 0,
+                                 "its writes are not the lifetimes of pairs.txt: not checked"))
+            old_list, old_inits = [], {}
+            for key, root, context in statements(old_function):
+                if key[0] == "init":
+                    old_inits[key[1]] = (root, context)
+                elif root.start not in gone:
+                    old_list.append((root, context))
+
+            def halves_of_one(first, second, old_key):
+                """the two new statements are pairs.py's halves of the old one's write"""
+                found = [pairs_here.half(strip(new_text[each.start:each.end])) for each in (first, second)]
+                if None not in found:
+                    return found[0][0] == found[1][0] == old_key and {found[0][1], found[1][1]} == {0, 16}
+                finder = Evaluator(new_unit.typers[0], new_text, None, {}, [], True, loose, unions)
+                found = [finder.member_of(each) for each in (first, second)]
+                return None not in found and found[0][0] == found[1][0] and {found[0][1], found[1][1]} == {"lo", "hi"} \
+                    and unions[found[0][0]][1].get(old_key) == (0, 32)
+
+            # (the old statements and the new ones they are: one, or the two halves pairs.py wrote of one write)
+            checks = []
+            at = 0
+            for old_root, old_context in old_list:
+                if at >= len(new_list):
+                    problems.append((name, old_function.name, old_text[old_root.start:old_root.end], "", 0,
+                                     "the statements do not pair: the new function has fewer"))
+                    break
+                group = [new_list[at]]
+                old_target = target_of(old_root)
+                if old_target is not None and at + 1 < len(new_list):
+                    old_key = strip(old_text[old_target.start:old_target.end])
+                    first, second = target_of(new_list[at][0]), target_of(new_list[at + 1][0])
+                    if first is not None and second is not None and halves_of_one(first, second, old_key):
+                        group.append(new_list[at + 1])
+                at += len(group)
+                checks.append((("statement", len(checks)), old_root, old_context, group, False))
+            else:
+                if at != len(new_list):
+                    problems.append((name, old_function.name, "", new_text[new_list[at][0].start:new_list[at][0].end],
+                                     0, "the statements do not pair: the new function has more"))
+            temps_gone = {temp for (function_name, temp), lives in temps_all.items()
+                          if function_name == old_function.name and all(split for _, split in lives)}
+            for var, (old_root, old_context) in old_inits.items():
+                halves_here = [(half, first) for half, (whole, first) in own_function.items() if whole == var]
+                if len(halves_here) == 2 and all(half in new_inits for half, _ in halves_here):
+                    group = [new_inits[half] for half, _ in sorted(halves_here, key=lambda each: each[1])]
+                    checks.append((("init", var), old_root, old_context, group, True))
+                elif var in new_inits:
+                    root, context = new_inits[var]
+                    checks.append((("init", var), old_root, old_context, [(root, context)], False))
+                elif var in held_vars or var in temps_gone:
+                    continue        # (a variable now held in a union, which starts with its value; a temporary gone)
+                else:
+                    problems.append((name, old_function.name, old_text[old_root.start:old_root.end], "", 0,
+                                     f"the initialiser of {var} is not in the new function"))
             rng = random.Random(old_function.name)
-            for key, old_root, old_context in statements(old_function):
-                if key not in new_statements and key[0] == "init" and key[1] in held_vars:
-                    continue        # (a variable now held in a union, which starts with its value)
-                new_root, new_context = new_statements[key]
-                if old_text[old_root.start:old_root.end] == new_text[new_root.start:new_root.end] \
+            for key, old_root, old_context, group, init_halves in checks:
+                new_root, new_context = group[0]
+                if len(group) == 1 and old_text[old_root.start:old_root.end] == new_text[new_root.start:new_root.end] \
                         and old_context == new_context \
-                        and leaf_types(old_root, old_unit, old_params) == leaf_types(new_root, new_unit, new_params):
+                        and leaf_types(old_root, old_unit, old_params) == leaf_types(new_root, new_unit, new_params) \
+                        and not any(id(node) in aliases for node in old_root.walk()):
                     continue        # (the same text, and every place in it of the same type)
                 checked += 1
                 uncopied = copied_vars if copies_at is not None and new_root.start < copies_at else frozenset()
+                new_shown = "\n           ".join(new_text[root.start:root.end] for root, _ in group)
+                loose_init = key[0] == "init" and key[1] in loose.names
+
+                def run_new(world, new_typer):
+                    if init_halves:
+                        found = []
+                        for root, _ in group:
+                            value, _ = Evaluator(new_typer, new_text, world, new_params, [], True, loose, unions, None,
+                                                 uncopied, pairs_here).value(root, lambda node: None)
+                            found.append(conv(value, (16, False)))
+                        return [("init", found[0] | found[1] << 16, (32, False))]
+                    outputs = []
+                    world.overlay = None
+                    for place, (root, context) in enumerate(group):
+                        found = observe(Evaluator(new_typer, new_text, world, new_params, [], True, loose, unions, None,
+                                                  uncopied, pairs_here), root, context, lambda node: None,
+                                        new_function.returns.split()[-1], loose_init)
+                        if place < len(group) - 1:
+                            overlay_of(found, world)
+                        outputs.extend(found)
+                    world.overlay = None
+                    return fold(outputs, world, len(group) > 1)
+
+                def run_old(world, old_typer, plat_index):
+                    return observe(Evaluator(old_typer, old_text, world, old_params, [], False, loose, None,
+                                             narrowed[plat_index], aliases=aliases), old_root, old_context,
+                                   lambda node: None, old_function.returns.split()[-1], loose_init)
+
                 for plat_index, plat in enumerate(PLATFORMS):
                     old_typer, new_typer = old_unit.typers[plat_index], new_unit.typers[plat_index]
 
                     for sample in range(samples):
                         world = World(random.Random(f"{old_function.name}{key}{plat}{sample}"))
                         try:
-                            new_out = observe(Evaluator(new_typer, new_text, world, new_params, [], True, loose, unions, None, uncopied), new_root,
-                                              new_context, lambda node: None, new_function.returns.split()[-1],
-                                              key[0] == "init" and key[1] in loose.names)
+                            new_out = run_new(world, new_typer)
                         except (LookupError, ZeroDivisionError):
                             skipped += 1
                             break
                         except UB as error:
                             try:
-                                observe(Evaluator(old_typer, old_text, world, old_params, [], False, loose, None, narrowed[plat_index]), old_root, old_context,
-                                        lambda node: None, old_function.returns.split()[-1],
-                                        key[0] == "init" and key[1] in loose.names)
+                                run_old(world, old_typer, plat_index)
                             except UB:
                                 continue
                             except (LookupError, ZeroDivisionError):
                                 skipped += 1
                                 break
                             problems.append((name, old_function.name, old_text[old_root.start:old_root.end],
-                                             new_text[new_root.start:new_root.end], plat, f"new: {error}"))
+                                             new_shown, plat, f"new: {error}"))
                             break
                         try:
-                            old_out = observe(Evaluator(old_typer, old_text, world, old_params, [], False, loose, None, narrowed[plat_index]), old_root,
-                                              old_context, lambda node: None, old_function.returns.split()[-1],
-                                              key[0] == "init" and key[1] in loose.names)
+                            old_out = run_old(world, old_typer, plat_index)
                         except (LookupError, ZeroDivisionError, UB):
                             continue
                         if not same(old_out, new_out):
                             if plat == 16 and pc_agrees(old_unit.typers[0], old_text, world, old_params, loose,
-                                                        narrowed[0], old_root, old_context, old_function, key, new_out):
+                                                        narrowed[0], old_root, old_context, old_function, key, new_out,
+                                                        aliases):
                                 # (the old C gave the Z80 another value than the PC, ~0xFFFFu being 0 in a 16-bit int;
                                 # the new gives both the PC's)
                                 fixed.append((name, old_function.name))
                                 break
                             problems.append((name, old_function.name, old_text[old_root.start:old_root.end],
-                                             new_text[new_root.start:new_root.end], plat, f"{old_out} != {new_out}"))
+                                             new_shown, plat, f"{old_out} != {new_out}"))
                             break
         return problems, checked, skipped, fixed
 

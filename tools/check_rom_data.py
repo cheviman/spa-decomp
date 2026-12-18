@@ -3,9 +3,9 @@ Name:        check_rom_data.py
 Description: the check of the cartridge's data as C arrays (tools/rom_arrays.py): the PC's build of them is the
              cartridge, and a port's (NGP_REF_PORT) has each pointer inside them as a reference to the array it
              points into, or as the routine's number
-Version:     0.1.0
+Version:     0.2.0
 Created:     15-12-2026
-Modified:    15-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -15,7 +15,8 @@ the Pocket's addresses) and rom_data_dump_port (the same C with NGP_REF_PORT and
 OUT/rom_data/port_test: ROM_REF_IN is the array's number and the place in it), and reads both dumps against the
 pieces. Of each piece, what is no pointer is the same in both; each pointer of the port's dump decodes, by the arrays'
 numbers (rom_ids.h) or the routines' (program.h's list), to the place the PC's holds (a ref16, to its low 16 bits).
-Exit 0 and one line when all of them do; 1 and what does not.
+The pieces the game loads (rom_arrays.LOADED: the tile sets) are in neither dump: the C holds no array of them, and the
+dumps have to be of all the other pieces. Exit 0 and one line when all of them do; 1 and what does not.
 """
 import argparse
 import bisect
@@ -70,6 +71,11 @@ def main():
 		return 1
 	by_address = {piece.address: piece for piece in pieces.values()}
 	wrong, checked, plain = [], 0, 0
+	held = sorted(piece.address for piece in pieces.values() if not piece.group.loaded)
+	loaded = len(pieces) - len(held)
+	if [row[0] for row in pc] != held:
+		print(f"the dumps are not of the {len(held)} pieces the C holds ({len(pc)} rows; {loaded} pieces the game loads)")
+		return 1
 
 	# the PC's build is the cartridge, but for what the pieces have as zeros: the byte after a stretch of data (the
 	# readers' one past) and the Z80 driver's code (z80_code.txt: FIRST LAST in the Z80's RAM, the driver's image
@@ -145,7 +151,8 @@ def main():
 		print(line)
 	print(f"the PC's build against the cartridge: {differing} bytes differ ({padded} pad bytes after a stretch of data and "
 	      f"{driver_zeros} of the Z80 driver's code, which the pieces have as zeros, are left out)")
-	print(f"{len(pc)} pieces, {plain} bytes of data the same in both, {checked} pointers decoded: "
+	print(f"{len(pc)} pieces ({loaded} more the game loads, in no array), {plain} bytes of data the same in both, "
+	      f"{checked} pointers decoded: "
 	      + (f"{len(wrong)} WRONG" if wrong else "all of them where the cartridge's are"))
 	return 1 if wrong else 0
 

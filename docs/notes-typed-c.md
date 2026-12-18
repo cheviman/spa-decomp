@@ -2434,6 +2434,550 @@ core first, in `tools/core`). What they disagreed on, and how it was settled:
   already says a half read only as a half has no name, and nearly all of them were wrong. 41 stay. The table:
   4623 lines, 0 left out.
 
+### Round 10 (17-12-2026)
+
+Round 10 went in five pieces, each in its own worktree on 52bcde7 and merged together after: the data's layout and
+rule 6 (`layout`), the value ranges, the page links and the jumps' defaults (`ranges`), the pairs of 16-bit values in
+one 32-bit register (`fixed`), the values handed from routine to routine (`chains`) and the check of the worker's
+names (`namecheck`). Each piece's own account follows as it wrote it (its numbers are its own, measured on 52bcde7
+with its piece alone); the last part is the merge. The meter from 52bcde7's C (as the generator writes it) to the
+merged C is in `build/r10-merge/report.md`.
+
+#### The data's layout
+
+Rule 6 of the decompilation's standard asks that the ROM be only the source of the assets, and never their layout: no datum found by where the cartridge had it (its place, its page, a region the size of a chip). This round's `layout` piece is a census of what still depends on the layout, a plan by class of data, and a first class out of it: the tile sets. The C of the game does not change.
+
+##### The census
+
+**The loader** (console-decomp, `ngp/runtime/src/data_assets.c` and `game.c`). `spa` reads `assets/pieces/` and no dump (`ngp_game_load_data` → `ngp_assets_load`). It does not reassemble a ROM image: each piece is its own `malloc` (`end_section`), and `pieces[]` is only an index sorted by address. But the cartridge's address is the key of everything: `pieces.txt` is `NAME ADDRESS FILE` (5282 pieces, 1,912,432 bytes), and every read of the C is resolved by address: `data_at(address)` → `ngp_assets_data_at` → `piece_at` (a binary search of the piece whose `[address, address+size)` contains the byte). The 16- and 32-bit reads go byte by byte, so a read that passes the end of a piece goes on into the one the cartridge has after. `follows.txt` (358 pairs) is the layout made rule: the loader requires those pieces to be stuck together by address (`check_follows`), because the game reads from one into the next. The pointers inside the data go by name (`ref`, `ref24`: 4213 names; the loader computes the address), except `ref16` (2322: the low half of an address of the 64 KB page of the sprites, 200000-20FFFF) and `dist16` (59: the distance in bytes between two names). 65,148 `hex` lines are the bytes without a type. What nobody has: `test_stage1` reads 19,445 times past the end of the cartridge and 222,691 where there is nothing (level 0F reads beyond its tables; `run_scenarios.py`, `PAST_CARTRIDGE`/`NOTHING_THERE`).
+
+**The data compiled into the executable** (`tools/rom_arrays.py`). Besides the pieces it loads, the generated C carries all the cartridge's data as C arrays (`build/decompiled/rom_data/rom_*.c`, ~11 MB of C): 2988 arrays, 1,912,432 bytes, which `rom_map.c` (always linked: `rom_past_note` brings it with any `ROM_AT`) references all. They are grouped by layout: 228 arrays join several pieces (the ones that follow, the ones a `dist16` spans, and the whole page of the sprites: `ROMBase`, 1878 pieces of 200000-20CB34 in one array). `rom_arrays.py` also reads the dump to generate: `ObjectPtrList_Past` (132 words that the program reads past the end of `ObjectPtrList`) comes from `rom/` and not from the assets.
+
+**How the C reads** (52bcde7):
+
+| what it reads | sites | how it reaches the datum |
+|---|---:|---|
+| `ROM_REF(NAME)` (837 names) | 1187 | `NAME_ADDRESS` of `rom_refs.h` = `ROM_DATA(array, offset, address)`: on the PC the Pocket's address |
+| views `VIEW(ref)->Field` (`rom_struct_reads`) | 306 | `ref_at(ref)` → `data_at`: by address, in the pieces |
+| values `ref_u8..ref_s32(ref)` | 170 | `spa_read8` → the bus → `data_at`: by address |
+| raw `ref_read8/16/32(ref)` | 116 | same |
+| `ROM_AT8/16/32(T, i)` | 158 | the compiled array `T[i]`; past the end, `ref_read(T_ADDRESS + i·n)`: by address |
+| `ROM_ROW(VIEW, T, i)` | 23 | `VIEW(T_ADDRESS + i·size)`: the name and the index are there, and it reads by address |
+| `TABLE8/16/32(T, offset)` | 65 | `data8(T_ADDRESS + offset)`: by address (offsets that are not an index, or that pass the end) |
+| page links `LINKED`, `PAGE_ADD`, `ref_link` | 37 | the 64 KB page of the base plus 16 bits |
+| numbers that are data addresses of the cartridge | 0 | (`0x2000E7u`, a code address, and the flash at 3FFFxx, are left) |
+
+Where each reference comes from (round 9's census, `build/r9-rom/census_summary.md`, over the 660 sites of views, values, raw reads and page links): 432 are identity (222 a reference the game keeps in its RAM, 191 a parameter, 19 a link of the data), 187 a table by name plus an offset (constants: already `ROM_REF(T)`), 31 the result of a function, 10 a number.
+
+**What is identity and what is layout.** The rule lets the numbers the original keeps in its state be resolved with an index of the assets: the 4-byte RomRef in the RAM is the Pocket's address, it is compared byte for byte with the reference, and the index of the pieces resolves it. That stays. What is layout (the datum found by where it was in the cartridge, not by its name) is:
+
+| | what | how much |
+|---|---|---:|
+| L1 | reads that go from one piece into the next (`follows.txt`) | 358 pairs |
+| L2 | arrays that join pieces by being stuck together (with the page of the sprites) | 228 arrays, 2522 pieces |
+| L3 | 16-bit links inside the 64 KB page (`ref16` in the data; `LINKED`/`PAGE_ADD`/`ref_link` in the C) | 2322 + 37 |
+| L4 | distances between two names (`dist16`) | 59 |
+| L5 | reads past the end of a table (`ROM_AT` not proved, `TABLE`) and the one taken from the dump | 144 + 65 + 132 words |
+| L6 | reads where there is no piece (`test_stage1`) | 19,445 + 222,691 |
+| L7 | the data compiled into the executable (`rom_data/`) | 1,912,432 bytes, 2988 arrays |
+| L8 | reads of a table by its name that go through its address (`ROM_ROW`, `TABLE`) | 23 + 65 |
+| L9 | the range: an inner address is resolved by the piece that covers it, so no piece can grow | all |
+
+**By class** (`census_layout.md`):
+
+| class | pieces | bytes | follows (inside + to another) | joined arrays (pieces) | ref/ref24 | ref16 | dist16 | sites of the C (`ROM_REF` / `ROM_AT` / `ROM_ROW` / `TABLE`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| levels (`levels_*`) | 91 | 1,068,964 | 5 | 2 (7) | 39 | 0 | 0 | 0 / 0 / 0 / 0 |
+| tiles (`tiles*`) | 321 | 320,918 | 18 | 1 (19) | 0 | 0 | 0 | 92 / 0 / 1 / 0 |
+| sprites (`sprites_*`) | 1872 | 226,015 | 0 | `ROMBase` (1871) | 0 | 0 | 0 | 1 / 0 / 0 / 0 |
+| maps (`maps_*`) | 543 | 158,517 | 0 | 0 | 0 | 0 | 0 | 140 / 0 / 0 / 0 |
+| sound (`sound`, `music`, `effects`, `voices`) | 128 | 39,712 | 1 to tables, 126 from `data` | 128 (128) | 0 | 0 | 0 | 1 / 0 / 0 / 0 |
+| data (`data`) | 306 | 39,257 | 126 to sound | 131 (132) | 2051 | 566 | 55 | 50 / 60 / 6 / 43 |
+| tables (`tables`, `listing`) | 677 | 29,230 | 16 + 1 | 10 (72) | 904 | 46 | 4 | 257 / 98 / 16 / 11 |
+| animation scripts (`script`) | 961 | 24,874 | 98 | 68 (177) | 1219 | 1710 | 0 | 544 / 0 / 0 / 2 |
+| texts (`text`) | 383 | 4,945 | 91 + 2 | 25 (116) | 0 | 0 | 0 | 79 / 0 / 0 / 0 |
+
+(The 126 `data -> effects/music` are the header of each song or effect, which is in `data`, followed by its sequence: they are of the sound. The sites that name something that is not a piece: 23 `ROM_REF` and 9 `TABLE`, of the BIOS.)
+
+The conclusion of the census: the C no longer reads any datum by a number of address, and `spa` does not build a ROM image. But the cartridge is still the place of the data: the index is by address and by range, 358 reads cross from one piece into the one the cartridge has after, 2359 links depend on the 64 KB page, and the executable carries all the data compiled, grouped by how they were stuck together. The decompilation is not finished by rule 6.
+
+##### spa-gg
+
+- `tools/pack_spa_rom.py` reads the dump (`rom/sonic.ngc`) and copies the 16 KB banks of spa's cartridge (390000-3FFFFF, plus the ones of the level; with `--all`, the 128) into Game Gear banks, at spa's addresses; `spa_bank_gg[]` gives, for each spa bank (`address >> 14` − 80h), the Game Gear one. It zeroes the code of the Z80 driver (`z80_code.txt` of the pieces) and applies `assets/gg_edits.txt` (reads sprite pieces by name of `assets/pieces`).
+- `src/layer.c`: `data8/16/32` and `data_copy` (a ring of 4 copies of 34 bytes) translate a spa address into bank + offset (`rom_paged`, `ROM_FAST`): spa-gg is anchored whole to the layout, more than spa.
+- `tools/extract_spa_objects.py` rewrites `rom_data.h` (it keeps only the `_COUNT`; `ROM_AT` and `NAME[i]` become `dataN(NAME_ADDRESS + i·n)`), uses `rom_refs.h` as is and changes the views for `data_copy(address)`. It does not define `NGP_REF_PORT`. It has no rule for `ROM_ROW` (pending since round 9).
+- For spa-gg the address as identity has to stay: the RAM of the objects and the data keep spa's addresses. What this work gives it is the same as to spa: pieces by name that are not read one inside another, and arrays that do not exist (spa-gg already drops them). What the Game Gear would need to drop the dump: build its banks from `assets/pieces` (by name, with the address as identity) instead of copying the cartridge, which is step 1 of the plan for spa-gg (below).
+
+##### The plan by class
+
+What is missing for no datum to live in its position, from the cheapest to the dearest. Each step: tools (`data_assets.py`, `rom_arrays.py`, sometimes the loader of console-decomp), regenerate, `data_assets.py --check` byte for byte against the dump, the 66 scenarios.
+
+Two mechanisms serve all the classes and are first used in this round, on the tile sets:
+- An asset is what the game reads in a row (L1, L2, L4): if a reader goes from one piece into the other, they are not two pieces stuck in the cartridge but one asset with named places inside. `data_assets.py` stops cutting there.
+- Classes that the game loads and the C does not compile (L7): `rom_arrays.LOADED`. A class enters when the C does not read it as an array (`ROM_AT`, `NAME[i]`); its names stay in `rom_refs.h` and in the ids of the port.
+
+| order | class | what is missing | cost |
+|---:|---|---|---|
+| 1 | tiles | the font in 19 chained pieces (L1, L2); compiled in the exe (L7) | done in this round (below) |
+| 2 | maps | only L7 (0 follows, 0 joined arrays, 0 pointers, 0 reads as array) | minimum: `maps` in `LOADED` and the check |
+| 3 | texts | 91 follows (credits and menus that go from one text to the next: 25 strings) → one asset per string, like the font; 2 that go into a table (`DuelRingsZones` → `ActSel_CurX`, `aOptionExit` → `SndTest_NumPos`): see in the code whether the reader reads them or it is only the byte after; then L7 | low |
+| 4 | levels | 5 follows: `LoadLevelTiles` copies 447 tiles and goes on into the collision and the blocks of the level (5-1 and 7, `tools/forms/follows.txt`); it is what the game does, so the asset that copy loads has to be the one the copy reads (the C with a named copy, or the asset of the level's load with its three parts); 39 `ref24` inside; then L7 (1 MB out of the exe) | medium |
+| 5 | sound | 126 headers (in `data`) followed by their sequence, the image of the Z80 driver (`SndDrvData`, 16 pieces copied at once into the Z80's RAM), 2 follows with tables → one asset per song/effect (header + sequence) and one for the driver; the driver's tables the Z80's C reads by name | medium |
+| 6 | tables and data | they are read as arrays (`ROM_AT` 158, `ROM_ROW` 23, `TABLE` 65): to load them, the loader has to give the C the pointer of each table by name (the `game_tables` registry already does it for 39) and `ROM_ROW` read `T` by its index and not by `T_ADDRESS`; the reads past the end (L5: 144 `ROM_AT` not proved, 65 `TABLE`, `ObjectPtrList_Past` taken from the dump) have to name what they read (an asset with that, not "what the cartridge has after"); 16 follows; 59 `dist16` (tables of distances: an asset with its places) | high |
+| 7 | animation scripts | 98 follows (animations that go on into the next: one asset each) and 1710 `ref16`: they point to sprite frames by the low half of their address | high, goes with the sprites |
+| 8 | sprites | the whole 64 KB page is one array (`ROMBase`, 1871 pieces, with code gaps in zeros) because the links are 16 bits inside it (2322 `ref16`, 37 `LINKED`/`PAGE_ADD`/`ref_link` in the C). The identity (the 16-bit link the RAM keeps) stays; what changes is how it is resolved: a link index → frame by name, instead of the page. Only then `ROMBase` stops being an array | the highest |
+| 9 | all | L9: the index by range does not let a piece grow (an inner address falls in the one that covers it). With all the above done, the index can be (asset, offset) from the beginning of each asset and a piece can grow (today `data_assets.py` accepts only edits of the same length); and L6, the reads where there is nothing, as named data | medium, at the end |
+
+spa-gg, in parallel: (a) build its banks from `assets/pieces` by name instead of copying the dump (`pack_spa_rom.py`; the address stays the identity, so `layer.c` does not change), which takes it out of reading the ROM; (b) the `ROM_ROW` rule in `extract_spa_objects.py`; (c) when step 8 changes how the sprites' links are resolved, the same index in `layer.c`.
+
+##### The tile sets out of the layout
+
+The class: the tiles (321 pieces, 320,918 bytes). It is the simplest that was read by position: 302 of its pieces were already a whole tileset each (a PNG of `assets/tiles/`), without pointers, and the C does not read them as an array (0 `ROM_AT`, 0 `TABLE`). The only positional thing was the font: a single PNG (`tiles/fonts/Font_Tiles.png`, 8704 bytes) that `data_assets.py` cut into 19 pieces at the labels the code uses (`Font_Tiles`, 17 `SmallFnt_*`, `Txt_Continue1`), chained by 18 pairs of `follows.txt`, because the game reads it by the letter's code from any of them and goes on into the next:
+- `CopyPauseChars`: `src = ROM_REF(SmallFnt_Space)` and 0x30 words in a row (passes by `SmallFnt_A`, `SmallFnt_E`...);
+- `LoadPause_Duel`: `ROM_ROW(ROMWORD, SmallFnt_Cursr, font_src)` 0x58 times;
+- `CopyFontTile`: `(letter << 4) + ROM_REF(Font_Tiles)`, any letter.
+And all the tiles went compiled into the executable (`rom_data/rom_tiles*.c`, 26 files).
+
+What changed:
+- `tools/data_assets.py` 0.13.0: a tileset is one piece, with the labels it has inside (the sections of a run of `tiles` of the listing no longer start a piece, unless the runtime's registry reads it as a table). The font is one piece, `Font_Tiles`; `SmallFnt_Cursr` is `Font_Tiles+0x1900` (the index resolves it, like any place inside a piece). 5282 → 5264 pieces, `follows.txt` 358 → 340 (the 18 of the font). Only `pieces.txt`, `tiles.txt` and `follows.txt` change; `code.txt` the same.
+- `tools/rom_arrays.py` 0.2.0: `LOADED = ("tiles",)`, the classes that the game loads from its assets and the C does not compile: their pieces are not arrays (neither `rom_data/rom_tiles*.c`, nor `extern`, nor the `NAME`/`NAME_COUNT` macro, nor rows in `rom_map.c`); they keep their line `ROM_DATA(Font_Tiles, 0x1900u, 0x240ECAu)` in `rom_refs.h` (the address on the PC, the port's reference with `NGP_REF_PORT`) and their place in `port_test/rom_ids.h`. A `TABLEn` read of one of them would stay `TABLEn` (there is none), and an array that mixes loaded and compiled pieces stops the tool. The log's `arrays:` line counts only the arrays the C holds.
+- `tools/rom_indexes.py` 0.1.2: a table the game loads (a name of `rom_refs.h` whose array `rom_data.h` does not declare) is read by its rows, `ROM_ROW`, never by `ROM_AT`. Without it the local of `LoadPause_Duel` that walks `SmallFnt_Cursr` went back to a reference (`ref_u16(font_src); font_src += 2u;`): faithful, but a change of the C nothing asked for. With it the game's C is the one of before.
+- `tools/check_rom_data.py` 0.2.0: the dumps have to have exactly the pieces the C has (the others, counted apart).
+- `tools/noise_report.py` 0.2.2: two keys of the layout, `rom_by_address` (a table read by its name through its address of the cartridge: `ROM_ROW`, `TABLE`) and `rom_array_bytes` (the bytes of the cartridge that the program has as C arrays).
+- README (Status: rule 6 as pending, with its numbers; `rom_data.h`; "The cartridge's data"), `docs/notes-typed-c.md` ("Round 10").
+
+The game's C does not change: the font's reader reads the same, at the same address, now inside one piece.
+
+Checked on a new generation of 52bcde7 with these tools: `data_assets.py --check` 5264 pieces, 1,912,432 bytes, 0 failures; the game's C identical to 52bcde7's (only `rom_data.h`, 348 lines less, `rom_data/rom_map.c`, 322 rows less, and the 26 `rom_data/rom_tiles*.c`, gone; `rom_refs.h`, `facts.txt` and `rom_indexes.txt` the same); `check_structure.py` 3118 of 3118 functions, 0 problems, every planted fault found; `apply_rekeyed.py` 0 lines; `check_code_targets.py` 173 of 173; MSVC 0 errors, `ngpref_decompiled.exe` 17,028,608 → 16,695,296 bytes; `check_rom_data.py` 0 bytes differ, 4961 pieces in arrays and 303 loaded, 6534 pointers where the cartridge's are; 66 of 66 scenarios the same in state, picture and sound (run in the tree whose pieces changed), no read past an array's end; `check_casts.py` 0 differences.
+
+The meter's keys of before do not move. Its two new keys: `rom_by_address` 88 → 88, `rom_array_bytes` 1,913,581 → 1,592,663 (the tiles' 320,918 bytes out of the program).
+
+Left open: rule 6 is not met. In the program still: 1,592,663 bytes of the cartridge in 2685 arrays, 340 pairs of `follows.txt`, 2322 `ref16` within the sprites' 64 KB page, 88 reads by address (`ROM_ROW` 23, `TABLE` 65) and the 132 words of `ObjectPtrList_Past` taken from the dump. Next by the plan: the maps (only `LOADED`), then the texts.
+
+#### The value ranges, the page links and the jumps' defaults
+
+The piece `ranges` took `page_links` (37) and `invalid_jump` (53) with what `tools/value_ranges.py` can prove. Measured
+on 52bcde7's C generated again (`build/r10-ranges/g0`) against this piece's (`g2`): `page_links` 37 -> 28,
+`invalid_jump` 53 -> 51, `casts` 2287 -> 2273, every other key the same. The targets (under 15 and under 30) are not
+reached; what is left is counted below with why.
+
+- **`value_ranges.py` 0.2.0.** Four things it did not follow:
+  - *a loop's turns.* A loop whose test the ranges decide every turn (a counter from a number to a number) is unrolled
+    turn by turn, up to 4096 turns for one outermost loop; a pointer the loop advances by K over N turns is its start
+    plus N * K, not its type's range. A loop whose test is not decided is iterated and widened as before.
+  - *a small function's result for its arguments.* A function of at most 12 statements, no loop and no call but the
+    pure ones is followed with each call's argument ranges (`GetGameMode(mode, 0)` gives `mode`'s byte, not the word).
+  - *the work RAM the check's image copies.* `ram_image.c` takes the address of every RAM variable of 4000h-6BFFh to
+    copy it to and from the Pocket's image; that made each of them escaped (its whole type). That copy is the check's
+    own, and the game's entry clears 4000h-6BFFh (the LDIR at 20006Eh) before anything reads it: those variables keep
+    their facts now.
+  - *bitwise operations.* `&`, `|`, `^` of exact numbers are exact, `x | 0` is x, and `x & m` is at most `m` and at
+    most the power of 2 above x.
+- **`rom_arrays.py` takes more reads as the table's own** (it asks the same ranges): 12 `ROM_ATn(T, i)` are `T[i]`
+  now, with their casts (`AllClear_Angles`, `AllClear_Pals`, `Top5_MarkY` 5, `ActClear_ByMode`, `DuelRes_MapIdx`,
+  `DuelRes_Titles`, `GModePtrs_HUD`, `PMenuTbl_Show`), and their casts with them (14 fewer casts in all). No other
+  key moved.
+- **`page_links.py` 0.2.0**, besides the ranges' own gains (`ShowTitleCard`/`GetTCardTileMap`'s `ref_link`, three
+  `LINKED` of `pocket_video.c`): a `LINKED` whose page the masks after it clear is its low half
+  (`PuzzView_PicGfx`: `& ~FF0000h`, `| bank << 16`, `& FFFFFFh`); and the data's proof for `CopySprites`' steps:
+  `ref_link(p, (uint16_t)(p + K))`, K 1-4, is `p + K` where `sprite_proof` shows, from `build/asm/sprites/*.spr` walked
+  as CopySprites walks them (the tile count's low byte, pieces of 4 bytes that take a tile, strips of 8 that take their
+  count), that every walk ends at its layout's last byte, that the 1871 layouts lie in 200296h-20CB33h (one page, with
+  room after it), and that a strip's tile numbers stay under 2AA3h. The data's own links (`->Layout`, `->Tile`) stay
+  `ref_link`: their 16 bits are the data's. Without `build/asm`'s sprites the proof is None and the three steps stay.
+- **`jump_defaults.py` 0.1.0 (new)**, called by page_links with the same ranges: a switch over `routine_of(v)` whose v
+  was read right before from a table of longs (`ROM_AT32`, `T[i]`, `ROM_ROW(ROMLONG, ...)`, `TABLE32`, `ref_u32`/
+  `ref_read32` of `ROM_REF(T) + offset`) loses its `default: ngp_invalid_jump(v)` where every entry the index can reach
+  is, in the cartridge's bytes, a routine the switch has a case for (an entry of 0 or FFFFFFFFh keeps it; an offset in
+  bytes must be a whole number of entries by its form). Closed: `ShowHUD_2` (`GModePtrs_HUD` by 0-4) and
+  `CheckPauseBtn`'s first (`PMenuTbl_Show` by 0-5). `StartActClear` (`ActClear_ByMode` by 0-4) is proved too, but its
+  switch ends a function that returns a value, each case a `return`: without the default its C would run off its end
+  (MSVC's C4715), so it keeps it, and so does `DoSpring`. `check_code_targets.py` still follows the two (the table is
+  read through `followed`); its switches with no stop in their default are 6 (`code_targets_accepted.txt` says
+  which): 173/173. `OUT/jump_defaults.txt` lists the 19 switches and why each stayed.
+- **The 28 page links left.** Products and sums of RAM values no store bounds (`ChkFGCellGone`/`SetFGCellGone`'s row
+  times `FGGoneRowLen`, `DrawLvlBlock` 6, its map address from the caller's arithmetic); a page that is used as such
+  (`CopyPalTileSet` 2, the bank of the tiles; `Puzzle_DrawSlot` 4, the slot map's page handed on as `>> 16`;
+  `LoadFontTiles`, a routine's address); a parameter whose high half is the caller's leftover (`AddSpriteObject` 4);
+  `CopySprites`' pointer into the sprite RAM through the unbounded sprite loop (4) and the data's own links (2);
+  `RoomMenu_GetBtn`'s step by `CurBtn << 2` (the field is not bounded); `DoRoomSelection`'s `PAGE_ADD`;
+  `SSTube_CopyTile`'s, inside an expression that is not converted where it goes.
+- **The 51 jumps left, by kind.** 29 are a script's command (the animation scripts 18, the special stage's tube 5 and
+  stage 5, `DoTextCtrlCode`): the index is a byte of the script, the original does not check it, and they stay, as round
+  9 said. `StartActClear`'s is proved and kept (above). 10 are tables whose index the ranges cannot close: a field or
+  RAM value of 0-FFh or -80h-7Fh where the table is shorter (`Obj66_Fly`, `DoSpring`, `DoRoomJump`, `Boss4_NextMove`),
+  an index read from the cartridge through a reference (`Boss6_PickAtk`, `Boss2_PalScript`, `PlayLevelBGM`), a field
+  shared by several objects (`PathMove_Init`, `PathMove_Exec`) and `CheckPauseBtn`'s second table, whose `CurPauseMode`
+  holds 0-5 or FFh: an interval cannot leave out 6-FEh (a domain of small sets of numbers would). 11 are other forms
+  jump_defaults does not read: an object's routine in a field (`InitializeObj`, `GenericObjLoop`, `BossObj_Wait`,
+  `BossEscapeEnd`, `DoHUD_Frame` 2, `PuzzView_Load`, `CopyFontTile`), a long read whole through a held reference
+  (`Obj68_Main`, `Obj26_PathPos`) and `VBlankInt`'s callback in RAM.
+- **Names and comments.** The reads by name changed eight values' lines: their names in `local_names.txt` keep their
+  words and get the new fingerprint (the names were read against the C: `emerald_index`, `act_clear_screen_index`, the
+  Top 5 marks' y; `CheckPauseBtn`'s `pause_mode`, which its rule's `cur_pause_mode` names before it, as at 52bcde7);
+  two block comments (`CopySprites`' strip, `r19_Res_Load`'s first) are keyed again. 0 left out. `gen_nonames.py`
+  stubs page_links with its new argument.
+
+#### The pairs of 16-bit values in one register
+
+The TLCS-900's registers are of 32 bits, and its code keeps two values of 16 in one of them: BC and QBC handed down
+a chain of an object's states, a routine's result in WA with what QWA held beside it, a sprite's X in the low half
+and its Y in the high one. Where the data flow had the whole register go from one place to another, the C held it in
+a `uint32_t` and took it apart where it was used (`(uint16_t)v`, `v >> 16`). The meter counted 1775 such values
+(`u32_values`: `uint32_t` parameters, result pointers and locals).
+
+**The census.** Each of the 1775 went to the local worker with its function (122 tasks, each answer checked for one
+class per value): pair 815, carry 302 (a value handed on unchanged: the `chains` piece's), RAM address 236, cartridge
+reference 217, I/O address 85, number 55, fixed point 30, code 26, unknown 9. A sample of each class read by hand:
+the classes of addresses, references, code and carry are mostly right; "fixed point" is mostly wrong (BCD times, the
+`ground_accel` pair, flags passed as `1u`): the true fixed-point values are the 16.8 positions `Obj26_SetPos` and
+`Obj26_SetPos2` add in 32 bits and take apart by bytes, and `DoSineLookup`'s product.
+
+**`tools/pairs.py`** (new, called after `halves.py`, in the casts' block: `--no-plain-casts` leaves it out, and so
+does `gen_nonames.py`). A storage is a `uint32_t` local or parameter, a `uint32_t` member of a `*_Result` struct, or
+one lifetime of `by_part.py`'s temporaries (`split32`, `passed32`). A storage can be split when every read takes one
+half (a cast to 16 or 8 bits, `>> 16`, a mask, a store or a parameter of 16 bits or less, or a sum, difference or
+bitwise operation only such a read takes) or copies the whole to another storage; every write must give each half
+its own value (a join of two values, a number, an unsigned value of 16 bits or less widened, a union's halves, another
+storage). Storages joined by whole copies are components. A component is split only where the program takes its
+halves apart somewhere (the high half read alone, two values written side by side, a union read by halves): one that
+never does is one number of 32 bits, an address or a time, and stays whole ("its halves are never taken apart",
+113 storages). Then a cost: a join `(uint32_t)H << 16 | L` for each copy into a storage left whole, a read of
+the halves for each copy out of one; and the components that add the most casts for what they take out stay whole
+until the casts taken out are 10 more than the ones put in. `OUT/pairs.txt` lists every storage, split or whole, and
+the first reason it stayed whole.
+
+What a split looks like: `uint32_t ground_accel` becomes `uint16_t ground_accel = 0u, ground_accel_hi = 0u`, the
+write `ground_accel = 0x200800u;` two (`0x800u`, `0x20u`), and `Plr_GroundAccel(uint32_t skid_accel, uint32_t
+max_speed)` takes `uint16_t max_speed, uint16_t max_speed_hi` (its `friction_rate = saved_xix >> 16` reads the high
+half: `saved_xix_hi`). A register's halves are named as the CPU's: `xbc0` is `bc0` and `qbc0`. A split temporary has
+no statement left: `split32 = copy_tile_map_blk_result.ret; l0_2 = split32; map_flags = split32 >> 16;` is
+`l0_2 = copy_tile_map_blk_result.ret; map_flags = copy_tile_map_blk_result.ret_hi;`.
+
+Three faults found on the way, each fixed in the tool: a write that was the body of an `if` without braces became two
+statements, the second out of the `if` (`Plr_WalkState`'s `ground_accel = 0x400F00u` under `if (SpeedUpTmr != 0u)`:
+45 scenarios differed; found by bisecting the components on `test_stage1`); such a body now gets its braces. A
+parameter named like a temporary (`CopyTileMapBlk`'s `passed32`) was split in the prototype and read whole in the body
+(found by the worker's review of the C's diff, 78 tasks); it is a parameter now. A field read as unsigned when some
+field of that name is `int16_t` would have given a negative value a high half of 0 (found reading the tool); a field
+of any signed width is signed.
+
+**`tools/check_casts.py` 0.3.0** works out the splits too (from AFTER's `pairs.txt`): a half is read as the old
+storage's bits, the two statements of a split write are one (worked out in order), a split parameter's two arguments
+are its old argument, a split member is the old member of its struct, a split temporary's write is left out of BEFORE
+and its reads there are the value it was written. It found what the scenarios did not: a member half named like an
+existing member of another struct (`bc0_in`), and the lifetimes of a temporary `pairs.txt` did not list (a write
+whose value is a 16-bit field was not registered).
+
+**The names.** Each split storage has one more name, its high half's (`*_hi`, or a register's `q` half), and the
+meter counts them: register_names 1054 -> 1149, bookkeeping_names 442 -> 758. A batch
+of the local worker drafted names for the halves by their uses (`tools/pair_names.txt`, which `pairs.py` reads, is
+the place for them), but a sample read by hand was as wrong as round 9's names of upper halves (`bottom_left_y` and
+`current_bottom_left_y` for one boss's x and y, `play_sound_ret_second`, `param_one`/`param_two`): none went in. The
+drafts are in `build/r10-fixed/pair_names_candidates.txt` for a names piece that reads them against the code.
+
+**What stays whole, and why** (1278 values; by the census class, and by `pairs.txt`'s reason):
+| census class | before | after |
+|---|---:|---:|
+| pair | 815 | 452 |
+| RAM address | 236 | 236 |
+| cartridge reference | 217 | 210 |
+| carry (handed on) | 302 | 195 |
+| I/O address | 85 | 85 |
+| number | 55 | 47 |
+| code | 26 | 26 |
+| fixed point (census) | 30 | 18 |
+| unknown | 9 | 9 |
+| **total** | **1775** | **1278** |
+
+| why it stays whole (pairs.txt) | values |
+|---|---:|
+| written with a value of 32 bits | 675 |
+| copies cost more than they take out | 150 |
+| handed whole to a macro or the runtime | 135 |
+| its halves are never taken apart: one number of 32 bits | 97 |
+| given a 32-bit value by a caller | 79 |
+| arithmetic or a comparison on the whole | 50 |
+| initialised with a 32-bit value | 24 |
+| read whole | 19 |
+| not a storage pairs.py splits (result pointer, by-address, other) | 15 |
+| stored whole to a 32-bit place | 13 |
+| step ++/-- or compound | 10 |
+| a temporary's reads not right after its write | 9 |
+| unary & | 1 |
+| assign += | 1 |
+
+The largest reason, a write of a 32-bit value (675), is a function's result by value in 139 (the `chains` piece's:
+a function that hands back its parameter's halves), an address or a 32-bit read of the runtime in 161 (`rec_addr`,
+`ref_read32`), a macro in 48, and sums of 32 bits (positions in 16.8, times), 32-bit fields and joins in the rest.
+
+**For spa-gg (SDCC).** The prototypes of 150 functions change (156 parameters): a `uint32_t x` parameter is two, `uint16_t x,
+uint16_t x_hi` (low first), and every call passes both; 35 members of `*_Result` structs are two
+`uint16_t` members. No struct by value and no new struct result: a split value is two `uint16_t` in the same
+places. A join is `(uint32_t)H << 16 | L` (the cast before the shift, so a 16-bit int does not lose it);
+`check_casts.py` works every changed statement out with an int of 16 bits too.
+
+**The checks** (on a full generation with `--rekey`): `check_structure.py --faults --rekey` (on a copy: the C it
+regenerates is the same byte for byte, but `structure.txt`): 3118 of 3118 functions (3954 trees, 90762 runs), **0
+problems**, 41518 of 41518 places of the trees and 28036 of 28037 ways (the 1 as before); faults: condition 2321/2321,
+statement 3813/3813, cases 131/131, end 3948/3948 found. `apply_rekeyed.py --left-out comment`: 0 lines.
+`check_code_targets.py`: 171 of 171 accepted: the two numbers `code_targets_accepted.txt` kept as "two bytes after a
+pointer to 3Exxxx in XHL" (3E0511 and 3E0809, which would be `r19_Res_Load` and `TitleAnim_Frame`) are pairs now, `0x511u` and `0x3Eu`, and
+their lines go. MSVC (Visual Studio 18 2026, `ngpref_decompiled`): no error, the three C4305 of `zone_aerobase.c` as
+before. `run_scenarios.py --jobs 8` (from the main tree, this exe): **66 of 66** the same in state, picture and sound.
+`check_casts.py` against a full generation with `--no-plain-casts`: 13023 statements, 200 samples on each compiler,
+**0 differences** (58 not worked out and 27 where the old C was the PC's only, as the casts gave). The names: 0 left
+out (4623 lines); the block comments: 862, 0 out (12 new, for the three functions the splits took past 80 lines:
+`Comm_Init`, `CopyTileMap`, `SSTube_CopyTile`, drafted by the worker with `block_comments.py dump`/`merge`).
+
+| meter | before (52bcde7) | after |
+|---|---:|---:|
+| u32_values | 1775 | **1278** |
+| casts | 2287 | 2273 |
+| partial_writes | 62 | 62 |
+| register_names | 1054 | 1149 |
+| bookkeeping_names | 442 | 758 |
+| long_uncommented | 0 | 0 |
+| duplicate_tails_all | 70 | 68 |
+| lines | 62229 | 62326 |
+
+#### The values handed from routine to routine
+
+The piece `chains` of round 10, on 52bcde7: the values one routine hands the next in a register (BC, DE, WA, XBC...)
+that still had a register's name. Its rule: a value's name comes from where it is used, and goes along the whole chain
+of routines it is handed through; where the chain reaches uses that say different things, it is not named; a value that
+is only carried, and nobody uses, is no parameter of the C; and a name never comes from a neighbour that does not use
+the value.
+
+- **What only carries goes** (`tools/carried.py` 0.1.1, after `records_after_structs`). pass_through.py (0.1.3) finds
+  the values whose every read is an argument at a parameter that carries too, a copy to such a local or a store in a
+  result's member that carries; `carried.py` takes them out of the prototype, every call, the declarations, the writes
+  and the result's structure, and solves again with what cannot go (a pointer, a parameter of a function the
+  hand-written C calls, a write that is the only statement of an `if`) pinned, until the rest can all go. The two halves
+  of a joined result handed back as the function's own value stay: the caller reads them. pass_through's comment regex
+  took `*p_child = child;` for a comment line (an out pointer looked carried): fixed. In this generation: 422 values
+  taken out (29 parameters, 395 locals, 1 result member), with 300 arguments, 517 writes and 2 stores; 954 kept where
+  they could not go. A write of a call's result keeps the call as a statement (`carry = Obj_AirBGColl();` is
+  `Obj_AirBGColl();`; 0.1.0 kept the line whole where the call lost no argument, and MSVC found `carry` undeclared).
+- **The census of the chains** (`tools/chains.py` 0.4.0, called by use_names.py 0.5.0 once its names are given). The
+  places of a function are its integer variables' webs, its calls' arguments, the members of the results it takes and
+  the members of its own result; a copy, an argument, a member taken or handed back joins two places, and a call to a
+  routine that hands a parameter back as it came joins the argument and that member of the call (each routine's
+  summary, solved over the program). Every other occurrence is a use, and says what the value is where it says it (the
+  field or global it is stored to, the structure whose macro reads it, the table it indexes). A chain's name is what its
+  uses say, its own and those down the calls it goes to; only where those say nothing, what the callers' uses say. The
+  census is written beside the C, `chains.txt`: 13568 chains; named 6422 (7100 places), conflicting 1209 (1631 places),
+  unsaid 3808 (4146 places), unused 2129 (2452 places).
+- **When the uses say different things.** The worker was asked, for each set of up to four names a chain's uses say,
+  whether they are one thing and which name says it (`tools/chain_senses.py` 0.1.0 dumps the sets, checks each answer
+  against the set and merges them into `tools/chain_senses.txt`): 445 sets, every answer right by its check at the first
+  try; 39 one thing, 406 different, one read again by hand (the camera's limits: `camera_right_limit` is not
+  `cs_limit_left`). Otherwise a name said at least three times as often as any other names the chain, as use_names
+  counts its votes. A line read by hand (`!`) says it before the counts: five were added for ChkPushHbTop's `edge`, a
+  word that holds the angle pair it was handed and, for a while, a push box's top, and whose four uses as the top
+  named `edge` the angle BGCollChk4 and its callers hand on (`!angle <- angle2 edge top` and its kin; `!-` where the
+  chain says nothing of the angle).
+- **What the samples read by hand found, and the rules that came of it** (twelve samples of 100 chain names, a
+  different seed each, the rules fixed after each one): 6, 2, 1, 1, 1, 1, 2, 0, 2, 1, 1 and 1 wrong; the last, drawn
+  once the code was frozen, is left as it was found, and its one name (a wrong line of the table, below) was fixed in
+  the table.
+  - a variable's own name (its use, the table's name where it uses the value, its stem, a line read by hand) is never
+    replaced by its chain's;
+  - a chain that values made in two routines come into is conflicting where one of them says nothing
+    (`return asJ*(...)` in DoAnimScript joined the palette's place of asJD_ChgPalette with the BC the other commands
+    hand back), and one that takes the results of two routines (GetRankGoalTime's rank, AddSpriteObject's entry)
+    names itself by its own uses only: neither hands a name on;
+  - the table's name counts as a use's only where the variable holds that value alone (not `tile = tile * 0x10 +
+    0xA000`);
+  - a name from above, for a value handed down by two calls or more, needs two callers whose uses say it, and the
+    callers to say one name: Coll_AtkPlr's DE is a sprite's key to one caller and a position to Obj36_Flat;
+  - a half of a joined value (`out_colour_hi` of `out_colour`) takes no chain name but its value's;
+  - a `return` of a structure a function shares with others (the `asJ*` commands hand back `DoAnimScript_Result`)
+    hands its members back: it was read as a use, and the worker's names of what the commands only hand on (`angle`
+    for the QWA) went down the chains;
+  - a web that holds two values says nothing to the chains, and they are cut there: one that takes a routine's value
+    computed from the web's own (`xwa0 = GetCurrentLevel(xwa0, ...)` after `xwa0` held the routine AddObjToGblList
+    handed back: Game_StartPlay's `routine` was compared with the levels' numbers), one that holds what its function
+    was handed and what a routine it calls hands back without being given it (r0C_Best_TimeRw's DE, the trial mode on
+    entry and the last character's code PrintText hands back in its loop, which named PrintTextChars' value
+    `trial_mode`), and one whose value a routine is given and hands back as something else by what that routine's own
+    uses say of each (Top5_KeepRanks' DE, the trial mode CompareRankTime takes and the byte of a time it hands back);
+    and so is a routine's value that is a parameter it wrote into (GetCurrentLevel's `wa0 = (wa0 & 0xFF00u) |
+    CurLevel;`);
+  - the table's line `YesNo_ShowPick xde0@2 spr_key` named the end of the source CopyTileMap hands back up the chain
+    (a byte only handed to DoAnimScript, which does not use it): it is `!end_src_addr` now.
+- **The places of a conflicting chain** (the parent session's choice, B with a condition). use_names gives them the
+  name its rules give by the votes of the neighbours (B) only where that name is the place's own or agrees with what
+  at least a quarter of the chain's uses say (it is one of them, or one ends in the other); else the register's name.
+  Of 100 such places named by B alone, read by hand, about 30 were wrong (`object_angle`, `slide_angle`,
+  `spike_count` for the BC DoSpriteAnimat and Coll_TouchPlr hand on, whose uses say `spr_entry`, `pos_y`, `pos_x`): 28
+  said nothing the uses said. With the rule, five samples of 100: 0 wrong (3, 2, 1, 0 and 0 doubtful).
+- **The meter** (`noise_report.py` 0.2.1, from 52bcde7's generation), the four ways measured on the same C before the
+  names: 52bcde7 register_names 1054, bookkeeping_names 442, clean_functions 811, faithful_functions 901; only what
+  carries taken out, no chains, 739 / 354 / 844 / 906; A (every place of a conflicting chain keeps its register's
+  name) 996 / 301 / 804 / 897; B (the votes' names kept) 717 / 281 / 851 / 907; this, 851 / 300 / 825 / 901. The
+  goal was register_names under 600 and clean_functions 900 per thousand: not reached. The registers left are the
+  conflicting chains' places (1631) and the unsaid chains' (4146), whose uses say nothing (a comparison, a sum, a
+  count) or which no use reaches; by the rule a neighbour that does not use a value cannot name it. The C without the
+  chains measures better than this one: it keeps the votes' names on the places of conflicting chains, which this
+  gives back their register's name (134 against B), and some 30 in 100 of those names are wrong.
+- **The same C on every run.** Two generations differed (FlashWriteByte's `flash_status` and `flash_status_2`
+  crossed, one of DbgOpt_ShowVals' values named in one and not in the other): the chains' count took, for a name
+  that ends in two others, the first in the order of a set of roots, which the process's string hashes decide; and
+  the chains' names were given in the order of their webs' roots, which use_names' union picks by the order of a set
+  (52bcde7's own names never depended on the root: it orders the webs by their first write). The count now goes in
+  the names' order and takes the longer name; the names are given, and `chains.txt` written, by the webs' first
+  writes. Generations with PYTHONHASHSEED 1, 2, 3 (the names, on one C), 5, 6 and 19, 20 (the whole generator) are
+  byte-identical.
+- **What C written by hand must follow**: the parameters `carried.py` takes out change prototypes (a call to a
+  function of the generated C from hand-written C passes one argument less where the value was only carried); the
+  functions that the hand-written C names keep theirs.
+
+#### The check of the names
+
+The worker's names (`tools/local_names.py`) went into the table through a check nobody had measured against answers
+known good and bad. This round measures it, hardens it and runs it over the whole table.
+
+- **The labelled set** (`tools/names_labelled.tsv`, made by `build/r10-namecheck`'s `make_labels.py`): 322 bad names
+  (the 108 round 9's merge dropped, the 128 its hand corrected, the 68 parameters round 8 left out, 2 of merge 9 and
+  the 16 its samples found wrong: `speed_y` on `PlaySound`, `ani_timer` on `AddSpriteObject`, the crossed
+  `device_id`/`manufacturer_byte`), 271 good ones (round 9's 132 hand lines and the 139 its four samples read and
+  kept), and 50 doubts the C does not settle, which the test skips. Each row carries its value's fingerprint: a row
+  whose value's lines changed is stale and measures nothing. `tools/test_local_names.py --out NONAMES --final
+  build/decompiled` runs it, and fails when a bad name passes, when more than 6% of the samples' good names are
+  refused or when more than a tenth of the rows are stale.
+- **The check before** (0.3.1: snake_case, no register, no filler, and a word of the name said somewhere in the
+  function): 290 of 309 bad names passed it, and it refused 4.5% of the good. It looked at the function, not at the
+  value.
+- **The check now** (`judged()`): each word of a name that says what the value is has to come from what the code does
+  with that very value (a field it is read from or written to, a callee's parameter it is handed to, the function it
+  is the result of, what the callers hand in), from its own lines or from the function's name; the function's comment
+  may add one word when the uses already say another. A value no line reads has no name; a value that only carries a
+  register through (option C) has none; the result of more than one function, and the upper half of an address
+  (`ROUTINE(..) >> 16`), have none; a half read only as a half has none; bookkeeping and filler words (`saved`,
+  `temp`, `value`, `data`...) do not count as meaning; x is not y when the uses say only the other axis; a pointer is
+  not a count and a flag is not a quantity; no register, a byte register included (`duel_palette_c0`). The evidence
+  (`evidence()`, `evidence_all()` in 16 threads) is the same the worker's spec now carries (`values` in each task), so
+  the worker sees what the check will ask for.
+- **Measured** on the set: the 322 bad names, 0 pass; of the 139 good names of the samples, 8 refused (5.8%; the aim
+  was 5%), and of all 271 good, 51 (18.8%: 43 of them are round 9's hand lines with deep readings, already `!` lines
+  that the check does not touch). The 8 refused: `mark_x_uncleared`, `swing_offset_x`, `x`, `player_pos_x` on an upper
+  half, `system_call_ret`, `ceiling_reach`, `ring_drop_amount`, `goal_time_ptr`; six of them are kept as `!` lines,
+  read again.
+- **The table with the check** (`local_names.py merge`, which now judges the table's own worker lines too): of the
+  4295 worker lines at 52bcde7, 2866 were refused; the values they named were asked again (795 tasks, 3755 values, the
+  worker with the evidence in each spec and the check as `--check`) and what the check accepted went in. Where a
+  refused line's value then took a chain's name (tier c or w) that the check refuses too, the merge writes a block,
+  `FUNCTION MARK - =FINGERPRINT` (66 of them): the value keeps its register's name (`use_names.py` 0.4.2 reads `=` as
+  `!` for a `-`). Two merges in a row changed 2 or 3 lines (`Boss6_FistLoad`'s `ani_speed` on a register no line of
+  the function writes, which came and went, is now a `-` hand line); now a merge changes none.
+- **Merge 9's 41 names nobody had read**: 28 the check refuses; of the 13 it passes, the 10 `hl0` lower halves of jump
+  tables agree with the samples' `jump_table`, `CalcBumpSpd`'s `push_angle`, `CheckPauseBtn`'s `pause_menu_state` and
+  `Obj67`'s `screen_pos_y` read right, and `BGCollChk4_10`'s `second_angle` was taken out (nothing says which).
+- **The last sample**: 200 of the 1614 worker names, at random (seed 10), read by hand against their C. 13 were wrong
+  (6.5%): a register carried into a callee whose parameter has a meaningless name (`Knux_LockCam`'s `end_y`,
+  `PuzzleRoom_Load`'s `obj_pal_tile_data`, `Puzzle_BoardCam`'s `cam_x`), a name taken from a neighbour
+  (`Comm_Receive`'s data called `comm_send_byte`, the byte it is compared with), half of a pair named as the whole
+  (`BadEnd_Fall`'s `grow_x` on GrowX | GrowY << 8) or as the other half (`SSSonic_Slip`'s `speed_y_frac` on SpeedY's
+  upper half), a register for two things (`TCard_SetAni`'s palette 4Dh and then the level), and `duel_palette_c0`.
+  They are corrected as `!` lines (18 lines with their neighbours: `DoHUD_Main`'s other two `*_palette_c0` and the
+  palette id it called `game_mode`, `DoRoomJump`'s `ClearPlanePals` result, which is a palette slot's address), and
+  the test keeps them as `residual` rows: the check refuses 1 of them (the register), and 12 still pass. So about one
+  worker name in fifteen the check lets by is wrong, and the check cannot see it: what is wrong there is the reading,
+  not a word.
+- **The numbers by name.** `enums.txt`'s targets name locals and parameters (`PlaySound(sound_number)`,
+  `LoadSoundGroup(requested_sound_group_in)`, `SYSTEM_CALL(bios_call_number)`, `SaveActResult(game_mode)`...): a name
+  the check refuses takes its numbers' names with it (the first generation lost 411 of the C's 5304 upper-case names:
+  every `SE_`, `BGM_`, `SND_`, `SNDGRP_`, `VECT_` and `DBGCUR2_` number, and `PlaySound`'s second parameter came back
+  as `speed_y`, the chains' name round 9 had taken off). The nine values those targets need, which round 9's enums and
+  flow pieces read, are `!` lines, and `PlaySound`'s `qbc0` is a `-` one: the generation names the same 5304 as
+  52bcde7's. After any change of the table, count the numbers by name in the C (a parameter renamed only in the
+  prototype is not seen by a search of the bodies).
+- **The table**: 2025 lines (1596 the worker's, 363 read by hand, 66 blocks), against 4623 (4295 the worker's).
+- **What it costs.** The C names fewer values: `register_names` 1054 to 1812, `flag_names` 35 to 447 (the
+  table named 191 carries and zeros, now 51: `shot_added`, `move_switched`, `is_colliding` and the like had nothing
+  of the code saying so), `temp_names` 2 to
+  86, `stack_names` 2 to 33, `bookkeeping_names` 442 to 505; the clean and strict functions go down
+  with them. Round 9's four samples had found about one worker name in ten wrong (16 of 155 read, with 47 doubts
+  besides); the names that are left are wrong about one in fifteen. A wrong name is worse than a register's, which
+  says it does not know: the round keeps the register where nothing in the code says the name.
+- **The checks**, on the last generation: `check_structure.py --faults --rekey`: 3118 functions, 0 problems, every
+  fault planted found (conditions 2321, statements 3813, cases 131, ends 3948), the structure's C the generator's but
+  for `structure.txt`; `apply_rekeyed.py --left-out comment`: 0 lines; `check_code_targets.py`: 173 of 173;
+  `check_casts.py` against `--no-plain-casts`: 11516 statements, 0 differences; MSVC: no error, the three C4305 of `zone_aerobase.c`;
+  `run_scenarios.py --jobs 8`: 66 of 66 the same in state, picture and sound; `test_local_names.py`: exit 0.
+- **Open.** 451 chain names (tiers c and w) in the generation are ones the check refuses (363 of them already at
+  52bcde7): they are the chains' (round 10's other piece), and this one blocks them only where it took a worker line
+  out. The check cannot see a reading that is wrong with words that are right (the 12 residual rows); the next sample
+  of the table, read by hand, is still the measure of it.
+
+#### The merge
+
+The five pieces were applied on 52bcde7 in the order layout, ranges, fixed, chains, namecheck; none touches the
+submodules. What they disagreed on, and how it was settled:
+
+- **`noise_report.py`** 0.2.2 (layout's `rom_by_address` and `rom_array_bytes`): the other pieces add no key.
+- **`use_names.py`** 0.5.1: chains' 0.5.0 (`decide_chains`, the tier `h`) with namecheck's 0.4.2 (a `-` line with
+  `!` or `=` before its fingerprint blocks the value; `=` lines are seeded with the `!` ones). They touched different
+  lines; only the version conflicted.
+- **`code_targets_accepted.txt`**: ranges' six no-stop switches, fixed's removal of 3E0511 and 3E0809: 171 of 171.
+- **`assets/pieces`** again with `data_assets.py --exact` (the font one piece): 5264 pieces, 1,912,432 bytes, 0 failures.
+- **`gen_nonames.py`**: ranges' page-links stub, and `CARRIED` off (carried.py runs after the names).
+- **The names table, strict for every name** (Sebas's choice): `local_names.py` 0.4.1's merge judges, besides the
+  worker's lines, every name the rules give a value only from its callees, its callers or a chain (tiers `c`, `w`,
+  `h`), with the same check; a name it refuses becomes a `=` block and the value keeps its register's name. A block
+  takes a name away from the values that had their evidence from it, so the merge regenerates the names and judges
+  again until no new block appears (4 turns: 554, 19, 9, 0), and a table that only adds blocks still drops the
+  worker's lines that leaned on a name now blocked (`angle` for the BC handed to `DrawBodyBox`, whose
+  `object_angle` is blocked): table, generation, merge, until a merge changes nothing (three merges). 582 rule
+  names are blocked (375 of chains, 138 from callees, 69 from callers); the table has 2578 lines (1551 of the
+  worker, 377 read by hand, 650 blocks; 4623 at 52bcde7). Kept: namecheck's and chains' `!` lines, ranges' 8 lines re-fingerprinted. `SSSonic_GetPad`'s `buttons` in
+  ten callers is a `!` line: the check refused it (a callee's name) and `enums.txt` names the `PAD_*` numbers by it.
+  The numbers `enums.h` names: 3137 uses, the same as 52bcde7's name by name. Fixed's `pair_names_candidates.txt`
+  is not applied.
+- **The callees' parameters by their place.** `local_names.py --final` read a callee's parameters by their place in
+  the named generation's `program.h`; in the merged C, `pairs.py` splits some parameters in two and `carried.py`
+  takes some out, after the names, so a place no longer matched (159 functions' prototypes have another count of
+  parameters), and the check read the next parameter's name (`hitbox1` for `hitbox2`). `decompile_program.py`
+  0.16.1 writes `names_protos.txt`, the prototypes as the names left them, and `load_final` reads it: its 3127
+  functions have the places of the generation without the names. It changed 4 lines of the table.
+- **The check after the first table (m6)**: `test_local_names.py` failed. 3 bad rows passed: `asJ4_SprFlgPos`',
+  `asJ8_SprFrame`'s and `asJE_SpriteFlg`'s DE, `sprite_flags`, which the chain's name of what `as_AddSprFlgPos`
+  hands back now supported. 20 of the 139 sample goods were refused (14.4%). A sample of 100 of the table's worker
+  lines (seed 1010, read by hand) found 9 wrong and 15 doubtful.
+- **Four rules more in `judged()`** (`local_names.py` 0.4.2, `R10M`), one for each pattern of those wrong names:
+  - *lent*: in `trust()`, a name the rules lent a value (tiers `c`, `w`, `h`) is no evidence for another value, even
+    where it passes the check there. This was the 3 bad rows.
+  - *axis*: an axis or `frac` in the name of a speed must be said by the value's uses, its lines or its function's
+    name, or by its twin with the other axis among the function's names (`speed_x_frac` for a turning speed,
+    `left_shot_speed_y` for a speed handed with an angle).
+  - *multi*: a value handed to callees under three names with no word in common between any two holds several
+    things (`shot_anim_speed` for `offset_x`, `speed` and `max_fall`; `sound_code` for `angle`, `pal_slot` and
+    `cond_sound_id`).
+  - *pred*: an `is_`/`has_` name goes only on a value of 8 bits or a flag (`is_game_mode_normal` on the game mode).
+  
+  They refuse 7 of the 9 wrong names and the 3 bad rows. Measured and left off: a rule for the words of side and
+  order (`left`, `next`, `first`), which refused 16 goods and 1 of the 9; and the comment's one free word, whose
+  removal refused about 200 more worker lines and 4 goods (`pal_slot` and `obj_plr_spr_flags` stay past the check
+  through it). With them the table went round again (merges of 288+7, then 8, 1 and 0 names) to 2816 lines: 1494
+  of the worker, 377 read by hand, 945 blocks; with the four `!` lines below, 1490, 381 and 945.
+- **`strict` rows in `names_labelled.tsv`** (`test_local_names.py` 0.2.0): 14 sample goods are right names whose
+  only evidence the strict check blocks:
+  - 12 leaned on a callee's parameter blocked there (`DrawBodyBox`'s and `DrawAtkBox`'s first parameter for the
+    `body_angle`s and `object_angle`s, `DrawHitBoxes`', `j_DoSineLookup`'s, `SYSTEM_CALL`'s);
+  - 2 leaned on a chain's name (`spr_flags_pair`, `pal_id`).
+  
+  Each row says why. They stay in the samples' count and the test does not fail on them. With them: 0 of 322 bad
+  rows pass; 8 of 139 sample goods are refused (5.8%), namecheck's same 8.
+- **A second sample of 100**, with the code frozen (seed 1812, of the 1494 worker lines): 4 wrong, 16 doubtful, 80
+  right. No pattern of the first sample is among them. The four are `!` lines now:
+  - `Bios_GetFlashID`'s return value is `flash_id` (`no_flash_id` read as "no flash");
+  - `CheckBG1`'s first `CollPlane` is `current_path`, the name its chain gives it (`path_angle_right_top`: no
+    angle);
+  - `PrintText`'s value is `last_char_code`, the field it comes from (`chars_left`);
+  - `Obj4E_ChkGrab`'s upper half handed to `GetSavedPlrPos`' `pos_x_hi` keeps its register's name: with `hi`
+    refused, it has no right name (`obj_pos_x`).
+
 ## Appendix: the 47 entries that read what the routine before them left
 
 From `build/typed/base3.consumed.json` (the least fixed point, kept apart by entry). The last column is the local

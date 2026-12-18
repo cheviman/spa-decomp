@@ -3,9 +3,9 @@ Name:        rom_arrays.py
 Description: the cartridge's data as const C arrays (the rest of batch 13 of the typed C, docs/notes-typed-c.md): one
              array for each piece of assets/pieces (or for the pieces that follow each other), the data's pointers
              inside them as references to the arrays or as routine numbers, and the game's reads of a table as NAME[i]
-Version:     0.1.0
+Version:     0.2.0
 Created:     15-12-2026
-Modified:    15-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -34,6 +34,12 @@ A group of pieces is one array: the pieces a reader goes on into (follows.txt), 
 it measures from (the distance has to stay), and the sprites' 64 KB block (200000-20FFFF: a ref16 is a place in it).
 Pieces that nothing joins are an array each. A table is typed (16-bit, 32-bit values) when it is a piece of its own,
 every read of it is scaled by the element's width, and its bytes are whole elements.
+
+The subjects of LOADED (the pieces' files NAME and NAME_THEME: the tile sets) are no C arrays: the game loads them from
+its assets (assets/pieces, each piece its own), the C reads them through their references, and the program holds none
+of their bytes. Their names keep their ROM_DATA lines in rom_refs.h (the place in their piece: the Pocket's address on
+the PC, the port's reference with NGP_REF_PORT) and their places in port_test's rom_ids.h; a TABLEn read of one stays
+TABLEn (rest.txt says why), and the C may not read one as an array.
 """
 import bisect
 import os
@@ -56,6 +62,7 @@ DATA_CALLS = {"DATA8": ("ref_read8", ""), "DATA16": ("ref_read16", ""), "DATA32"
               "DATA8S": ("ref_read8", "int8_t"), "DATA16S": ("ref_read16", "int16_t"),
               "DATA32S": ("ref_read32", "int32_t")}
 ELEMENTS = {1: "uint8_t", 2: "uint16_t", 4: "uint32_t"}
+LOADED = ("tiles",)                               # the pieces' subjects (a file NAME or NAME_THEME) the game loads, not the C
 TYPE_RANGE = {"uint8_t": (0, 0xFF), "int8_t": (-0x80, 0x7F), "uint16_t": (0, 0xFFFF), "int16_t": (-0x8000, 0x7FFF)}
 CAST_LIMIT = {"uint8_t": 0xFF, "int8_t": 0x7F, "uint16_t": 0xFFFF, "int16_t": 0x7FFF}
 CHECK_PROVED = bool(os.environ.get("ROM_CHECK_PROVED"))   # a variant of the C for the check: each proved index is read checked
@@ -200,6 +207,14 @@ class Piece:
 
 class Group:
 	"""The pieces one array holds, by address"""
+
+	@property
+	def loaded(self):
+		"""Whether the game loads them from its assets and the C holds no array of them (LOADED)"""
+		kinds = {piece.file.split("_")[0] in LOADED for piece in self.pieces}
+		if len(kinds) > 1:
+			raise SystemExit(f"rom_arrays: {self.name}: pieces the game loads in one array with pieces the C holds")
+		return kinds == {True}
 
 	def __init__(self, pieces):
 		self.pieces = sorted(pieces, key=lambda piece: piece.address)
@@ -540,6 +555,10 @@ def apply(out, pieces_folder, rom=None):
 			         for function, node in calls]
 			continue
 		group = piece.group
+		if group.loaded:
+			rest += [(function, node, "the game loads it from its assets: the C holds no array of it", False)
+			         for function, node in calls]
+			continue
 		offset = piece.address - group.head.address
 		matched, loose = [], []
 		for function, node in calls:
@@ -753,6 +772,9 @@ def write_data(out, pieces, groups, code, routines, named, spot, plan, counts, i
 
 	by_file = defaultdict(list)
 	for group in groups:
+		if group.loaded:
+			counts["pieces the game loads, no array"] += len(group.pieces)
+			continue
 		by_file[group.head.file].append(group)
 	rows = []
 	for file, members in sorted(by_file.items()):
@@ -792,13 +814,15 @@ def write_data(out, pieces, groups, code, routines, named, spot, plan, counts, i
 	declarations = ["/* The cartridge's data as C arrays (tools/rom_arrays.py) */", "#ifndef ROM_DATA_H", "#define ROM_DATA_H", "",
 	                "#include <stdint.h>", "", MACROS]
 	for group in groups:
+		if group.loaded:
+			continue
 		kind = "RomRef" if group.references else ELEMENTS[group.element]
 		declarations.append(f"extern const {kind} {group.name}[0x{group.elements:X}];")
 	declarations.append("")
 	counted = set()
 	for name in sorted(named, key=lambda name: (pieces[name].address if name in pieces else 0, name)):
 		piece = pieces.get(name)
-		if piece is None:
+		if piece is None or piece.group.loaded:
 			continue
 		group = piece.group
 		offset = piece.address - group.head.address
@@ -837,7 +861,7 @@ def write_data(out, pieces, groups, code, routines, named, spot, plan, counts, i
 	(port / "rom_ids.h").write_text("/* where the check's port has each array (tools/rom_arrays.py) */\n" + "".join(bases),
 	                                encoding="ascii", newline="\n")
 	(port / "ref_port.h").write_text(PORT_TEST, encoding="ascii", newline="\n")
-	counts["arrays"] = len(groups)
+	counts["arrays"] = sum(not group.loaded for group in groups)
 	counts["pieces"] = len(rows)
 	return []
 

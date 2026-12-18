@@ -15,9 +15,11 @@ d.PLAIN_CASTS = False
 d.ENUMS = False
 d.BLOCK_COMMENTS = False
 d.RAM_POINTERS = False
+# (round 10: carried.py runs after the names too)
+d.CARRIED = False
 d.rom_walks.apply = lambda out: "skipped"
 d.ref_values.apply = lambda out: "skipped"
-d.page_links.apply = lambda out, pieces: "skipped"
+d.page_links.apply = lambda out, pieces, rom=None: "skipped"
 d.rom_indexes.apply = lambda out: "skipped"
 d.results.finish = lambda out: "skipped"
 d.calls_apart = lambda out: "skipped"

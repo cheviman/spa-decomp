@@ -3,7 +3,7 @@ Name:        pass_through.py
 Description: finds the parameters and locals of the decompiled C that only carry a register's value through
              (a parameter handed back unchanged, a local only passed to such parameters) and splits the names
              noise_report.py counts as a register's into those, and the rest
-Version:     0.1.2
+Version:     0.1.3
 Created:     16-12-2026
 Modified:    17-12-2026
 Author:      Sebastian Toyos
@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import noise_report as noise                                  # noqa: E402
 
 CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\(")
+COMMENT_LINE_RE = re.compile(r"^\s*(?:/\*|//|\*(?:/|\s|$))")
 NOT_CALLS = {"if", "while", "for", "switch", "return", "sizeof"}
 
 
@@ -126,7 +127,9 @@ class Function:
 		for line in header:
 			for kind, var in re.findall(r"struct (\w+)_Result (\w+);", line):
 				self.structs[var] = kind
-		self.body = [line for line in body if not line.lstrip().startswith(("/*", "*", "//"))]
+		# (0.1.3: a comment's line, not a write through a pointer, `*p_child = child;`, which starts with * too: it was
+		# taken for a comment, and the pointer it writes carried)
+		self.body = [line for line in body if not COMMENT_LINE_RE.match(line)]
 		self.declared = declared
 
 

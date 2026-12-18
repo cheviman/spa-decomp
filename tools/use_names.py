@@ -8,7 +8,7 @@
                  function it is returned from or into calls the value, the table it indexes; a register that holds
                  several values along a function is split by value, and what no rule names takes the name of
                  tools/local_names.txt (the local worker's proposals, each one checked by tools/local_names.py)
-    Version:     0.4.1
+    Version:     0.5.1
     Created:     15-12-2026
     Modified:    17-12-2026
     Author:      Sebastian Toyos
@@ -32,6 +32,13 @@ which the game has no name for). A variable that only carries a register's value
 not named, by a rule or by the table (a line read by hand aside): the names are given, the values the named C would
 only carry through are found (pass_through.py on the functions as this pass writes them), and the names are given
 again without them; their webs keep the register's name (round 9, option C).
+
+The chains (round 10, tools/chains.py): with the names given, the values that go unchanged from routine to routine are
+followed, and a chain whose uses agree names the places that only hand the value on or make it (before any rule, after
+the lines read by hand; a value its own uses or the table name where it uses it, or the stem of its own name, keeps
+that). A place of a chain whose uses say different things keeps the name the rules give it by votes only where that
+name is its own (its use, its stem, a line read by hand) or agrees with what a quarter of the chain's uses say; else
+its register's name. The census is written beside the C (chains.txt), with the conflicting chains counted apart.
 
 A value is a web of the variable: the writes (and the entry, for a parameter) that reach each read, joined where one
 read can take several (the writer's own dataflow: by_part.successors and events). Two values of one register that never
@@ -65,6 +72,8 @@ FLAG_NAME = re.compile(r"^(?:zero|negative|overflow|carry|half_carry|subtract)(?
 # value so named is a candidate too, named by the rules or the table where the C says what it is, and keeping its
 # name where nothing does
 BOOKKEEPING_NAME = re.compile(r"^(?!\w*_result$)(?:\w+_)?(?:saved|save|backup|bak|tmp|temp|hi|lo|high|low|b[0-3])(?:_\w+)?$")
+# (round 10) a half of a joined value: `out_colour_hi` of `out_colour`
+HALF_NAME = re.compile(r"(\w+?)_(?:hi|lo|high|low|b[0-3])(?:_\d+)?")
 # and a place of the stack: a value the function keeps there for a while (the core's stack_4) or one a function pushes
 # for the one it goes on into (decompile_program.py's STACK_PASSES, pushed1)
 STACK_NAME = re.compile(r"^(?:stack(?:_[0-9A-F]+)?|pushed\d+)(?:_\d+)?$")
@@ -74,6 +83,13 @@ EMPTY_NAME = re.compile(r"^(?:p_)?(?:saved_)?(?:x?(?:wa|bc|de|hl)[0-3]|x(?:ix|iy
                         r"result|value|temp|tmp|field_[0-9A-Fa-f]+|var_\w+|unk_\w+|rom_\w+|(?:byte|word|dword|off)_[0-9A-Fa-f]+|"
                         r"jump_target|returned)(?:_in)?(?:_\d+)?$")
 # (round 9: a register's name with the writer's _in, xwa3_in, says nothing either: it went on to 10 parameters as a name)
+# (round 10) the chains of tools/chains.py name the places that only hand a value on
+CHAINS = True
+# (round 10) a place that only hands on, or makes, a value whose chain reaches uses that say different things: True
+# keeps its register's name (A); False (the round's choice, B) leaves it the name the rules of use_names give it by the
+# votes of its neighbours, where that name agrees with what the uses say (decide_chains). The census counts those
+# places apart either way (chains.txt).
+BLOCK_CONFLICTING = False
 
 
 # (round 8) the vote of a caller whose variable has a bookkeeping name: against the others, never a name itself
@@ -557,7 +573,7 @@ class Names:
                 left_out.append(f"{name} {variable}@{k} {new}: no such value now (the function or the variable changed)")
                 continue
             key = found[0][2]
-            if self.fingerprint(function, key) != fingerprint.lstrip("!"):
+            if self.fingerprint(function, key) != fingerprint.lstrip("!="):
                 left_out.append(f"{name} {variable}@{k} {new}: the lines of the value are not the ones it was named from")
                 continue
             if key in self.by_function[name] or (name, *key) in self.inlined or (name, *key) in self.blocked:
@@ -565,7 +581,9 @@ class Names:
             if new == "-":
                 # (round 9: a line read by hand that says the value has no name of the game, a register only carried
                 # or the upper half of one: no rule names it either)
-                if fingerprint.startswith("!"):
+                # (round 10: `=` before the fingerprint, a line local_names.py's merge writes where the check refuses
+                # the name a rule gives the value from its callees or callers, tiers c and w: no rule names it either)
+                if fingerprint.startswith(("!", "=")):
                     self.blocked.add((name, *key))
                     used += 1
                 continue
@@ -895,27 +913,108 @@ class Names:
 
     def run(self, rounds=6, table=None, left_out=None, carried=None):
         """Names the values (rounds of the rules, the table's lines); then (round 9, option C) the values the C would
-        only carry through are found on the named C and kept unnamed, and the names are given again without them."""
+        only carry through are found on the named C and kept unnamed, and the names are given again without them;
+        then (round 10) the chains: what the uses of each chain say names the places that only hand the value on, and
+        a chain whose uses say several things keeps them unnamed (tools/chains.py), and the names are given again."""
         carried = set(carried or ())
-        for _ in range(3):
+        self.chain_names, self.chain_blocked, self.census = {}, set(), None
+        for _ in range(5):
+            if left_out is not None:
+                left_out.clear()
             self.name_all(rounds, table, left_out, carried)
             found = self.carried_keys() - carried
-            if not found:
+            if not found and (self.census is not None or not CHAINS):
                 break
-            carried |= found
+            if found:
+                carried |= found
+            else:
+                self.decide_chains()
             # (the names start again; what was planned from the code alone, the inlining, stays)
             self.given, self.how, self.blocked = {}, {}, set()
             self.by_function = collections.defaultdict(dict)
         self.carried = carried
         return self.given
 
+    def decide_chains(self):
+        """(round 10) The chains of the C (tools/chains.py), with what the names given so far say where a value is used
+        (a use's own name, the table's for a value it reads): the name each chain's uses agree on for the places that
+        say nothing by themselves, and no name for the places that only hand on a value whose uses do not agree, or
+        whose uses say nothing."""
+        import chains
+        census = self.census = chains.Census(self)
+        extra, own_named = {}, set()
+        for (function, variable, root), name in self.given.items():
+            tier, sources = self.how.get((function, variable, root), ("", frozenset()))
+            if tier in ("t", "t!") or tier == "g" and ("use",) in sources:
+                place, _ = census.chain_of(function, (variable, root))
+                # (a name says what a value is where the variable holds only that value: one that makes values of its
+                # own, `tile = tile * 0x10 + 0xA000`, is named after the last of them)
+                if place is not None and census.places[place].uses:
+                    own_named.add(place)
+                    if not census.places[place].defs:
+                        extra[place] = name
+        census.solve(extra)
+        self.chain_extra = extra
+        for function, webs in self.webs.items():
+            keys = set(webs.nodes) | set(webs.entry.values())
+            variables = {key[0] for key in keys}
+            halves = collections.Counter(half.group(1) for half in map(HALF_NAME.fullmatch, variables) if half)
+            for key in keys:
+                if self.pointer(key[0]):
+                    continue
+                place, verdict = census.chain_of(function, key)
+                # (a value its own uses name, or the name use_names gave it where it uses it, keeps that name; and so
+                # does one named after its own name's stem (palette_hi, palette) or by a line read by hand)
+                if place is None or verdict is None or census.own_sense(place) or place in own_named \
+                        or self.how.get((function, *key), ("",))[0] in ("s", "t!"):
+                    continue
+                kind, name, _ = verdict
+                spot = census.places[place]
+                # (a half of a value the function joins, `out_colour_hi` of `out_colour` (beside `out_colour_lo`, or the
+                # value itself), is that value's half: a chain's name other than the value's would part it from its
+                # other half, as pal_line_addr did BlendColour's; a half of a value of no name, ignored_2_hi, is not)
+                half = HALF_NAME.fullmatch(key[0])
+                if half is not None and not empty(half.group(1)) \
+                        and (half.group(1) in variables or halves[half.group(1)] >= 2) and name != half.group(1):
+                    continue
+                if kind == "named":
+                    self.chain_names[(function, *key)] = name
+                elif kind == "conflicting" and not spot.uses:
+                    # (B: such a place keeps the name the rules give it by the votes of its neighbours only where that
+                    # name is its own (its own use, its stem, a line read by hand) or agrees with what at least a
+                    # quarter of the chain's uses say; else its register's name: of 100 voted names read by hand, 30
+                    # were wrong, 28 of them said nothing the uses said (object_angle for the BC that DoSpriteAnimat
+                    # hands on, which its uses call spr_entry, pos_y, pos_x) and 2 one name of thirteen)
+                    full = (function, *key)
+                    tier = self.how.get(full, ("", frozenset()))[0]
+                    if BLOCK_CONFLICTING or full in self.given and tier not in ("g", "s", "t!") \
+                            and not chains.agrees(self.given[full], verdict[2]):
+                        self.chain_blocked.add(full)
+
     def name_all(self, rounds, table, left_out, carried):
         if table:
             # (round 9) a line read from the code by hand (its fingerprint starts with !) goes first: it says better
             # than a rule what the value is; then a bookkeeping name's line, which says which copy the value is
             # (resume_act, left_floor_sensor_angle), which its stem cannot
-            self.seed_table([line for line in table if line[5].startswith("!")], [])
+            self.seed_table([line for line in table if line[5].startswith(("!", "="))], [])
         self.blocked |= {key for key in carried if key[2:] and (key[1], key[2]) not in self.by_function[key[0]]}
+        # (round 10) the chains' names, then the places of a chain whose uses do not agree, before any rule
+        # (in the order of the values' first writes: a web's root is the first of its writes the union met, which the
+        # order of a set decides, and the digits a second value of a name takes must not move from run to run)
+        def place_order(item):
+            (function, variable, root), _ = item
+            webs = self.webs.get(function)
+            first = webs.first.get((variable, root), root[1]) if webs is not None else root[1]
+            lines = sorted(webs.defs.get((variable, root), ())) if webs is not None else []
+            return function, variable, first, lines
+        for full, new in sorted(self.chain_names.items(), key=place_order):
+            name, key = full[0], full[1:]
+            if key in self.by_function[name] or full in self.inlined or full in self.blocked:
+                continue
+            new = self.unique(self.program.functions[name], new, set(self.by_function[name].values()))
+            if new is not None and re.fullmatch(r"[a-z][a-z0-9_]*", new):
+                self.give(name, key, new, ("h", frozenset({("chain",)})))
+        self.blocked |= {key for key in self.chain_blocked if (key[1], key[2]) not in self.by_function[key[0]]}
         if table:
             self.seed_table([line for line in table if BOOKKEEPING_NAME.match(line[2])], [])
             # the values' own uses name first; then the table, whose lines were read for the values those leave; then
@@ -1190,6 +1289,9 @@ def apply(out, dry=False, table_path=TABLE):
     table = names.load_table(table_path)
     names.run(table=table, left_out=left_out)
     names.table_lines, names.left_out = len(table), len(left_out)
+    if names.census is not None:
+        # (round 10: the census of the chains, beside the C)
+        names.chain_counts = names.census.report(names.out / "chains.txt")
     if left_out:
         (names.out / "local_names_left_out.txt").write_text("\n".join(left_out) + "\n", encoding="utf-8", newline="\n")
     if dry:

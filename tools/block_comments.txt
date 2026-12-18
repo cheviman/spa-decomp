@@ -112,6 +112,10 @@ CheckPauseBtn 5fa661@1 Plays a sound and starts the pause screen for the current
 CheckPauseBtn b6f497@1 Unpauses the game when the pause button is pressed again.
 CheckPauseBtn bc4ad4@1 Runs the pause menu for the current `CurPauseMode`.
 CheckPauseBtn ce9d3c@1 Returns the pause state when `CurPauseMode` is unset.
+Comm_Init 3e6eee@1 Copies the payload into CommSendBuf with a header byte and length.
+Comm_Init 782997@1 Polls the link status, aborting with a disconnect error after timeout.
+Comm_Init 7b5e1c@1 Sends the buffer contents to the other link device.
+Comm_Init da39a3@1 Stores the final link state and source address in the result.
 ContSel_Draw 41e2fd@1 Adds `ContSel_Blink` and `FadeInFromBlack`, then switches to `ContSel_Main`.
 ContSel_Draw 699ac2@1 Draws the level picture and maps for `LevelIdx`, with special sets for 8 and 13.
 ContSel_Draw 76084f@1 Resets both cameras and adds `ContSel_ZoneSpr`, `ContSel_Label` and `ContSel_ActCur`.
@@ -121,16 +125,20 @@ ContSel_Run c2f65a@1 Starts the flash and returns while the level is being chose
 ContSel_Run e6c7c1@1 Moves the cursor to the zone's second act when down is pressed and it is cleared.
 ContSel_Run f41f16@1 Moves the cursor to the zone's first act when up is pressed.
 CopyFontTile 131592@1 Draws the upper case, lower case and symbol characters with `CopyFontTile`.
-CopyFontTile 2cb08b@1 Selects the tile-copy routine for the following text.
 CopyFontTile 7bcaa2@1 Draws the characters of `char_list` one after another.
+CopyFontTile a3e689@1 Selects the tile-copy routine for the following text.
 CopyFontTile afe0d0@1 Reads the next character from `char_list` and stops at the end of the text.
 CopyFontTile de7e05@1 Draws one character of text with the routine held in `FontCopyFunc`.
 CopySprites 017137@1 Walks the `SPRENTRY` list by `Next`, skipping entries with too many `RemSpriteTiles`.
 CopySprites 07cc9a@1 Records `SprTileCount` and clears the unused sprite entries and palette bytes.
-CopySprites 322431@1 Clips a repeated-tile strip from a `SPRPIECE` to the screen.
+CopySprites b8e961@1 Clips a repeated-tile strip from a `SPRPIECE` to the screen.
 CopySprites 5edb5b@1 Prepares the sprite scroll, `SpriteRAM`, `SpriteCollectn` and `SprObjRAM` for the frame.
 CopySprites 9ef540@1 Draws one `SPRPIECE` tile when its position falls on screen.
 CopySprites e84b68@1 Writes each repeated tile and palette ID until the strip ends.
+CopyTileMap 33a068@1 Reverses the copy direction when the map is mirrored sideways.
+CopyTileMap 946a8e@10 Doubles the row stride and computes the source address from the offset.
+CopyTileMap da39a3@1 Stores the final source address, dimensions, and flags in the result.
+CopyTileMap f0c4e1@1 Copies each row of tiles, flipping palette bits when the flag is set.
 Credits_Roll 0aeacc@1 Advances `BlockIdx` and prints the next block from `Credits_TxtPtrs`.
 Credits_Roll 306f4f@1 Moves the credits camera and resets it at `BlockIdx` or at the top.
 Credits_Roll 5a623c@1 Counts down `RollTmr` and enters `Credits_SlidOut` unless at a `Credits_Stops` stop.
@@ -161,9 +169,9 @@ DoDuelLink d80214@1 Polls the link and checks if the opponent sent a duel result
 DoDuelLink ff80a0@2 Sends the first death result to the opponent and waits for their response.
 DoRoomJump 07a96f@1 Restarts the BGM if `RestartBGM` is set.
 DoRoomJump 4ea3e5@1 Dispatches to the room routine matching the jump target.
-DoRoomJump ef58a1@1 Clears the plane palettes and reads the jump target from `RoomJumpTbl`.
 DoRoomJump cf648d@1 Returns if no room jump is requested.
 DoRoomJump e06533@1 Signals the creator to end and kills the object tree.
+DoRoomJump ef58a1@1 Clears the plane palettes and reads the jump target from `RoomJumpTbl`.
 DrawHitBoxes 1016e2@1 Gets the hit box corners with `GetHitBoxCoords` when `box` is set.
 DrawHitBoxes 6a7f75@1 Draws the second corner with `AddSpriteObject` when it is on screen.
 DrawHitBoxes 8eca0c@1 Picks the first corner from `sprite_flags` and converts it with `ConvertToScrPos`.
@@ -642,6 +650,10 @@ SSTubeBend 59a500@4 Bends the point with `SineVals` in the next `tube_dir` case.
 SSTubeBend 59a500@7 Bends the point with `SineVals` in the following `tube_dir` case.
 SSTubeBend da39a3@4 Hands the bent position and depth back in `result_out`.
 SSTubeBend f3f077@1 Bends the point with `SineVals` after reading `SSCurTubeDir` into `tube_dir`.
+SSTube_CopyTile 6db930@1 Starts the tile request and works out the space left in the tile area.
+SSTube_CopyTile cce446@1 Copies the tile row downwards from the plane's end and defers the overflow.
+SSTube_CopyTile ce2b7d@1 Copies the tile row forwards from `dest` and defers the overflow to `TILEREQ`.
+SSTube_CopyTile da39a3@5 Returns the tile count, the tile context and the new pushed cursor.
 SaveActResult 0a7a06@1 Saves the trial and top five times for mode 1 with `SaveTrialTime` and `SaveTop5Time`.
 SaveActResult 344410@1 Returns without saving when `game_mode` is not 0.
 SaveActResult 717ae8@1 Reads `GetClearTime` and advances `StoryNextLevel` and `ClearedLevel`.
@@ -839,7 +851,7 @@ r19_Res_Load 149324@1 Loads the tiles, sets the palette list and copies the back
 r19_Res_Load 62cd17@1 Clears both scroll maps with `ClearScrollMap` and sets the camera limits and positions.
 r19_Res_Load 7270cd@1 Starts the fade-in with `FadeInFromBlack` and switches to `r19_Res_Main`.
 r19_Res_Load f91178@1 Adds two `r19_ResSonic` objects whose signals depend on the duel values.
-r19_Res_Load fdd7df@1 Gets the duel values and copies the title and subtitle maps.
+r19_Res_Load d8f0c5@1 Gets the duel values and copies the title and subtitle maps.
 spa_ram_fill_4000 3affa5@1 Clears the sprite, palette, and level record buffers.
 spa_ram_fill_4000 6619d5@1 Clears the save options and story progress flags.
 spa_ram_fill_4000 adf19e@1 Clears the link communication send buffer.

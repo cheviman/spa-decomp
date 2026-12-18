@@ -2,9 +2,9 @@
 Name:        decompile_program.py
 Description: Sonic Pocket Adventure's TLCS-900/H program decompiled into C, through arcade-decomp's decompiler
              (tools/core/decompiler/) with console-decomp's TLCS-900/H frontend (tlcs900/)
-Version:     0.15.0
+Version:     0.16.1
 Created:     29-11-2026
-Modified:    10-12-2026
+Modified:    18-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -85,12 +85,14 @@ import page_links  # noqa: E402
 import ref_values  # noqa: E402
 import rom_indexes  # noqa: E402
 import results  # noqa: E402
+import carried  # noqa: E402
 import use_names  # noqa: E402
 import block_comments  # noqa: E402
 import widths  # noqa: E402
 import plain_casts  # noqa: E402
 import enums  # noqa: E402
 import halves  # noqa: E402
+import pairs  # noqa: E402
 import wide_reads  # noqa: E402
 import routine_names  # noqa: E402
 import routine_refs  # noqa: E402
@@ -3027,7 +3029,7 @@ def typed_stage(out, rom=None):
 	# (round 8: the moves within a 64 KB page whose page the value ranges prove is 0, or that never leave it, as the
 	# plain values they are; after the names and the walks, which see the C as before)
 	if PIECES.is_dir():
-		print(f"pages:      {page_links.apply(out, PIECES)}", flush=True)
+		print(f"pages:      {page_links.apply(out, PIECES, find_rom(rom) if rom else None)}", flush=True)
 	# (round 9: a local reference that only walks one table of the cartridge as the index of the table's element, and
 	# a read at a table's reference plus an offset in place, read by the table's name; after the values, which it reads
 	# as ref_u8..., and the page links, which write a step within a table's page as the sum it is)
@@ -3038,10 +3040,22 @@ def typed_stage(out, rom=None):
 	print(f"form:       {results.finish(out)}")
 	print(f"form:       {calls_apart(out)}")
 	print(f"form:       {records_after_structs(out)}")
+	# (round 10: the values only carried from routine to routine, which nobody in the whole chain reads, out of the C:
+	# parameters, arguments, locals and results' members; after the form, before the casts)
+	# (round 10's merge: the prototypes as the names left them, before carried.py takes parameters out and pairs.py
+	# splits them: tools/local_names.py --final reads a callee's parameters by their place, the place the generation
+	# without the names gives them)
+	(out / "names_protos.txt").write_text((out / "program.h").read_text(encoding="utf-8"), encoding="utf-8",
+	                                      newline="\n")
+	if CARRIED:
+		print(f"carried:    {carried.apply(out)}", flush=True)
 	if PLAIN_CASTS:
 		print(f"casts:      {plain_casts.apply(out, ROOT)}", flush=True)
 		# (then the values the C reads or writes by halves, held in unions of their parts: tools/halves.py)
 		print(f"halves:     {halves.apply(out, ROOT)}", flush=True)
+		# (round 10: two 16-bit values that travel in one 32-bit register, each its own variable, parameter or member:
+		# tools/pairs.py; tools/check_casts.py reads its pairs.txt)
+		print(f"pairs:      {pairs.apply(out)}", flush=True)
 	# (round 8, last of all: the numbers a field, a variable or a parameter takes by the names of tools/enums.txt, in
 	# enums.h; each the same number, unsigned as it was)
 	if ENUMS:
@@ -3499,6 +3513,8 @@ BY_PART = True
 # the results no caller reads (tools/results.py) and the register names (tools/use_names.py)
 RESULTS = True
 NAMES = True
+# (round 10) the values only carried through, which nobody reads, out of the C (tools/carried.py)
+CARRIED = True
 # the casts C's own conversions make say nothing, and the variables at the width and sign of their values, on both
 # compilers (tools/plain_casts.py; tools/check_casts.py checks it against a generation with --no-plain-casts)
 PLAIN_CASTS = True

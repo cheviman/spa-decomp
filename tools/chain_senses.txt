@@ -1,0 +1,453 @@
+# the sets of names the uses of one chain say (tools/chains.py), and the name that says them all, or - where
+# they are different things: NAME <- SENSE SENSE... (made with tools/chain_senses.py from the local
+# worker's answers, each one checked)
+- <- abs_dist_to_player distance_x
+- <- abs_dist_y badnik_frame dist_x pos_y
+- <- abs_dist_y dist_x
+- <- abs_dist_y dist_x player_pos_x_before_shot
+- <- abs_dist_y dist_x point_y
+- <- abs_dist_y dist_x prev_plr_x
+- <- abs_dist_y dist_x spot_y
+- <- accel_input friction_rate
+act <- act act_index
+- <- act loop_act_index
+- <- act mark_row
+- <- act_clear_time clear_time_result
+- <- act_map_dest dest_addr dest_tile_addr end_src_addr
+- <- act_menu_spr_routine new_state
+- <- act_number rank_slot
+- <- act_row next_row
+- <- act_row next_row prev_row tile_flags
+- <- act_row next_row tile_flags
+- <- act_row prev_row
+- <- act_row prev_row tile_flags
+- <- amount rank_time_diff time
+- <- amount time
+- <- angle angle1
+!angle <- angle angle2 edge top
+- <- angle ofs_y
+- <- angle1 right_probe_hit_angle
+- <- angle1 wall_angle
+!- <- angle2 edge edge_dx edge_dx_byte top
+!angle <- angle2 edge left_angle top
+!angle <- angle2 edge top
+- <- ani_speed ani_timer pal_id
+- <- ani_timer new_state pal_id
+- <- ani_timer pal_id
+- <- anim_frame_state level_arg1_byte16 obj_self_data slicer_object
+- <- anim_frame_state obj_self_data slicer_object
+- <- anim_frame_state slicer_object
+- <- anim_left anim_right script
+- <- anim_pos_x player_pos_x spr_attr
+- <- atk_box body_box pal_list
+- <- attack_hit collision_detected
+- <- attack_x_pos flip_flags spr_flags_pair updated_sound_id
+auto_power_off <- auto_power_off auto_pwr_off_opt
+- <- back_x front_x point_x pos_x
+- <- badnik_wait_speed_angle obj_screen_pos
+- <- band_byte_count remaining_band_bytes
+- <- bank_name_x text_pos txt_line_start
+- <- bank_num music_num sfx_num
+- <- base_tile_index copy_ret tilemap_cmd_word
+- <- base_tile_index map1_cmd_word
+- <- below_push_min below_push_min_raw below_push_right_raw
+- <- best_right_push right_probe_push wall_push_x
+- <- block_addr top5_flash
+- <- block_col col_count
+- <- block_length received_byte received_data_word start_mark_byte
+- <- block_row pos_y rows_left
+- <- block_x fg_cell_x pos_x
+- <- block_y bottom_up_y plane_base pos_y
+- <- board_cur cur_slot_for_hand stock_cur
+- <- board_cur cursor stock_cur
+- <- board_cur cursor_col stock_cur
+- <- board_cur puzzle_cursor stock_cur
+- <- board_cur puzzle_pos stock_cur
+- <- board_index target_part_no
+- <- board_num cursor_val page_number stock_page
+- <- board_num stock_page target_board_coord target_part_no
+- <- board_num stock_page target_part_no
+- <- board_row row_counter
+- <- body_box_x flip_flags spr_flags_pair updated_sound_id
+- <- bomb_pos_x obj_handle
+- <- boss_facing flip_flags hitbox_y
+bottom_left_coords <- bottom_left_coords bottom_left_x
+- <- bottom_up_y plane_base
+- <- bottom_up_y plane_base ring_y updated_sound_id
+- <- bottom_up_y point_y restored_y
+- <- bottom_up_y point_y restored_y sensor_y
+- <- bottom_up_y restored_y
+- <- box hitbox1
+- <- box hitbox2
+- <- box_draw_state next_sprite_entry pos_y scatter_pos_x
+- <- box_draw_state pos_y scatter_pos_x spr_handle
+- <- box_pos_x flip_flags spr_attr
+- <- brake_delta brake_step
+- <- brake_step brake_step_copy
+- <- brake_step brake_step_spd
+- <- brake_step turn_spd_brake_amount
+- <- buffer rtc_date
+- <- buffer rtc_date rtc_time
+- <- bullet_x hitbox_y player_state pos_x
+- <- bump_angle speed_y updated_sound_id
+- <- bump_speed_x invinc_box player_pos_x
+- <- bump_speed_x player_pos_x
+- <- byte0_daa_input minuend_byte0
+- <- caller_pos_x flip_flags spr_flags_pair updated_sound_id
+- <- caller_pos_y flip_flags spr_flags_pair updated_sound_id
+cam_limit_enable <- cam_limit_enable enable_flags
+- <- cam_pos_adjustment move_x speed_x
+cam_shake_ptr <- cam_shake_ptr shake_camera_result shake_entry
+cam_shake_ptr <- cam_shake_ptr shake_table
+- <- cam_x pos_x
+- <- camera_end_y end_x max_x pos_y
+!- <- camera_right_limit cs_limit_left
+- <- camera_y end_x max_x pos_y
+- <- ceil_push_dist coll_reach coll_reach_left push_distance
+- <- ceiling_sensor_x_kept point_x pos_x restored_x
+- <- center_x point_x pos_x sensor_x
+- <- char_list_ptr font_map_info
+character <- character cur_player_chr
+- <- character player_palette
+- <- checksum clear_trial_result erase_command write_save_block2_result
+- <- checksum erase_command save3_result write_save_block2_result
+- <- checksum erase_command sram_write_status write_save_block2_result
+- <- checksum erase_command write_save_block2_result
+- <- claw_move claw_move_target
+- <- claw_x hitbox_y player_state
+- <- claw_x pos_x
+- <- clear_time time_to_next_rank
+- <- cmd_mid_byte tube_script_addr_mid
+- <- cmd_wait_tick_pending snd_cmd_retry_pending snd_cmd_tick_pending z80_tick_pending
+- <- coll_cur_plane coll_plane
+- <- coll_data_offset sub_pixel_x tile_sub_offset
+- <- coll_data_ptr edge
+- <- coll_def coll_entry owner tile_coll
+coll_def <- coll_def coll_entry tile_coll
+- <- coll_hit_pos_x updated_sound_id
+- <- coll_map_addr edge
+- <- coll_plane coll_plane_angle_frac dir_angle
+- <- coll_reach coll_reach_left
+- <- colour colour_addr pal_line pal_line3
+- <- colour red_sum rgb
+- <- column column_offset
+columns_left <- columns_left columns_remaining
+- <- comm_recv_buf opponent_clear_packet
+- <- comm_recv_byte3 link_level
+- <- comm_recv_word duel_ring_goal
+- <- comm_send_len remaining
+comm_status_byte <- comm_status_byte link_status link_status_byte recv_status
+- <- command queue_reply_first snd_flag_mask
+- <- compare_carry cond_skip_flag is_cond_met is_greater_equal
+- <- cond_negative neg_flag negative_flag
+- <- copy_dest_end mirror_flag pal_slot tile_area_end
+- <- copy_dest_end tile_area_end
+- <- corner_x second_corner
+- <- corner_y draw_state first_corner spr_attr
+- <- crusher_cnt pos_x pos_y spr_entry
+- <- crusher_row_width margin_x_copy
+- <- crusher_world_x pos_x
+- <- ctrl_code next_tile_col
+- <- current_rank place rank_slot
+- <- cursor data_addr flash_target_addr
+- <- cursor new_dest_end ssbg_data
+- <- cursor script_byte script_long
+- <- cursor ssbg_data
+cursor_addr <- cursor_addr pause_csr_tile
+- <- cursor_addr ram_long
+- <- cursor_y pos_y
+- <- cutscene_routine new_state
+cutscene_step <- cutscene_step frame_facing
+- <- cycle_frame phase
+- <- death_mode frames player_invul_tmr
+- <- death_mode game_mode
+piece <- debris piece
+- <- debris_routine new_state
+- <- delta_y scr_y_delta
+- <- depth_px updated_sound_id
+- <- desired_cam_y move_y plr_scr_pos_y
+- <- desired_cam_y move_y plr_scr_pos_y speed_y
+- <- dest_addr dest_tile_addr end_src_addr
+- <- dest_addr dest_tile_addr end_src_addr map_addr
+- <- dest_addr dest_tile_addr end_src_addr map_dest_vram
+- <- dest_addr dest_tile_addr end_src_addr pal_slot
+- <- dest_addr dest_tile_addr end_src_addr plane_base
+- <- dest_addr dest_tile_addr end_src_addr updated_sound_id
+- <- dest_before_mark dest_tile_pos tile_map_pos
+- <- dest_id pal_id
+- <- difficulty difficulty_opt
+- <- digit last_time_digits
+- <- digit life_counter lives
+- <- digit tile_flags
+- <- digit_pack_byte next_digit_count
+- <- digits time
+- <- digits trial_time
+- <- direction keys
+- <- dist_from_top_arc_start dist_past_top_straight
+- <- dist_past_bottom_arc rem_past_second_arc
+- <- dist_past_second_arc offset_in_second_str
+- <- dist_to_player_x pos_x pos_y
+- <- distance dx_to_flipper
+- <- distance offset_in_bottom_str
+- <- distance spacing total_dist_from_center
+- <- drag drag_amount
+- <- duel_pos map_size send_data_src
+- <- duel_pos send_data_src
+- <- dy rise_distance
+!- <- edge top
+- <- emerald_bitmask emerald_bits
+end_x <- end_x max_x
+- <- end_x max_x min_x start_x
+- <- end_x max_x pos_y
+- <- end_x pos_x
+end_y <- end_y max_y
+- <- end_y max_y pal_slot
+- <- end_y max_y updated_sound_id
+- <- entry_addr spr_addr_swapped
+- <- entry_byte_counter entry_bytes_left
+- <- erase_command write_save_block2_result
+- <- err_msg_ptr text
+- <- face_angle player_x
+- <- facing_speed_x sine_ret_word
+fade_green_blue <- fade_green_blue gbl_fade_col_b
+- <- first_corner_x pos_x
+- <- first_distance wall_hit_side
+spr_flags <- first_pal_attr_ret second_pal_attr_ret spr_flags
+- <- first_pal_attr_ret spr_flags
+- <- first_push tile_pixel_reach
+- <- first_row pause_bg_ptr pause_text_dest row_addr
+- <- first_row pause_text_dest row_addr
+- <- first_row pause_text_dest row_addr story_data_ptr
+first_tile <- first_tile tile_idx_base
+- <- fist_angle pose
+- <- fist_anim_state player_pos_x
+- <- fist_atk_state fist_spr_state flip_flags
+- <- flash1_size_code flash2_size_code flash_id
+- <- flip_flags hurt_box spr_flags_pair updated_sound_id
+- <- flip_flags packed_pos_xy spr_flags_pair updated_sound_id
+- <- flip_flags pos_x pos_y spr_entry
+- <- flip_flags pos_y spr_flags_pair updated_sound_id
+- <- flip_flags speed_y spr_flags_pair updated_sound_id
+- <- flip_flags spr_attr
+- <- flip_flags spr_entry spr_flags_y updated_sound_id
+- <- flip_flags spr_flags
+- <- flip_flags spr_flags spr_flags_pair updated_sound_id
+- <- flip_flags spr_flags updated_sound_id
+- <- flip_flags spr_flags_pair spr_flags_y updated_sound_id
+- <- flip_flags spr_flags_pair updated_sound_id
+- <- flip_flags sprite_flags
+- <- floor_map horiz_map
+- <- floor_probe_x point_x pos_x
+- <- frame_count minutes time_bcd
+game_mode <- game_mode mode_value
+- <- gnd_speed ground_speed updated_sound_id
+- <- gold_mark_y pos_y
+- <- grav_or_spd gravity
+- <- ground_sensor_x point_x pos_x
+- <- ground_speed updated_sound_id
+- <- ground_y point_y
+- <- half_len loop_remaining
+- <- height height_div2
+- <- hit_cnt hit_count hits_left
+- <- hitbox_coord point_x
+- <- hitbox_right_top packed_hitbox_coords point_x restored_x
+- <- hitbox_right_top point_x restored_x
+- <- hitbox_top_y point_y
+- <- hitbox_y invinc_box
+- <- hitbox_y player_state
+- <- int_lv_table_index int_priority priority_byte
+- <- int_lv_table_index int_priority priority_byte system_call_ret
+- <- is_adventure_mode trial_mode_flag
+- <- is_box_overlapping is_overlapping
+- <- is_moving_in_dir move_dir_matched
+- <- is_skidding is_skidding_rev
+- <- jump_tbl_addr layout spr_frame sprites
+- <- kept_cycle_pos kept_phase_x pos_x
+- <- kept_rank_act time_position
+- <- keys step updated_sound_id
+- <- label_map_pos text_pos txt_line_start
+- <- last_utopia_level level_slot spg_next_level
+- <- last_x pos_x size_scroll_x
+layout <- layout spr_frame
+- <- left_push_dist right_sensor_push
+- <- left_rear_top_y point_y pos_y
+- <- left_shot_offset shot_offset_x
+- <- left_top_min_reach right_bottom_reach right_min_reach
+level_header <- level_hdr level_header
+- <- level_obj lvl_data
+- <- level_pal_slot slot_index
+- <- level_size_y pos_x pos_y spr_entry
+- <- level_state lvl_progress
+life_counter <- life_counter lives
+- <- life_tmr shot_life_timer spr_flags
+- <- line_letter row_start_letter
+- <- line_start_pos text_pos txt_line_start
+- <- link_context link_io_addr_after_start
+- <- link_discon_result text_pos tile_map_pos txt_line_start
+- <- list_start_addr ram_long
+lvl_data <- lvl_data path_data
+- <- map_addr spr_entry
+- <- map_addr tile_ofs
+- <- map_copy_result map_size
+- <- map_dest map_vram_addr
+- <- map_height map_width
+- <- map_pos text_pos txt_line_start
+- <- map_record tile_map
+- <- map_row1_addr map_row2_addr_full map_row3_addr_full map_row4_addr_full
+- <- margin_y pos_y
+- <- margin_y updated_sound_id
+- <- mark_index place rank_slot
+- <- mark_y pos_y
+- <- mark_y_pos pos_y
+- <- mark_y_uncleared pos_y
+- <- mask reg reg3 reg_addr
+- <- max_x min_x start_x
+menu_object <- menu_object self_object_ptr
+- <- menu_position menu_y_coord
+- <- menu_position yes_no_menu_word
+- <- min_x pos_x start_x
+- <- min_x start_x
+- <- min_y speed_x
+- <- min_y start_y
+- <- move_x speed_x
+- <- name_bytes_left rank_with_sentinel
+- <- name_bytes_left shifted_rank_tracker
+- <- negated_angle offset_angle
+- <- negated_angle2 offset_angle2
+- <- negative_rel_angle nonnegative_rel_angle shifted_tube_angle
+- <- new_state puzz_view_data
+- <- new_state routine
+- <- new_y pos_y
+- <- next_cmd_value tube_cmd_value tube_script_addr
+- <- next_pos queue_next_slot
+- <- next_pos queue_retry_slot
+no_animation <- no_anim no_animation
+- <- num_draw_flags palette
+- <- obj_def obj_type
+- <- obj_iter_count obj_scan_remaining
+- <- original_number ring_cntr_plr2
+- <- other_entry text top5_flash top5_rec
+- <- other_entry text top5_rec
+- <- other_text other_text_ptr
+- <- other_top_right_y second_box_flip_no_hit second_box_flip_on_hit
+- <- owner stand_obj stand_object
+- <- page_number slot_before_draw target_part_no
+- <- pal pal_id
+pal_list1 <- pal_cursor1 pal_list pal_list1
+- <- pal_slot palette_list
+- <- palette print_num_palette_act
+palette_flash_count <- palette_flash_count remaining_flashes
+- <- palette_place_index pos_y
+- <- palette_place_index pos_y scatter_pos_x
+- <- palette_place_index pos_y scatter_pos_x speed_x
+- <- palette_place_index scatter_pos_x
+- <- palette_place_index speed_x
+- <- part part_offset part_table_offset puzzle_piece
+- <- part_data_byte part_data_entry
+- <- part_tmap_entry tmap_offset_byte
+- <- path_param path_type_flags
+piece_y <- piece_y pos_y
+place <- place rank_for_time_pos rank_slot
+- <- place rank_slot
+- <- plane pos_x
+- <- plane2_pos_y plane2_scroll_y_neg
+- <- plane_target_y pos_x pos_y spr_entry
+- <- plat_count remaining_plats
+- <- plat_mark_y pos_y
+- <- player_state pos_y_diff sort_key spr_key
+- <- player_state sort_key spr_key
+- <- plr_dist_x pos_x sort_key spr_key
+plr_screen_pos_x1 <- plr_screen_pos_x1 screen_x
+- <- plr_screen_pos_y1 screen_y
+- <- point_x pos_x
+- <- point_x pos_x restored_x
+- <- point_x pos_x restored_x sensor_x
+- <- point_x pos_x sensor_x
+- <- point_x restored_x
+- <- point_x updated_sound_id
+- <- point_y pos_y
+- <- point_y pos_y sensor_y
+- <- point_y pos_y tube_y
+- <- pos pos_y
+- <- pos_x pos_y spr_entry
+- <- pos_x pos_y spr_entry step
+- <- pos_x pos_y spr_entry updated_sound_id
+- <- pos_x ring_cntr_plr2
+- <- pos_x screen_x speed_y
+- <- pos_x sort_key spr_key
+- <- pos_x tube_x
+- <- pos_y scatter_pos_x
+- <- pos_y scatter_pos_x speed_y
+- <- pos_y scr_pos_x
+- <- pos_y screen_pos_x
+- <- pos_y silv_mark_y
+- <- pos_y spr_entry
+- <- pos_y spr_entry_2_left
+- <- pos_y spr_entry_2_right
+- <- pos_y start_menu_y
+- <- pos_y updated_sound_id
+- <- prize reel3_cnt updated_sound_id
+- <- projected_pos_x tube_x
+- <- random rng_state
+random_number <- random_number random_value
+rank <- rank remaining
+- <- rank_slot row_pixel_offset
+- <- rank_slot updated_sound_id
+- <- rank_time_sec time
+- <- remaining tile_count
+- <- remaining top5_rank
+- <- remaining_block_size vdp_write_size
+- <- remaining_tiles tile_counter
+- <- requested_sound_group sound_group_id
+- <- rgb target_channel
+- <- right_shot_offset shot_offset_x
+- <- ring_bonus ring_bonus_count
+- <- ring_count ring_delta ring_drop_amount rings_lost
+- <- ring_delta spiral_angle
+root_object <- root_object root_state
+- <- row_scan_remaining rows_left scan_state
+- <- row_start_src tile_map_hdr
+- <- scatter_pos_x spr_key
+script_ptr <- script script_ptr
+- <- shot_angle sine_angle_packed
+- <- shot_angle_bank shot_offset_x
+- <- shot_offset_x shot_params
+- <- shot_offset_x shot_x_offset
+- <- shot_offset_x spike1_shot_x
+- <- shot_offset_x spike2_shot_x
+- <- shot_offset_x spike3_shot_x
+- <- shot_offset_x spike4_shot_angle
+- <- shot_pos_x shot_position
+- <- shot_screen_pos shot_screen_pos_second shot_screen_pos_third sound_pitch
+- <- slide_pos slide_x slide_x_offset
+- <- slot_count slot_state_after_part
+- <- slot_index spr_entry spr_pal
+- <- slot_index spr_pal trail_pos_y updated_sound_id
+- <- slot_index updated_sound_id
+- <- slowdown sort_key spr_key
+- <- slowdown tube_speed
+- <- sort_key speed_y_frac spr_key
+spr_key <- sort_key spr_key
+- <- sort_key spr_key sprite_flags
+speed <- speed speed_x
+speed <- speed turn_spd
+speed_x <- speed_x speeds
+- <- speed_y updated_sound_id
+- <- spr_entry sprite_list
+- <- spr_flags spr_key
+- <- spr_pal_flags tile_data_addr
+- <- src_offset_raw tilemap_dest_addr
+- <- text_pos txt_line_start
+- <- text_pos_x tile_map_pos
+- <- tile_area_shift tile_area_shift2
+- <- tile_col tile_counter
+- <- tile_loop_counter tile_row_counter
+- <- tile_map_pos tile_pos
+- <- tiles_left tiles_remaining
+- <- time trial_time_bottom
+- <- time trial_time_frac
+- <- time_over time_over_option
+- <- top5_rank updated_sound_id
+top_right_coords <- top_right_coords top_right_x
+- <- vram_dest vram_map_dest
+- <- zone_slot zone_table_index

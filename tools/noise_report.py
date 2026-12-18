@@ -2,7 +2,7 @@
 Name:        noise_report.py
 Description: counts what is left of the CPU and of the decompiler in the decompiled C (build/decompiled/*.c) and
              compares it with the counts last saved (tools/noise_baseline.txt)
-Version:     0.2.1
+Version:     0.2.2
 Created:     29-11-2026
 Modified:    17-12-2026
 Author:      Sebastian Toyos
@@ -29,7 +29,9 @@ and returns (helper_tails, 0.2.0: the original's own, accepted), and the rest (c
 (rom_struct_reads), split into a view at a constant offset of a reference, arithmetic inside a record
 (rom_offset_reads), and a held reference converted to the struct it names (rom_ref_reads); a value of the data read at a
 reference, at its width (ref_value_reads, ref_u16(src)), and the bus's read at a reference, 32 bits whatever its width
-(ref_raw_reads, ref_read16(src)); the magic numbers (magic_numbers): a number other than 0
+(ref_raw_reads, ref_read16(src)); the cartridge's layout (0.2.2): a table read by its name through its cartridge
+address (rom_by_address: ROM_ROW, TABLE8/16/32), and the cartridge's bytes the program holds as C arrays
+(rom_array_bytes, rom_data.h's arrays), where the game would load them from its assets; the magic numbers (magic_numbers): a number other than 0
 assigned to, compared with, masked into or handed as an argument to a name that holds codes (states, ids, flags:
 tools/magic_numbers.py says which, by how the whole C uses the name), where a name of the value would say what it
 means; loop bounds, sizes, shifts, offsets and the low bits a mask cuts a value to are not counted; the magic numbers
@@ -98,6 +100,8 @@ KEY_ORDER = [
 	"rom_ref_reads",
 	"ref_value_reads",
 	"ref_raw_reads",
+	"rom_by_address",
+	"rom_array_bytes",
 	"invalid_jump",
 	"pocket_jumps",
 	"uncommented",
@@ -185,6 +189,9 @@ REF_VALUE_RE = re.compile(r"\bref_[us](?:8|16|32)\(")
 # the bus's read at a reference (ref.h's ref_read16(src), uint32_t whatever the width: a datum read by its place, not
 # by a table's name and its type; round 9, tools/rom_indexes.py)
 REF_RAW_RE = re.compile(r"\bref_read(?:8|16|32)\(")
+ROM_BY_ADDRESS_RE = re.compile(r"\b(?:ROM_ROW|TABLE(?:8|16|32))\(")
+ROM_ARRAY_RE = re.compile(r"^extern const (uint8_t|uint16_t|uint32_t|RomRef) \w+\[0x([0-9A-F]+)\];$", re.M)
+ROM_ARRAY_WIDTH = {"uint8_t": 1, "uint16_t": 2, "uint32_t": 4, "RomRef": 4}
 PAGE_RE = re.compile(r"\b(?:LINKED|PAGE_ADD|IN_PAGE|ref_link|ref_step)\(")
 COPY_BACK_RE = re.compile(r"^\s*\*p_\w+ = ")
 PARTIAL_RE = re.compile(r"& ~0x[0-9A-F]+u\) \|")
@@ -677,6 +684,10 @@ def count_noise(src_dir, symbols):
 	scratch = header_names(src_dir)[0] & set(SCRATCH)
 	ram_variables, ram_structs, rom_structs = address_macros(src_dir)
 	counts["ram_variables"] = len(ram_variables)
+	rom_data_h = Path(src_dir) / "rom_data.h"
+	if rom_data_h.exists():
+		counts["rom_array_bytes"] = sum(ROM_ARRAY_WIDTH[kind] * int(size, 16)
+		                                for kind, size in ROM_ARRAY_RE.findall(rom_data_h.read_text(encoding="ascii")))
 	ram_struct_re = re.compile(r"\b(?:" + "|".join(sorted(ram_structs)) + r")\(") if ram_structs else None
 	rom_struct_re = re.compile(r"\b(?:" + "|".join(sorted(rom_structs)) + r")\(") if rom_structs else None
 
@@ -706,6 +717,7 @@ def count_noise(src_dir, symbols):
 		counts["page_links"] += len(PAGE_RE.findall(file_text))
 		counts["ref_value_reads"] += len(REF_VALUE_RE.findall(file_text))
 		counts["ref_raw_reads"] += len(REF_RAW_RE.findall(file_text))
+		counts["rom_by_address"] += len(ROM_BY_ADDRESS_RE.findall(file_text))
 		counts["partial_writes"] += len(PARTIAL_RE.findall(file_text))
 		counts["context_registers"] += len(CTX_RE.findall(file_text))
 		counts["address_constants"] += len(ADDRESS_CONSTANT_RE.findall(file_text))

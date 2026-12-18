@@ -3,9 +3,9 @@ Name:        data_assets.py
 Description: the program's data as the game's runtime loads it (assets/pieces/): built from the editable assets
              tools/extract_assets.py writes, cut into named pieces at the addresses the program has them at, and
              the check that they are the cartridge's bytes
-Version:     0.12.0
+Version:     0.13.0
 Created:     29-11-2026
-Modified:    10-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -45,10 +45,13 @@ NAME+0xNN inside it) or a code place: what the address is comes from the index w
   dist16 NAME FROM     2 bytes: how far NAME is from FROM, at most FFFFh (the tables of distances from their start)
 A name is NAME or NAME+0xNN. --no-refs writes every byte as hex, for a loader that only knows ref.
 
-A piece whose reader goes on into the next one is said in follows.txt ("SECOND FIRST": SECOND comes right after
-FIRST): what the forms' last lines say (tools/forms/order.py), each sequence's header and its file, the font's tiles
-(one array, by the letter's code), and what tools/forms/follows.txt adds, with why. No other two pieces need to be
-neighbours, but for the byte after a piece that a reader takes and drops.
+A tile set is one piece, whatever labels the program has inside it: an image's tiles are read by the tile's number
+from wherever the code starts (the font's, by the letter's code, from Font_Tiles or from one of its SmallFnt_ labels,
+which are places in Font_Tiles), so a set cut at its labels would be read from one piece into the next by the places
+they have in the cartridge. A piece whose reader goes on into the next one is said in follows.txt ("SECOND FIRST":
+SECOND comes right after FIRST): what the forms' last lines say (tools/forms/order.py), each sequence's header and its
+file, and what tools/forms/follows.txt adds, with why. No other two pieces need to be neighbours, but for the byte
+after a piece that a reader takes and drops.
 
 Written, in --out: pieces.txt (a piece a line: NAME ADDRESS FILE) and FILE.txt by subject (a theme's tile maps,
 maps_THEME; a level's files, levels_ZONE; sprites, sound, script, text, data, tiles, tables, listing...): each
@@ -173,9 +176,9 @@ def piece_group(path, names):
 def build_from_forms(rom, entries, symbols, symbols_path, forms, names, themes, records, gaps, failures, where=None):
 	"""What the forms build, as extract_assets.py --check builds it: ({address: byte}, {address: its subject}, the
 	pointers the forms name (address, bytes, how), {(first, second)} of the places where a reader goes on from what
-	starts at 'first' into what starts at 'second'). 'where', a dict, gets {address: (the form's file in 'forms',
-	its section or None)}."""
-	built, source, refs, follows = {}, {}, [], set()
+	starts at 'first' into what starts at 'second', {address} of the labels inside a tile set, which start no piece).
+	'where', a dict, gets {address: (the form's file in 'forms', its section or None)}."""
+	built, source, refs, follows, inside_sets = {}, {}, [], set(), set()
 	read_maps = {}
 	where = {} if where is None else where
 	tile_counts, paths = {}, xa.level_paths(entries)
@@ -289,7 +292,7 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, names, themes, 
 			script_files.update(xa.section_path(forms, family, themes, address) for address, _, _ in sections)
 		ends = [section[0] for section in sections[1:]] + [end]
 		if family == "tiles":
-			follows.update((section[0], after) for section, after in zip(sections, ends[:-1]))
+			inside_sets.update(section[0] for section in sections[1:])
 			continue
 		for section, after, (kind, _, lines) in zip(sections, ends, sections_of(source_of)):
 			if kind == "seq" or goes_on(kind, lines):
@@ -303,7 +306,7 @@ def build_from_forms(rom, entries, symbols, symbols_path, forms, names, themes, 
 			f"tables/{table.file}.txt", name)
 		if table.address in going_on:
 			follows.add((table.address, table.address + table.length))
-	return built, source, refs, follows
+	return built, source, refs, follows, inside_sets
 
 
 def worked_out(words, places):
@@ -408,8 +411,8 @@ def main():
 			if xa.file_sha256(os.path.join(args.forms, path)) != listed[1][path][1]}
 		list_check = f"{len(listed[1])} files, {len(changed)} not as they were extracted"
 	origin = {}
-	built, source, refs, follows = build_from_forms(rom, entries, symbols, args.symbols, args.forms, asset_names,
-		themes, records, gaps, failures, origin)
+	built, source, refs, follows, inside_sets = build_from_forms(rom, entries, symbols, args.symbols, args.forms,
+		asset_names, themes, records, gaps, failures, origin)
 	failures.extend(bounds.check_bytes(built, source))
 
 	def dumped(address):
@@ -492,7 +495,8 @@ def main():
 			file, section = asset_names[path]
 			asset_labels[address] = section or file.rsplit("/", 1)[1]
 	inside = {at for table in records for at in range(table.address + 1, table.address + table.length)}
-	starts = (set(tables) | ((set(labels) | set(files)) - inside) | set(called)) - after
+	# (a label inside a tile set is a place in its piece, unless the runtime's registry reads it as a table)
+	starts = (set(tables) | ((set(labels) | set(files)) - inside - inside_sets) | set(called)) - after
 
 	def named(address):
 		return (tables.get(address) or asset_labels.get(address) or labels.get(address) or files.get(address)

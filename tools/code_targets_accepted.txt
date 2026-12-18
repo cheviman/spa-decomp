@@ -14,8 +14,6 @@
 # 1. The numbers
 number (routine) | 3F1E2C | WAVE_OUT | DoDACStream: WAVE_OUT puts it in a timer's vector (3F1DC0), not in an object. Timer 0's and 2's have its case
 number (at an offset) | 3F1F0A | StopDACStream | IntReturnDAC's RETI: StopDACStream reads the vector's address from byte 8 of the channel's record and not 9 (3F1EF4), so it writes at 6FD406, 6FD806, 6FDC06 or 6FE006, where there is no memory
-number (given to others) | 3E0511 | r19_Res_Load | two bytes: LD L, 11h and LD H, 5 (3E178C), after a pointer to 3Exxxx in XHL
-number (given to others) | 3E0809 | TitleAnim_Frame | two bytes: LD L, 9 and LD H, 8 (3E7C4E), after a pointer to 3Exxxx in XHL
 
 # 2. The tables
 switch's table | 39F4EA | 39F560 InitializeObj | the second long of a record of 8 bytes (+4), the unload routine: 39F259 puts it at +3Eh, and sub_39F265's switch has it. This switch goes by the first long
@@ -188,7 +186,7 @@ count | 0 | numbers (new object (the BIOS's)) | what s2 has
 count | 4 | routines in the table at 39C431 | what s2 has
 count | 2 | routines in the table at 3E15AC | what s2 has
 count | 66 | switches | what s2 has, less 1: InitializeObj's two copies of the switch over GenericObjPrgs' InitCode are one since round 8 (a shared tail)
-count | 4 | of them with no stop in their default | each has a case for every address its register gets (10-12-2026, the core's CLOSED_SWITCHES): DrawMapColumns and DrawMapRows (draw_routine: 23EAC9 or 23EB73, 23E9D1 or 23EA6B), RestoreBGM (39CE5F or 39DF31), PrintNum_Digit (XIY: PrintNum_Do16x8 at 3D7BFC or PrintNum_Do8x8 at 3D7C6E, the only ways into PrintNum_Main; WriteFontTile and DrawLargeNumber, which its loop calls, do not write XIY)
+count | 6 | of them with no stop in their default | each has a case for every address its register gets (10-12-2026, the core's CLOSED_SWITCHES): DrawMapColumns and DrawMapRows (draw_routine: 23EAC9 or 23EB73, 23E9D1 or 23EA6B), RestoreBGM (39CE5F or 39DF31), PrintNum_Digit (XIY: PrintNum_Do16x8 at 3D7BFC or PrintNum_Do8x8 at 3D7C6E, the only ways into PrintNum_Main; WriteFontTile and DrawLargeNumber, which its loop calls, do not write XIY); ShowHUD_2 and CheckPauseBtn's first switch (17-12-2026, round 10's tools/jump_defaults.py: every entry of GModePtrs_HUD the index can reach, 0-4, and of PMenuTbl_Show, 0-5, by the value ranges, is a routine the switch has a case for)
 count | 27 | tables of longs | what s2 has, less 1: InitializeObj's GenericObjPrgs, read by one switch since round 8
 count | 491 | entries | what s2 has, less 8: InitializeObj's GenericObjPrgs, read by one switch since round 8
 count | 17 | tables of jumps | what s2 has

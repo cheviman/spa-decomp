@@ -1,10 +1,11 @@
 """
 Name:        page_links.py
-Description: the moves within a 64 KB page (LINKED, PAGE_ADD, ref_step) written as the plain values they are where
-             the value ranges prove the page is 0, or that the move never leaves its page
-Version:     0.1.0
+Description: the moves within a 64 KB page (LINKED, PAGE_ADD, ref_step, ref_link) written as the plain values they
+             are where the value ranges prove the page is 0, or that the move never leaves its page; and the switches
+             on a routine read from a table whose entries the index can reach are all cases (jump_defaults.py)
+Version:     0.2.0
 Created:     16-12-2026
-Modified:    16-12-2026
+Modified:    17-12-2026
 Author:      Sebastian Toyos
 
 license:BSD-3-Clause
@@ -26,22 +27,83 @@ is the plain sum, ref_port.h):
 
 The value is the same only where it is converted where it goes: the whole right side of an assignment, an argument of
 a function (not of a macro), a value returned or a declaration's. A move inside arithmetic is left: a 16-bit value
-there is an int, which on SDCC is 16 bits wide, so a sum would wrap at 16 bits where the 32-bit move's did not. ref_link (the sprites'
-2-byte links, the data's own) is left: its base is a reference of the cartridge.
+there is an int, which on SDCC is 16 bits wide, so a sum would wrap at 16 bits where the 32-bit move's did not.
 
-OUT/page_links.txt lists every move and why it was or was not written as a value.
+Two more (round 10):
+
+  - a LINKED whose page the masks after it clear (PuzzView_PicGfx: & ~FF0000h, | bank << 16, & FFFFFFh) is its low
+    half: the page bits never reach the value that is used
+  - a step of 1 to 4 that CopySprites takes of a reference into the sprites' layouts, ref_link(p, (uint16_t)(p + K)),
+    is p + K where the layouts' data proves it (sprite_proof: each walk, done over build/asm's sprites/*.spr as
+    CopySprites does it, ends at its layout's last byte, all of them in page 20h, and a strip's tile numbers stay
+    under FFFFh). Without build/asm's sprites the proof is None and the steps stay ref_link.
+
+The links of the data's own, ref_link(p, SPRPIECE(p)->Tile) and ->Layout, are left: their base is a reference of the
+cartridge and the 16 bits are the data's.
+
+OUT/page_links.txt lists every move and why it was or was not written as a value; OUT/jump_defaults.txt every switch
+jump_defaults.py looked at, with the table's entries the index reaches.
 """
 import re
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import jump_defaults
 import rom_arrays
 import routine_refs
 import value_ranges
 from object_pointers import edited, number_of, parse_file
 
 MOVES = ("LINKED", "PAGE_ADD", "IN_PAGE", "ref_link", "ref_step")
+ROOT = Path(__file__).resolve().parents[1]
+# the functions that walk the sprites' layouts with ref_link (the layouts' own 2-byte links): a step of 1 to 4 bytes
+# of the reference there is the sum where the layouts' data proves it stays in its page (sprite_proof)
+SPRITE_WALKS = frozenset({"CopySprites"})
+
+
+def sprite_proof(asm):
+	"""Why a step of 1 to 4 of a reference CopySprites walks stays in its 64 KB page, from the layouts' data
+	(build/asm's sprites/NNNN_OOOO.spr, each at 200000h + OOOO), walked as CopySprites walks them: the count of tiles
+	(a word; its low byte in RemSpriteTiles, a layout of 0 or more than 40h skipped), then pieces of 4 bytes that
+	take 1 tile each, and strips of 8 (Tile FFFFh, Count, the first tile) that take Count's low byte, while the
+	first tile steps 1 at a time through that many tiles (0 is 256). The proof: every walk ends at its layout's last
+	byte, never before it; every layout lies in one page with at least 4 bytes after it; and a strip's tile number
+	never passes FFFFh. None where the data does not prove it."""
+	layouts = []
+	for path in sorted((asm / "sprites").glob("*.spr")):
+		found = re.fullmatch(r"[0-9A-F]{4}_([0-9A-F]{4})\.spr", path.name)
+		if found:
+			layouts.append((0x200000 + int(found.group(1), 16), path.read_bytes()))
+	if not layouts:
+		return None
+	first, last = min(start for start, _ in layouts), max(start + len(data) for start, data in layouts)
+	if first >> 16 != (last + 4) >> 16:
+		return None
+	highest = 0
+	for start, data in layouts:
+		if len(data) < 2:
+			return None
+		left, at = data[0], 2
+		if left == 0 or left > 0x40:
+			continue
+		while left:
+			if at + 4 > len(data):
+				return None
+			if int.from_bytes(data[at:at + 2], "little") != 0xFFFF:
+				left, at = left - 1, at + 4
+				continue
+			if at + 8 > len(data):
+				return None
+			count = data[at + 2] or 0x100
+			highest = max(highest, int.from_bytes(data[at + 4:at + 6], "little") + count)
+			left, at = (left - data[at + 2]) & 0xFF, at + 8
+			if count > 0x40:
+				return None
+		if at != len(data) or highest > 0xFFFF:
+			return None
+	return (f"a step inside the sprites' {len(layouts)} layouts ({first:06X}h-{last - 1:06X}h, one page) or of a "
+	        f"strip's tile numbers (to {highest:X}h at most): it stays in its page")
 
 
 def parents_of(top, into):
@@ -79,6 +141,37 @@ def narrowed(node, parents):
 	if parent is not None and parent.kind == "cast" and parent.op in ("uint16_t", "int16_t", "uint8_t", "int8_t"):
 		return parent.op
 	return None
+
+
+def constant(node):
+	"""The 32-bit number a constant expression is (a number, ~ of one), or None"""
+	node = value_ranges.unparen(node)
+	if node.kind == "unary" and node.op == "~":
+		inner = constant(node.kids[0])
+		return None if inner is None else ~inner & 0xFFFFFFFF
+	return number_of(node)
+
+
+def masked_away(node, parents):
+	"""Whether every bit of the page (16-31) of the value of 'node' is cleared by a mask on its way out of the
+	expression, before anything mixes bits (a sum, a shift): ((LINKED(b, low) & ~0xFF0000u) | x) & 0xFFFFFFu"""
+	page = 0xFFFF0000
+	while page:
+		parent = parents.get(id(node))
+		if parent is None:
+			return False
+		if parent.kind == "paren" or parent.kind == "cast" and parent.op in ("uint32_t", "RomRef"):
+			node = parent
+			continue
+		if parent.kind != "binary" or parent.op not in ("&", "|", "^"):
+			return False
+		if parent.op == "&":
+			mask = constant(parent.kids[1 if parent.kids[0] is node else 0])
+			if mask is None:
+				return False
+			page &= mask
+		node = parent
+	return True
 
 
 def joined(base, text, function):
@@ -142,6 +235,17 @@ def closes_at_end(text):
 	return False
 
 
+def steps_of(args, text):
+	"""K of ref_link(b, (uint16_t)(b + K)), K 1 to 4 and b a variable, or None"""
+	base = text[args[0].start:args[0].end].strip()
+	found = re.fullmatch(r"\(uint16_t\)\(" + re.escape(base) + r" \+ (0x[0-9A-Fa-f]+|\d+)u\)",
+	                     " ".join(text[args[1].start:args[1].end].split()))
+	if not re.fullmatch(r"\w+", base) or found is None:
+		return None
+	step = int(found.group(1), 0)
+	return step if 1 <= step <= 4 else None
+
+
 def is_cast16(text):
 	"""Whether 'text' is all one cast to 16 bits: (uint16_t)x or (uint16_t)(...)"""
 	if not text.startswith("(uint16_t)"):
@@ -159,8 +263,9 @@ def is_cast16(text):
 	return False
 
 
-def apply(out, pieces_folder):
-	"""Writes OUT's C again with the page moves proved; a line of what it did"""
+def apply(out, pieces_folder, rom=None):
+	"""Writes OUT's C again with the page moves proved, and the defaults of the switches of jumps the value ranges
+	close (tools/jump_defaults.py, given the cartridge's image 'rom'); a line of what it did"""
 	start = time.time()
 	out = Path(out)
 	header = (out / "program.h").read_text(encoding="ascii")
@@ -173,6 +278,8 @@ def apply(out, pieces_folder):
 	for path in sorted(out.glob("*.c")):
 		texts[path], found = parse_file(path)
 		functions += found
+	longs = jump_defaults.long_arrays((out / "rom_data.h").read_text(encoding="ascii"))
+	switches = jump_defaults.sites(functions, texts, addresses, longs) if rom is not None else []
 	sites, wanted = [], set()          # [(function, call node, statement's top node, parents)]
 	for function in functions:
 		for what, item in function.body:
@@ -183,6 +290,9 @@ def apply(out, pieces_folder):
 					if node.kind == "call" and node.kids[0].kind == "id" and node.kids[0].op in MOVES:
 						sites.append((function, node, top, parents))
 						wanted.update(id(inner) for kid in node.kids[1:] for inner in kid.walk())
+	for site in switches:
+		wanted.update(id(inner) for inner in site.index.walk())
+	sprites = sprite_proof(ROOT / "build" / "asm")
 	ranges = value_ranges.analyse(functions, header, routines, rom_arrays.table_values(pieces), wanted, pages=True)
 	counts, edits, rows = Counter(), defaultdict(list), []
 	for function, node, top, parents in sites:
@@ -204,6 +314,15 @@ def apply(out, pieces_folder):
 			low = text[args[1].start:args[1].end]
 			new = low if closes_at_end(low) or re.fullmatch(r"[\w.>\-]+", low) else f"({low})"
 			why = f"cast to {cut}: the page is cut away"
+		elif name == "LINKED" and masked_away(node, parents):
+			# (the masks the value goes through clear every bit of its page: the move is its low half)
+			low = text[args[1].start:args[1].end]
+			found = ranges.range_of(args[1])
+			new = low if is_cast16(low) or found is not None and 0 <= found[0] and found[1] <= 0xFFFF \
+				else f"(uint16_t)({low})"
+			if not re.fullmatch(r"[\w.>\-]+", new) and not (new.startswith("(") and closes_at_end(new)):
+				new = f"({new})"
+			why = "the masks after it clear its page"
 		elif name == "LINKED" and (join := joined(args[0], text, function)):
 			# (the base is two halves joined: the move keeps the high half, and is that join with the new low half)
 			low = text[args[1].start:args[1].end]
@@ -254,6 +373,13 @@ def apply(out, pieces_folder):
 				if parents.get(id(node)) is not None and parents[id(node)].kind not in ("paren", "assign", "call"):
 					new = f"({new})"
 				why = f"the offset is {offset[0]:X}h-{offset[1]:X}h: inside {table}'s page"
+		elif name == "ref_link" and function.name in SPRITE_WALKS and sprites and (step := steps_of(args, text)) \
+				and sink(node, parents, top):
+			# (a step of a reference into the sprites' layouts, which their data keeps in its page: the sum)
+			new = f"{text[args[0].start:args[0].end].strip()} + {step}u"
+			if parents.get(id(node)) is not None and parents[id(node)].kind not in ("paren", "assign", "call"):
+				new = f"({new})"
+			why = sprites
 		elif name == "ref_link" and (base := ranges.range_of(args[0])) is not None and 0 <= base[0] \
 				and base[1] <= 0xFFFF and sink(node, parents, top):
 			# (a register the original used as a reference's page with nothing of a page in it: the base a number
@@ -275,6 +401,15 @@ def apply(out, pieces_folder):
 		else:
 			counts[f"{name} kept"] += 1
 		rows.append(f"{function.path.name}\t{function.name}\t{'value' if new else 'kept'}\t{why}\t{shown}")
+	if switches:
+		closed, closed_rows = jump_defaults.close(switches, ranges, addresses, jump_defaults.routine_addresses(header),
+		                                          Path(rom).read_bytes())
+		for path, changes in closed.items():
+			edits[path] += changes
+		counts["jump defaults taken off"] = sum(map(len, closed.values()))
+		counts["jump defaults kept"] = len(switches) - counts["jump defaults taken off"]
+		(out / "jump_defaults.txt").write_text("".join(row + "\n" for row in closed_rows), encoding="ascii",
+		                                       newline="\n")
 	for path, changes in edits.items():
 		# (a move inside another's argument: the outer one's text holds the inner one's as it was, which is put there
 		# as it is written now)
